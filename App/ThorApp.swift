@@ -38,7 +38,8 @@ struct RootView: View {
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
             // Long enough for something picked on the home screen to come first.
-            try? await Task.sleep(for: .seconds(0.7))
+            // The first screen has to be up and settled too before the player goes over it.
+            repeat { try? await Task.sleep(for: .seconds(1.2)) } while !model.awake && !Task.isCancelled
             if !Task.isCancelled { model.openLastChannel() }
         }
         .task {
@@ -48,6 +49,11 @@ struct RootView: View {
             }
         }
         .modifier(ReminderAlert(active: model.playing == nil))
+        .onChange(of: phase, initial: true) { _, now in
+            model.awake = now == .active
+            if now == .active { Trail.resume() } else if now == .background { Trail.pause() }
+        }
+        .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } }
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {

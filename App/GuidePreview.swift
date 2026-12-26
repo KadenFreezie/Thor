@@ -37,6 +37,7 @@ final class GuidePreview {
         self.vlc = vlc
         vlc.drawable = surface
         vlc.media = media
+        Trail.mark(.preview)
         vlc.play()
         watcher = Task { [weak self] in
             while !Task.isCancelled {
@@ -52,7 +53,7 @@ final class GuidePreview {
     func stop() {
         watcher?.cancel()
         watcher = nil
-        if channel != nil { vlc?.stop() }
+        if channel != nil { vlc?.stop(); Trail.mark(.browsing, after: 3) }
         channel = nil
         quality = nil
     }

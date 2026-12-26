@@ -486,6 +486,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(ScreenRate.fitting(24000.0 / 1001), 23.976)
         XCTAssertEqual(ScreenRate.fitting(25), 50)
         XCTAssertEqual(ScreenRate.fitting(60), 60)
+        XCTAssertEqual(ScreenRate.fitting(100), 50)
+        XCTAssertEqual(ScreenRate.fitting(120000.0 / 1001), 59.94)
         XCTAssertNil(ScreenRate.fitting(0)); XCTAssertNil(ScreenRate.fitting(15)); XCTAssertNil(ScreenRate.fitting(90000))
         XCTAssertEqual(ScreenRate.counted(24.6), 50)
         XCTAssertEqual(ScreenRate.counted(59.1), 59.94)

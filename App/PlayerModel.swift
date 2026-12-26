@@ -202,6 +202,7 @@ final class PlayerModel {
     func close() {
         guard !closed else { return }
         closed = true
+        if app.playing == nil { Trail.mark(.leaving); Trail.mark(.browsing, after: 5) }
         save()
         ticker?.cancel()
         retry?.cancel()
@@ -248,6 +249,7 @@ final class PlayerModel {
         lastMove = Date()
         openedAt = Date()
         steadySince = nil
+        Trail.mark(.opening)
         if Demo.isOn {
             buffering = false
             if !item.isLive {
@@ -313,6 +315,9 @@ final class PlayerModel {
         CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: 1920, height: 1080,
                                        extensions: colors as CFDictionary, formatDescriptionOut: &format)
         guard let format else { return }
+        Trail.risk(.frameRate, for: 10)
+        Trail.mark(.frameRate)
+        Trail.mark(.watching, after: 10)
         screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         self.screen = screen
         screenRate = rate
@@ -423,7 +428,7 @@ final class PlayerModel {
             if seekTarget == nil, time > 0 { seconds = Int(time / 1000) }
             if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
             readTracks()
-            if !dressed, vlc.hasVideoOut { dressed = true; dress() }
+            if !dressed, vlc.hasVideoOut { dressed = true; dress(); Trail.mark(.watching) }
             matchScreen()
             readFacts()
             if vlc.rate != speed { vlc.rate = speed }

@@ -316,6 +316,14 @@ struct SettingsView: View {
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Scores", value: "ESPN") {}
+        if let crash = Trail.report {
+            PanelHeading(text: "Closed by itself")
+            PanelRow(title: crash.step, note: crash.off.map { $0 == .lastChannel ? "Switched off: Open on the last channel" : "Switched off: Match the frame rate" },
+                     value: crash.at.formatted(date: .abbreviated, time: .shortened)) {}
+            if let error = crash.error {
+                Text(error).font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34)
+            }
+        }
     }
 
     private func line(_ name: String, _ value: String) -> some View {
