@@ -61,13 +61,25 @@ struct GuideFile {
 
     /// "US: ESPN HD" and "ESPN" both become "espn".
     static func simplify(_ name: String) -> String {
-        var text = name.lowercased()
-        if let cut = text.firstIndex(where: { $0 == ":" || $0 == "|" }),
-           text.distance(from: text.startIndex, to: cut) <= 5, text.index(after: cut) < text.endIndex {
-            text = String(text[text.index(after: cut)...])
-        }
+        let text = withoutRegion(plain(name))
         let noise: Set<String> = ["hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "raw", "1080p", "720p", "60fps", "backup"]
         return text.split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init).filter { !noise.contains($0) }.joined()
+    }
+
+    /// Drops a short marker in front, such as "US:" or "UK |".
+    static func withoutRegion(_ text: String) -> String {
+        guard let cut = text.firstIndex(where: { $0 == ":" || $0 == "|" }),
+              text.distance(from: text.startIndex, to: cut) <= 5, text.index(after: cut) < text.endIndex else { return text }
+        return String(text[text.index(after: cut)...])
+    }
+
+    /// Lowercase, without accents, and with the decorative letters some providers use ("ᴴᴰ") made ordinary.
+    static func plain(_ text: String) -> String {
+        if text.utf8.allSatisfy({ $0 < 128 }) { return text.lowercased() }
+        return text.decomposedStringWithCompatibilityMapping.unicodeScalars
+            .filter { !$0.properties.isDiacritic }
+            .reduce(into: "") { $0.unicodeScalars.append($1) }
+            .lowercased()
     }
 
     /// Strips a gzip wrapper, leaving the compressed data itself. Nil when the data isn't gzip.

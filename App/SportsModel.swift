@@ -1,0 +1,142 @@
+import SwiftUI
+
+/// Schedules, scores and tables, from ESPN's free public feed, and what the user follows.
+@MainActor @Observable
+final class SportsModel {
+    private(set) var choices: SportsChoices
+    private(set) var boards: [String: [Game]] = [:]
+    private(set) var loading = false
+    /// Set when nothing at all could be loaded.
+    private(set) var unreachable = false
+
+    @ObservationIgnored private var fetched: [String: Date] = [:]
+    @ObservationIgnored private var tables: [String: (fetched: Date, table: Standings)] = [:]
+    @ObservationIgnored private var teamLists: [String: [Team]] = [:]
+
+    init() {
+        choices = Demo.isOn ? Demo.sports : UserDefaults.standard.data(forKey: "sports")
+            .flatMap { try? JSONDecoder().decode(SportsChoices.self, from: $0) } ?? SportsChoices()
+    }
+
+    func edit(_ change: (inout SportsChoices) -> Void) {
+        change(&choices)
+        guard !Demo.isOn, let data = try? JSONEncoder().encode(choices) else { return }
+        UserDefaults.standard.set(data, forKey: "sports")
+    }
+
+    // MARK: Reading
+
+    /// Games of one day by league: followed leagues first, then those with something on, then the rest.
+    func day(_ day: Date) -> [(league: League, games: [Game])] {
+        let followed = Set(choices.needed.map(\.path))
+        let stamp = Self.stamp(day)
+        return League.all.enumerated()
+            .compactMap { offset, league -> (Int, League, [Game])? in
+                let games = (boards["\(league.path)|\(stamp)"] ?? [])
+                    // Race weekends arrive whole; show only this day's sessions.
+                    .filter { !league.path.hasPrefix("racing") || Calendar.current.isDate($0.start, inSameDayAs: day) }
+                    .sorted(by: Game.order)
+                guard !games.isEmpty else { return nil }
+                let rank = followed.contains(league.path) ? 0 : games.contains { $0.state == .live } ? 1 : 2
+                return (rank * 100 + offset, league, games)
+            }
+            .sorted { $0.0 < $1.0 }
+            .map { ($0.1, $0.2) }
+    }
+
+    /// Everything followed, from yesterday to six days ahead.
+    var mine: [Game] {
+        let teams = choices.teamIDs, leagues = Set(choices.leagues)
+        return choices.needed.flatMap { boards["\($0.path)|mine"] ?? [] }
+            .filter { leagues.contains($0.league.path) || $0.involves(teams) }
+            .sorted(by: Game.order)
+    }
+
+    /// The freshest copy of a game, for a page that stays open while it's played.
+    func latest(_ game: Game) -> Game {
+        var best = game
+        var newest = Date.distantPast
+        for (key, games) in boards where key.hasPrefix(game.league.path + "|") {
+            let time = fetched[key] ?? .distantPast
+            if time > newest, let copy = games.first(where: { $0.id == game.id }) {
+                best = copy
+                newest = time
+            }
+        }
+        return best
+    }
+
+    // MARK: Loading
+
+    func load(day: Date) async {
+        let stamp = Self.stamp(day)
+        await load(League.all.map { ($0, "\($0.path)|\(stamp)", "dates=\(stamp)") })
+    }
+
+    func loadMine() async {
+        let calendar = Calendar.current, now = Date()
+        let from = calendar.date(byAdding: .day, value: -1, to: now) ?? now
+        let to = calendar.date(byAdding: .day, value: 6, to: now) ?? now
+        await load(choices.needed.map { ($0, "\($0.path)|mine", "dates=\(Self.stamp(from))-\(Self.stamp(to))") })
+    }
+
+    /// Asks again every half minute while a league has a game on, otherwise every five.
+    private func load(_ wanted: [(league: League, key: String, dates: String)]) async {
+        let now = Date()
+        let due = wanted.filter { item in
+            guard let last = fetched[item.key] else { return true }
+            let games = boards[item.key] ?? []
+            let busy = games.contains { $0.state == .live || $0.state == .upcoming && $0.start < now.addingTimeInterval(120) }
+            return now.timeIntervalSince(last) > (busy ? 25 : 300)
+        }
+        guard !due.isEmpty else { return }
+        loading = true
+        var worked = 0
+        await withTaskGroup(of: (String, [Game]?).self) { group in
+            for item in due {
+                let extra = item.league.query.isEmpty ? "limit=200" : item.league.query
+                group.addTask {
+                    let data = try? await Self.fetch("apis/site/v2/sports/\(item.league.path)/scoreboard?\(item.dates)&\(extra)")
+                    return (item.key, data.flatMap { try? Scoreboard.parse($0, league: item.league).games })
+                }
+            }
+            for await (key, games) in group {
+                guard !Task.isCancelled else { continue }
+                if let games {
+                    worked += 1
+                    fetched[key] = Date()
+                    if boards[key] != games { boards[key] = games }
+                }
+            }
+        }
+        loading = false
+        if !Task.isCancelled { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
+    }
+
+    func table(_ league: League) async throws -> Standings {
+        if let hit = tables[league.path], Date().timeIntervalSince(hit.fetched) < 900 { return hit.table }
+        let table = try Standings.parse(try await Self.fetch("apis/v2/sports/\(league.path)/standings"), league: league)
+        tables[league.path] = (Date(), table)
+        return table
+    }
+
+    func teams(_ league: League) async throws -> [Team] {
+        if let hit = teamLists[league.path] { return hit }
+        let list = try TeamList.parse(try await Self.fetch("apis/site/v2/sports/\(league.path)/teams?limit=1000"), league: league.path)
+        teamLists[league.path] = list
+        return list
+    }
+
+    private nonisolated static func fetch(_ path: String) async throws -> Data {
+        guard let url = URL(string: "https://site.api.espn.com/\(path)") else { throw URLError(.badURL) }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        let (data, response) = try await (Demo.isOn ? Demo.session : URLSession.shared).data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    private static func stamp(_ date: Date) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+}

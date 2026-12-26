@@ -6,14 +6,20 @@ struct PlayRequest: Identifiable {
     let queue: [Playable]
     let index: Int
     var startAt: Int?
+    /// The queue holds channels showing the same thing: if one dies, the next takes over.
+    var backups = false
 }
 
-enum Page: String { case home, search, favorites, live, series, movies }
+enum Page: String { case home, search, favorites, live, sports, series, movies }
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
     case settings
     case categories(Catalogue)
+    /// Choosing which categories, and which channels, are shown at all.
+    case manage(Catalogue)
+    /// Teams and leagues to follow; with a league path, that league's teams.
+    case follow(String?)
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -43,6 +49,12 @@ enum Title: Hashable, Identifiable {
         switch self {
         case .movie(let m): return m.rating
         case .series(let s): return s.rating
+        }
+    }
+    var group: String? {
+        switch self {
+        case .movie(let m): return m.group
+        case .series(let s): return s.group
         }
     }
 }
@@ -94,6 +106,10 @@ final class AppModel {
     @ObservationIgnored private var channelCache: [String: [Playable]] = [:]
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
     @ObservationIgnored private var detailCache: [String: TitleDetail] = [:]
+    @ObservationIgnored private var hidingChanged = false
+    @ObservationIgnored private var finder: (version: String, finder: GameFinder)?
+    @ObservationIgnored private var finderTask: (version: String, task: Task<GameFinder?, Never>)?
+    @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
     @ObservationIgnored private var guideFile: GuideFile?
     @ObservationIgnored private var extraFile: GuideFile?
     @ObservationIgnored private var guideCache: [Int: (fetched: Date, programmes: [Programme])] = [:]
@@ -184,6 +200,17 @@ final class AppModel {
 
     // MARK: Catalogue
 
+    /// The guide group made of the user's own favorite channels.
+    static let favoritesGroup = Category(id: "favorites", name: "Favorites")
+
+    /// What the category lists offer: the visible ones, with favorite channels first for live TV.
+    func groups(_ section: Catalogue) async throws -> [Category] {
+        let visible = try await categories(section).filter { !library.isHidden(section, group: $0.id) }
+        let starred = section == .live && library.favourites.contains(where: \.isLive)
+        return starred ? [Self.favoritesGroup] + visible : visible
+    }
+
+    /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if let hit = categoryCache[section] { return hit }
         let list = try await client.categories(section)
@@ -191,17 +218,26 @@ final class AppModel {
         return list
     }
 
+    /// Visible channels of one group, or of all visible groups.
     func channels(_ category: String?) async throws -> [Playable] {
+        if category == Self.favoritesGroup.id { return library.favourites.filter(\.isLive) }
         let key = category ?? "all"
-        if let hit = channelCache[key] { return hit }
-        let list = try await client.channels(category: category)
-        channelCache[key] = list
-        return list
+        let list: [Playable]
+        if let hit = channelCache[key] { list = hit } else {
+            list = try await client.channels(category: category)
+            channelCache[key] = list
+        }
+        let hidden = Set(library.hiddenChannels.map(\.id))
+        guard !hidden.isEmpty || category == nil && !library.hiddenGroups.isEmpty else { return list }
+        return list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
     }
 
     func titles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
         let key = "\(section.rawValue)|\(category ?? "all")"
-        if let hit = titleCache[key] { return hit }
+        func visible(_ list: [Title]) -> [Title] {
+            category != nil || library.hiddenGroups.isEmpty ? list : list.filter { !library.isHidden(section, group: $0.group) }
+        }
+        if let hit = titleCache[key] { return visible(hit) }
         let list: [Title]
         if section == .series {
             list = try await client.series(category: category).map(Title.series)
@@ -209,7 +245,7 @@ final class AppModel {
             list = try await client.movies(category: category).map(Title.movie)
         }
         titleCache[key] = list
-        return list
+        return visible(list)
     }
 
     func detail(_ title: Title) async throws -> TitleDetail {
@@ -227,6 +263,60 @@ final class AppModel {
         }
         detailCache[title.id] = result
         return result
+    }
+
+    // MARK: Hiding
+
+    func setHidden(_ hidden: Bool, _ section: Catalogue, groups: [String]) {
+        change { $0.setHidden(hidden, section, groups: groups) }
+        if let open = category[section], library.isHidden(section, group: open) { category[section] = nil }
+        hidingChanged = true
+    }
+
+    func setHidden(_ hidden: Bool, channel: Playable) {
+        change { $0.setHidden(hidden, channel: channel) }
+        finder = nil
+        hidingChanged = true
+    }
+
+    /// Called when the panel closes, so pages reload once rather than after every switch.
+    func applyHiding() {
+        guard hidingChanged else { return }
+        hidingChanged = false
+        finder = nil
+        generation += 1
+    }
+
+    // MARK: Sports
+
+    /// The user's channels that carry a game, best first.
+    func channels(for game: Game) async -> [ChannelMatch] {
+        let version = "\(generation)|\(guideVersion)"
+        if finder?.version != version {
+            let task: Task<GameFinder?, Never>
+            if let running = finderTask, running.version == version { task = running.task } else {
+                let all = (try? await channels(nil)) ?? []
+                let guide = guideFile
+                task = Task.detached(priority: .utility) { all.isEmpty ? nil : GameFinder(channels: all, guide: guide) }
+                finderTask = (version, task)
+            }
+            guard let built = await task.value else { return [] }
+            finder = (version, built)
+            matchCache = [:]
+        }
+        if let hit = matchCache[game.id] { return hit }
+        guard let search = finder?.finder else { return [] }
+        let liked = Set(library.favourites.map(\.id))
+        let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked) }.value
+        matchCache[game.id] = found
+        return found
+    }
+
+    /// Plays one of a game's channels, with the others standing by.
+    func watch(_ matches: [ChannelMatch], from match: ChannelMatch) {
+        // Start with the chosen one, then the rest in order.
+        let queue = [match.channel] + matches.filter { $0.id != match.id }.map(\.channel)
+        playing = PlayRequest(queue: queue, index: 0, backups: true)
     }
 
     // MARK: Guide

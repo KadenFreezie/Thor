@@ -160,7 +160,7 @@ struct XtreamClient {
         }
     }
 
-    private static func explain(_ error: Error) -> String {
+    static func explain(_ error: Error) -> String {
         switch (error as? URLError)?.code {
         case .cannotFindHost?, .dnsLookupFailed?: return "That address doesn't exist."
         case .cannotConnectToHost?: return "Nothing is listening there. Check the port."

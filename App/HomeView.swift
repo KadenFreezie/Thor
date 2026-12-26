@@ -88,11 +88,11 @@ struct HomeView: View {
         // Providers list the same film in several categories. Each title appears once on this page.
         var seen = Set(model.library.favourites.map(\.id) + model.library.resume.map(\.id))
         var names = Set<String>()
-        if let first = try? await model.categories(.live).first {
+        if let first = try? await model.groups(.live).first(where: { $0.id != AppModel.favoritesGroup.id }) {
             liveNow = Array(((try? await model.channels(first.id)) ?? []).prefix(20))
         }
         for section in [Catalogue.movies, .series] {
-            guard let categories = try? await model.categories(section) else { continue }
+            guard let categories = try? await model.groups(section) else { continue }
             for category in categories.prefix(3) {
                 guard let all = try? await model.titles(section, category.id) else { continue }
                 if Task.isCancelled { return }

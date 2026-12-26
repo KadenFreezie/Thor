@@ -125,6 +125,113 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(p.autoplayNext)
     }
 
+    private static let nfl = """
+    {"leagues":[{"id":"28","name":"National Football League"}],"events":[{"id":"401","uid":"s:20","date":"2026-12-26T21:30Z","name":"Cincinnati Bengals at Indianapolis Colts","shortName":"CIN @ IND",
+    "competitions":[{"id":"401","date":"2026-12-26T21:30Z","venue":{"id":"1","fullName":"Lucas Oil Stadium","address":{"city":"Indianapolis","state":"IN"}},
+    "competitors":[{"id":"11","homeAway":"home","winner":false,"score":"17","curatedRank":{"current":99},"records":[{"name":"overall","summary":"4-10"}],"linescores":[{"value":7.0,"displayValue":"7","period":1},{"value":10.0}],
+      "team":{"id":"11","location":"Indianapolis","name":"Colts","abbreviation":"IND","displayName":"Indianapolis Colts","shortDisplayName":"Colts","color":"003b75","logo":"https://a.espncdn.com/ind.png"}},
+     {"id":"4","homeAway":"away","score":"21","records":[{"summary":"9-5"}],"linescores":[{"displayValue":"14"},{"displayValue":"7"}],
+      "team":{"id":"4","location":"Cincinnati","name":"Bengals","displayName":"Cincinnati Bengals","shortDisplayName":"Bengals","color":"fb4f14","logo":"https://a.espncdn.com/cin.png"}}],
+    "broadcasts":[{"market":"national","names":["NFL Net"]}],"geoBroadcasts":[{"type":{"shortName":"TV"},"media":{"shortName":"NFL Net"}}],"notes":[],
+    "status":{"clock":252.0,"displayClock":"4:12","period":3,"type":{"id":"2","state":"in","completed":false,"detail":"4:12 - 3rd Quarter","shortDetail":"4:12 - 3rd"}}}]},
+    {"id":"bad"}]}
+    """
+
+    private func game() throws -> Game {
+        try Scoreboard.parse(Data(Self.nfl.utf8), league: League.at("football/nfl")!).games[0]
+    }
+
+    func testScoreboard() throws {
+        let all = try Scoreboard.parse(Data(Self.nfl.utf8), league: League.at("football/nfl")!).games
+        XCTAssertEqual(all.count, 1)
+        let g = all[0]
+        XCTAssertEqual(g.away?.team.name, "Cincinnati Bengals")
+        XCTAssertEqual(g.home?.score, "17")
+        XCTAssertEqual(g.home?.periods, ["7", "10"])
+        XCTAssertNil(g.home?.rank)
+        XCTAssertEqual(g.state, .live)
+        XCTAssertEqual(g.status, "4:12 - 3rd")
+        XCTAssertEqual(g.networks, ["NFL Net"])
+        XCTAssertEqual(g.venue, "Lucas Oil Stadium, Indianapolis")
+        XCTAssertEqual(g.start, day("2026-12-26T21:30:00Z"))
+        XCTAssertThrowsError(try Scoreboard.parse(Data("{}".utf8), league: League.all[0]))
+        XCTAssertTrue(try Scoreboard.parse(Data(#"{"events":[]}"#.utf8), league: League.all[0]).games.isEmpty)
+    }
+
+    func testRaceWeekendAndFightCard() throws {
+        let f1 = """
+        {"events":[{"id":"9","date":"2026-12-04T09:30Z","name":"Abu Dhabi Grand Prix","competitions":[
+        {"type":{"abbreviation":"FP1"},"date":"2026-12-04T09:30Z","status":{"type":{"state":"post","shortDetail":"Final"}},"broadcasts":[{"names":["Apple TV"]}],"competitors":[{"id":"1","athlete":{"fullName":"A"}}]},
+        {"type":{"abbreviation":"Race"},"date":"2026-12-06T13:00Z","status":{"type":{"state":"pre","shortDetail":"12/6"}},"competitors":[]}]}]}
+        """
+        let race = try Scoreboard.parse(Data(f1.utf8), league: League.at("racing/f1")!).games
+        XCTAssertEqual(race.map(\.note), ["Practice 1", "Race"])
+        XCTAssertEqual(race.map(\.state), [.final, .upcoming])
+        let ufc = """
+        {"events":[{"id":"7","date":"2026-12-27T01:00Z","name":"UFC 323: One vs. Two","competitions":[
+        {"type":{"abbreviation":"LW"},"date":"2026-12-27T01:00Z","status":{"type":{"state":"post"}},"competitors":[]},
+        {"type":{"abbreviation":"HW"},"date":"2026-12-27T01:00Z","status":{"type":{"state":"pre"}},"competitors":[]}]}]}
+        """
+        let card = try Scoreboard.parse(Data(ufc.utf8), league: League.at("mma/ufc")!).games
+        XCTAssertEqual(card.count, 1)
+        XCTAssertEqual(card[0].state, .live)
+    }
+
+    func testStandingsAndTeams() throws {
+        let table = """
+        {"name":"NFL","children":[{"name":"AFC","standings":{"entries":[
+        {"team":{"id":"4","displayName":"Cincinnati Bengals"},"stats":[{"name":"playoffSeed","displayValue":"2"},{"name":"wins","displayValue":"9"}]},
+        {"team":{"id":"2","displayName":"Buffalo Bills","logos":[{"href":"b.png"}]},"stats":[{"name":"playoffSeed","displayValue":"1"},{"name":"wins","displayValue":"12"},{"name":"winPercent","displayValue":".857"}]}]}}]}
+        """
+        let s = try Standings.parse(Data(table.utf8), league: League.at("football/nfl")!)
+        XCTAssertEqual(s.groups.map(\.name), ["AFC"])
+        XCTAssertEqual(s.groups[0].rows.map(\.team.name), ["Buffalo Bills", "Cincinnati Bengals"])
+        XCTAssertEqual(s.groups[0].rows[0].values, ["12", "-", "-", ".857", "-", "-", "-"])
+        XCTAssertEqual(s.groups[0].rows[0].team.logo, "b.png")
+        let list = #"{"sports":[{"leagues":[{"teams":[{"team":{"id":"22","displayName":"Arizona Cardinals","location":"Arizona","name":"Cardinals","color":"a40227","logos":[{"href":"a.png"}]}}]}]}]}"#
+        let teams = try TeamList.parse(Data(list.utf8), league: "football/nfl")
+        XCTAssertEqual(teams.map(\.id), ["football/nfl|22"])
+        XCTAssertEqual(teams[0].others, ["Arizona", "Cardinals"])
+    }
+
+    func testFindsChannels() throws {
+        func ch(_ id: Int, _ name: String, _ guide: String? = nil) -> Playable {
+            Playable(kind: .live, streamID: id, title: name, fileExtension: "ts", guideID: guide)
+        }
+        let channels = [ch(1, "US: NFL Network HD"), ch(2, "US: NFL Network ᵁᴴᴰ 4K"), ch(3, "NFL 05 | Bengals @ Colts 4:30PM"),
+                        ch(4, "US: Local 9 WCPO", "wcpo.us"), ch(5, "NFL Films"), ch(6, "US: ESPN HD"), ch(7, "NFL: Cincinnati Bengals"),
+                        ch(8, "##### NFL #####"), ch(9, "US: Talk", "talk.us"), ch(10, "Colts Classics")]
+        let xml = """
+        <tv><programme start="20261226210000 +0000" stop="20261227003000 +0000" channel="wcpo.us"><title>NFL Football</title><desc>The Bengals visit Indianapolis.</desc></programme>
+        <programme start="20261226210000 +0000" stop="20261227003000 +0000" channel="talk.us"><title>Bengals Weekly</title></programme>
+        <programme start="20261227210000 +0000" stop="20261228003000 +0000" channel="talk.us"><title>Bengals at Colts replay</title></programme></tv>
+        """
+        let guide = GuideFile(data: Data(xml.utf8), window: Date.distantPast...Date.distantFuture)
+        let found = GameFinder(channels: channels, guide: guide).channels(for: try game())
+        XCTAssertEqual(found.filter { $0.certainty == .showing }.map(\.channel.streamID).sorted(), [3, 4])
+        XCTAssertEqual(found.filter { $0.certainty == .maybe }.map(\.channel.streamID), [2, 1, 7])
+        let liked = GameFinder(channels: channels, guide: guide).channels(for: try game(), favourites: ["live-4"])
+        XCTAssertEqual(liked.first?.channel.streamID, 4)
+    }
+
+    func testLocalStationsAndExactNetworks() {
+        let fox = Game(league: League.all[0], eventID: "1", title: "", start: Date(), state: .live, status: "", away: nil, home: nil, networks: ["FOX", "ESPN"], venue: nil, note: nil)
+        let names = ["US: FOX 5 New York", "FOX News", "US: ESPN2", "ESPN FHD", "Foxtrot"]
+        let channels = names.enumerated().map { Playable(kind: .live, streamID: $0.offset, title: $0.element, fileExtension: "ts") }
+        let found = GameFinder(channels: channels, guide: nil).channels(for: fox).map(\.channel.title)
+        XCTAssertEqual(Set(found), ["US: FOX 5 New York", "ESPN FHD"])
+    }
+
+    func testChoices() throws {
+        var c = SportsChoices()
+        let t = Team(league: "football/nfl", teamID: "4", name: "Cincinnati Bengals", short: "Bengals")
+        c.toggle(t); c.toggle(league: "hockey/nhl")
+        XCTAssertEqual(c.needed.map(\.name), ["NFL", "NHL"])
+        XCTAssertEqual(try JSONDecoder().decode(SportsChoices.self, from: JSONEncoder().encode(c)), c)
+        c.toggle(t)
+        XCTAssertFalse(c.follows(t))
+    }
+
     func testLibrary() {
         var lib = Library()
         let film = Playable(kind: .movie, streamID: 1, title: "F", fileExtension: "mkv")
@@ -133,6 +240,14 @@ final class CoreTests: XCTestCase {
         lib.progress(film, seconds: 990, duration: 1000); XCTAssertNil(lib.resumeSeconds(film))
         lib.toggleFavourite(film); XCTAssertTrue(lib.isFavourite(film))
         lib.toggleFavourite(film); XCTAssertFalse(lib.isFavourite(film))
+        lib.setHidden(true, .live, groups: ["1", "2"])
+        lib.setHidden(false, .live, groups: ["2"])
+        XCTAssertTrue(lib.isHidden(.live, group: "1"))
+        XCTAssertFalse(lib.isHidden(.live, group: "2") || lib.isHidden(.movies, group: "1") || lib.isHidden(.live, group: nil))
+        lib.setHidden(true, channel: film); XCTAssertTrue(lib.isHidden(channel: film))
+        lib.setHidden(false, channel: film); XCTAssertFalse(lib.isHidden(channel: film))
+        XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: JSONEncoder().encode(lib)), lib)
+        XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: Data("{}".utf8)), Library())
         XCTAssertEqual(Clock.text(3725), "1:02:05")
         XCTAssertEqual((1...6).map(Reconnect.delay), [1, 2, 4, 8, 8, 8])
     }

@@ -5,8 +5,17 @@ import SwiftUI
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
-    static var page: Page? { isOn ? Page(rawValue: requested) : nil }
+    static var page: Page? { isOn ? requested == "game" ? .sports : Page(rawValue: requested) : nil }
     static var drawer: Drawer? { isOn && requested == "settings" ? .settings : nil }
+    static var showsGame: Bool { isOn && requested == "game" }
+
+    static var sports: SportsChoices {
+        var choices = SportsChoices()
+        for i in [0, 3] { choices.toggle(DemoSports.team(i, "football/nfl")) }
+        choices.toggle(league: "basketball/nba")
+        return choices
+    }
+
     /// "player" shows live TV, "film" a film.
     static var showsPlayer: Bool { isOn && ["player", "film"].contains(requested) }
     static var playerItem: Playable? { requested == "film" ? library.resume.first?.item : library.recentChannels.first }
@@ -23,7 +32,7 @@ enum Demo {
     static let films = ["The Long Orbit", "Saltwater Kings", "Paper Lanterns", "Night Freight", "Glass Harbor",
                         "A Quiet Ridge", "Ember Season", "The Cartographer", "Low Tide", "Northbound"]
     static let channels = ["Harbor News HD", "Summit Sports 4K", "Kite Kids", "Cinema Nine FHD", "Atlas Nature",
-                           "Copper Comedy", "Signal Music", "Hearth & Home", "Vector Science", "Prairie Local"]
+                           "Copper Comedy", "Signal Music", "Hearth & Home", "Vector Science", "Prairie Local", "Game 01: Gulls @ Wolves HD"]
 
     static var library: Library {
         var lib = Library()
@@ -46,6 +55,60 @@ enum Demo {
     }
 }
 
+/// Invented teams and scores.
+enum DemoSports {
+    private static let clubs = [("Harbor City", "Gulls", "1f6fb2"), ("Ridgeline", "Wolves", "7a2f8f"), ("Copper Bay", "Miners", "b4551d"),
+                                ("Northfield", "Owls", "22714a"), ("Red Mesa", "Hawks", "a8232f"), ("Lakeshore", "Pilots", "1b3f73"),
+                                ("Stonebridge", "Rams", "5a6470"), ("Palm Point", "Rays", "0f7f86")]
+
+    static func team(_ i: Int, _ league: String) -> Team {
+        let c = clubs[i % clubs.count]
+        return Team(league: league, teamID: "\(i % clubs.count)", name: "\(c.0) \(c.1)", short: c.1, others: [c.0, c.1],
+                    logo: "http://demo.invalid/logo/\(20 + i % clubs.count)", color: c.2)
+    }
+
+    private static func node(_ i: Int) -> [String: Any] {
+        let c = clubs[i % clubs.count]
+        return ["id": "\(i % clubs.count)", "displayName": "\(c.0) \(c.1)", "shortDisplayName": c.1, "location": c.0, "name": c.1,
+                "color": c.2, "logo": "http://demo.invalid/logo/\(20 + i % clubs.count)"]
+    }
+
+    static func reply(_ url: URL) -> Data {
+        let path = url.path
+        let object: Any
+        if path.hasSuffix("/standings") {
+            let names = ["wins", "losses", "ties", "winPercent", "gamesBehind", "pointsFor", "pointsAgainst", "streak", "gamesPlayed", "points", "pointDifferential", "otLosses"]
+            object = ["children": ["East", "West"].enumerated().map { group -> [String: Any] in
+                let entries = (0..<4).map { i -> [String: Any] in
+                    let values = ["\(12 - i * 2)", "\(3 + i * 2)", "0", String(format: ".%03d", 800 - i * 130), i == 0 ? "-" : "\(i * 2)", "\(410 - i * 31)",
+                                  "\(290 + i * 22)", i % 2 == 0 ? "W3" : "L1", "15", "\(36 - i * 5)", "+\(24 - i * 9)", "2"]
+                    return ["team": node(group.offset * 4 + i), "stats": zip(names, values).map { ["name": $0, "displayValue": $1] }]
+                }
+                return ["name": group.element, "standings": ["entries": entries]]
+            }]
+        } else if path.hasSuffix("/teams") {
+            object = ["sports": [["leagues": [["teams": clubs.indices.map { ["team": node($0)] }]]]]]
+        } else if path.contains("nfl") || path.contains("nba") || path.contains("nhl") || path.contains("eng.1") {
+            let offsets = [-1.5, 1, 3, 26, 50, -26]
+            object = ["events": offsets.enumerated().map { i, hours -> [String: Any] in
+                let state = i == 0 ? "in" : hours < 0 ? "post" : "pre"
+                let a = i == 0 ? 0 : i + 1, b = i == 0 ? 1 : i + 4
+                func side(_ n: Int, _ home: Bool) -> [String: Any] {
+                    ["homeAway": home ? "home" : "away", "score": "\(home ? 17 : 24)", "winner": !home, "team": node(n),
+                     "records": [["summary": "\(11 - n % 8)-\(4 + n % 8)"]], "linescores": state == "pre" ? [] : [["displayValue": home ? "3" : "10"], ["displayValue": home ? "14" : "7"], ["displayValue": home ? "0" : "7"]]]
+                }
+                return ["id": "\(path.count)\(i)", "name": "Game", "date": ISO8601DateFormatter().string(from: Date().addingTimeInterval(hours * 3600)),
+                        "competitions": [["competitors": [side(b, true), side(a, false)], "broadcasts": [["names": ["Summit Sports"]]],
+                                          "venue": ["fullName": "Foundry Field", "address": ["city": "Ridgeline"]],
+                                          "status": ["type": ["state": state, "shortDetail": state == "in" ? "Q3 4:12" : "Final"]]] as [String: Any]]]
+            }]
+        } else {
+            object = ["events": [[String: Any]]()]
+        }
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+    }
+}
+
 final class DemoProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -55,7 +118,9 @@ final class DemoProtocol: URLProtocol {
         guard let url = request.url else { return }
         let parts = url.pathComponents
         let body: Data
-        if parts.count == 3, let seed = Int(parts[2]) {
+        if url.host == "site.api.espn.com" {
+            body = DemoSports.reply(url)
+        } else if parts.count == 3, let seed = Int(parts[2]) {
             body = Self.picture(parts[1], seed)
         } else {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

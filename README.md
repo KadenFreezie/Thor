@@ -37,6 +37,16 @@ With a free Apple ID the app expires after 7 days, so leave atvloadly running to
 
 If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Preview channels in the guide**.
 
+## Sports
+
+**Sports** shows live scores, schedules and tables for 20 leagues, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores.
+
+Scores come from ESPN's free public feed, which isn't an official service and could change. Team names and logos belong to their owners.
+
+## Hiding what you don't use
+
+Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
+
 ## Remote
 
 | | Watching live TV | Watching a movie or episode |

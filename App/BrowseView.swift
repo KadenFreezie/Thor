@@ -57,7 +57,7 @@ struct BrowseView: View {
     private func start() async {
         error = nil
         do {
-            categories = try await model.categories(section)
+            categories = try await model.groups(section)
             await loadTitles()
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }

@@ -64,7 +64,7 @@ struct Preferences: Codable, Equatable {
 /// The picture quality a provider writes into a channel's name.
 enum Quality {
     static func of(_ name: String) -> String? {
-        let words = Set(name.uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        let words = Set(GuideFile.plain(name).uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
         if !words.isDisjoint(with: ["4K", "UHD"]) { return "4K" }
         if !words.isDisjoint(with: ["FHD", "1080P"]) { return "FHD" }
         if !words.isDisjoint(with: ["HD", "720P"]) { return "HD" }

@@ -11,6 +11,8 @@ struct DrawerView: View {
                 switch drawer {
                 case .settings: SettingsPanel()
                 case .categories(let section): CategoryPanel(section: section)
+                case .manage(let section): ManagePanel(section: section)
+                case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
                 }
             }
             .frame(width: 800)
@@ -80,16 +82,138 @@ private struct CategoryPanel: View {
                         }
                         .focused($focus, equals: category.id)
                         .id(category.id)
+                        .contextMenu {
+                            if category.id != AppModel.favoritesGroup.id {
+                                Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
+                            }
+                        }
                     }
+                    PanelRow(title: section == .live ? "Hide groups and channels" : "Hide categories", icon: "eye.slash") {
+                        model.drawer = .manage(section)
+                    }
+                    .padding(.top, 16)
                 }
                 .padding(36)
             }
             .task {
-                categories = (try? await model.categories(section)) ?? []
+                categories = (try? await model.groups(section)) ?? []
                 let start = model.category[section] ?? categories.first?.id
                 scroll.scrollTo(start ?? "", anchor: .center)
                 focus = start
             }
+        }
+    }
+
+    private func hide(_ category: Category) {
+        model.setHidden(true, section, groups: [category.id])
+        categories.removeAll { $0.id == category.id }
+    }
+}
+
+/// One switch per category, and a way back for hidden channels.
+private struct ManagePanel: View {
+    let section: Catalogue
+    @Environment(AppModel.self) private var model
+    @State private var categories: [Category] = []
+
+    var body: some View {
+        let hidden = model.library.hiddenChannels
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
+                HStack(spacing: 10) {
+                    PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
+                    PanelRow(title: "Hide all", icon: "eye.slash") { model.setHidden(true, section, groups: categories.map(\.id)) }
+                }
+                ForEach(categories) { category in
+                    let off = model.library.isHidden(section, group: category.id)
+                    PanelRow(title: category.name, value: off ? "Hidden" : nil, icon: off ? "circle" : "checkmark.circle.fill") {
+                        model.setHidden(!off, section, groups: [category.id])
+                    }
+                    .opacity(off ? 0.6 : 1)
+                }
+                if section == .live, !hidden.isEmpty {
+                    PanelHeading(text: "Hidden channels")
+                    ForEach(hidden) { channel in
+                        PanelRow(title: channel.title, value: "Show", icon: "eye") { model.setHidden(false, channel: channel) }
+                    }
+                }
+                Text(section == .live
+                     ? "Hidden groups and channels also stay out of search, Home and Sports. To hide one channel, hold the click on it in the guide."
+                     : "Hidden categories also stay out of search and Home.")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Theme.faint)
+                    .padding(22)
+            }
+            .padding(36)
+        }
+        .task { categories = (try? await model.categories(section)) ?? [] }
+    }
+}
+
+/// Leagues first; opening one lists its teams.
+private struct FollowPanel: View {
+    let league: League?
+    @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
+    @State private var teams: [Team] = []
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                if let league {
+                    let whole = sports.choices.leagues.contains(league.path)
+                    PanelHeading(text: league.name)
+                    PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
+                    if !teams.isEmpty { PanelHeading(text: "Teams") }
+                    ForEach(teams) { team in
+                        TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
+                    }
+                    if league.style == .teams, teams.isEmpty {
+                        if failed {
+                            Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(60)
+                        }
+                    }
+                } else {
+                    if !sports.choices.teams.isEmpty {
+                        PanelHeading(text: "Your teams")
+                        ForEach(sports.choices.teams) { team in
+                            TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
+                        }
+                    }
+                    PanelHeading(text: "Leagues")
+                    ForEach(League.all) { item in
+                        PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
+                                 icon: "chevron.right") { model.drawer = .follow(item.path) }
+                    }
+                }
+            }
+            .padding(36)
+        }
+        .task {
+            guard let league, league.style == .teams else { return }
+            do { teams = try await sports.teams(league) } catch { failed = !Task.isCancelled }
+        }
+    }
+
+    private struct TeamRow: View {
+        let team: Team
+        let on: Bool
+        let action: () -> Void
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 20) {
+                    TeamLogo(team: team, size: 50)
+                    Text(team.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: on ? "star.fill" : "star").font(.system(size: 26))
+                }
+            }
+            .buttonStyle(RowStyle(selected: true))
         }
     }
 }
@@ -125,6 +249,11 @@ private struct SettingsPanel: View {
                 PanelRow(title: "Preview channels in the guide", value: preferences.preview ? "ON" : "OFF") {
                     model.setPreferences { $0.preview.toggle() }
                 }
+
+                PanelHeading(text: "Hide what you don't use")
+                PanelRow(title: "TV groups and channels", icon: "chevron.right") { model.drawer = .manage(.live) }
+                PanelRow(title: "Movie categories", icon: "chevron.right") { model.drawer = .manage(.movies) }
+                PanelRow(title: "Series categories", icon: "chevron.right") { model.drawer = .manage(.series) }
 
                 PanelHeading(text: "Buffer")
                 ForEach(Buffer.allCases, id: \.self) { choice in

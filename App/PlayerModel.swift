@@ -38,6 +38,8 @@ final class PlayerModel {
     @ObservationIgnored private var seeking: Task<Void, Never>?
     @ObservationIgnored private var seekTarget: Int?
     @ObservationIgnored private var attempt = 0
+    @ObservationIgnored private let backups: Bool
+    @ObservationIgnored private var tried: Set<String> = []
     @ObservationIgnored private var lastTime: Int32 = -1
     @ObservationIgnored private var lastMove = Date()
     @ObservationIgnored private var openedAt = Date()
@@ -50,6 +52,7 @@ final class PlayerModel {
     init(_ request: PlayRequest, app: AppModel) {
         queue = request.queue
         index = request.index
+        backups = request.backups
         self.app = app
         surface.backgroundColor = .black
         vlc.drawable = surface
@@ -118,6 +121,7 @@ final class PlayerModel {
 
     func tryAgain() {
         attempt = 0
+        tried = []
         begin(at: item.isLive ? nil : seconds)
     }
 
@@ -223,6 +227,10 @@ final class PlayerModel {
     private func reconnect() {
         attempt += 1
         buffering = true
+        if backups, attempt > 2 {
+            tried.insert(item.id)
+            if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }
+        }
         guard attempt <= Reconnect.maxAttempts else {
             vlc.stop()
             buffering = false

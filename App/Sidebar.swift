@@ -16,6 +16,7 @@ struct Sidebar: View {
                     row(.page(.search), "Search", "magnifyingglass") { model.page = .search }
                     row(.page(.favorites), "Favorites", "heart.fill") { model.page = .favorites }
                     row(.page(.live), "Live TV", "tv") { model.page = .live }
+                    row(.page(.sports), "Sports", "sportscourt.fill") { model.page = .sports }
                     row(.page(.series), "Series", "rectangle.stack") { model.page = .series }
                     row(.page(.movies), "Movies", "film") { model.page = .movies }
                     if model.accounts.count > 1 {

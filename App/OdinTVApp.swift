@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct OdinTVApp: App {
     @State private var model = AppModel()
+    @State private var sports = SportsModel()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(sports)
                 .preferredColorScheme(.dark)
         }
     }
@@ -31,7 +33,8 @@ struct RootView: View {
 /// Sidebar on the left, the current page beside it, and one glass panel that can slide in from the right.
 struct MainView: View {
     @Environment(AppModel.self) private var model
-    @State private var path: [Title] = []
+    @Environment(SportsModel.self) private var sports
+    @State private var path = NavigationPath()
     @FocusState private var side: Sidebar.Item?
 
     /// The guide needs the width, so there the sidebar folds to icons until it is used.
@@ -43,6 +46,7 @@ struct MainView: View {
                 page
                     .environment(\.pageInset, model.page == .live ? Theme.railInset : Theme.inset)
                     .navigationDestination(for: Title.self) { DetailView(title: $0) }
+                    .navigationDestination(for: Game.self) { GameView(opened: $0) }
             }
             .focusSection()
             .disabled(model.drawer != nil)
@@ -68,10 +72,20 @@ struct MainView: View {
         .onAppear {
             side = .page(model.page)
             model.drawer = Demo.drawer
+            if Demo.showsGame {
+                Task {
+                    await sports.loadMine()
+                    if let game = sports.mine.first { path.append(game) }
+                }
+            }
             if Demo.showsPlayer, let item = Demo.playerItem { model.play(item) }
         }
-        .onChange(of: model.page) { _, _ in path = [] }
-        .onChange(of: model.drawer) { closed, now in if now == nil, closed == .settings { side = .settings } }
+        .onChange(of: model.page) { _, _ in path = NavigationPath() }
+        .onChange(of: model.drawer) { closed, now in
+            guard now == nil else { return }
+            if closed == .settings { side = .settings }
+            model.applyHiding()
+        }
         .task(id: model.account?.id) {
             await model.refreshInfo()
             while !Task.isCancelled {
@@ -83,7 +97,11 @@ struct MainView: View {
 
     /// Back closes the panel, then returns to the sidebar, then leaves the app. Details pages close themselves.
     private var back: (() -> Void)? {
-        if model.drawer != nil { return { model.drawer = nil } }
+        switch model.drawer {
+        case .follow(.some)?: return { model.drawer = .follow(nil) }
+        case .some: return { model.drawer = nil }
+        case nil: break
+        }
         if !path.isEmpty || side != nil { return nil }
         return { side = .page(model.page) }
     }
@@ -94,6 +112,7 @@ struct MainView: View {
         case .search: SearchView()
         case .favorites: FavoritesView()
         case .live: GuideView()
+        case .sports: SportsView()
         case .series: BrowseView(section: .series).id(Catalogue.series)
         case .movies: BrowseView(section: .movies).id(Catalogue.movies)
         }

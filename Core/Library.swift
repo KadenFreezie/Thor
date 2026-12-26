@@ -14,6 +14,39 @@ struct Library: Codable, Equatable {
     private(set) var favourites: [Playable] = []
     private(set) var recentChannels: [Playable] = []
     private(set) var resume: [ResumePoint] = []
+    /// Hidden categories, as "live|12": the same number means different things for channels and movies.
+    private(set) var hiddenGroups: Set<String> = []
+    private(set) var hiddenChannels: [Playable] = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        // Each part on its own, so one from an older version never costs the rest.
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        favourites = (try? c.decode([Playable].self, forKey: .favourites)) ?? []
+        recentChannels = (try? c.decode([Playable].self, forKey: .recentChannels)) ?? []
+        resume = (try? c.decode([ResumePoint].self, forKey: .resume)) ?? []
+        hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
+        hiddenChannels = (try? c.decode([Playable].self, forKey: .hiddenChannels)) ?? []
+    }
+
+    static func groupKey(_ section: Catalogue, _ id: String) -> String { "\(section.rawValue)|\(id)" }
+
+    func isHidden(_ section: Catalogue, group: String?) -> Bool {
+        group.map { hiddenGroups.contains(Self.groupKey(section, $0)) } ?? false
+    }
+
+    func isHidden(channel: Playable) -> Bool { hiddenChannels.contains { $0.id == channel.id } }
+
+    mutating func setHidden(_ hidden: Bool, _ section: Catalogue, groups: [String]) {
+        let keys = groups.map { Self.groupKey(section, $0) }
+        if hidden { hiddenGroups.formUnion(keys) } else { hiddenGroups.subtract(keys) }
+    }
+
+    mutating func setHidden(_ hidden: Bool, channel: Playable) {
+        hiddenChannels.removeAll { $0.id == channel.id }
+        if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
+    }
 
     func isFavourite(_ item: Playable) -> Bool { favourites.contains { $0.id == item.id } }
 

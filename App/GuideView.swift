@@ -63,6 +63,10 @@ struct GuideView: View {
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
         .onDisappear { preview.stop() }
+        .onChange(of: model.library.favourites) { _, now in
+            guard groupID == AppModel.favoritesGroup.id else { return }
+            channels = now.filter(\.isLive)
+        }
     }
 
     private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.addingPlaylist }
@@ -170,7 +174,7 @@ struct GuideView: View {
             if loading {
                 ProgressView().padding(.top, 220)
             } else if channels.isEmpty {
-                Text("No channels in this group").font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
+                Text(groupID == AppModel.favoritesGroup.id ? "Hold the click on a channel to add it here" : "No channels in this group").font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
             }
             ruler(from: from, now: now)
         }
@@ -226,7 +230,10 @@ struct GuideView: View {
                     Button { watch(channel) } label: { CellLabel(cell: block, known: schedule[channel.id] != nil, now: now) }
                         .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
                         .focused($focus, equals: .cell(channel.id, block.start))
-                        .contextMenu { FavouriteButton(item: channel) }
+                        .contextMenu {
+                            FavouriteButton(item: channel)
+                            Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") }
+                        }
                         .padding(.trailing, 8)
                         .frame(width: width, height: rowHeight)
                 }
@@ -299,6 +306,12 @@ struct GuideView: View {
         cell = (schedule[channel.id] ?? []).first { $0.isOn(at: now) }.map { GuideCell(start: $0.start, end: $0.end, programme: $0) }
     }
 
+    private func hide(_ channel: Playable) {
+        model.setHidden(true, channel: channel)
+        channels.removeAll { $0.id == channel.id }
+        if shown?.id == channel.id { shown = channels.first; cell = nil }
+    }
+
     private func watch(_ channel: Playable) {
         guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
         preview.stop()
@@ -307,14 +320,16 @@ struct GuideView: View {
 
     // MARK: Loading
 
+    private var groupID: String? { model.category[.live] ?? groups.first?.id }
+
     private var groupName: String {
-        groups.first { $0.id == model.category[.live] }?.name ?? groups.first?.name ?? "Channels"
+        groups.first { $0.id == groupID }?.name ?? "Channels"
     }
 
     private func start() async {
         error = nil
         do {
-            groups = try await model.categories(.live)
+            groups = try await model.groups(.live)
             schedule = [:]
             await loadChannels()
         } catch is CancellationError {
@@ -322,7 +337,7 @@ struct GuideView: View {
     }
 
     private func loadChannels() async {
-        guard let group = model.category[.live] ?? groups.first?.id else { loading = groups.isEmpty && error == nil; return }
+        guard let group = groupID else { loading = groups.isEmpty && error == nil; return }
         loading = true
         channels = []
         let list = (try? await model.channels(group)) ?? []

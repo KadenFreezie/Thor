@@ -1,0 +1,126 @@
+import SwiftUI
+
+/// One game: score, your channels that carry it, and the scoring by period.
+struct GameView: View {
+    let opened: Game
+    @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
+    @State private var matches: [ChannelMatch] = []
+    @State private var searched = false
+
+    private var game: Game { sports.latest(opened) }
+
+    var body: some View {
+        let game = self.game
+        ZStack {
+            SportsGlow(game: game)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 36) {
+                    VStack(spacing: 34) {
+                        Matchup(game: game, logo: 190)
+                        actions(game)
+                    }
+                    .padding(46)
+                    .frame(maxWidth: .infinity)
+                    .glassPanel(radius: 50)
+                    HStack(alignment: .top, spacing: 36) {
+                        channels.frame(maxWidth: .infinity)
+                        facts(game).frame(width: 620)
+                    }
+                }
+                .padding(.horizontal, 110)
+                .padding(.vertical, 64)
+            }
+            .ignoresSafeArea()
+        }
+        .task(id: model.guideVersion) {
+            matches = await model.channels(for: opened)
+            searched = true
+        }
+        .task {
+            while !Task.isCancelled {
+                await sports.load(day: opened.start)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    private func actions(_ game: Game) -> some View {
+        HStack(spacing: 20) {
+            if let best = matches.first, game.state != .final { WatchButton(game: game, matches: matches, best: best) }
+            ForEach(game.sides, id: \.team.id) { side in
+                let on = sports.choices.follows(side.team)
+                Button { sports.edit { $0.toggle(side.team) } } label: {
+                    Label(on ? "Following \(side.team.short)" : "Follow \(side.team.short)", systemImage: on ? "star.fill" : "star")
+                }
+                .buttonStyle(PillStyle())
+            }
+        }
+        .focusSection()
+    }
+
+    private var channels: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20).padding(.bottom, 10)
+            if matches.isEmpty {
+                Text(searched ? "None of your channels lists this game." : "Looking through your channels…")
+                    .font(.system(size: 26))
+                    .foregroundStyle(Theme.secondary)
+                    .padding(20)
+            }
+            ForEach(matches) { match in
+                Button { model.watch(matches, from: match) } label: {
+                    HStack(spacing: 20) {
+                        ChannelLogo(item: match.channel)
+                        Text(match.channel.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(match.certainty == .showing ? "Showing it" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
+                    }
+                }
+                .buttonStyle(RowStyle())
+            }
+        }
+        .padding(26)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassPanel()
+        .focusSection()
+    }
+
+    private func facts(_ game: Game) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            let columns = game.sides.map(\.periods.count).max() ?? 0
+            if columns > 0, columns <= 12, !sports.choices.hideScores {
+                Text("Scoring").font(.system(size: 32, weight: .bold))
+                ForEach(game.sides, id: \.team.id) { side in
+                    HStack(spacing: 0) {
+                        TeamLogo(team: side.team, size: 44)
+                        Spacer(minLength: 14)
+                        ForEach(0..<columns, id: \.self) { i in
+                            Text(i < side.periods.count ? side.periods[i] : "-").frame(width: min(64, 420 / CGFloat(columns)))
+                        }
+                        Text(side.score ?? "-").fontWeight(.heavy).frame(width: 80)
+                    }
+                    .font(.system(size: 26, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                }
+                Divider().overlay(Theme.hairline)
+            }
+            line("Starts", game.start.formatted(date: .abbreviated, time: .shortened))
+            if !game.networks.isEmpty { line("Networks", game.networks.joined(separator: ", ")) }
+            if let venue = game.venue { line("Where", venue) }
+            if let note = game.note, !game.sides.isEmpty { line("About", note) }
+        }
+        .padding(34)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassPanel()
+    }
+
+    private func line(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.faint)
+            Text(value).font(.system(size: 26, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

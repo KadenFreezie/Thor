@@ -94,6 +94,8 @@ struct Playable: Codable, Identifiable, Hashable {
     var rating: String?
     /// The channel's name in guide files.
     var guideID: String?
+    /// The provider's category.
+    var group: String?
 
     var id: String { "\(kind.rawValue)-\(streamID)" }
     var isLive: Bool { kind == .live }
@@ -108,7 +110,7 @@ struct LiveRow: Decodable {
         }
         playable = Playable(kind: .live, streamID: id, title: c.string("name") ?? "Channel \(id)",
                             subtitle: nil, art: c.string("stream_icon"), fileExtension: "ts", rating: nil,
-                            guideID: c.string("epg_channel_id"))
+                            guideID: c.string("epg_channel_id"), group: c.string("category_id"))
     }
 }
 
@@ -122,7 +124,7 @@ struct MovieRow: Decodable {
         playable = Playable(kind: .movie, streamID: id, title: c.string("name", "title") ?? "Movie \(id)",
                             subtitle: nil, art: c.string("stream_icon", "cover"),
                             fileExtension: c.string("container_extension") ?? "mp4",
-                            rating: c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil })
+                            rating: c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }, group: c.string("category_id"))
     }
 }
 
@@ -133,7 +135,10 @@ struct Series: Decodable, Identifiable, Hashable {
     let plot: String?
     let rating: String?
 
-    init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil) {
+    let group: String?
+
+    init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil, group: String? = nil) {
+        self.group = group
         self.id = id
         self.title = title
         self.art = art
@@ -150,6 +155,7 @@ struct Series: Decodable, Identifiable, Hashable {
         title = c.string("name", "title") ?? "Series \(id)"
         art = c.string("cover", "stream_icon")
         plot = c.string("plot")
+        group = c.string("category_id")
         rating = c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }
     }
 }
