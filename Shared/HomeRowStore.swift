@@ -10,6 +10,8 @@ struct HomeRow: Codable, Equatable {
         let link: String
         /// Not worth showing after this, as with a game that is over.
         var until: Date?
+        /// The name of its card, where there is a shared folder to keep cards in.
+        var file: String?
     }
 
     struct Section: Codable, Equatable {
@@ -18,6 +20,7 @@ struct HomeRow: Codable, Equatable {
     }
 
     var sections: [Section] = []
+    var count: Int { sections.map(\.items.count).reduce(0, +) }
 
     func current(at now: Date) -> HomeRow {
         HomeRow(sections: sections.map { s in Section(title: s.title, items: s.items.filter { $0.until.map { $0 > now } ?? true }) }.filter { !$0.items.isEmpty })
@@ -25,30 +28,122 @@ struct HomeRow: Codable, Equatable {
 }
 
 /// Passes the row from the app to its home screen extension, which runs on its own and can't see the app's files.
-/// They share a corner of the keychain: unlike a shared folder, nearly every signing certificate allows that.
+/// Two ways lead there, and certificates differ in which they allow: a shared folder, and a shared corner of the keychain.
 enum HomeRowStore {
     private static let service = "ThorHomeRow"
     private static let shared = "com.kadenfreezie.odintv.shared"
 
-    /// Returns false when the certificate doesn't let the two share anything.
-    static func save(_ row: HomeRow, pictures: [String: Data]) -> Bool {
-        guard let group, let list = try? JSONEncoder().encode(row) else { return false }
-        let old: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                  kSecAttrAccessGroup as String: group]
-        SecItemDelete(old as CFDictionary)
-        guard add(list, "list", group) else { return false }
-        for (id, picture) in pictures { _ = add(picture, "picture|\(id)", group) }
-        return true
+    /// The ways that worked, such as "folder and keychain". Nil when none did.
+    static func save(_ row: HomeRow, pictures: [String: Data]) -> String? {
+        var ways: [String] = []
+        if let folder {
+            var row = row
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for s in row.sections.indices {
+                for i in row.sections[s].items.indices {
+                    guard let picture = pictures[row.sections[s].items[i].id] else { continue }
+                    // Named after what is in it, because the home screen remembers pictures by their address.
+                    let name = "card-\(s)-\(i)-\(picture.reduce(UInt32(5381)) { $0 &* 33 &+ UInt32($1) }).jpg"
+                    if (try? picture.write(to: folder.appendingPathComponent(name))) != nil { row.sections[s].items[i].file = name }
+                }
+            }
+            if let list = try? JSONEncoder().encode(row), (try? list.write(to: folder.appendingPathComponent("row.json"))) != nil { ways.append("folder") }
+            clean(folder, keeping: row)
+        }
+        if let group, let list = try? JSONEncoder().encode(row) {
+            for name in ["list"] + pictures.keys.map({ "picture|\($0)" }) + oldNames() { remove(name, group) }
+            if add(list, "list", group) == errSecSuccess {
+                ways.append("keychain")
+                for (id, picture) in pictures { _ = add(picture, "picture|\(id)", group) }
+                UserDefaults.standard.set(Array(pictures.keys), forKey: "homeRowPictures")
+            }
+        }
+        return ways.isEmpty ? nil : ways.joined(separator: " and ")
     }
 
-    static func load() -> HomeRow? { read("list").flatMap { try? JSONDecoder().decode(HomeRow.self, from: $0) } }
-    static func picture(_ id: String) -> Data? { read("picture|\(id)") }
+    static func load() -> HomeRow? {
+        let data = folder.flatMap { try? Data(contentsOf: $0.appendingPathComponent("row.json")) } ?? read("list")
+        return data.flatMap { try? JSONDecoder().decode(HomeRow.self, from: $0) }
+    }
 
-    private static func add(_ data: Data, _ name: String, _ group: String) -> Bool {
+    /// A card's address: in the shared folder, or copied out of the keychain.
+    static func picture(_ item: HomeRow.Item) -> URL? {
+        if let folder, let name = item.file {
+            let file = folder.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: file.path) { return file }
+        }
+        guard let data = read("picture|\(item.id)"), let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let file = caches.appendingPathComponent("card-\(data.reduce(UInt32(5381)) { $0 &* 33 &+ UInt32($1) }).jpg")
+        if FileManager.default.fileExists(atPath: file.path) || (try? data.write(to: file)) != nil { return file }
+        return nil
+    }
+
+    // MARK: Signs of life
+
+    /// Left by the extension each time the home screen asks for the row, and read by the app's settings.
+    static func report(_ text: String) {
+        let line = Data("\(Int(Date().timeIntervalSince1970))|\(text)".utf8)
+        if let folder {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? line.write(to: folder.appendingPathComponent("seen.txt"))
+        }
+        if let group { remove("seen", group); _ = add(line, "seen", group) }
+    }
+
+    static func lastReport() -> (at: Date, text: String)? {
+        let all = [folder.flatMap { try? Data(contentsOf: $0.appendingPathComponent("seen.txt")) }, read("seen")].compactMap { $0 }
+            .compactMap { data -> (at: Date, text: String)? in
+                let parts = String(decoding: data, as: UTF8.self).split(separator: "|", maxSplits: 1)
+                guard parts.count == 2, let time = Double(parts[0]) else { return nil }
+                return (Date(timeIntervalSince1970: time), String(parts[1]))
+            }
+        return all.max { $0.at < $1.at }
+    }
+
+    // MARK: Shared folder
+
+    /// Sideloading tools give the app whatever folders the certificate names, so look those up rather than expect our own.
+    private static let folder: URL? = {
+        guard let file = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let data = try? Data(contentsOf: file) else { return nil }
+        for name in groups(inProfile: data) {
+            if let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) {
+                // The only part of it that a real Apple TV lets anyone write to.
+                return root.appendingPathComponent("Library/Caches/ThorHomeRow", isDirectory: true)
+            }
+        }
+        return nil
+    }()
+
+    static func groups(inProfile data: Data) -> [String] {
+        guard let from = data.range(of: Data("<?xml".utf8)), let to = data.range(of: Data("</plist>".utf8), in: from.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: from.lowerBound..<to.upperBound), options: [], format: nil),
+              let rights = (plist as? [String: Any])?["Entitlements"] as? [String: Any] else { return [] }
+        return (rights["com.apple.security.application-groups"] as? [String] ?? []).sorted()
+    }
+
+    private static func clean(_ folder: URL, keeping row: HomeRow) {
+        let used = Set(row.sections.flatMap { $0.items.compactMap(\.file) })
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where file.pathExtension == "jpg" && !used.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    // MARK: Keychain
+
+    private static func oldNames() -> [String] {
+        (UserDefaults.standard.stringArray(forKey: "homeRowPictures") ?? []).map { "picture|\($0)" }
+    }
+
+    private static func remove(_ name: String, _ group: String) {
+        let old: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                  kSecAttrAccount as String: name, kSecAttrAccessGroup as String: group]
+        SecItemDelete(old as CFDictionary)
+    }
+
+    private static func add(_ data: Data, _ name: String, _ group: String) -> OSStatus {
         let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name,
                                    kSecAttrAccessGroup as String: group, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
                                    kSecValueData as String: data]
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(item as CFDictionary, nil)
     }
 
     /// Without naming a group, the search covers every one this program may read.

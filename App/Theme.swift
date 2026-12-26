@@ -127,9 +127,15 @@ struct CardStyle: ButtonStyle {
 private struct CardFocusedKey: EnvironmentKey { static let defaultValue = false }
 
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
+private struct RowRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 20 }
 private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    /// How round the rows of a list are.
+    var rowRadius: CGFloat {
+        get { self[RowRadiusKey.self] }
+        set { self[RowRadiusKey.self] = newValue }
+    }
     var menuOpen: Bool {
         get { self[MenuOpenKey.self] }
         set { self[MenuOpenKey.self] = newValue }
@@ -172,14 +178,15 @@ struct RowStyle: ButtonStyle {
     private struct Row: View {
         let configuration: Configuration
         let selected: Bool
+        @Environment(\.rowRadius) private var radius
         @Environment(\.isFocused) private var focused
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .environment(\.cardFocused, focused)
                 .foregroundStyle(focused ? Color.black : Color.white)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, radius > 30 ? 34 : 22)
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                 .background(focused ? Color.white : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)

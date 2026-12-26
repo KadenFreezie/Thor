@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Open while it has the highlight, folded to icons the rest of the time.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), settings, profile, exit }
+    enum Item: Hashable { case page(Page), playlist(String), profile, exit }
 
     var focus: FocusState<Item?>.Binding
     let compact: Bool
@@ -48,7 +48,7 @@ struct Sidebar: View {
                         }
                     }
                     separator
-                    row(.settings, "Settings", "gearshape") { model.guarded { model.drawer = .settings } }
+                    row(.page(.settings), "Settings", "gearshape") { model.guarded { open(.settings) } }
                     Button { model.choosingProfile = true } label: {
                         HStack(spacing: 20) {
                             Face(profile: model.profile, size: 40)

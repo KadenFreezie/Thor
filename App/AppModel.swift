@@ -21,11 +21,10 @@ struct GuideTarget: Equatable {
     var start: Date?
 }
 
-enum Page: String { case home, live, sports, favorites, search, movies, series }
+enum Page: String { case home, live, sports, favorites, search, movies, series, settings }
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
-    case settings
     case categories(Catalogue)
     /// Choosing which categories, and which channels, are shown at all.
     case manage(Catalogue)
@@ -33,7 +32,6 @@ enum Drawer: Equatable {
     case arrange(Catalogue, Category?)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
-    case about
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -130,8 +128,9 @@ final class AppModel {
     @ObservationIgnored private var unlocked = false
     /// Something picked on the home screen, waiting for the app to be ready for it.
     var link: URL?
-    /// False when the signing certificate keeps the home screen row from working. Nil until tried.
-    var homeRowWorks: Bool?
+    /// How the home screen row reaches its extension: nil until tried, empty when the certificate allows no way.
+    var homeRowWay: String?
+    var homeRowCount = 0
 
     struct PinAsk { let then: () -> Void }
     var profile: Profile { household.active }

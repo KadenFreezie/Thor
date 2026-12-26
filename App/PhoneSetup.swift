@@ -11,6 +11,8 @@ final class PhoneSetup {
     private(set) var failed = false
     /// Counts what the phone has done, so the screen can answer.
     private(set) var changes = 0
+    /// What is going on, for the TV's screen.
+    private(set) var note: String?
 
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var word = ""
@@ -20,12 +22,14 @@ final class PhoneSetup {
     func appear(_ model: AppModel) {
         self.model = model
         screens += 1
+        UIApplication.shared.isIdleTimerDisabled = true // The screen saver would take the code away.
         if Demo.isOn { address = "http://192.168.1.20:8080/demo/" } else if listener == nil { start() }
     }
 
     /// Lingers a little: after a login the profiles screen follows, and the phone keeps its page.
     func disappear() {
         screens -= 1
+        if screens <= 0 { UIApplication.shared.isIdleTimerDisabled = false; note = nil }
         Task {
             try? await Task.sleep(for: .seconds(8))
             if screens <= 0 { stop() }
@@ -79,7 +83,9 @@ final class PhoneSetup {
                 guard let self, error == nil, let data, !data.isEmpty else { connection.cancel(); return }
                 var inbox = inbox
                 switch inbox.add(data) {
-                case .waiting: if ended { connection.cancel() } else { self.listen(to: connection, inbox) }
+                case .waiting:
+                    if let part = inbox.progress { self.note = "Receiving a picture, \(Int(part * 100))%" }
+                    if ended { connection.cancel(); self.note = nil } else { self.listen(to: connection, inbox) }
                 case .refused(let code): self.send(.problem("That can't be sent here.", code: code), on: connection)
                 case .ready(let request): Task { self.send(await self.answer(request), on: connection) }
                 }
@@ -138,10 +144,15 @@ final class PhoneSetup {
             return .json(await state(model).merging(["saved": id]) { $1 })
         case ("POST", "photo"):
             let body = request.body
-            guard let id = request.query["id"], let ready = await Task.detached(priority: .userInitiated, operation: { ProfilePhoto.convert(body) }).value else {
-                return .problem("The TV can't read that picture. Try another one.")
+            guard let id = request.query["id"], model.household.profiles.contains(where: { $0.id == id }) else { return .problem("That profile is gone. Scan the code again.") }
+            note = "Converting the picture"
+            guard let ready = await Task.detached(priority: .userInitiated, operation: { ProfilePhoto.convert(body) }).value else {
+                let what = "\(request.type.isEmpty ? "unknown type" : request.type), \(body.count / 1024) KB"
+                note = "That picture couldn't be read (\(what))"
+                return .problem("The TV can't read that picture (\(what)). Try another one.")
             }
             model.setPhoto(ready, for: id)
+            note = ready.strip == nil ? "Photo saved" : "Moving photo saved"
             changes += 1
             return .json(await state(model))
         case ("POST", "delete"):

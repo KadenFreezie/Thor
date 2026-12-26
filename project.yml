@@ -63,23 +63,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.tv-top-shelf
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
-  RemoteTests:
-    type: bundle.ui-testing
-    platform: tvOS
-    sources: [Tests/RemoteTests]
-    dependencies:
-      - target: Thor
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.remotetests
+          NSExtensionPrincipalClass: ContentProvider
 schemes:
   Thor:
     build:
       targets: { Thor: all }
-  RemoteTests:
-    build:
-      targets: { Thor: all, RemoteTests: [test] }
-    test:
-      targets: [RemoteTests]

@@ -32,9 +32,11 @@ button:disabled { opacity:.5; }
 .face { width:84px; height:84px; border-radius:50%; display:grid; place-items:center; font-size:34px; font-weight:800; background-size:cover; background-position:center; overflow:hidden; border:1px solid var(--line); }
 .face.add { background:none; border:2px dashed var(--line); font-weight:300; }
 .face img { width:100%; height:100%; object-fit:cover; display:block; }
-.photo { display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:18px; cursor:pointer; border-radius:20px; color:#fff; font-weight:600; }
+.photo { position:relative; display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:18px; cursor:pointer; border-radius:20px; color:#fff; font-weight:600; }
 .photo .face { width:132px; height:132px; font-size:54px; }
-.photo input, .switch input { position:absolute; opacity:0; width:1px; height:1px; }
+/* The real file button lies over the whole picture, unseen: Safari ignores taps passed on to a hidden one. */
+.photo input { position:absolute; inset:0; width:100%; height:100%; opacity:0.011; font-size:80px; cursor:pointer; z-index:2; }
+.switch input { position:absolute; opacity:0; width:1px; height:1px; }
 .bar { width:132px; height:4px; border-radius:4px; background:var(--line); overflow:hidden; }
 .bar i { display:block; height:100%; width:0; background:#fff; transition:width .2s; }
 .colors { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 18px; padding:0; border:0; }
@@ -87,12 +89,12 @@ button:disabled { opacity:.5; }
 
   <form class="card" id="edit" hidden>
     <h2 id="editTitle"></h2>
-    <label class="photo">
+    <div class="photo">
       <span class="face" id="face"></span>
       <span id="photoText">Choose a photo or GIF</span>
       <span class="bar" hidden><i></i></span>
-      <input type="file" id="file" accept="image/*">
-    </label>
+      <input type="file" id="file" accept="image/*,.gif,.heic,.webp" aria-label="Choose a photo or GIF">
+    </div>
     <label class="field">Name<input type="text" id="name" maxlength="20" autocomplete="off"></label>
     <fieldset class="colors" aria-label="Color"></fieldset>
     <label class="switch"><span><b>Kids profile</b><small>Only shows the groups you pick below</small></span><input type="checkbox" id="kids"><i></i></label>
@@ -221,16 +223,20 @@ function mark() {
 
 /** Photos are cut square and made small here, whatever their format. Animations go to the TV whole. */
 async function prepare(file) {
-  const moving = /^image\/(gif|webp|apng)$/.test(file.type) || /\.(gif|webp|apng)$/i.test(file.name);
+  if (file.size > 24 * 1024 * 1024) throw new Error("That file is over 24 MB. Try a smaller one.");
+  // Read it now: the phone may withdraw its access to the original later.
+  let bytes;
+  try { bytes = await file.arrayBuffer(); } catch { throw new Error("The phone didn't hand over that picture. Pick it again."); }
+  const head = new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)), text = String.fromCharCode(...head);
+  const moving = text.startsWith("GIF8") || text.slice(8, 12) === "WEBP" || /apng/i.test(file.type);
+  const whole = new Blob([bytes], { type: file.type || "application/octet-stream" });
   if (moving) {
-    if (file.size > 24 * 1024 * 1024) throw new Error("That GIF is over 24 MB. Try a shorter one.");
-    return { blob: file, preview: URL.createObjectURL(file), moving };
+    return { blob: whole, preview: URL.createObjectURL(whole), moving };
   }
-  const img = new Image(), url = URL.createObjectURL(file);
-  try {
-    img.src = url;
-    await img.decode();
-  } catch { throw new Error("This phone can't open that picture. Try another one."); }
+  const img = new Image(), url = URL.createObjectURL(whole);
+  const opened = await new Promise(done => { img.onload = () => done(img.naturalWidth > 0); img.onerror = () => done(false); img.src = url; });
+  // The TV reads more formats than some browsers do, so let it try.
+  if (!opened) return { blob: whole, preview: null };
   const side = Math.min(img.naturalWidth, img.naturalHeight), canvas = document.createElement("canvas");
   canvas.width = canvas.height = 480;
   const pen = canvas.getContext("2d");
@@ -241,15 +247,36 @@ async function prepare(file) {
   pen.drawImage(img, (img.naturalWidth - side) / 2, top, side, side, 0, 0, 480, 480);
   URL.revokeObjectURL(url);
   const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.88));
-  return { blob, preview: URL.createObjectURL(blob) };
+  return blob ? { blob, preview: URL.createObjectURL(blob) } : { blob: whole, preview: null };
 }
 
 $("#file").onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
-  say($("#edit"), "");
-  try { photo = await prepare(file); mark(); } catch (problem) { say($("#edit"), problem.message, true); }
+  e.target.value = "";
+  say($("#edit"), "Opening the picture…");
+  try { photo = await prepare(file); mark(); } catch (problem) { return say($("#edit"), problem.message, true); }
+  // An existing profile gets its photo right away. A new one gets it with the rest.
+  if (!editing.id) return say($("#edit"), "Picture ready. Tap Save to add the profile.");
+  busy($("#edit"), async () => {
+    await sendPhoto(editing.id);
+    editing = { ...state.profiles.find(p => p.id === editing.id) };
+    $("#photoText").textContent = "Change the photo or GIF";
+    say($("#edit"), "Photo saved. It's on the TV now.");
+  });
 };
+
+async function sendPhoto(id) {
+  const bar = $(".bar"), sent = photo;
+  bar.hidden = false;
+  try {
+    state = await ask("photo?id=" + encodeURIComponent(id), sent.blob, part => {
+      bar.firstElementChild.style.width = part * 100 + "%";
+      say($("#edit"), part < 1 ? "Sending… " + Math.round(part * 100) + "%" : sent.moving ? "Converting it for the TV…" : "Saving…");
+    });
+    photo = null;
+  } finally { bar.hidden = true; bar.firstElementChild.style.width = 0; }
+}
 $("#name").oninput = $("#kids").onchange = mark;
 $("#find").oninput = e => {
   const word = e.target.value.toLowerCase();
@@ -276,24 +303,16 @@ $("#login").onsubmit = e => {
 
 $("#edit").onsubmit = e => {
   e.preventDefault();
-  const form = $("#edit"), bar = $(".bar");
+  const form = $("#edit");
   busy(form, async () => {
     if (!$("#name").value.trim()) throw new Error("Give the profile a name.");
     const kids = $("#kids").checked;
     say(form, "Saving…");
-    let next = await ask("profile", { id: editing.id, name: $("#name").value, color, kids,
+    const next = await ask("profile", { id: editing.id, name: $("#name").value, color, kids,
       groups: kids ? [...document.querySelectorAll(".groups input:checked")].map(c => c.value) : null });
     editing.id = next.saved;
-    if (photo) {
-      bar.hidden = false;
-      try {
-        next = await ask("photo?id=" + encodeURIComponent(next.saved), photo.blob, part => {
-          bar.firstElementChild.style.width = part * 100 + "%";
-          if (part >= 1) say(form, photo.moving ? "Converting it for the TV…" : "Saving…");
-        });
-      } finally { bar.hidden = true; bar.firstElementChild.style.width = 0; }
-    }
     state = next;
+    if (photo) await sendPhoto(editing.id);
     home();
   });
 };

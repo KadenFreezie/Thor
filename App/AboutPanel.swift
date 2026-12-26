@@ -23,22 +23,3 @@ struct MakerFace: View {
         }
     }
 }
-
-struct AboutPanel: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            MakerFace(size: 190).padding(.bottom, 14)
-            Text("Kaden Ward").font(.system(size: 48, weight: .bold))
-            Text("Made Thor, for live TV and sports on Apple TV").font(.system(size: 26)).foregroundStyle(Theme.secondary)
-            Button("Done") { model.drawer = .settings }.buttonStyle(PillStyle()).padding(.top, 36)
-            Spacer()
-            Text("Thor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")\nPlayback by VLCKit, © VideoLAN, LGPL 2.1")
-                .font(.system(size: 20)).foregroundStyle(Theme.faint).multilineTextAlignment(.center)
-        }
-        .padding(48)
-        .frame(maxWidth: .infinity)
-    }
-}

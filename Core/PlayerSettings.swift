@@ -121,7 +121,7 @@ struct PlayerSettings: Codable, Equatable {
 /// The bar of live scores over the picture.
 enum ScoresBar: String, Codable, CaseIterable {
     case off, controls, always
-    var name: String { self == .off ? "OFF" : self == .controls ? "WITH CONTROLS" : "ALWAYS" }
+    var title: String { self == .off ? "Never" : self == .controls ? "With the controls" : "Always" }
 }
 
 /// What a stream is made of, in words.

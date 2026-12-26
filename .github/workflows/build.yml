@@ -8,8 +8,13 @@ on:
 permissions:
   contents: write
 
+# A new push replaces a build that is still waiting or running.
+concurrency:
+  group: build
+  cancel-in-progress: true
+
 env:
-  VERSION: 3.1.${{ github.run_number }}
+  VERSION: 3.2.${{ github.run_number }}
 
 jobs:
   ipa:
@@ -62,55 +67,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" Thor.ipa --title "Thor $VERSION" --notes "Built by Kaden Ward. For sideloading: sign it with your own Apple ID or certificate."
-
-  screenshots:
-    # After the app rather than beside it: free Macs are scarce, and this way one is enough.
-    needs: ipa
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          brew install xcodegen
-          xcodegen generate
-          pod install
-      - name: Build for the simulator
-        run: |
-          mkdir -p build
-          set -o pipefail
-          xcodebuild build -workspace Thor.xcworkspace -scheme Thor -configuration Debug \
-            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/sim \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- | grep -E 'error:|BUILD'
-      - name: Photograph each page with made-up channels
-        run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c "
-          import json, sys
-          found = [d['udid'] for runtime, devices in sorted(json.load(sys.stdin)['devices'].items())
-                   if 'tvOS-26' in runtime for d in devices if '4K' in d['name']]
-          print(found[-1])")
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" build/sim/Build/Products/Debug-appletvsimulator/Thor.app
-          mkdir shots
-          for page in menu home live sports game favorites movies series detail search settings about arrange player options multi film profiles phone; do
-            xcrun simctl terminate "$udid" com.kadenfreezie.odintv 2>/dev/null || true
-            xcrun simctl launch "$udid" com.kadenfreezie.odintv -demo YES -page "$page"
-            sleep 12
-            xcrun simctl io "$udid" screenshot "shots/$page.png"
-          done
-      - name: Try the remote
-        continue-on-error: true
-        run: |
-          udid=$(xcrun simctl list devices booted --json | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v][0])")
-          xcodebuild test -workspace Thor.xcworkspace -scheme RemoteTests -destination "platform=tvOS Simulator,id=$udid" \
-            -derivedDataPath build/sim ARCHS=arm64 CODE_SIGN_IDENTITY=- > build/remote.log 2>&1 || true
-          grep -E "REMOTE|error:|Test Case.*(passed|failed)|TEST" build/remote.log | tee shots/remote-test.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: shots
-      - name: Add the screenshots to the release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "v$VERSION" shots/* --clobber

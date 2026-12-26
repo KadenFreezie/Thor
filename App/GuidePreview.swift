@@ -1,7 +1,8 @@
 import SwiftUI
+import AVFoundation
 import TVVLCKit
 
-/// The small silent picture in the guide's corner.
+/// The small picture in the guide's corner.
 @MainActor @Observable
 final class GuidePreview {
     let surface = UIView()
@@ -22,7 +23,13 @@ final class GuidePreview {
         guard let url = app.streamURL(item, attempt: 0) else { return }
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=1000")
-        media.addOption(":no-audio")
+        if app.preferences.previewSound {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if let codes = app.preferences.player.language.codes { media.addOption(":audio-language=\(codes)") }
+        } else {
+            media.addOption(":no-audio")
+        }
         vlc.drawable = surface
         vlc.media = media
         vlc.play()

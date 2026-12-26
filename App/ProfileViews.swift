@@ -65,7 +65,7 @@ struct PhoneSetupScreen: View {
                 VStack(spacing: 34) {
                     PhoneCode(size: 440)
                     Text("Point your phone's camera at the code").font(.system(size: 32, weight: .semibold))
-                    Text("Your phone has to be on the same Wi-Fi.").font(.system(size: 25)).foregroundStyle(Theme.secondary)
+                    Text(phone.note ?? "Your phone has to be on the same Wi-Fi.").font(.system(size: 25)).foregroundStyle(Theme.secondary)
                     if phone.failed { Button("Try again") { phone.restart() }.buttonStyle(PillStyle()) }
                 }
                 .frame(width: 640)

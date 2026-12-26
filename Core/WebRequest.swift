@@ -22,6 +22,12 @@ struct WebInbox {
     private var data = Data()
     private var head: (method: String, target: String, type: String, length: Int, start: Int)?
 
+    /// How much of a large body has arrived, from 0 to 1. Nil for small ones.
+    var progress: Double? {
+        guard let head, head.length > 100_000 else { return nil }
+        return min(1, Double(max(0, data.count - head.start)) / Double(head.length))
+    }
+
     mutating func add(_ more: Data) -> Progress {
         data.append(more)
         if head == nil {

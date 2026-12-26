@@ -13,10 +13,12 @@ enum ProfilePhoto {
     }
 
     static func convert(_ data: Data) -> Ready? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        // The phone already sends photos small and square. If anything below fails, that one will do as it is.
+        let asSent = data.count < 200_000 && data.prefix(2) == Data([0xFF, 0xD8]) ? Ready(still: data) : nil
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return asSent }
         let count = min(CGImageSourceGetCount(source), 2000)
         guard count > 0, let first = square(source, 0),
-              let still = jpeg(CGSize(width: side, height: side), 0.82, { first.draw(in: $0) }) else { return nil }
+              let still = jpeg(CGSize(width: side, height: side), 0.82, { first.draw(in: $0) }) else { return asSent }
         guard count > 1 else { return Ready(still: still) }
         let plan = MovingPhoto.plan(delays: (0..<count).map { delay(source, $0) })
         guard plan.frames.count > 1 else { return Ready(still: still) }
@@ -48,7 +50,8 @@ enum ProfilePhoto {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: side * 2,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { return nil }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
+                ?? CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
         let short = min(image.width, image.height)
         let cut = CGRect(x: (image.width - short) / 2, y: (image.height - short) / 2, width: short, height: short)
         return image.cropping(to: cut).map { UIImage(cgImage: $0) }

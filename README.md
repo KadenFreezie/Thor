@@ -16,7 +16,7 @@ Live TV and sports for Apple TV (tvOS 26 or later): an Xtream player written in 
    ```
 
 2. Open the repository's **Actions** tab and wait for **Build** to finish.
-3. Download `Thor.ipa` from **Releases**. The screenshots next to it show every screen with made-up channels.
+3. Download `Thor.ipa` from **Releases**.
 
 Public repositories get free Mac build time. The project never contains your TV login: you type that in on the Apple TV, and it is stored in the keychain there (or in the app's private storage, if your signing certificate gives no keychain access).
 
@@ -33,13 +33,13 @@ With a free Apple ID the app expires after 7 days, so leave atvloadly running to
 
 ## Guide
 
-**Live TV** is a timeline guide with a silent preview of the highlighted channel. Programme data comes from three places, in this order:
+**Live TV** is a timeline guide with a preview of the highlighted channel. Programme data comes from three places, in this order:
 
 1. your provider's guide file, downloaded in the background and refreshed every eight hours
 2. the provider's listing for that one channel, when the file doesn't cover it
 3. an extra XMLTV link of your own (`.xml` or `.xml.gz`), set in **Settings**
 
-If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Preview channels in the guide**.
+If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Show the highlighted channel** in **Settings > TV Guide**.
 
 ## Sports
 
@@ -57,7 +57,7 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 ## Profiles and your phone
 
-**Settings > Set up from your phone** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop.
+**Settings > Profiles and Phone Setup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop.
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
@@ -101,8 +101,7 @@ Back jumps to the top of the category. Play/Pause opens the category list from a
 - `App/`: the interface and the player. Colours and glass styles are in `Theme.swift`.
 - `HomeRow/`: the home screen row. `Shared/` is what it and the app both use.
 - `Resources/setup.html`: the page the phone opens.
-- `App/Demo.swift`: made-up content for the automatic screenshots.
-- `Tests/RemoteTests/`: presses the remote's buttons in the simulator. Each release carries the result as `remote-test.txt`.
+- `App/Demo.swift`: made-up content for trying the screens without a provider.
 - `project.yml`: becomes the Xcode project through XcodeGen.
 
 Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1).

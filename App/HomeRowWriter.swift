@@ -10,7 +10,7 @@ enum HomeRowWriter {
     static func update(_ model: AppModel, _ sports: SportsModel) async {
         guard !Demo.isOn else { return }
         guard model.preferences.homeRow, model.account != nil else {
-            if written != HomeRow() { model.homeRowWorks = HomeRowStore.save(HomeRow(), pictures: [:]); written = HomeRow(); announce() }
+            if written != HomeRow() { model.homeRowWay = HomeRowStore.save(HomeRow(), pictures: [:]) ?? ""; model.homeRowCount = 0; written = HomeRow(); announce() }
             return
         }
         let starred = model.library.favourites.filter(\.isLive)
@@ -30,12 +30,23 @@ enum HomeRowWriter {
         }
         guard row != written else { return }
 
+        // Names first: logos can take a while, and the viewer may be gone by then.
         var pictures: [String: Data] = [:]
-        for channel in channels { pictures[channel.id] = await card(channel) }
-        for game in games { pictures["game|\(game.id)"] = await card(game) }
-        guard !Task.isCancelled else { return }
-        model.homeRowWorks = HomeRowStore.save(row, pictures: pictures)
+        for channel in channels { pictures[channel.id] = plain(channel.title) }
+        for game in games { pictures["game|\(game.id)"] = plain(game.sides.map(\.team.short).joined(separator: " at ")) }
+        model.homeRowWay = HomeRowStore.save(row, pictures: pictures) ?? ""
+        model.homeRowCount = row.count
         written = row
+        announce()
+
+        // Then all logos at once. One that doesn't answer holds up nobody else.
+        await withTaskGroup(of: (String, Data).self) { group in
+            for channel in channels { group.addTask { (channel.id, await card(channel)) } }
+            for game in games { group.addTask { ("game|\(game.id)", await card(game)) } }
+            for await (id, picture) in group { pictures[id] = picture }
+        }
+        guard !Task.isCancelled else { written = nil; return }
+        _ = HomeRowStore.save(row, pictures: pictures)
         announce()
     }
 
@@ -51,6 +62,8 @@ enum HomeRowWriter {
     }
 
     // MARK: Cards
+
+    private static func plain(_ text: String) -> Data { draw([Color(white: 0.2), Color(white: 0.1)]) { write(text, in: $0) } }
 
     private static func card(_ channel: Playable) async -> Data {
         var colour = Color(white: 0.16), logo: UIImage?

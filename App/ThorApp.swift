@@ -122,9 +122,8 @@ struct MainView: View {
             if Demo.foldsMenu { Task { try? await Task.sleep(for: .seconds(4)); leave() } }
         }
         .onChange(of: model.page) { _, _ in path = NavigationPath() }
-        .onChange(of: model.drawer) { closed, now in
+        .onChange(of: model.drawer) { _, now in
             guard now == nil else { return }
-            if closed == .settings { side = .settings }
             model.applyHiding()
         }
         .task(id: model.account?.id) {
@@ -151,7 +150,6 @@ struct MainView: View {
     /// Back closes the panel, then returns to the sidebar, then leaves the app. Details pages close themselves.
     private var back: (() -> Void)? {
         switch model.drawer {
-        case .about?: return { model.drawer = .settings }
         case .follow(.some)?: return { model.drawer = .follow(nil) }
         case .some: return { model.drawer = nil }
         case nil: break
@@ -166,6 +164,7 @@ struct MainView: View {
         case .search: SearchView()
         case .favorites: FavoritesView()
         case .live: GuideView()
+        case .settings: SettingsView()
         case .sports: SportsView()
         case .series: BrowseView(section: .series).id(Catalogue.series)
         case .movies: BrowseView(section: .movies).id(Catalogue.movies)

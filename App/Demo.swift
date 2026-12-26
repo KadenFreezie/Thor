@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Made-up channels, films and artwork, used only for the automatic screenshots
+/// Made-up channels, films and artwork, for trying the screens without a provider
 /// (launch arguments: -demo YES -page live). Nothing here runs in normal use.
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
-    static var page: Page? { isOn ? requested == "game" ? .sports : Page(rawValue: requested) : nil }
-    static var drawer: Drawer? { isOn ? requested == "settings" ? .settings : requested == "arrange" ? .arrange(.live, nil) : requested == "about" ? .about : nil : nil }
+    static var page: Page? { isOn ? requested == "game" ? .sports : requested == "about" ? .settings : Page(rawValue: requested) : nil }
+    static var drawer: Drawer? { isOn ? requested == "arrange" ? .arrange(.live, nil) : nil : nil }
     static var showsGame: Bool { isOn && requested == "game" }
     static var showsOptions: Bool { isOn && requested == "options" }
     static var showsProfiles: Bool { isOn && requested == "profiles" }
@@ -18,9 +18,10 @@ enum Demo {
         home.add(name: "Robin", kids: true, id: "robin")
         return home
     }
+    static var showsAbout: Bool { isOn && requested == "about" }
     static var showsMulti: Bool { isOn && requested == "multi" }
     /// Every picture but "menu" shows the page with the sidebar folded.
-    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "settings", "arrange", "player", "options", "multi", "film", "remote", "profiles", "phone", "about"].contains(requested) }
+    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "arrange", "player", "options", "multi", "film", "remote", "profiles", "phone"].contains(requested) }
     static var preferences: Preferences {
         var p = Preferences()
         p.movies = ["movies", "series", "detail", "film"].contains(requested)

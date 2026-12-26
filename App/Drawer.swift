@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The glass panel on the right: settings, or every category of a page.
+/// The glass panel on the right: the categories of a page, and what can be done with them.
 struct DrawerView: View {
     let drawer: Drawer
 
@@ -9,8 +9,6 @@ struct DrawerView: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             Group {
                 switch drawer {
-                case .settings: SettingsPanel()
-                case .about: AboutPanel()
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group): ArrangePanel(section: section, group: group)
@@ -63,7 +61,7 @@ struct PanelRow: View {
     }
 }
 
-private func radio(_ on: Bool) -> String { on ? "largecircle.fill.circle" : "circle" }
+func radio(_ on: Bool) -> String { on ? "largecircle.fill.circle" : "circle" }
 
 private struct CategoryPanel: View {
     let section: Catalogue
@@ -123,7 +121,7 @@ private struct CategoryPanel: View {
 }
 
 /// Click a row to pick it up, move it with up and down, click again to drop it.
-private struct ArrangePanel: View {
+struct ArrangePanel: View {
     let section: Catalogue
     /// Nil to arrange the categories themselves.
     let group: Category?
@@ -196,7 +194,7 @@ private struct ArrangePanel: View {
 }
 
 /// One switch per category, and a way back for hidden channels.
-private struct ManagePanel: View {
+struct ManagePanel: View {
     let section: Catalogue
     @Environment(AppModel.self) private var model
     @State private var categories: [Category] = []
@@ -300,126 +298,5 @@ private struct FollowPanel: View {
             }
             .buttonStyle(RowStyle(selected: true))
         }
-    }
-}
-
-private struct SettingsPanel: View {
-    @Environment(AppModel.self) private var model
-    @State private var removing = false
-    @State private var link = ""
-
-    var body: some View {
-        let preferences = model.preferences
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                PanelHeading(text: "Guide")
-                PanelRow(title: "Refresh guide", note: model.guideStatus, icon: "arrow.clockwise") {
-                    Task { await model.loadGuide(force: true) }
-                }
-                HStack(spacing: 10) {
-                    PanelRow(title: "Earlier", icon: "minus") { model.setPreferences { $0.guideShift = max(-12, $0.guideShift - 1) } }
-                    Text(preferences.guideShift == 0 ? "On time" : String(format: "%+d h", preferences.guideShift))
-                        .font(.system(size: 26, weight: .semibold))
-                        .frame(width: 150)
-                    PanelRow(title: "Later", icon: "plus") { model.setPreferences { $0.guideShift = min(12, $0.guideShift + 1) } }
-                }
-                TextField("Extra guide link (XMLTV), optional", text: $link)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .fieldBase()
-                    .onSubmit {
-                        model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
-                        Task { await model.loadGuide(force: true) }
-                    }
-                PanelRow(title: "Preview channels in the guide", value: preferences.preview ? "ON" : "OFF") {
-                    model.setPreferences { $0.preview.toggle() }
-                }
-
-                PanelHeading(text: "People and phone")
-                PanelRow(title: "Set up from your phone", note: "Logins, profiles, photos and the kids PIN", icon: "iphone") { model.settingUp = true }
-                PanelRow(title: "Show on the home screen", note: model.homeRowWorks == false ? "This signing certificate doesn't allow it" : "Channels and games above your apps",
-                         value: preferences.homeRow ? "ON" : "OFF") { model.setPreferences { $0.homeRow.toggle() } }
-
-                PanelHeading(text: "Player")
-                PanelRow(title: "Live scores over the picture", value: preferences.scores.name) { model.setPreferences { $0.scores = $0.scores.next } }
-                PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
-                    model.setPlayer { $0.language = $0.language.next }
-                }
-
-                PanelHeading(text: "Your channels")
-                PanelRow(title: "Order of the groups", icon: "chevron.right") { model.drawer = .arrange(.live, nil) }
-                PanelRow(title: "TV groups and channels", icon: "chevron.right") { model.drawer = .manage(.live) }
-                PanelRow(title: "Movies", value: preferences.movies ? "ON" : "OFF") { model.setPreferences { $0.movies.toggle() } }
-                if preferences.movies {
-                    PanelRow(title: "Movie categories", icon: "chevron.right") { model.drawer = .manage(.movies) }
-                }
-                PanelRow(title: "Series", value: preferences.series ? "ON" : "OFF") { model.setPreferences { $0.series.toggle() } }
-                if preferences.series {
-                    PanelRow(title: "Series categories", icon: "chevron.right") { model.drawer = .manage(.series) }
-                    PanelRow(title: "Play the next episode automatically", value: preferences.autoplayNext ? "ON" : "OFF") {
-                        model.setPreferences { $0.autoplayNext.toggle() }
-                    }
-                }
-
-                PanelHeading(text: "Buffer")
-                ForEach(Buffer.allCases, id: \.self) { choice in
-                    PanelRow(title: choice.name, note: choice.note, icon: radio(choice == preferences.buffer)) {
-                        model.setPreferences { $0.buffer = choice }
-                    }
-                }
-
-                PanelHeading(text: "Live stream format")
-                ForEach(StreamFormat.allCases, id: \.self) { choice in
-                    PanelRow(title: choice.name, icon: radio(choice == preferences.format)) {
-                        model.setPreferences { $0.format = choice }
-                    }
-                }
-
-                PanelHeading(text: "This playlist")
-                VStack(spacing: 14) {
-                    line("Provider", model.account?.name ?? "–")
-                    line("Username", model.account?.username ?? "–")
-                    line("Status", model.info?.status ?? "–")
-                    line("Expires", model.info?.expires.map { $0.formatted(date: .long, time: .omitted) } ?? "No end date")
-                    line("Streams at once", model.info?.maxConnections.map(String.init) ?? "–")
-                }
-                .padding(22)
-                PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { model.clearCaches(); model.drawer = nil }
-                PanelRow(title: "Add another playlist", icon: "plus") { model.addingPlaylist = true }
-                PanelRow(title: "Remove this playlist", icon: "trash") { removing = true }
-
-                PanelHeading(text: "About")
-                Button { model.drawer = .about } label: {
-                    HStack(spacing: 24) {
-                        MakerFace(size: 84)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Made by Kaden Ward").font(.system(size: 28, weight: .semibold))
-                            Text("About Thor").font(.system(size: 21, weight: .medium)).opacity(0.6)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 28))
-                    }
-                }
-                .buttonStyle(RowStyle(selected: true))
-            }
-            .padding(36)
-        }
-        .onAppear { link = model.preferences.extraGuide }
-        .alert("Remove this playlist?", isPresented: $removing) {
-            Button("Remove", role: .destructive) { model.removePlaylist() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Its login, favorites and resume points are removed from this Apple TV.")
-        }
-    }
-
-    private func line(_ name: String, _ value: String) -> some View {
-        HStack {
-            Text(name).foregroundStyle(Theme.secondary)
-            Spacer()
-            Text(value).fontWeight(.semibold).lineLimit(1)
-        }
-        .font(.system(size: 25))
     }
 }

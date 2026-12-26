@@ -332,6 +332,18 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(search.find(" ", now: now).isEmpty)
     }
 
+    func testRaisedTags() {
+        XCTAssertEqual(Programme.untag("Bengals at Colts \u{1D38}\u{1DA6}\u{1D5B}\u{1D49}").0, "Bengals at Colts")
+        XCTAssertEqual(Programme.untag("Bengals at Colts \u{1D38}\u{1DA6}\u{1D5B}\u{1D49}").1, "LIVE")
+        XCTAssertEqual(Programme.untag("Chicago Fire \u{1D3A}\u{1D49}\u{02B7}").1, "NEW")
+        for plain in ["Something New", "Pokémon", "Élite", "New", "SNL Live", "ニュース", "Tokyo ニュース"] {
+            XCTAssertEqual(Programme.untag(plain).0, plain); XCTAssertNil(Programme.untag(plain).1)
+        }
+        let p = Programme(title: "Game \u{1D38}\u{2071}\u{1D5B}\u{1D49}", summary: nil, start: Date(), end: Date().addingTimeInterval(60))
+        XCTAssertEqual(p.shifted(hours: 1).tag, "LIVE")
+        XCTAssertEqual(Programme.tidy([p]).first?.tag, "LIVE")
+    }
+
     func testHousehold() throws {
         var home = Household()
         XCTAssertEqual(home.active.id, "main")

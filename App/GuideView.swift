@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Live TV: a silent preview and the programme's details on top, the timeline below.
+/// Live TV: a preview and the programme's details on top, the timeline below.
 struct GuideView: View {
     @Environment(AppModel.self) private var model
     @State private var groups: [Category] = []
@@ -21,6 +21,7 @@ struct GuideView: View {
     @State private var summons = 0
     /// Another category was picked: go straight to its first channel.
     @State private var switched = false
+    @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Spot?
 
     enum Spot: Hashable {
@@ -130,13 +131,13 @@ struct GuideView: View {
         focus = .cell(id, target.start.flatMap { start in cells.first { $0.start <= start && start < $0.end } }?.start ?? from)
     }
 
-    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist && !model.settingUp }
+    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist && !model.settingUp && phase != .background }
     private var previewKey: String { "\(shown?.id ?? "")|\(previewAllowed)" }
 
     private var background: some View {
         ZStack {
             Theme.canvas
-            RadialGradient(colors: [tone.opacity(0.5), .clear], center: .topLeading, startRadius: 0, endRadius: 1500)
+            RadialGradient(colors: [tone.opacity(0.32), .clear], center: .topLeading, startRadius: 0, endRadius: 1500)
             RadialGradient(colors: [Theme.glowWarm.opacity(0.55), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 1300)
         }
         .ignoresSafeArea()
@@ -188,6 +189,7 @@ struct GuideView: View {
             if let shown {
                 HStack(spacing: 14) {
                     Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    if let tag = cell?.programme?.tag { Text(tag).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule()) }
                     if model.library.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
                 if let programme = cell?.programme {
@@ -453,7 +455,8 @@ private struct CellLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let programme = cell.programme {
-                Text(programme.start.formatted(date: .omitted, time: .shortened)).font(.system(size: 19, weight: .medium)).opacity(0.6)
+                Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.tag.map { " · \($0)" } ?? ""))
+                    .font(.system(size: 19, weight: .medium)).opacity(0.6)
                 Text(programme.title).font(.system(size: 26, weight: .semibold))
             } else {
                 Text(known ? "No information" : " ").font(.system(size: 24, weight: .medium)).opacity(0.45)

@@ -247,8 +247,13 @@ struct Programme: Decodable, Identifiable, Hashable {
     let end: Date
     var id: Date { start }
 
-    init(title: String, summary: String?, start: Date, end: Date) {
-        self.title = title
+    /// "LIVE" or "NEW", which some guides write behind the title in tiny raised letters.
+    let tag: String?
+
+    init(title: String, summary: String?, start: Date, end: Date, tag: String? = nil) {
+        let parts = tag == nil ? Self.untag(title) : (title, tag)
+        self.title = parts.0
+        self.tag = parts.1
         self.summary = summary
         self.start = start
         self.end = end
@@ -261,8 +266,20 @@ struct Programme: Decodable, Identifiable, Hashable {
         }
         start = Date(timeIntervalSince1970: TimeInterval(s))
         end = Date(timeIntervalSince1970: TimeInterval(e))
-        title = Self.text(c.string("title")) ?? "No information"
+        (title, tag) = Self.untag(Self.text(c.string("title")) ?? "No information")
         summary = Self.text(c.string("description"))
+    }
+
+    static func untag(_ title: String) -> (String, String?) {
+        // Only decorated letters count: a show can really be called "New".
+        guard let last = title.unicodeScalars.last, last.value > 127,
+              let cut = title.lastIndex(where: \.isWhitespace), cut > title.startIndex else { return (title, nil) }
+        let word = title[title.index(after: cut)...]
+        guard word.unicodeScalars.allSatisfy({ $0.value > 127 }) else { return (title, nil) }
+        // The raised small capitals come out as phonetic letters.
+        let plain = GuideFile.plain(String(word)).replacingOccurrences(of: "\u{26A}", with: "i").replacingOccurrences(of: "\u{274}", with: "n")
+        guard ["live", "new"].contains(plain) else { return (title, nil) }
+        return (title[..<cut].trimmingCharacters(in: .whitespaces), plain.uppercased())
     }
 
     /// Titles are normally base64, but some panels send plain text.
@@ -278,7 +295,7 @@ struct Programme: Decodable, Identifiable, Hashable {
     func shifted(hours: Int) -> Programme {
         guard hours != 0 else { return self }
         let by = TimeInterval(hours * 3600)
-        return Programme(title: title, summary: summary, start: start.addingTimeInterval(by), end: end.addingTimeInterval(by))
+        return Programme(title: title, summary: summary, start: start.addingTimeInterval(by), end: end.addingTimeInterval(by), tag: tag)
     }
 
     /// In order, one programme per start time, with overlaps trimmed.
@@ -288,7 +305,7 @@ struct Programme: Decodable, Identifiable, Hashable {
             if let last = out.last {
                 if last.start == p.start { continue }
                 if last.end > p.start {
-                    out[out.count - 1] = Programme(title: last.title, summary: last.summary, start: last.start, end: p.start)
+                    out[out.count - 1] = Programme(title: last.title, summary: last.summary, start: last.start, end: p.start, tag: last.tag)
                 }
             }
             out.append(p)
