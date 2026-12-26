@@ -180,10 +180,18 @@ final class AppModel {
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1
         launching = choosingProfile
         settingUp = Demo.showsPhone
-        guard !Demo.isOn, let cause = Trail.begin() else { return }
-        switch cause {
-        case .lastChannel: preferences.openLast = false
-        case .frameRate: preferences.matchRate = false
+        guard !Demo.isOn else { return }
+        switch Trail.begin() {
+        case .lastChannel?: preferences.openLast = false
+        case .frameRate?: preferences.matchRate = false
+        case nil: break
+        }
+        // Versions before 3.3.9 left no trail, so one stuck crashing at every start can't be recognised.
+        // Both are switched off once, before anything plays. Switched on again, they stay on.
+        if !UserDefaults.standard.bool(forKey: "calmStart") {
+            UserDefaults.standard.set(true, forKey: "calmStart")
+            preferences.openLast = false
+            preferences.matchRate = false
         }
         Self.store(preferences, "preferences")
     }

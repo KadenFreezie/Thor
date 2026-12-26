@@ -54,8 +54,8 @@ struct Preferences: Codable, Equatable {
     var player = PlayerSettings()
     /// Channels and games above the apps on the Apple TV's home screen.
     var homeRow = true
-    /// Switch the TV to the stream's own frame rate while it plays.
-    var matchRate = true
+    /// Switch the TV to the stream's own frame rate while it plays. Off until it has proven itself on a real Apple TV.
+    var matchRate = false
     /// Start with the channel watched last.
     var openLast = false
     /// How many minutes before the start a reminder comes.
@@ -77,7 +77,7 @@ struct Preferences: Codable, Equatable {
         series = (try? c.decode(Bool.self, forKey: .series)) ?? false
         scores = (try? c.decode(ScoresBar.self, forKey: .scores)) ?? .controls
         homeRow = (try? c.decode(Bool.self, forKey: .homeRow)) ?? true
-        matchRate = (try? c.decode(Bool.self, forKey: .matchRate)) ?? true
+        matchRate = (try? c.decode(Bool.self, forKey: .matchRate)) ?? false
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()

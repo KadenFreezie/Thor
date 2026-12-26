@@ -45,7 +45,7 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Playback
 
-**Settings > Playback** can start Thor on the last channel, and matches the TV to each stream's frame rate. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+**Settings > Playback** can start Thor on the last channel, and can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
 ## Sports
 

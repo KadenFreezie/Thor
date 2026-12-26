@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 private func noteError(_ error: NSException) {
     UserDefaults.standard.set(String("\(error.name.rawValue): \(error.reason ?? "")".prefix(160)), forKey: "trailError")
@@ -35,6 +35,10 @@ enum Trail {
     /// Called once at the start. Returns what to switch off, if the app went down while doing it.
     static func begin() -> Risk? {
         NSSetUncaughtExceptionHandler(noteError)
+        // tvOS ends an app that uses too much memory without any error, but warns it first.
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            UserDefaults.standard.set("The Apple TV was running out of memory", forKey: "trailError")
+        }
         guard let last = store.string(forKey: "trail") else { return nil }
         let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
         // The later of the two is the likelier cause. If it wasn't, the next time finds the other.
