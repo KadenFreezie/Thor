@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(\.menuOpen) private var menuOpen
     @State private var section = Demo.showsAbout ? Section.about : nil
     @State private var removing = false
+    /// Which playlist the question is about. Nil for the only one.
+    @State private var removed: Account?
     @State private var link = ""
     @FocusState private var focus: Section?
 
@@ -75,7 +77,7 @@ struct SettingsView: View {
             apply()
         }
         .alert("Remove this playlist?", isPresented: $removing) {
-            Button("Remove", role: .destructive) { model.removePlaylist() }
+            Button("Remove", role: .destructive) { if let gone = removed ?? model.account { model.removePlaylist(gone) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its login, favorites and resume points are removed from this Apple TV.")
@@ -299,15 +301,30 @@ struct SettingsView: View {
     @ViewBuilder private var playlist: some View {
         VStack(spacing: 14) {
             line("Provider", model.account?.name ?? "–")
-            line("Username", model.account?.username ?? "–")
+            line(model.account?.isList == true ? "Kind" : "Username", model.account?.isList == true ? "M3U list" : model.account?.username ?? "–")
             line("Status", model.info?.status ?? "–")
             line("Expires", model.info?.expires.map { $0.formatted(date: .long, time: .omitted) } ?? "No end date")
             line("Streams at once", model.info?.maxConnections.map(String.init) ?? "–")
         }
         .padding(30)
-        PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { model.clearCaches() }
+        if model.accounts.count > 1 {
+            PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites", value: model.preferences.together ? "On" : "Off") {
+                model.setTogether(!model.preferences.together)
+            }
+        }
+        PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { Task { await model.reload() } }
         PanelRow(title: "Add another playlist", icon: "plus") { model.addingPlaylist = true }
-        PanelRow(title: "Remove this playlist", icon: "trash") { removing = true }
+        if model.accounts.count > 1 {
+            PanelHeading(text: "Remove a playlist")
+            ForEach(model.accounts) { account in
+                PanelRow(title: account.name, note: account.isList ? "M3U list" : account.username, value: account.id == model.account?.id ? "Main" : nil, icon: "trash") {
+                    removed = account
+                    removing = true
+                }
+            }
+        } else {
+            PanelRow(title: "Remove this playlist", icon: "trash") { removed = nil; removing = true }
+        }
     }
 
     @ViewBuilder private var about: some View {

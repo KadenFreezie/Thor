@@ -180,11 +180,14 @@ struct MainView: View {
             guard now == nil else { return }
             model.applyHiding()
         }
-        .task(id: model.account?.id) {
+        .task(id: model.lineup) {
             await model.refreshInfo()
+            var again = false
             while !Task.isCancelled {
+                await model.refreshLinks(again: again)
                 await model.loadGuide()
                 try? await Task.sleep(for: .seconds(4 * 3600))
+                again = true
             }
         }
     }

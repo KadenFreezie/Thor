@@ -13,6 +13,7 @@ struct DrawerView: View {
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group): ArrangePanel(section: section, group: group)
                 case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
+                case .guide(let channel): GuidePickPanel(channel: channel)
                 }
             }
             .frame(width: 800)
@@ -231,6 +232,49 @@ struct ManagePanel: View {
             .padding(36)
         }
         .task { categories = (try? await model.categories(section)) ?? [] }
+    }
+}
+
+/// Which guide belongs to a channel. What is on there now tells at a glance whether it fits.
+private struct GuidePickPanel: View {
+    let channel: Playable
+    @Environment(AppModel.self) private var model
+    @State private var query = ""
+    @State private var options: [AppModel.GuideOption] = []
+    @State private var loading = true
+
+    var body: some View {
+        let chosen = model.library.guides[channel.id]
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                PanelHeading(text: "Guide for \(channel.title)")
+                PanelRow(title: "Automatic", note: "Thor finds the guide itself", icon: radio(chosen == nil)) { pick(nil) }
+                TextField("Search all guides", text: $query).autocorrectionDisabled().fieldBase().padding(.vertical, 8)
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity).padding(60)
+                } else if options.isEmpty {
+                    Text(query.isEmpty ? "Nothing in the guide looks like this channel. Try a search." : "No guide channel by that name.")
+                        .font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
+                }
+                ForEach(options) { option in
+                    PanelRow(title: option.choice.name, note: option.now.map { "On now: \($0)" } ?? "Nothing listed right now", icon: radio(option.id == chosen)) { pick(option.id) }
+                }
+            }
+            .padding(36)
+        }
+        .task(id: query) {
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled else { return }
+            let found = await model.guideOptions(for: channel, query: query)
+            guard !Task.isCancelled else { return }
+            options = found
+            loading = false
+        }
+    }
+
+    private func pick(_ id: String?) {
+        model.setGuide(id, for: channel)
+        model.drawer = nil
     }
 }
 

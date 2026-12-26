@@ -319,6 +319,7 @@ struct GuideView: View {
                             FavouriteButton(item: channel)
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
+                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
                             if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
                         }
                         .padding(.trailing, 8)

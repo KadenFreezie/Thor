@@ -2,7 +2,9 @@ import Foundation
 
 struct Account: Codable, Equatable, Identifiable {
     /// Tells playlists apart. Never includes the password.
-    var id: String { "\(username)@\(server)" }
+    var id: String { isList ? "m3u-\(Backup.fingerprint(server))" : "\(username)@\(server)" }
+    /// A plain M3U link rather than a login. The link is then in `server`.
+    var isList: Bool { username.isEmpty && password.isEmpty }
     var name: String { URLComponents(string: server)?.host ?? server }
 
     var server: String
@@ -11,6 +13,7 @@ struct Account: Codable, Equatable, Identifiable {
 
     /// Accepts a bare host, a full URL, or a whole M3U link
     /// (http://host:port/get.php?username=x&password=y), which fills in the login too.
+    /// Any other link without a login is taken for an M3U list.
     static func parse(server rawServer: String, username: String, password: String) -> Account? {
         var raw = rawServer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
@@ -24,6 +27,9 @@ struct Account: Codable, Equatable, Identifiable {
         for item in parts.queryItems ?? [] {
             if item.name == "username", user.isEmpty { user = item.value ?? "" }
             if item.name == "password", pass.isEmpty { pass = item.value ?? "" }
+        }
+        if user.isEmpty, pass.isEmpty, parts.path.count > 1 || parts.query != nil {
+            return parts.string.map { Account(server: $0, username: "", password: "") }
         }
         guard !user.isEmpty, !pass.isEmpty else { return nil }
 
@@ -46,6 +52,15 @@ struct AccountInfo: Decodable, Equatable {
     let expires: Date?
     let maxConnections: Int?
     let activeConnections: Int?
+
+    init(status: String) {
+        authorized = true
+        self.status = status
+        message = nil
+        expires = nil
+        maxConnections = nil
+        activeConnections = nil
+    }
 
     init(from decoder: Decoder) throws {
         let root = try decoder.container(keyedBy: AnyKey.self)
@@ -96,8 +111,12 @@ struct Playable: Codable, Identifiable, Hashable {
     var guideID: String?
     /// The provider's category.
     var group: String?
+    /// The mark of the playlist it comes from. Nil for the main one.
+    var source: String?
+    /// The address, for things from an M3U list. May hold a login, so it stays out of backups.
+    var link: String?
 
-    var id: String { "\(kind.rawValue)-\(streamID)" }
+    var id: String { "\(kind.rawValue)-\(streamID)" + (source.map { "@\($0)" } ?? "") }
     var isLive: Bool { kind == .live }
 }
 
@@ -136,9 +155,12 @@ struct Series: Decodable, Identifiable, Hashable {
     let rating: String?
 
     let group: String?
+    /// The mark of the playlist it comes from. Nil for the main one.
+    let source: String?
 
-    init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil, group: String? = nil) {
+    init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil, group: String? = nil, source: String? = nil) {
         self.group = group
+        self.source = source
         self.id = id
         self.title = title
         self.art = art
@@ -156,6 +178,7 @@ struct Series: Decodable, Identifiable, Hashable {
         art = c.string("cover", "stream_icon")
         plot = c.string("plot")
         group = c.string("category_id")
+        source = nil
         rating = c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }
     }
 }
@@ -167,6 +190,8 @@ struct MovieDetail: Decodable {
     let duration: String?
     let released: String?
     let backdrop: String?
+
+    init() { plot = nil; genre = nil; cast = nil; duration = nil; released = nil; backdrop = nil }
 
     init(from decoder: Decoder) throws {
         let info = try decoder.container(keyedBy: AnyKey.self).object("info")
@@ -205,10 +230,10 @@ struct Episode: Decodable, Identifiable, Hashable {
         fileExtension = c.string("container_extension") ?? "mp4"
     }
 
-    func playable(seriesTitle: String, seriesArt: String?) -> Playable {
-        Playable(kind: .episode, streamID: id, title: seriesTitle,
-                 subtitle: "S\(season) E\(number) · \(title)", art: seriesArt ?? art,
-                 fileExtension: fileExtension, rating: nil)
+    func playable(of series: Series) -> Playable {
+        Playable(kind: .episode, streamID: id, title: series.title,
+                 subtitle: "S\(season) E\(number) · \(title)", art: series.art ?? art,
+                 fileExtension: fileExtension, rating: nil, source: series.source)
     }
 }
 
