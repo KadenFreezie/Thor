@@ -98,6 +98,8 @@ final class PlayerModel {
         }
     }
 
+    deinit { VLCDisposal.free(vlc, drawingIn: surface) }
+
     // MARK: Commands
 
     func switchTo(_ newIndex: Int) {
@@ -205,7 +207,6 @@ final class PlayerModel {
         retry?.cancel()
         seeking?.cancel()
         vlc.stop()
-        vlc.drawable = nil
         // Another player takes over the screen with its own rate; several pictures at once have none.
         if app.playing == nil || app.playing?.multi == true { screen?.preferredDisplayCriteria = nil }
         // Multiview may already have taken over.
@@ -241,6 +242,7 @@ final class PlayerModel {
     }
 
     private func open(at start: Int?) {
+        guard !closed else { return }
         buffering = true
         lastTime = -1
         lastMove = Date()
@@ -393,6 +395,8 @@ final class PlayerModel {
     }
 
     private func tick() {
+        // One more tick can come after closing. It must not bring the stream back.
+        guard !closed else { return }
         if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
         guard !Demo.isOn, !paused, failure == nil, retry == nil else { return }
         // VLC can still report the previous stream's ending just after a new one is opened.
