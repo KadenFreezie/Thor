@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import TVVLCKit
 
 struct Track: Identifiable, Hashable {
@@ -60,6 +61,11 @@ final class PlayerModel {
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var dressed = false
     @ObservationIgnored private var smoothingChanged = false
+    /// The TV's own picture mode, and what was asked of it.
+    @ObservationIgnored private var screen: AVDisplayManager?
+    @ObservationIgnored private var screenRate: Float?
+    @ObservationIgnored private var rateKnown = false
+    @ObservationIgnored private var count: (at: Date, shown: Int32, lost: Int32)?
     @ObservationIgnored private var lastCount: (at: Date, bytes: Int32, pictures: Int32)?
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
@@ -200,6 +206,8 @@ final class PlayerModel {
         seeking?.cancel()
         vlc.stop()
         vlc.drawable = nil
+        // Another player takes over the screen with its own rate; several pictures at once have none.
+        if app.playing == nil || app.playing?.multi == true { screen?.preferredDisplayCriteria = nil }
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = false
@@ -226,6 +234,8 @@ final class PlayerModel {
         textDelay = 0
         facts = []
         lastCount = nil
+        rateKnown = false
+        count = nil
         if item.isLive { app.watched(item) }
         open(at: start)
     }
@@ -261,6 +271,49 @@ final class PlayerModel {
         vlc.media = media
         vlc.play()
         dressed = false
+    }
+
+    // MARK: Frame rate
+
+    /// Asks the TV for the stream's own rate, so movement stays even. Does nothing unless Match Content is on for the Apple TV.
+    private func matchScreen() {
+        guard !rateKnown, app.preferences.matchRate, vlc.hasVideoOut, let media = vlc.media else { return }
+        let video = media.tracksInformation.compactMap { $0 as? [String: Any] }
+            .first { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }
+        let top = (video?[VLCMediaTracksInformationFrameRate] as? NSNumber)?.doubleValue ?? 0
+        let bottom = (video?[VLCMediaTracksInformationFrameRateDenominator] as? NSNumber)?.doubleValue ?? 0
+        if bottom > 0, let rate = ScreenRate.fitting(top / bottom) {
+            rateKnown = true
+            show(at: rate)
+            return
+        }
+        // Some streams don't say. Count for a while, starting over whenever pictures were dropped.
+        let stats = media.statistics, now = Date()
+        guard let count, stats.lostPictures == count.lost, !buffering else { self.count = (now, stats.displayedPictures, stats.lostPictures); return }
+        let gone = now.timeIntervalSince(count.at)
+        guard gone > 10 else { return }
+        rateKnown = true
+        guard let rate = ScreenRate.counted(Double(stats.displayedPictures - count.shown) / gone) else { return }
+        // A guess isn't worth a black moment when the TV is already there.
+        if screenRate == nil, let window = surface.window, window.screen.maximumFramesPerSecond == Int(rate.rounded()) { return }
+        show(at: rate)
+    }
+
+    private func show(at rate: Float) {
+        guard rate != screenRate, let screen = surface.window?.avDisplayManager, screen.isDisplayCriteriaMatchingEnabled else { return }
+        // VLC draws in the ordinary color range, so that is what the TV is told.
+        let colors: [CFString: Any] = [
+            kCMFormatDescriptionExtension_ColorPrimaries: kCMFormatDescriptionColorPrimaries_ITU_R_709_2,
+            kCMFormatDescriptionExtension_TransferFunction: kCMFormatDescriptionTransferFunction_ITU_R_709_2,
+            kCMFormatDescriptionExtension_YCbCrMatrix: kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2,
+        ]
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: 1920, height: 1080,
+                                       extensions: colors as CFDictionary, formatDescriptionOut: &format)
+        guard let format else { return }
+        screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
+        self.screen = screen
+        screenRate = rate
     }
 
     // MARK: Picture and sound
@@ -333,6 +386,7 @@ final class PlayerModel {
             }
             if let rate = StreamFacts.rate(bytes: Int(stats.readBytes &- last.bytes), over: gone) { found.append(("Speed", rate)) }
         }
+        if let screenRate { found.append(("Screen", "\(String(format: "%g", Double(screenRate))) Hz")) }
         found.append(("Dropped", "\(stats.lostPictures) frames"))
         facts = found
         lastCount = (now, stats.readBytes, stats.displayedPictures)
@@ -366,6 +420,7 @@ final class PlayerModel {
             if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
             readTracks()
             if !dressed, vlc.hasVideoOut { dressed = true; dress() }
+            matchScreen()
             readFacts()
             if vlc.rate != speed { vlc.rate = speed }
         } else {

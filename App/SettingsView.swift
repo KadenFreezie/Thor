@@ -10,7 +10,7 @@ struct SettingsView: View {
     @FocusState private var focus: Section?
 
     enum Section: String, Hashable {
-        case playback, scores, guide
+        case playback, scores, guide, reminders
         case order, groups, titles, movies, series
         case home, playlist, about
 
@@ -19,6 +19,7 @@ struct SettingsView: View {
             case .playback: return "Playback"
             case .scores: return "Live Scores"
             case .guide: return "TV Guide"
+            case .reminders: return "Reminders"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
             case .titles: return "Movies and Series"
@@ -35,6 +36,7 @@ struct SettingsView: View {
             case .playback: return "play.fill"
             case .scores: return "trophy.fill"
             case .guide: return "tv"
+            case .reminders: return "bell.fill"
             case .order: return "arrow.up.arrow.down"
             case .groups: return "eye"
             case .titles, .movies, .series: return "film"
@@ -65,9 +67,13 @@ struct SettingsView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: section)
         .animation(Theme.spring, value: menuOpen)
-        .onExitCommand(perform: section == nil ? nil : back)
+        .onChange(of: section, initial: true) { _, now in if now != nil { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
+        .onChange(of: model.steps) { _, _ in if section != nil { back() } }
         .onAppear { link = model.preferences.extraGuide }
-        .onDisappear(perform: apply)
+        .onDisappear {
+            if model.stepPage == .settings { model.stepPage = nil }
+            apply()
+        }
         .alert("Remove this playlist?", isPresented: $removing) {
             Button("Remove", role: .destructive) { model.removePlaylist() }
             Button("Cancel", role: .cancel) {}
@@ -83,8 +89,11 @@ struct SettingsView: View {
         section = section?.parent
         apply()
         Task {
-            await Task.yield()
-            focus = from
+            // The list has to be back on screen before a row in it can be highlighted.
+            for wait in [30, 150] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                focus = from
+            }
         }
     }
 
@@ -143,6 +152,7 @@ struct SettingsView: View {
                     case .playback: playback
                     case .scores: scores
                     case .guide: guide
+                    case .reminders: reminders
                     case .titles: titles
                     case .home: home
                     case .playlist: playlist
@@ -173,12 +183,13 @@ struct SettingsView: View {
         link(.playback)
         link(.scores)
         link(.guide)
+        link(.reminders)
         PanelHeading(text: "Channels")
         link(.order)
         link(.groups)
         link(.titles)
         PanelHeading(text: "People")
-        PanelRow(title: "Profiles and Phone Setup", icon: "iphone") { model.settingUp = true }
+        PanelRow(title: "Profiles, Phone Setup and Backup", icon: "iphone") { model.settingUp = true }
         link(.home)
         PanelHeading(text: "Thor")
         link(.playlist)
@@ -196,6 +207,8 @@ struct SettingsView: View {
 
     @ViewBuilder private var playback: some View {
         let preferences = model.preferences
+        toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
+        toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
         PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
             model.setPlayer { $0.language = $0.language.next }
         }
@@ -237,6 +250,24 @@ struct SettingsView: View {
                 model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                 Task { await model.loadGuide(force: true) }
             }
+    }
+
+    @ViewBuilder private var reminders: some View {
+        PanelHeading(text: "Remind me")
+        ForEach([0, 5, 15], id: \.self) { minutes in
+            PanelRow(title: minutes == 0 ? "When it starts" : "\(minutes) minutes before", icon: radio(minutes == model.preferences.remindEarly)) {
+                model.setPreferences { $0.remindEarly = minutes }
+            }
+        }
+        PanelHeading(text: "Coming up")
+        ForEach(model.library.reminders) { reminder in
+            PanelRow(title: reminder.title, note: reminder.start.formatted(.dateTime.weekday(.abbreviated)) + " " + reminder.start.formatted(date: .omitted, time: .shortened)
+                        + (reminder.channel.map { " · \($0.title)" } ?? ""), icon: "trash") { model.toggle(reminder) }
+        }
+        if model.library.reminders.isEmpty {
+            Text("Click a later show in the guide, or open an upcoming game in Sports.")
+                .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 34)
+        }
     }
 
     @ViewBuilder private var titles: some View {

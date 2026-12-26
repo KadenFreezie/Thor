@@ -22,6 +22,7 @@ struct Library: Codable, Equatable {
     /// The user's own order: categories by page, and channels by category. Only the rearranged start is kept.
     private(set) var groupOrder: [String: [String]] = [:]
     private(set) var channelOrder: [String: [String]] = [:]
+    private(set) var reminders: [Reminder] = []
 
     init() {}
 
@@ -36,6 +37,7 @@ struct Library: Codable, Equatable {
         allowedGroups = try? c.decode(Set<String>.self, forKey: .allowedGroups)
         groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
+        reminders = (try? c.decode([Reminder].self, forKey: .reminders)) ?? []
     }
 
     static func groupKey(_ section: Catalogue, _ id: String) -> String { "\(section.rawValue)|\(id)" }
@@ -63,6 +65,26 @@ struct Library: Codable, Equatable {
     mutating func setHidden(_ hidden: Bool, channel: Playable) {
         hiddenChannels.removeAll { $0.id == channel.id }
         if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
+    }
+
+    // MARK: Reminders
+
+    func reminds(_ id: String) -> Bool { reminders.contains { $0.id == id } }
+
+    mutating func toggle(_ reminder: Reminder) {
+        if reminds(reminder.id) { dropReminder(reminder.id) } else {
+            reminders = Array((reminders + [reminder]).sorted { $0.start < $1.start }.prefix(60))
+        }
+    }
+
+    mutating func dropReminder(_ id: String) { reminders.removeAll { $0.id == id } }
+
+    /// Takes out the next one that is due, along with those that are over.
+    mutating func takeDue(at now: Date, early: Int) -> Reminder? {
+        reminders.removeAll { $0.end <= now }
+        guard let due = reminders.first(where: { $0.isDue(at: now, early: early) }) else { return nil }
+        dropReminder(due.id)
+        return due
     }
 
     // MARK: Order

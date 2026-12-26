@@ -48,6 +48,11 @@ struct GameView: View {
     private func actions(_ game: Game) -> some View {
         HStack(spacing: 20) {
             if let best = matches.first, game.state != .final { WatchButton(game: game, matches: matches, best: best) }
+            if game.state == .upcoming, game.start > Date() {
+                let on = model.library.reminds(game.id)
+                Button { model.toggle(Reminder(game)) } label: { Label(on ? "Reminder set" : "Remind me", systemImage: on ? "bell.fill" : "bell") }
+                    .buttonStyle(PillStyle())
+            }
             ForEach(game.sides, id: \.team.id) { side in
                 let on = sports.choices.follows(side.team)
                 Button { sports.edit { $0.toggle(side.team) } } label: {

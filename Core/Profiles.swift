@@ -58,6 +58,29 @@ struct Household: Codable, Equatable {
         pin = try? c.decode(String.self, forKey: .pin)
     }
 
+    /// From a backup: only what is sound is taken over, and the PIN on this Apple TV stays.
+    init(restoring other: Household, over current: Household) {
+        var seen = Set<String>()
+        let sound = other.profiles.filter { p in
+            // IDs end up in file names.
+            !p.id.isEmpty && p.id.count < 64 && p.id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+                && !Self.tidy(p.name).isEmpty && seen.insert(p.id).inserted
+        }.prefix(Self.most)
+        profiles = sound.map { old in
+            var p = old
+            p.name = Self.tidy(p.name)
+            if let photo = p.photo, photo.count > 300_000 { p.photo = nil; p.step = nil }
+            if let step = p.step, !(step > 0.01 && step < 10) { p.step = nil }
+            // A new number, so the picture on screen changes too.
+            p.stamp = max(0, current.profiles.first { $0.id == p.id }?.stamp ?? 0) + 1
+            return p
+        }
+        if profiles.isEmpty { profiles = current.profiles }
+        if !profiles.contains(where: { !$0.kids }) { profiles[0].kids = false }
+        activeID = profiles.contains { $0.id == other.activeID } ? other.activeID : profiles[0].id
+        pin = current.pin
+    }
+
     mutating func activate(_ id: String) { if profiles.contains(where: { $0.id == id }) { activeID = id } }
 
     @discardableResult

@@ -75,6 +75,8 @@ final class SportsModel {
         if choices.isEmpty { await load(day: Date()) } else { await loadMine() }
     }
 
+    func game(_ id: String) -> Game? { boards.values.lazy.flatMap { $0 }.first { $0.id == id }.map(latest) }
+
     /// The freshest copy of a game, for a page that stays open while it's played.
     func latest(_ game: Game) -> Game {
         var best = game

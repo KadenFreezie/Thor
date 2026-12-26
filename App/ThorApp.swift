@@ -33,9 +33,21 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
-        .onChange(of: model.profile.id, initial: true) { _, id in sports.use(profile: id) }
+        .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
         .onOpenURL { model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
+        .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
+            // Long enough for something picked on the home screen to come first.
+            try? await Task.sleep(for: .seconds(0.7))
+            if !Task.isCancelled { model.openLastChannel() }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                model.checkReminders()
+            }
+        }
+        .modifier(ReminderAlert(active: model.playing == nil))
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {
@@ -47,6 +59,7 @@ struct RootView: View {
                 if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
             }
             .id(request.token)
+            .modifier(ReminderAlert(active: true))
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
@@ -63,10 +76,45 @@ struct RootView: View {
             if let channel = known.first(where: { $0.id == id }) { model.play(channel) }
         case "game":
             await sports.loadMine()
-            guard let game = sports.mine.first(where: { $0.id == id }) else { model.page = .sports; return }
-            let matches = game.state == .live ? await model.channels(for: game) : []
-            if let best = matches.first { model.watch(matches, from: best) } else { model.page = .sports }
+            await model.open(sports.game(id).flatMap { $0.state == .live ? $0 : nil })
         default: break
+        }
+    }
+}
+
+extension AppModel {
+    /// Plays the best channel for a game, or goes to the sports page when there is none.
+    func open(_ game: Game?) async {
+        let matches = game == nil ? [] : await channels(for: game!)
+        if let best = matches.first { watch(matches, from: best); return }
+        playing = nil
+        page = .sports
+    }
+}
+
+/// Says that something is starting, on whatever screen is up.
+struct ReminderAlert: ViewModifier {
+    let active: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
+
+    func body(content: Content) -> some View {
+        content.alert(model.due?.title ?? "", isPresented: Binding(get: { active && model.reminding }, set: { if !$0 { model.reminding = false } })) {
+            Button("Watch", action: watch)
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text(model.due?.words(at: Date()) ?? "")
+        }
+    }
+
+    private func watch() {
+        guard let due = model.due else { return }
+        Task {
+            // The alert has to be gone before the player can open.
+            try? await Task.sleep(for: .seconds(0.6))
+            if let channel = due.channel { model.play(channel); return }
+            await sports.load(day: due.start)
+            await model.open(sports.game(due.id).flatMap { $0.state == .final ? nil : $0 })
         }
     }
 }
@@ -139,15 +187,21 @@ struct MainView: View {
     /// for it to go, which works from every row and on every page.
     private func leave() {
         guard side != nil, !leaving else { return }
-        leaving = true
         model.entries += 1
+        hold()
+    }
+
+    /// Keeps the highlight out of the sidebar while the page rearranges itself.
+    private func hold() {
+        guard !leaving else { return }
+        leaving = true
         Task {
             try? await Task.sleep(for: .milliseconds(400))
             leaving = false
         }
     }
 
-    /// Back closes the panel, then returns to the sidebar, then leaves the app. Details pages close themselves.
+    /// Back closes the panel, then goes up inside the page, then returns to the sidebar, then leaves the app. Details pages close themselves.
     private var back: (() -> Void)? {
         switch model.drawer {
         case .follow(.some)?: return { model.drawer = .follow(nil) }
@@ -155,6 +209,7 @@ struct MainView: View {
         case nil: break
         }
         if !path.isEmpty || side != nil { return nil }
+        if model.stepPage == model.page { return { hold(); model.steps += 1 } }
         return { side = .page(model.page) }
     }
 
