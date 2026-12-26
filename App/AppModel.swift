@@ -126,6 +126,16 @@ final class AppModel {
     var pinAsk: PinAsk?
     /// The PIN was given, so going between the grown-ups' profiles doesn't ask again.
     @ObservationIgnored private var unlocked = false
+    /// The page that has a step of its own to go back to before the sidebar, and a count of such steps.
+    var stepPage: Page?
+    var steps = 0
+    /// What the reminder on screen is about, and whether it is showing.
+    private(set) var due: Reminder?
+    var reminding = false
+    @ObservationIgnored private var remindedAt = Date()
+    /// Counts restored backups, so everything reads its settings again.
+    private(set) var restores = 0
+    @ObservationIgnored private var started = false
     /// Something picked on the home screen, waiting for the app to be ready for it.
     var link: URL?
     /// How the home screen row reaches its extension: nil until tried, empty when the certificate allows no way.
@@ -502,6 +512,86 @@ final class AppModel {
         // Start with the chosen one, then the rest in order.
         let queue = [match.channel] + matches.filter { $0.id != match.id }.map(\.channel)
         playing = PlayRequest(queue: queue, index: 0, backups: true)
+    }
+
+    // MARK: Reminders
+
+    func toggle(_ reminder: Reminder) { change { $0.toggle(reminder) } }
+
+    /// Asked every few seconds. Anything that came due while nobody could see it waits here until it is over.
+    func checkReminders() {
+        let now = Date()
+        if reminding { if now.timeIntervalSince(remindedAt) > 60 { reminding = false }; return }
+        guard account != nil, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return }
+        var next: Reminder?
+        change { next = $0.takeDue(at: now, early: preferences.remindEarly) }
+        guard let next else { return }
+        // Already watching it.
+        if let playing, !playing.multi, let channel = next.channel, library.recentChannels.first?.id == channel.id { return }
+        due = next
+        remindedAt = now
+        reminding = true
+    }
+
+    /// Once per start: goes straight to the last channel, if that is switched on.
+    func openLastChannel() {
+        guard !started, account != nil, !choosingProfile else { return }
+        started = true
+        guard preferences.openLast, !Demo.isOn, link == nil, playing == nil, let last = library.recentChannels.first,
+              !library.isHidden(channel: last), !library.hidesGroups || !library.isHidden(.live, group: last.group) else { return }
+        play(last)
+    }
+
+    // MARK: Backup
+
+    func backup() -> Backup {
+        var all = Backup(household: household, preferences: preferences)
+        for profile in household.profiles {
+            for account in accounts {
+                let own: Library? = account.id == self.account?.id && profile.id == household.activeID ? library : Self.stored(Self.libraryKey(account, profile.id))
+                if let own { all.shelves.append(Backup.shelf(account, profile.id, own)) }
+            }
+            all.sports[profile.id] = Self.stored(SportsModel.key(profile.id))
+            all.moving[profile.id] = ProfilePhoto.strip(of: profile)
+        }
+        return all
+    }
+
+    /// Puts a backup in place of what is here. Returns what happened, in words.
+    func restore(_ backup: Backup) -> String {
+        let old = household, home = Household(restoring: backup.household, over: old)
+        let kept = Set(home.profiles.map(\.id))
+        let owned = backup.shelves.filter { kept.contains($0.profile) }.map { (shelf: $0, account: Backup.owner(of: $0, among: accounts)) }
+        let found = Set(owned.compactMap { $0.account?.id })
+        for account in accounts {
+            for id in kept.union(old.profiles.map(\.id)) where found.contains(account.id) || !kept.contains(id) {
+                UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id))
+            }
+        }
+        for (shelf, account) in owned { if let account { Self.store(shelf.library, Self.libraryKey(account, shelf.profile)) } }
+        for profile in old.profiles {
+            UserDefaults.standard.removeObject(forKey: SportsModel.key(profile.id))
+            ProfilePhoto.keep(nil, for: profile, replacing: profile)
+        }
+        for profile in home.profiles {
+            if let choices = backup.sports[profile.id] { Self.store(choices, SportsModel.key(profile.id)) }
+            if profile.step != nil, let strip = backup.moving[profile.id] { ProfilePhoto.keep(strip, for: profile, replacing: profile) }
+        }
+        household = home
+        saveHousehold()
+        let link = preferences.extraGuide
+        setPreferences {
+            $0 = backup.preferences
+            if $0.extraGuide.isEmpty { $0.extraGuide = link }
+        }
+        library = Self.stored(Self.libraryKey(account, home.activeID)) ?? Library()
+        fence()
+        clearCaches()
+        startOver()
+        restores += 1
+        let people = home.profiles.count == 1 ? "1 profile" : "\(home.profiles.count) profiles"
+        let lost = owned.contains { $0.account == nil }
+        return "Restored \(people)." + (lost ? " Favorites for a TV login that isn't on this Apple TV were left out." : "")
     }
 
     // MARK: Guide

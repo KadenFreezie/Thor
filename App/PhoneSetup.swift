@@ -84,7 +84,7 @@ final class PhoneSetup {
                 var inbox = inbox
                 switch inbox.add(data) {
                 case .waiting:
-                    if let part = inbox.progress { self.note = "Receiving a picture, \(Int(part * 100))%" }
+                    if let part = inbox.progress { self.note = "Receiving, \(Int(part * 100))%" }
                     if ended { connection.cancel(); self.note = nil } else { self.listen(to: connection, inbox) }
                 case .refused(let code): self.send(.problem("That can't be sent here.", code: code), on: connection)
                 case .ready(let request): Task { self.send(await self.answer(request), on: connection) }
@@ -133,6 +133,17 @@ final class PhoneSetup {
         case ("GET", "photo"):
             guard let id = parts.dropFirst(2).first, let photo = model.household.profiles.first(where: { $0.id == id })?.photo else { return .problem("No photo.", code: 404) }
             return WebReply(type: "image/jpeg", body: photo)
+        case ("GET", "backup"):
+            guard let file = try? model.backup().file() else { return .problem("The backup couldn't be made.") }
+            note = "Backup sent to your phone"
+            return WebReply(fileName: "Thor backup.json", body: file)
+        case ("POST", "restore"):
+            guard model.account != nil else { return .problem("Sign in to your TV login first, then restore.") }
+            guard let backup = Backup.read(request.body) else { return .problem("That file isn't a backup from Thor.") }
+            let result = model.restore(backup)
+            note = result
+            changes += 1
+            return .json(await state(model).merging(["note": result]) { $1 })
         case ("POST", "login"): return await login(fields, model)
         case ("POST", "profile"):
             let groups = fields["groups"] as? [String]

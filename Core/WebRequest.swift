@@ -68,6 +68,8 @@ struct WebInbox {
 struct WebReply {
     var code = 200
     var type = "application/json"
+    /// Set to have the browser save the answer as a file.
+    var fileName: String?
     var body = Data()
 
     static func json(_ object: Any, code: Int = 200) -> WebReply {
@@ -79,6 +81,7 @@ struct WebReply {
     var bytes: Data {
         let words = [200: "OK", 400: "Bad Request", 404: "Not Found", 411: "Length Required", 413: "Too Large", 431: "Too Large"]
         let head = "HTTP/1.1 \(code) \(words[code] ?? "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n"
+            + (fileName.map { "Content-Disposition: attachment; filename=\"\($0)\"\r\n" } ?? "")
             + "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + body
     }

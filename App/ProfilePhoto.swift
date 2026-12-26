@@ -86,6 +86,9 @@ enum ProfilePhoto {
         return frames(data)
     }
 
+    /// The file of a moving photo, for a backup.
+    static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap { try? Data(contentsOf: $0) } }
+
     static func frames(_ strip: Data) -> [UIImage]? {
         guard let source = CGImageSourceCreateWithData(strip as CFData, nil), let all = CGImageSourceCreateImageAtIndex(source, 0, nil),
               all.width > 0, all.height >= all.width * 2 else { return nil }

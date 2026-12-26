@@ -74,9 +74,13 @@ struct GuideView: View {
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
-        .onDisappear { preview.stop() }
+        .onDisappear {
+            preview.stop()
+            if model.stepPage == .live { model.stepPage = nil }
+        }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
-        .onExitCommand(perform: atTop ? nil : toTop)
+        .onChange(of: atTop, initial: true) { _, top in if !top { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
+        .onChange(of: model.steps) { _, _ in if !atTop { toTop() } }
         .onPlayPauseCommand { model.drawer = .categories(.live) }
         .onChange(of: model.guideTarget) { _, target in if target != nil { Task { await goToTarget() } } }
         .onChange(of: model.entries) { _, _ in
@@ -199,8 +203,14 @@ struct GuideView: View {
                         .foregroundStyle(programme.summary == nil ? Theme.faint : .white.opacity(0.78))
                         .lineLimit(3)
                     Spacer(minLength: 0)
-                    Text("\(when(programme, now)) · \(Int(programme.end.timeIntervalSince(programme.start) / 60)) min")
-                        .font(.system(size: 26, weight: .medium))
+                    HStack(spacing: 24) {
+                        Text("\(when(programme, now)) · \(Int(programme.end.timeIntervalSince(programme.start) / 60)) min")
+                        if programme.start > now {
+                            let on = model.library.reminds(Reminder.id(shown, programme.start))
+                            Label(on ? "Reminder set" : "Click for a reminder", systemImage: on ? "bell.fill" : "bell").foregroundStyle(on ? Color.white : Theme.faint)
+                        }
+                    }
+                    .font(.system(size: 26, weight: .medium))
                     if programme.isOn(at: now) { ProgressLine(value: programme.progress(at: now), height: 8) }
                 } else {
                     Text("No guide information").font(.system(size: 44, weight: .bold))
@@ -298,10 +308,14 @@ struct GuideView: View {
                 if ahead > 0 { stop(.earlier(channel.id)) }
                 ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
                     let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
-                    Button { watch(channel) } label: { CellLabel(cell: block, known: schedule[channel.id] != nil, now: now) }
+                    let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
+                    Button { if let later { model.toggle(later) } else { watch(channel) } } label: {
+                        CellLabel(cell: block, known: schedule[channel.id] != nil, reminds: later.map { model.library.reminds($0.id) } ?? false)
+                    }
                         .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
                         .focused($focus, equals: .cell(channel.id, block.start))
                         .contextMenu {
+                            if later != nil { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
                             FavouriteButton(item: channel)
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
@@ -450,13 +464,16 @@ private struct CellLabel: View {
     let cell: GuideCell
     /// False while the row's guide is still on its way.
     let known: Bool
-    let now: Date
+    let reminds: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let programme = cell.programme {
-                Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.tag.map { " · \($0)" } ?? ""))
-                    .font(.system(size: 19, weight: .medium)).opacity(0.6)
+                HStack(spacing: 8) {
+                    if reminds { Image(systemName: "bell.fill").accessibilityLabel("Reminder set") }
+                    Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.tag.map { " · \($0)" } ?? ""))
+                }
+                .font(.system(size: 19, weight: .medium)).opacity(0.6)
                 Text(programme.title).font(.system(size: 26, weight: .semibold))
             } else {
                 Text(known ? "No information" : " ").font(.system(size: 24, weight: .medium)).opacity(0.45)

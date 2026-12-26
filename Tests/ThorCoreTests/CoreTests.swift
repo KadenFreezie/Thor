@@ -452,4 +452,84 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(cells.last?.end, at(150))
         for (a, b) in zip(cells, cells.dropFirst()) { XCTAssertEqual(a.end, b.start) }
     }
+
+    func testReminders() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
+        let channel = Playable(kind: .live, streamID: 7, title: "ESPN HD", art: nil, fileExtension: "", rating: nil)
+        let show = Reminder(Programme(title: "Late Game", summary: nil, start: start, end: at(60)), on: channel)
+        let later = Reminder(Programme(title: "News", summary: nil, start: at(60), end: at(90)), on: channel)
+        var lib = Library()
+        lib.toggle(later); lib.toggle(show)
+        XCTAssertEqual(lib.reminders.map(\.title), ["Late Game", "News"])
+        XCTAssertTrue(lib.reminds(Reminder.id(channel, start)))
+        let saved = try JSONDecoder().decode(Library.self, from: JSONEncoder().encode(lib))
+        XCTAssertEqual(saved, lib)
+        XCTAssertNil(lib.takeDue(at: at(-6), early: 5))
+        XCTAssertEqual(lib.takeDue(at: at(-5), early: 5)?.title, "Late Game")
+        XCTAssertNil(lib.takeDue(at: at(0), early: 5), "Never twice")
+        // The app was closed at the start, or for all of it.
+        var late = saved
+        XCTAssertEqual(late.takeDue(at: at(70), early: 0)?.title, "News")
+        XCTAssertTrue(late.reminders.isEmpty)
+        lib.toggle(later)
+        XCTAssertTrue(lib.reminders.isEmpty)
+        XCTAssertEqual(show.words(at: at(-5)), "Starts in 5 minutes on ESPN HD")
+        XCTAssertEqual(show.words(at: at(0)), "Starting now on ESPN HD")
+        XCTAssertEqual(show.words(at: at(10)), "Started 10 minutes ago on ESPN HD")
+        XCTAssertEqual(show.words(at: at(75)), "Already playing on ESPN HD")
+    }
+
+    func testScreenRate() {
+        XCTAssertEqual(ScreenRate.fitting(60000.0 / 1001), 59.94)
+        XCTAssertEqual(ScreenRate.fitting(30000.0 / 1001), 59.94)
+        XCTAssertEqual(ScreenRate.fitting(24000.0 / 1001), 23.976)
+        XCTAssertEqual(ScreenRate.fitting(25), 50)
+        XCTAssertEqual(ScreenRate.fitting(60), 60)
+        XCTAssertNil(ScreenRate.fitting(0)); XCTAssertNil(ScreenRate.fitting(15)); XCTAssertNil(ScreenRate.fitting(90000))
+        XCTAssertEqual(ScreenRate.counted(24.6), 50)
+        XCTAssertEqual(ScreenRate.counted(59.1), 59.94)
+        XCTAssertNil(ScreenRate.counted(41))
+    }
+
+    func testBackup() throws {
+        let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
+        var home = Household()
+        home.add(name: "Robin", kids: true, id: "robin")
+        home.edit("robin") { $0.photo = Data([1, 2, 3]) }
+        home.setPin("1234")
+        var prefs = Preferences()
+        prefs.movies = true
+        prefs.extraGuide = "http://tv.example/xmltv.php?username=secretuser&password=secretpass"
+        var lib = Library()
+        lib.toggleFavourite(Playable(kind: .live, streamID: 7, title: "ESPN HD", art: nil, fileExtension: "", rating: nil))
+        var backup = Backup(household: home, preferences: prefs)
+        backup.shelves = [Backup.shelf(account, "robin", lib)]
+        let file = try backup.file(), text = String(decoding: file, as: UTF8.self)
+        for secret in ["secretuser", "secretpass", "tv.example", "1234"] { XCTAssertFalse(text.contains(secret), secret) }
+
+        let back = try XCTUnwrap(Backup.read(file))
+        XCTAssertTrue(back.preferences.movies)
+        XCTAssertEqual(back.shelves[0].library, lib)
+        XCTAssertEqual(Backup.owner(of: back.shelves[0], among: [account]), account)
+        let moved = Account(server: "http://new.example", username: "secretuser", password: "x")
+        XCTAssertEqual(Backup.owner(of: back.shelves[0], among: [moved]), moved)
+        XCTAssertNil(Backup.owner(of: back.shelves[0], among: [Account(server: "http://tv.example:80", username: "other", password: "x")]))
+
+        var now = Household()
+        now.setPin("9876")
+        let restored = Household(restoring: back.household, over: now)
+        XCTAssertEqual(restored.profiles.map(\.id), ["main", "robin"])
+        XCTAssertEqual(restored.profiles[1].photo, Data([1, 2, 3]))
+        XCTAssertEqual(restored.pin, "9876")
+
+        // Not ours, or tampered with.
+        XCTAssertNil(Backup.read(Data("{}".utf8)))
+        XCTAssertNil(Backup.read(Data(text.replacingOccurrences(of: "\"Thor\"", with: "\"Loki\"").utf8)))
+        let odd: Household = try decode(#"{"profiles":[{"id":"../x","name":"A"},{"id":"k","name":"K","kids":true},{"id":"k","name":"Twin"}],"activeID":"gone"}"#)
+        let safe = Household(restoring: odd, over: now)
+        XCTAssertEqual(safe.profiles.map(\.id), ["k"])
+        XCTAssertFalse(safe.profiles[0].kids)
+        XCTAssertEqual(safe.activeID, "k")
+    }
 }

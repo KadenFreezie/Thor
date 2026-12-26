@@ -41,6 +41,12 @@ With a free Apple ID the app expires after 7 days, so leave atvloadly running to
 
 If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Show the highlighted channel** in **Settings > TV Guide**.
 
+Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all. Apple TV doesn't let apps show reminders while they are closed.
+
+## Playback
+
+**Settings > Playback** can start Thor on the last channel, and matches the TV to each stream's frame rate. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+
 ## Sports
 
 **Sports** shows live scores, schedules and tables for 20 leagues, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores.
@@ -57,7 +63,7 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 ## Profiles and your phone
 
-**Settings > Profiles and Phone Setup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop.
+**Settings > Profiles, Phone Setup and Backup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
