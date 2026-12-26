@@ -1,0 +1,78 @@
+import Foundation
+
+private func noteError(_ error: NSException) {
+    UserDefaults.standard.set(String("\(error.name.rawValue): \(error.reason ?? "")".prefix(160)), forKey: "trailError")
+    UserDefaults.standard.synchronize()
+}
+
+/// Remembers what the app was doing, so that after a crash it can say so and stay clear of what caused it.
+/// There is no Mac to read crash logs with.
+@MainActor
+enum Trail {
+    enum Step: String {
+        case browsing = "Browsing", preview = "Playing the picture in the guide", opening = "Opening a channel", watching = "Watching"
+        case frameRate = "Changing the TV's frame rate", leaving = "Leaving a channel", multiview = "In multiview"
+    }
+
+    /// Things done without being asked, which would otherwise bring the app down again at every start.
+    enum Risk: String, Codable { case lastChannel, frameRate }
+
+    struct Report: Codable {
+        let at: Date
+        let step: String
+        /// What was switched off because of it.
+        var off: Risk?
+        var error: String?
+    }
+
+    private static let store = UserDefaults.standard
+    private static var step = Step.browsing
+    private static var risks: [Risk] = []
+    private static var inFront = false
+
+    static var report: Report? { store.data(forKey: "lastCrash").flatMap { try? JSONDecoder().decode(Report.self, from: $0) } }
+
+    /// Called once at the start. Returns what to switch off, if the app went down while doing it.
+    static func begin() -> Risk? {
+        NSSetUncaughtExceptionHandler(noteError)
+        guard let last = store.string(forKey: "trail") else { return nil }
+        let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
+        // The later of the two is the likelier cause. If it wasn't, the next time finds the other.
+        let blame: Risk? = open.contains(.frameRate) ? .frameRate : open.first
+        let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"))
+        store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
+        clear()
+        return blame
+    }
+
+    static func mark(_ next: Step) {
+        step = next
+        if inFront { store.set(next.rawValue, forKey: "trail") }
+    }
+
+    /// Leaves the current step only if nothing else has happened since.
+    static func mark(_ next: Step, after seconds: Double) {
+        let from = step
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if step == from { mark(next) }
+        }
+    }
+
+    static func risk(_ risk: Risk, for seconds: Double) {
+        risks.append(risk)
+        save()
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if let i = risks.firstIndex(of: risk) { risks.remove(at: i); save() }
+        }
+    }
+
+    /// In the background tvOS may end the app at any time, which is no crash.
+    static func pause() { inFront = false; risks = []; clear() }
+    static func resume() { inFront = true; mark(step) }
+
+    private static func save() { store.set(risks.map(\.rawValue), forKey: "trailRisks") }
+
+    private static func clear() { for key in ["trail", "trailRisks", "trailError"] { store.removeObject(forKey: key) } }
+}

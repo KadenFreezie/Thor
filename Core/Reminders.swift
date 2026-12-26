@@ -48,6 +48,8 @@ enum ScreenRate {
     static func fitting(_ frames: Double) -> Float? {
         let known: [(frames: Double, screen: Float)] = [
             (23.976, 23.976), (24, 24), (25, 50), (29.97, 59.94), (30, 60), (50, 50), (59.94, 59.94), (60, 60),
+            // Some broadcasts count every picture twice.
+            (100, 50), (119.88, 59.94), (120, 60),
         ]
         guard let best = known.min(by: { abs($0.frames - frames) < abs($1.frames - frames) }),
               abs(best.frames - frames) < best.frames * 0.006 else { return nil }

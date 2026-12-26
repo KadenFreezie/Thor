@@ -136,6 +136,8 @@ final class AppModel {
     /// Counts restored backups, so everything reads its settings again.
     private(set) var restores = 0
     @ObservationIgnored private var started = false
+    /// The app is in front and ready to show things.
+    @ObservationIgnored var awake = false
     /// Something picked on the home screen, waiting for the app to be ready for it.
     var link: URL?
     /// How the home screen row reaches its extension: nil until tried, empty when the certificate allows no way.
@@ -178,6 +180,12 @@ final class AppModel {
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1
         launching = choosingProfile
         settingUp = Demo.showsPhone
+        guard !Demo.isOn, let cause = Trail.begin() else { return }
+        switch cause {
+        case .lastChannel: preferences.openLast = false
+        case .frameRate: preferences.matchRate = false
+        }
+        Self.store(preferences, "preferences")
     }
 
     private static func stored<T: Decodable>(_ key: String) -> T? {
@@ -539,6 +547,7 @@ final class AppModel {
         started = true
         guard preferences.openLast, !Demo.isOn, link == nil, playing == nil, let last = library.recentChannels.first,
               !library.isHidden(channel: last), !library.hidesGroups || !library.isHidden(.live, group: last.group) else { return }
+        Trail.risk(.lastChannel, for: 25)
         play(last)
     }
 
@@ -671,6 +680,7 @@ final class AppModel {
 
     func multiview(_ queue: [Playable], at index: Int) {
         guard queue.indices.contains(index) else { return }
+        Trail.mark(.multiview)
         playing = PlayRequest(queue: queue, index: index, multi: true)
     }
 
