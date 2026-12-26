@@ -209,9 +209,12 @@ struct GuideCell: Identifiable, Hashable {
         var cells: [GuideCell] = []
         var at = from
         for p in programmes where p.end > from && p.start < to {
-            let start = max(p.start, at), end = min(p.end, to)
+            var start = max(p.start, at)
+            let end = min(p.end, to)
             guard end > start else { continue }
-            if start.timeIntervalSince(at) >= 60 { cells.append(GuideCell(start: at, end: start, programme: nil)) }
+            // A gap of a few minutes would be a sliver nobody can read or aim at.
+            if start.timeIntervalSince(at) < 600 { start = at }
+            if start > at { cells.append(GuideCell(start: at, end: start, programme: nil)) }
             cells.append(GuideCell(start: start, end: end, programme: p))
             at = end
         }

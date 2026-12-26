@@ -14,6 +14,13 @@ struct GuideView: View {
     /// How far ahead the timeline has been moved, in half hours.
     @State private var ahead = 0
     @State private var preview = GuidePreview()
+    @State private var opened = Date()
+    @State private var entered = false
+    /// Set to bring a row into view, and counted up to highlight the category button.
+    @State private var scrollTo: String?
+    @State private var summons = 0
+    /// Another category was picked: go straight to its first channel.
+    @State private var switched = false
     @FocusState private var focus: Spot?
 
     enum Spot: Hashable {
@@ -47,13 +54,17 @@ struct GuideView: View {
                 .padding(.trailing, 50)
                 .padding(.top, 34)
                 .ignoresSafeArea()
+                .besideMenu()
             }
         }
         .task(id: model.generation) { await start() }
-        .task(id: model.category[.live]) { await loadChannels() }
+        .task(id: model.category[.live]) {
+            switched = entered
+            await loadChannels()
+        }
         .task(id: shown?.id) {
             guard let art = shown?.art else { return }
-            let next = await ArtLoader.shared.tone(art)
+            let next = await ArtLoader.shared.glow(art)[0]
             if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.6)) { tone = next } }
         }
         .task(id: previewKey) {
@@ -63,19 +74,69 @@ struct GuideView: View {
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
         .onDisappear { preview.stop() }
+        // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
+        .onExitCommand(perform: atTop ? nil : toTop)
+        .onPlayPauseCommand { model.drawer = .categories(.live) }
+        .onChange(of: model.guideTarget) { _, target in if target != nil { Task { await goToTarget() } } }
+        .onChange(of: model.entries) { _, _ in
+            guard let channel = shown ?? channels.first else { return }
+            let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
+            let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
+            focus = .cell(channel.id, cells.first { $0.start == cell?.start }?.start ?? from)
+        }
         .onChange(of: model.library.favourites) { _, now in
             guard groupID == AppModel.favoritesGroup.id else { return }
             channels = now.filter(\.isLive)
         }
     }
 
-    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.addingPlaylist }
+    /// On the first channel, or up in the bar, Back goes on to the sidebar as everywhere else.
+    private var atTop: Bool {
+        guard case .cell(let id, _)? = focus else { return true }
+        return id == channels.first?.id
+    }
+
+    private func toTop() {
+        scrollTo = channels.first?.id
+        summons += 1
+    }
+
+    /// Opens the right category, scrolls to the channel and highlights the programme.
+    private func goToTarget() async {
+        guard let target = model.guideTarget, !loading else { return }
+        guard channels.contains(where: { $0.id == target.channel.id }) else {
+            // Loading that category ends up here again.
+            if let group = target.channel.group, group != groupID, groups.contains(where: { $0.id == group }) {
+                model.category[.live] = group
+            } else {
+                model.guideTarget = nil
+            }
+            return
+        }
+        model.guideTarget = nil
+        entered = true
+        let id = target.channel.id, now = windowStart(Date(), 0)
+        ahead = target.start.map { min(Self.furthest, max(0, Int($0.timeIntervalSince(now) / Self.half))) } ?? 0
+        shown = target.channel
+        scrollTo = id
+        // The row has to be on screen, and to know its programmes, before one can be highlighted.
+        // Coming from the player, the screen also needs a moment to close.
+        for round in 0..<12 {
+            try? await Task.sleep(for: .milliseconds(150))
+            if round > 2, schedule[id] != nil { break }
+        }
+        let from = windowStart(Date(), ahead)
+        let cells = GuideCell.row(schedule[id] ?? [], from: from, to: from.addingTimeInterval(Self.half * Double(Self.halves)))
+        focus = .cell(id, target.start.flatMap { start in cells.first { $0.start <= start && start < $0.end } }?.start ?? from)
+    }
+
+    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist }
     private var previewKey: String { "\(shown?.id ?? "")|\(previewAllowed)" }
 
     private var background: some View {
         ZStack {
-            AmbientBackground(art: shown?.art)
-            RadialGradient(colors: [tone.opacity(0.9), .clear], center: .topLeading, startRadius: 0, endRadius: 1500)
+            Theme.canvas
+            RadialGradient(colors: [tone.opacity(0.5), .clear], center: .topLeading, startRadius: 0, endRadius: 1500)
             RadialGradient(colors: [Theme.glowWarm.opacity(0.55), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 1300)
         }
         .ignoresSafeArea()
@@ -161,16 +222,23 @@ struct GuideView: View {
     private func grid(from: Date, now: Date) -> some View {
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(channels) { channel in
-                        row(channel, from: from, to: to, now: now)
+            ScrollViewReader { scroll in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(channels) { channel in
+                            row(channel, from: from, to: to, now: now).id(channel.id)
+                        }
                     }
+                    .focusSection()
                 }
-                .focusSection()
+                .contentMargins(.top, 92, for: .scrollContent)
+                .contentMargins(.bottom, 60, for: .scrollContent)
+                .onChange(of: scrollTo) { _, id in
+                    guard let id else { return }
+                    scroll.scrollTo(id, anchor: id == channels.first?.id ? .top : .center)
+                    scrollTo = nil
+                }
             }
-            .contentMargins(.top, 92, for: .scrollContent)
-            .contentMargins(.bottom, 60, for: .scrollContent)
             if loading {
                 ProgressView().padding(.top, 220)
             } else if channels.isEmpty {
@@ -184,7 +252,7 @@ struct GuideView: View {
     private func ruler(from: Date, now: Date) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                CategoryButton(section: .live, name: groupName, plain: true)
+                CategoryButton(section: .live, name: groupName, plain: true, summons: summons)
                 Spacer(minLength: 0)
                 if ahead > 0 { Button("Now") { ahead = 0 }.buttonStyle(LinkStyle()) }
             }
@@ -194,10 +262,11 @@ struct GuideView: View {
                 Color.clear
                 ForEach(0..<Self.halves, id: \.self) { i in
                     let tick = from.addingTimeInterval(Self.half * Double(i))
+                    let fullHour = Calendar.current.component(.minute, from: tick) == 0
                     let named = i == 0 && !Calendar.current.isDate(tick, inSameDayAs: now)
                     Text(named ? "\(weekday(tick)) \(clock(tick))" : clock(tick))
-                        .font(.system(size: 25, weight: i % 2 == 0 ? .bold : .medium))
-                        .foregroundStyle(i % 2 == 0 ? Color.white : Theme.secondary)
+                        .font(.system(size: 25, weight: fullHour ? .bold : .medium))
+                        .foregroundStyle(fullHour ? Color.white : Theme.secondary)
                         .offset(x: timeWidth / CGFloat(Self.halves) * CGFloat(i) + 16)
                 }
             }
@@ -232,6 +301,8 @@ struct GuideView: View {
                         .focused($focus, equals: .cell(channel.id, block.start))
                         .contextMenu {
                             FavouriteButton(item: channel)
+                            Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
+                            Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
                             Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") }
                         }
                         .padding(.trailing, 8)
@@ -271,6 +342,7 @@ struct GuideView: View {
     }
 
     private func moved(to spot: Spot?, from: Date) {
+        model.dozing = false
         let length = Self.half * Double(Self.halves)
         switch spot {
         case .cell(let id, let start)?:
@@ -347,6 +419,19 @@ struct GuideView: View {
         shown = list.first
         cell = nil
         loading = false
+        if model.guideTarget != nil { await goToTarget() } else { await enter() }
+    }
+
+    /// Steps into the guide when the page opens, which also folds the sidebar away.
+    /// After a slow load the highlight stays put, since the viewer may be elsewhere by then.
+    private func enter() async {
+        guard !entered || switched, let first = channels.first else { return }
+        guard switched || focus == nil && Date().timeIntervalSince(opened) < 5 else { entered = true; return }
+        entered = true
+        switched = false
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, model.drawer == nil else { return }
+        focus = .cell(first.id, windowStart(Date(), ahead))
     }
 
     private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }

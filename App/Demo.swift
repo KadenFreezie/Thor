@@ -6,8 +6,19 @@ enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
     static var page: Page? { isOn ? requested == "game" ? .sports : Page(rawValue: requested) : nil }
-    static var drawer: Drawer? { isOn && requested == "settings" ? .settings : nil }
+    static var drawer: Drawer? { isOn ? requested == "settings" ? .settings : requested == "arrange" ? .arrange(.live, nil) : nil : nil }
     static var showsGame: Bool { isOn && requested == "game" }
+    static var showsOptions: Bool { isOn && requested == "options" }
+    static var showsMulti: Bool { isOn && requested == "multi" }
+    /// Every picture but "menu" shows the page with the sidebar folded.
+    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "settings", "arrange", "player", "options", "multi", "film", "remote"].contains(requested) }
+    static var preferences: Preferences {
+        var p = Preferences()
+        p.movies = ["movies", "series", "detail", "film"].contains(requested)
+        p.series = p.movies
+        return p
+    }
+    static var showsDetail: Bool { isOn && requested == "detail" }
 
     static var sports: SportsChoices {
         var choices = SportsChoices()
@@ -17,7 +28,7 @@ enum Demo {
     }
 
     /// "player" shows live TV, "film" a film.
-    static var showsPlayer: Bool { isOn && ["player", "film"].contains(requested) }
+    static var showsPlayer: Bool { isOn && ["player", "film", "options"].contains(requested) }
     static var playerItem: Playable? { requested == "film" ? library.resume.first?.item : library.recentChannels.first }
 
     static let account = Account(server: "http://demo.invalid", username: "demo", password: "demo")
@@ -90,9 +101,10 @@ enum DemoSports {
             object = ["sports": [["leagues": [["teams": clubs.indices.map { ["team": node($0)] }]]]]]
         } else if path.contains("nfl") || path.contains("nba") || path.contains("nhl") || path.contains("eng.1") {
             let offsets = [-1.5, 1, 3, 26, 50, -26]
+            let shift = path.contains("nba") ? 4 : 0
             object = ["events": offsets.enumerated().map { i, hours -> [String: Any] in
                 let state = i == 0 ? "in" : hours < 0 ? "post" : "pre"
-                let a = i == 0 ? 0 : i + 1, b = i == 0 ? 1 : i + 4
+                let a = (i == 0 ? 0 : i + 1) + shift, b = (i == 0 ? 1 : i + 4) + shift
                 func side(_ n: Int, _ home: Bool) -> [String: Any] {
                     ["homeAway": home ? "home" : "away", "score": "\(home ? 17 : 24)", "winner": !home, "team": node(n),
                      "records": [["summary": "\(11 - n % 8)-\(4 + n % 8)"]], "linescores": state == "pre" ? [] : [["displayValue": home ? "3" : "10"], ["displayValue": home ? "14" : "7"], ["displayValue": home ? "0" : "7"]]]

@@ -12,35 +12,43 @@ enum Theme {
     static let hairline = Color.white.opacity(0.12)
 
     static let edge: CGFloat = 80
-    /// Where page content starts beside the sidebar.
-    static let inset: CGFloat = 500
-    /// The same, beside the folded sidebar.
+    /// Where page content starts beside the folded sidebar.
     static let railInset: CGFloat = 160
+    /// How far the page slides over while the sidebar is open.
+    static let menuShift: CGFloat = 306
     static let cardRadius: CGFloat = 22
     static let panelRadius: CGFloat = 40
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.78)
 }
 
-/// Near-black page, washed with the colours of whatever artwork is on show.
-struct AmbientBackground: View {
-    var art: String?
+/// Near-black page lit from the top by two soft glows.
+struct Glow: View {
+    let left: Color
+    let right: Color
 
     var body: some View {
         ZStack {
             Theme.canvas
-            if let art {
-                // A tiny decode stretched over the screen: a soft wash at almost no cost.
-                Art(url: art, maxPixel: 48) { Color.clear }
-                    .blur(radius: 70)
-                    .opacity(0.42)
-                    .id(art)
-                    .transition(.opacity)
-                LinearGradient(colors: [.clear, Theme.canvas.opacity(0.55), Theme.canvas.opacity(0.9)],
-                               startPoint: .top, endPoint: .bottom)
-            }
+            RadialGradient(colors: [left.opacity(0.75), .clear], center: .init(x: 0.25, y: 0.1), startRadius: 0, endRadius: 1000)
+            RadialGradient(colors: [right.opacity(0.75), .clear], center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 1000)
+            LinearGradient(colors: [.clear, Theme.canvas.opacity(0.9)], startPoint: .center, endPoint: .bottom)
         }
-        .animation(.easeInOut(duration: 0.8), value: art)
         .ignoresSafeArea()
+    }
+}
+
+/// The page behind whatever artwork is on show, lit in its colours.
+struct AmbientBackground: View {
+    var art: String?
+    @State private var colours = [Theme.glowCool, Theme.glowWarm]
+
+    var body: some View {
+        Glow(left: colours[0], right: colours[1])
+            .task(id: art) {
+                var next = [Theme.glowCool, Theme.glowWarm]
+                if let art { next = await ArtLoader.shared.glow(art) }
+                if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.8)) { colours = next } }
+            }
     }
 }
 
@@ -119,9 +127,14 @@ struct CardStyle: ButtonStyle {
 private struct CardFocusedKey: EnvironmentKey { static let defaultValue = false }
 
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
+private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// Distance from the screen's left edge to the page content: wider while the sidebar is showing.
+    var menuOpen: Bool {
+        get { self[MenuOpenKey.self] }
+        set { self[MenuOpenKey.self] = newValue }
+    }
+    /// Distance from the screen's left edge to the page content: wider on pages with the sidebar.
     var pageInset: CGFloat {
         get { self[PageInsetKey.self] }
         set { self[PageInsetKey.self] = newValue }
@@ -130,6 +143,12 @@ extension EnvironmentValues {
         get { self[CardFocusedKey.self] }
         set { self[CardFocusedKey.self] = newValue }
     }
+}
+
+/// Slides a page's content clear of the open sidebar, and leaves its background in place.
+private struct BesideMenu: ViewModifier {
+    @Environment(\.menuOpen) private var open
+    func body(content: Content) -> some View { content.offset(x: open ? Theme.menuShift : 0) }
 }
 
 struct CardFrame: ViewModifier {
@@ -172,6 +191,11 @@ struct RowStyle: ButtonStyle {
 }
 
 extension View {
+    /// Lifts a text field off the page: on black, the system's own fill all but disappears.
+    func fieldBase() -> some View { background(Color.white.opacity(0.1), in: Capsule()) }
+
+    func besideMenu() -> some View { modifier(BesideMenu()) }
+
     func cardFrame() -> some View { modifier(CardFrame()) }
 
     func glassPanel(radius: CGFloat = Theme.panelRadius) -> some View {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct OdinTVApp: App {
+struct ThorApp: App {
     @State private var model = AppModel()
     @State private var sports = SportsModel()
 
@@ -24,7 +24,10 @@ struct RootView: View {
             if model.account == nil { LoginView() } else { MainView() }
         }
         .fullScreenCover(item: $model.playing) { request in
-            PlayerScreen(request: request)
+            Group {
+                if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
+            }
+            .id(request.token)
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
     }
@@ -35,30 +38,26 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @State private var path = NavigationPath()
+    @State private var leaving = false
     @FocusState private var side: Sidebar.Item?
 
-    /// The guide needs the width, so there the sidebar folds to icons until it is used.
-    private var compact: Bool { model.page == .live && side == nil }
+    /// The sidebar is open only while it is in use, on every page.
+    private var open: Bool { side != nil && side != .exit }
 
     var body: some View {
         ZStack(alignment: .leading) {
             NavigationStack(path: $path) {
                 page
-                    .environment(\.pageInset, model.page == .live ? Theme.railInset : Theme.inset)
+                    .environment(\.pageInset, Theme.railInset)
+                    .environment(\.menuOpen, open)
                     .navigationDestination(for: Title.self) { DetailView(title: $0) }
                     .navigationDestination(for: Game.self) { GameView(opened: $0) }
             }
             .focusSection()
             .disabled(model.drawer != nil)
             if path.isEmpty {
-                if model.page == .live && side != nil {
-                    LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .leading, endPoint: .init(x: 0.5, y: 0.5))
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-                Sidebar(focus: $side, compact: compact)
-                    .disabled(model.drawer != nil)
+                Sidebar(focus: $side, compact: !open, leave: leave)
+                    .disabled(model.drawer != nil || leaving)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             if let drawer = model.drawer {
@@ -67,8 +66,9 @@ struct MainView: View {
         }
         .animation(Theme.spring, value: path.isEmpty)
         .animation(Theme.spring, value: model.drawer)
-        .animation(Theme.spring, value: compact)
+        .animation(Theme.spring, value: open)
         .onExitCommand(perform: back)
+        .onChange(of: side) { _, now in if now == .exit { leave() } }
         .onAppear {
             side = .page(model.page)
             model.drawer = Demo.drawer
@@ -78,7 +78,10 @@ struct MainView: View {
                     if let game = sports.mine.first { path.append(game) }
                 }
             }
+            if Demo.showsDetail, let title = Demo.library.favourites.compactMap(Title.init).first { path.append(title) }
             if Demo.showsPlayer, let item = Demo.playerItem { model.play(item) }
+            if Demo.showsMulti { model.playing = PlayRequest(queue: Array(Demo.library.favourites.filter(\.isLive)), index: 0, multi: true) }
+            if Demo.foldsMenu { Task { try? await Task.sleep(for: .seconds(4)); leave() } }
         }
         .onChange(of: model.page) { _, _ in path = NavigationPath() }
         .onChange(of: model.drawer) { closed, now in
@@ -92,6 +95,18 @@ struct MainView: View {
                 await model.loadGuide()
                 try? await Task.sleep(for: .seconds(4 * 3600))
             }
+        }
+    }
+
+    /// Hands the highlight to the page. With the sidebar switched off for a moment the page is the only place left
+    /// for it to go, which works from every row and on every page.
+    private func leave() {
+        guard side != nil, !leaving else { return }
+        leaving = true
+        model.entries += 1
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            leaving = false
         }
     }
 

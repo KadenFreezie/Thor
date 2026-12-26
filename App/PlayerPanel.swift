@@ -1,0 +1,123 @@
+import SwiftUI
+
+/// The player's options: one short list, with picture, sound and subtitles a step further in.
+struct PlayerPanel: View {
+    let player: PlayerModel
+    /// When the programme on now ends, for the sleep timer.
+    let showEnds: Date?
+    let close: () -> Void
+    /// Called on every move, so the panel stays while it is in use.
+    let touch: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var page = Page.top
+    @FocusState private var focus: String?
+
+    enum Page: String { case top, picture, sound, subtitles }
+
+    private var settings: PlayerSettings { app.preferences.player }
+
+    var body: some View {
+        HStack {
+            Spacer()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 10) {
+                    switch page {
+                    case .top: top
+                    case .picture: picture
+                    case .sound: sound
+                    case .subtitles: subtitles
+                    }
+                }
+                .padding(30)
+            }
+            .frame(width: 640)
+            .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
+            .glassPanel(radius: 44)
+            .padding(24)
+            .focusSection()
+        }
+        .ignoresSafeArea()
+        .animation(Theme.spring, value: page)
+        .onExitCommand { if page == .top { close() } else { show(.top, from: page.rawValue) } }
+        .onAppear { focus = player.lastChannel == nil ? "favourite" : "last" }
+        .onChange(of: focus) { _, _ in touch() }
+        .onChange(of: settings) { _, _ in player.dress(); touch() }
+    }
+
+    private func show(_ next: Page, from row: String) {
+        page = next
+        Task {
+            await Task.yield()
+            focus = next == .top ? row : "first"
+        }
+    }
+
+    private func row(_ id: String, _ title: String, note: String? = nil, value: String? = nil, icon: String? = nil,
+                     action: @escaping () -> Void) -> some View {
+        PanelRow(title: title, note: note, value: value, icon: icon) { action(); touch() }.focused($focus, equals: id)
+    }
+
+    @ViewBuilder private var top: some View {
+        let item = player.item
+        PanelHeading(text: "Options")
+        if let last = player.lastChannel {
+            row("last", "Last channel", note: last.title, icon: "arrow.uturn.backward") { player.goBack(); close() }
+        }
+        if item.kind != .episode {
+            let saved = app.library.isFavourite(item)
+            row("favourite", saved ? "In your favorites" : "Add to favorites", icon: saved ? "heart.fill" : "heart") { app.toggleFavourite(item) }
+        }
+        if item.isLive {
+            row("multi", "Multiview", icon: "rectangle.split.2x2") {
+                player.close()
+                app.multiview(player.queue, at: player.index)
+            }
+        } else {
+            row("speed", "Speed", value: String(format: "%g×", Double(player.speed))) {
+                let all = PlayerModel.speeds
+                player.choose(speed: all[((all.firstIndex(of: player.speed) ?? 1) + 1) % all.count])
+            }
+        }
+        row("picture", "Picture", icon: "chevron.right") { show(.picture, from: "picture") }
+        row("sound", "Sound", icon: "chevron.right") { show(.sound, from: "sound") }
+        row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") }
+        row("sleep", "Sleep timer", value: player.sleep.name) {
+            var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
+            if item.isLive, showEnds != nil { all.append(.end) }
+            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: showEnds)
+        }
+        row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
+    }
+
+    @ViewBuilder private var picture: some View {
+        PanelHeading(text: "Picture")
+        row("first", "Shape", value: settings.shape.name) { app.setPlayer { $0.shape = $0.shape.next } }
+        row("look", "Look", value: settings.look.name) { app.setPlayer { $0.look = $0.look.next } }
+        row("smoothing", "Smooth old broadcasts", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }
+    }
+
+    @ViewBuilder private var sound: some View {
+        PanelHeading(text: "Sound")
+        row("first", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
+        row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
+        if player.soundDelay != 0 { delay(player.soundDelay) }
+        row("later", "Play sound later", icon: "plus") { player.shiftSound(50) }
+        row("earlier", "Play sound earlier", icon: "minus") { player.shiftSound(-50) }
+    }
+
+    @ViewBuilder private var subtitles: some View {
+        PanelHeading(text: "Subtitles")
+        row("first", "Size", value: settings.textSize.name) { app.setPlayer { $0.textSize = $0.textSize.next } }
+        if player.textDelay != 0 { delay(player.textDelay) }
+        row("later", "Show later", icon: "plus") { player.shiftText(250) }
+        row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }
+    }
+
+    private func delay(_ milliseconds: Int) -> some View {
+        Text(String(format: "%.2f s %@", Double(abs(milliseconds)) / 1000, milliseconds > 0 ? "later" : "earlier"))
+            .font(.system(size: 24, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(Theme.secondary)
+            .padding(.leading, 22)
+    }
+}

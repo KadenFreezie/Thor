@@ -2,15 +2,26 @@ import SwiftUI
 import Security
 
 struct PlayRequest: Identifiable {
-    let id = UUID()
+    /// The same for every request, so going from one kind of player to another swaps the screen in place.
+    var id: Int { 0 }
+    let token = UUID()
     let queue: [Playable]
     let index: Int
     var startAt: Int?
     /// The queue holds channels showing the same thing: if one dies, the next takes over.
     var backups = false
+    /// Several channels side by side, starting with the queue's current one.
+    var multi = false
 }
 
-enum Page: String { case home, search, favorites, live, sports, series, movies }
+/// A place in the guide to go to.
+struct GuideTarget: Equatable {
+    let channel: Playable
+    /// Nil for what's on now.
+    var start: Date?
+}
+
+enum Page: String { case home, live, sports, favorites, search, movies, series }
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
@@ -18,6 +29,8 @@ enum Drawer: Equatable {
     case categories(Catalogue)
     /// Choosing which categories, and which channels, are shown at all.
     case manage(Catalogue)
+    /// Putting categories in order or, with a category, its channels.
+    case arrange(Catalogue, Category?)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
 }
@@ -99,6 +112,11 @@ final class AppModel {
     var page = Demo.page ?? .home
     var drawer: Drawer?
     var addingPlaylist = false
+    /// Counts the moves from the sidebar into the page.
+    var entries = 0
+    var guideTarget: GuideTarget?
+    /// The sleep timer ended playback, so the guide's preview stays off until someone picks up the remote.
+    var dozing = false
     /// The category last opened on each page.
     var category: [Catalogue: String] = [:]
 
@@ -110,6 +128,8 @@ final class AppModel {
     @ObservationIgnored private var finder: (version: String, finder: GameFinder)?
     @ObservationIgnored private var finderTask: (version: String, task: Task<GameFinder?, Never>)?
     @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
+    @ObservationIgnored private var search: (version: String, index: GuideSearch)?
+    @ObservationIgnored private var searchTask: (version: String, task: Task<GuideSearch, Never>)?
     @ObservationIgnored private var guideFile: GuideFile?
     @ObservationIgnored private var extraFile: GuideFile?
     @ObservationIgnored private var guideCache: [Int: (fetched: Date, programmes: [Programme])] = [:]
@@ -125,7 +145,7 @@ final class AppModel {
         accounts = saved
         account = active
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active)) ?? Library()
-        preferences = Self.stored("preferences") ?? Preferences()
+        preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
     }
 
     private static func stored<T: Decodable>(_ key: String) -> T? {
@@ -190,7 +210,17 @@ final class AppModel {
         let shift = preferences.guideShift
         edit(&preferences)
         if preferences.guideShift != shift { guideVersion += 1 }
+        if page == .movies && !preferences.movies || page == .series && !preferences.series { page = .home }
         Self.store(preferences, "preferences")
+    }
+
+    /// Whether this kind of thing is part of the app at all right now.
+    func shows(_ kind: Playable.Kind) -> Bool {
+        switch kind {
+        case .live: return true
+        case .movie: return preferences.movies
+        case .series, .episode: return preferences.series
+        }
     }
 
     func clearCaches() {
@@ -205,7 +235,7 @@ final class AppModel {
 
     /// What the category lists offer: the visible ones, with favorite channels first for live TV.
     func groups(_ section: Catalogue) async throws -> [Category] {
-        let visible = try await categories(section).filter { !library.isHidden(section, group: $0.id) }
+        let visible = library.arranged(section, try await categories(section).filter { !library.isHidden(section, group: $0.id) })
         let starred = section == .live && library.favourites.contains(where: \.isLive)
         return starred ? [Self.favoritesGroup] + visible : visible
     }
@@ -222,11 +252,12 @@ final class AppModel {
     func channels(_ category: String?) async throws -> [Playable] {
         if category == Self.favoritesGroup.id { return library.favourites.filter(\.isLive) }
         let key = category ?? "all"
-        let list: [Playable]
+        var list: [Playable]
         if let hit = channelCache[key] { list = hit } else {
             list = try await client.channels(category: category)
             channelCache[key] = list
         }
+        if let category { list = library.arranged(channels: list, in: category) }
         let hidden = Set(library.hiddenChannels.map(\.id))
         guard !hidden.isEmpty || category == nil && !library.hiddenGroups.isEmpty else { return list }
         return list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
@@ -263,6 +294,25 @@ final class AppModel {
         }
         detailCache[title.id] = result
         return result
+    }
+
+    // MARK: Order
+
+    func arrange(_ section: Catalogue, groups ids: [String]) {
+        let original = (categoryCache[section] ?? []).filter { !library.isHidden(section, group: $0.id) }.map(\.id)
+        change { $0.arrange(section, groups: ids, original: original) }
+        hidingChanged = true
+    }
+
+    func arrange(channels ids: [String], in group: String) {
+        if group == Self.favoritesGroup.id {
+            change { $0.arrange(favouriteChannels: ids) }
+        } else {
+            let hidden = Set(library.hiddenChannels.map(\.id))
+            let original = (channelCache[group] ?? []).map(\.id).filter { !hidden.contains($0) }
+            change { $0.arrange(channels: ids, in: group, original: original) }
+        }
+        hidingChanged = true
     }
 
     // MARK: Hiding
@@ -321,6 +371,32 @@ final class AppModel {
 
     // MARK: Guide
 
+    /// Channels by name, and what's on now or later by title.
+    func searchGuide(_ query: String) async -> GuideSearch.Result {
+        let version = "\(generation)|\(guideVersion)"
+        if search?.version != version {
+            let task: Task<GuideSearch, Never>
+            if let running = searchTask, running.version == version { task = running.task } else {
+                let all = (try? await channels(nil)) ?? []
+                let guides = [guideFile, extraFile].compactMap { $0 }
+                task = Task.detached(priority: .userInitiated) { GuideSearch(channels: all, guides: guides) }
+                searchTask = (version, task)
+            }
+            let index = await task.value
+            // A failed channel list leaves nothing to search: try again next time.
+            if index.isEmpty { searchTask = nil } else { search = (version, index) }
+        }
+        guard let index = search?.index else { return GuideSearch.Result() }
+        let liked = Set(library.favourites.map(\.id)), shift = preferences.guideShift
+        return await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked) }.value
+    }
+
+    /// Opens the guide at a channel, and at a time if one is given.
+    func showInGuide(_ channel: Playable, at start: Date? = nil) {
+        guideTarget = GuideTarget(channel: channel, start: start)
+        page = .live
+    }
+
     /// The provider's guide file first, then the channel's own listing, then the extra guide link.
     func guide(_ channel: Playable) async -> [Programme] {
         let now = Date(), shift = preferences.guideShift
@@ -368,6 +444,19 @@ final class AppModel {
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }
 
+    func multiview(_ queue: [Playable], at index: Int) {
+        guard queue.indices.contains(index) else { return }
+        playing = PlayRequest(queue: queue, index: index, multi: true)
+    }
+
+    /// Closes the player. Live TV goes back to the guide, at the channel that was on.
+    func leave(_ item: Playable?) {
+        playing = nil
+        if let item, item.isLive, !dozing { showInGuide(item) }
+    }
+
+    func setPlayer(_ edit: (inout PlayerSettings) -> Void) { setPreferences { edit(&$0.player) } }
+
     // MARK: Library
 
     func toggleFavourite(_ item: Playable) { change { $0.toggleFavourite(item) } }
@@ -386,28 +475,33 @@ final class AppModel {
     }
 }
 
-/// Logins live in the keychain, not in preferences.
+/// Logins live in the keychain. Some sideloading certificates come without keychain access;
+/// there the app's own private preferences hold them, so nobody has to sign in at every start.
 enum Keychain {
     private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "OdinTV",
+        kSecAttrService as String: "OdinTV", // The app's first name. Changing it would sign everyone out.
         kSecAttrAccount as String: "xtream",
     ]
+
+    private static let standby = "logins"
 
     static func load() -> [Account] {
         var q = query
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return [] }
+        let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return [] }
         return (try? JSONDecoder().decode([Account].self, from: data)) ?? []
     }
 
     static func save(_ accounts: [Account]) {
         SecItemDelete(query as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: standby)
         guard !accounts.isEmpty, !Demo.isOn, let data = try? JSONEncoder().encode(accounts) else { return }
         var q = query
         q[kSecValueData as String] = data
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        if SecItemAdd(q as CFDictionary, nil) != errSecSuccess { UserDefaults.standard.set(data, forKey: standby) }
     }
 }

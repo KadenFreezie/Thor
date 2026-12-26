@@ -49,7 +49,22 @@ final class SportsModel {
         let teams = choices.teamIDs, leagues = Set(choices.leagues)
         return choices.needed.flatMap { boards["\($0.path)|mine"] ?? [] }
             .filter { leagues.contains($0.league.path) || $0.involves(teams) }
-            .sorted(by: Game.order)
+            .sorted { a, b in
+                // While several games are on, your teams come before the rest of a league.
+                if a.state == .live, b.state == .live, a.involves(teams) != b.involves(teams) { return a.involves(teams) }
+                return Game.order(a, b)
+            }
+    }
+
+    /// For Home: what you follow that is on or still to come, or today's games while nothing is followed.
+    var ahead: [Game] {
+        guard choices.isEmpty else { return mine.filter { $0.state != .final } }
+        let today = day(Date()).flatMap(\.games)
+        return today.filter { $0.state == .live } + today.filter { $0.state == .upcoming }
+    }
+
+    func loadAhead() async {
+        if choices.isEmpty { await load(day: Date()) } else { await loadMine() }
     }
 
     /// The freshest copy of a game, for a page that stays open while it's played.

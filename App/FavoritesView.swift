@@ -5,20 +5,20 @@ struct FavoritesView: View {
     @Environment(\.pageInset) private var inset
 
     var body: some View {
-        let favourites = model.library.favourites
+        let favourites = model.library.favourites.filter { model.shows($0.kind) }
         let channels = favourites.filter(\.isLive)
         ZStack {
             AmbientBackground(art: favourites.first { !$0.isLive }?.art)
             if favourites.isEmpty {
                 Notice(icon: "heart", title: "No favorites yet",
-                       message: "Hold the click on any channel, movie or series to add it here.")
+                       message: "Hold the click on any channel to add it here.")
                     .padding(.leading, inset - Theme.edge)
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 50) {
                         PageHeader(title: "Favorites") { EmptyView() }
                         if !channels.isEmpty {
-                            section("Channels", GridItem(.fixed(ChannelCard.width), spacing: 46, alignment: .top), 4) {
+                            section("Channels", GridItem(.fixed(ChannelCard.width), spacing: 45, alignment: .top), 5) {
                                 ForEach(channels.indices, id: \.self) { ChannelButton(channels: channels, index: $0) }
                             }
                         }
@@ -30,13 +30,14 @@ struct FavoritesView: View {
                     .padding(.vertical, 60)
                 }
                 .ignoresSafeArea()
+                .besideMenu()
             }
         }
     }
 
     @ViewBuilder private func posters(_ name: String, _ items: [Playable]) -> some View {
         if !items.isEmpty {
-            section(name, GridItem(.fixed(232), spacing: 45, alignment: .top), 5) {
+            section(name, GridItem(.fixed(232), spacing: 45, alignment: .top), 6) {
                 ForEach(items.compactMap(Title.init)) { PosterLink(title: $0) }
             }
         }

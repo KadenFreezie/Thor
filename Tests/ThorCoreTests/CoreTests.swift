@@ -1,5 +1,5 @@
 import XCTest
-@testable import OdinTVCore
+@testable import ThorCore
 
 final class CoreTests: XCTestCase {
     private func decode<T: Decodable>(_ json: String) throws -> T {
@@ -250,5 +250,123 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: Data("{}".utf8)), Library())
         XCTAssertEqual(Clock.text(3725), "1:02:05")
         XCTAssertEqual((1...6).map(Reconnect.delay), [1, 2, 4, 8, 8, 8])
+    }
+
+    func testArtGlow() {
+        func picture(_ colour: (Int, Int) -> (UInt8, UInt8, UInt8)) -> [UInt8] {
+            (0..<256).flatMap { i -> [UInt8] in let c = colour(i % 16, i / 16); return [c.0, c.1, c.2, 255] }
+        }
+        // A big white sun over a purple sky on the left, green on the right: the white leaves no trace.
+        let picks = ArtGlow.pick(picture { x, y in y > 3 && y < 12 ? (240, 240, 240) : x < 8 ? (110, 50, 190) : (40, 160, 70) })
+        let left = picks[0]!, right = picks[1]!
+        XCTAssertTrue(left.blue > left.red && left.red > left.green)
+        XCTAssertTrue(right.green > right.red && right.green > right.blue)
+        for c in [left, right] { XCTAssertLessThanOrEqual(0.3 * c.red + 0.59 * c.green + 0.11 * c.blue, 0.281) }
+        XCTAssertGreaterThan(left.blue - left.green, 0.25)
+        // Black and white art has no colour to give, nor does an empty picture.
+        XCTAssertTrue(ArtGlow.pick(picture { x, _ in x % 2 == 0 ? (255, 255, 255) : (0, 0, 0) }).allSatisfy { $0 == nil })
+        XCTAssertTrue(ArtGlow.pick([]).allSatisfy { $0 == nil })
+    }
+
+    func testMoviesAndSeriesStartHidden() throws {
+        // Settings saved before the switches existed keep their values and leave both off.
+        let old: Preferences = try decode(#"{"buffer":"long","guideShift":2}"#)
+        XCTAssertFalse(old.movies || old.series)
+        XCTAssertEqual(old.guideShift, 2)
+        var on = old
+        on.movies = true
+        let back = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(on))
+        XCTAssertTrue(back.movies && !back.series)
+    }
+
+    private func channel(_ id: Int, _ title: String, _ guide: String? = nil) -> Playable {
+        Playable(kind: .live, streamID: id, title: title, subtitle: nil, art: nil, fileExtension: "ts", rating: nil, guideID: guide, group: "1")
+    }
+
+    func testOwnOrder() {
+        var lib = Library()
+        let groups = ["1", "2", "3", "4"].map { Category(id: $0, name: $0) }
+        lib.arrange(.live, groups: ["3", "1", "2", "4"], original: groups.map(\.id))
+        XCTAssertEqual(lib.arranged(.live, groups).map(\.id), ["3", "1", "2", "4"])
+        XCTAssertEqual(lib.groupOrder["live"], ["3", "1", "2"])
+        // A group the provider adds later still shows up; one it drops leaves no hole.
+        XCTAssertEqual(lib.arranged(.live, [Category(id: "9", name: "New")] + groups.dropLast()).map(\.id), ["3", "1", "2", "9"])
+        XCTAssertEqual(lib.arranged(.movies, groups), groups)
+        lib.arrange(.live, groups: groups.map(\.id), original: groups.map(\.id))
+        XCTAssertNil(lib.groupOrder["live"])
+
+        let list = (1...4).map { channel($0, "C\($0)") }
+        lib.arrange(channels: ["live-4", "live-1", "live-2", "live-3"], in: "1", original: list.map(\.id))
+        XCTAssertEqual(lib.arranged(channels: list, in: "1").map(\.streamID), [4, 1, 2, 3])
+        let film = Playable(kind: .movie, streamID: 8, title: "F", fileExtension: "mp4")
+        for item in [list[0], film, list[1], list[2]] { lib.toggleFavourite(item) }
+        lib.arrange(favouriteChannels: ["live-3", "live-1", "live-2"])
+        XCTAssertEqual(lib.favourites.map(\.id), ["live-3", "movie-8", "live-1", "live-2"])
+    }
+
+    func testGuideSearch() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func stamp(_ minutes: Double) -> String {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMddHHmmss"
+            return f.string(from: now.addingTimeInterval(minutes * 60)) + " +0000"
+        }
+        func show(_ id: String, _ from: Double, _ to: Double, _ title: String) -> String {
+            "<programme start=\"\(stamp(from))\" stop=\"\(stamp(to))\" channel=\"\(id)\"><title>\(title)</title></programme>"
+        }
+        let xml = "<tv><channel id=\"espn.us\"><display-name>ESPN</display-name></channel>"
+            + show("espn.us", -30, 30, "NFL Live") + show("espn.us", 30, 90, "Pokémon Tour") + show("espn.us", -90, -30, "NFL Rewind")
+            + show("cnn.us", 60, 120, "The NFL Report") + "</tv>"
+        let guide = GuideFile(data: Data(xml.utf8), window: now.addingTimeInterval(-7200)...now.addingTimeInterval(86400))
+        let list = [channel(1, "US: ESPN 2 HD"), channel(2, "US: ESPN HD", "ESPN.us"), channel(3, "US: ESPN 4K"), channel(4, "CNN", "cnn.us")]
+        let search = GuideSearch(channels: list, guides: [guide])
+        XCTAssertEqual(search.find("espn", now: now).channels.map(\.streamID), [2, 3, 1])
+        let nfl = search.find("nfl", now: now)
+        XCTAssertEqual(nfl.now.map(\.programme.title), ["NFL Live"])
+        XCTAssertEqual(nfl.now.first?.channel.streamID, 3, "The sharpest copy")
+        XCTAssertEqual(nfl.later.map(\.programme.title), ["The NFL Report"])
+        XCTAssertEqual(search.find("nfl", now: now, favourites: ["live-2"]).now.first?.channel.streamID, 2)
+        XCTAssertEqual(search.find("pokemon tour", now: now).later.count, 1)
+        XCTAssertEqual(search.find("nfl live", now: now, shift: 1).later.first?.programme.start, now.addingTimeInterval(1800))
+        XCTAssertTrue(search.find("zzz", now: now).isEmpty)
+        XCTAssertTrue(search.find(" ", now: now).isEmpty)
+    }
+
+    func testPlayerSettings() throws {
+        let p: PlayerSettings = try decode(#"{"shape":"fill","look":"from the future"}"#)
+        XCTAssertEqual(p.shape, .fill)
+        XCTAssertEqual(p.look, .standard)
+        XCTAssertEqual(PlayerSettings.Shape.classic.next, .original)
+        XCTAssertTrue(PlayerSettings.Tone.allCases.allSatisfy { ($0.bands?.count ?? 10) == 10 })
+        XCTAssertEqual(StreamFacts.codec(0x34363268), "H.264")
+        XCTAssertEqual(StreamFacts.codec(0x20323561), "Dolby Digital")
+        XCTAssertEqual(StreamFacts.rate(bytes: 1_000_000, over: 2), "4.0 Mbps")
+    }
+
+    func testMultiviewLayoutsFit() {
+        for count in 1...4 {
+            for big in [false, true] {
+                let boxes = MultiLayout.boxes(count, big: big)
+                XCTAssertEqual(boxes.count, count)
+                for (i, a) in boxes.enumerated() {
+                    XCTAssertTrue(a.x >= -0.01 && a.y >= -0.01 && a.x + a.width <= 1920.01 && a.y + a.height <= 1080.01, "\(count) \(big) \(a)")
+                    for b in boxes[(i + 1)...] {
+                        XCTAssertTrue(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, "Overlap in \(count) \(big)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testShortGuideGapsJoinTheNextProgramme() {
+        let from = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ minutes: Double) -> Date { from.addingTimeInterval(minutes * 60) }
+        let list = [Programme(title: "A", summary: nil, start: at(2), end: at(28)), Programme(title: "B", summary: nil, start: at(28), end: at(60)),
+                    Programme(title: "C", summary: nil, start: at(90), end: at(200))]
+        let cells = GuideCell.row(list, from: from, to: at(150))
+        XCTAssertEqual(cells.map { $0.programme?.title }, ["A", "B", nil, "C"])
+        XCTAssertEqual(cells.first?.start, from)
+        XCTAssertEqual(cells.last?.end, at(150))
+        for (a, b) in zip(cells, cells.dropFirst()) { XCTAssertEqual(a.end, b.start) }
     }
 }

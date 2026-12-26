@@ -12,6 +12,7 @@ struct DrawerView: View {
                 case .settings: SettingsPanel()
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
+                case .arrange(let section, let group): ArrangePanel(section: section, group: group)
                 case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
                 }
             }
@@ -26,7 +27,7 @@ struct DrawerView: View {
     }
 }
 
-private struct PanelHeading: View {
+struct PanelHeading: View {
     let text: String
 
     var body: some View {
@@ -38,7 +39,7 @@ private struct PanelHeading: View {
     }
 }
 
-private struct PanelRow: View {
+struct PanelRow: View {
     let title: String
     var note: String?
     var value: String?
@@ -75,6 +76,9 @@ private struct CategoryPanel: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     PanelHeading(text: section == .live ? "Channel groups" : section == .movies ? "Movie categories" : "Series categories")
+                    if section == .live {
+                        PanelRow(title: "Search the guide", icon: "magnifyingglass") { model.drawer = nil; model.page = .search }
+                    }
                     ForEach(categories) { category in
                         PanelRow(title: category.name, icon: radio(category.id == chosen)) {
                             model.category[section] = category.id
@@ -83,15 +87,20 @@ private struct CategoryPanel: View {
                         .focused($focus, equals: category.id)
                         .id(category.id)
                         .contextMenu {
+                            Button { model.drawer = .arrange(section, nil) } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") }
+                            if section == .live {
+                                Button { model.drawer = .arrange(section, category) } label: { Label("Arrange its channels", systemImage: "list.number") }
+                            }
                             if category.id != AppModel.favoritesGroup.id {
                                 Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
                             }
                         }
                     }
+                    PanelRow(title: "Change the order", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
+                        .padding(.top, 16)
                     PanelRow(title: section == .live ? "Hide groups and channels" : "Hide categories", icon: "eye.slash") {
                         model.drawer = .manage(section)
                     }
-                    .padding(.top, 16)
                 }
                 .padding(36)
             }
@@ -107,6 +116,79 @@ private struct CategoryPanel: View {
     private func hide(_ category: Category) {
         model.setHidden(true, section, groups: [category.id])
         categories.removeAll { $0.id == category.id }
+    }
+}
+
+/// Click a row to pick it up, move it with up and down, click again to drop it.
+private struct ArrangePanel: View {
+    let section: Catalogue
+    /// Nil to arrange the categories themselves.
+    let group: Category?
+    @Environment(AppModel.self) private var model
+    @State private var rows: [Row] = []
+    @State private var held: String?
+    @State private var changed = false
+
+    struct Row: Identifiable, Equatable { let id: String; let title: String }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    PanelHeading(text: group?.name ?? "Change the order")
+                    Text("Click to pick up, move up or down, click to drop. Hold for top or bottom.")
+                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 22).padding(.bottom, 8)
+                    ForEach(rows) { row in
+                        PanelRow(title: row.title, icon: held == row.id ? "arrow.up.and.down" : "line.3.horizontal") {
+                            held = held == row.id ? nil : row.id
+                            if held == nil { save() }
+                        }
+                        .scaleEffect(held == row.id ? 1.03 : 1)
+                        .opacity(held == nil || held == row.id ? 1 : 0.45)
+                        // With the others switched off, up and down have nowhere to go and move the row instead.
+                        .disabled(held != nil && held != row.id)
+                        .onMoveCommand { move(row.id, $0) { scroll.scrollTo(row.id, anchor: .center) } }
+                        .contextMenu {
+                            Button { place(row.id, at: 0) } label: { Label("Move to the top", systemImage: "arrow.up.to.line") }
+                            Button { place(row.id, at: rows.count - 1) } label: { Label("Move to the bottom", systemImage: "arrow.down.to.line") }
+                        }
+                        .id(row.id)
+                    }
+                }
+                .padding(36)
+            }
+        }
+        .animation(Theme.spring, value: rows)
+        .task {
+            if let group {
+                rows = ((try? await model.channels(group.id)) ?? []).map { Row(id: $0.id, title: $0.title) }
+            } else {
+                rows = ((try? await model.groups(section)) ?? []).filter { $0.id != AppModel.favoritesGroup.id }.map { Row(id: $0.id, title: $0.name) }
+            }
+        }
+        .onDisappear(perform: save)
+    }
+
+    private func move(_ id: String, _ direction: MoveCommandDirection, follow: () -> Void) {
+        guard held == id, let at = rows.firstIndex(where: { $0.id == id }) else { return }
+        let to = direction == .up ? at - 1 : direction == .down ? at + 1 : at
+        guard to != at, rows.indices.contains(to) else { return }
+        rows.swapAt(at, to)
+        changed = true
+        follow()
+    }
+
+    private func place(_ id: String, at to: Int) {
+        guard let at = rows.firstIndex(where: { $0.id == id }) else { return }
+        rows.insert(rows.remove(at: at), at: to)
+        changed = true
+        save()
+    }
+
+    private func save() {
+        guard changed else { return }
+        changed = false
+        if let group { model.arrange(channels: rows.map(\.id), in: group.id) } else { model.arrange(section, groups: rows.map(\.id)) }
     }
 }
 
@@ -242,6 +324,7 @@ private struct SettingsPanel: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .fieldBase()
                     .onSubmit {
                         model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                         Task { await model.loadGuide(force: true) }
@@ -250,10 +333,26 @@ private struct SettingsPanel: View {
                     model.setPreferences { $0.preview.toggle() }
                 }
 
-                PanelHeading(text: "Hide what you don't use")
+                PanelHeading(text: "Player")
+                PanelRow(title: "Live scores over the picture", value: preferences.scores.name) { model.setPreferences { $0.scores = $0.scores.next } }
+                PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
+                    model.setPlayer { $0.language = $0.language.next }
+                }
+
+                PanelHeading(text: "Your channels")
+                PanelRow(title: "Order of the groups", icon: "chevron.right") { model.drawer = .arrange(.live, nil) }
                 PanelRow(title: "TV groups and channels", icon: "chevron.right") { model.drawer = .manage(.live) }
-                PanelRow(title: "Movie categories", icon: "chevron.right") { model.drawer = .manage(.movies) }
-                PanelRow(title: "Series categories", icon: "chevron.right") { model.drawer = .manage(.series) }
+                PanelRow(title: "Movies", value: preferences.movies ? "ON" : "OFF") { model.setPreferences { $0.movies.toggle() } }
+                if preferences.movies {
+                    PanelRow(title: "Movie categories", icon: "chevron.right") { model.drawer = .manage(.movies) }
+                }
+                PanelRow(title: "Series", value: preferences.series ? "ON" : "OFF") { model.setPreferences { $0.series.toggle() } }
+                if preferences.series {
+                    PanelRow(title: "Series categories", icon: "chevron.right") { model.drawer = .manage(.series) }
+                    PanelRow(title: "Play the next episode automatically", value: preferences.autoplayNext ? "ON" : "OFF") {
+                        model.setPreferences { $0.autoplayNext.toggle() }
+                    }
+                }
 
                 PanelHeading(text: "Buffer")
                 ForEach(Buffer.allCases, id: \.self) { choice in
@@ -269,11 +368,6 @@ private struct SettingsPanel: View {
                     }
                 }
 
-                PanelHeading(text: "Episodes")
-                PanelRow(title: "Play the next episode automatically", value: preferences.autoplayNext ? "ON" : "OFF") {
-                    model.setPreferences { $0.autoplayNext.toggle() }
-                }
-
                 PanelHeading(text: "This playlist")
                 VStack(spacing: 14) {
                     line("Provider", model.account?.name ?? "–")
@@ -286,7 +380,16 @@ private struct SettingsPanel: View {
                 PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { model.clearCaches(); model.drawer = nil }
                 PanelRow(title: "Remove this playlist", icon: "trash") { removing = true }
 
-                Text("Playback by VLCKit, © VideoLAN, LGPL 2.1").font(.system(size: 20)).foregroundStyle(Theme.faint).padding(22)
+                HStack(spacing: 26) {
+                    Image("Mark").resizable().aspectRatio(contentMode: .fit).frame(width: 110, height: 86).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Thor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                            .font(.system(size: 28, weight: .bold))
+                        Text("Built by Kaden Ward").font(.system(size: 25, weight: .medium))
+                        Text("Playback by VLCKit, © VideoLAN, LGPL 2.1").font(.system(size: 20)).foregroundStyle(Theme.faint)
+                    }
+                }
+                .padding(22)
             }
             .padding(36)
         }

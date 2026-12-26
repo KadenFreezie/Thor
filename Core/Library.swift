@@ -17,6 +17,9 @@ struct Library: Codable, Equatable {
     /// Hidden categories, as "live|12": the same number means different things for channels and movies.
     private(set) var hiddenGroups: Set<String> = []
     private(set) var hiddenChannels: [Playable] = []
+    /// The user's own order: categories by page, and channels by category. Only the rearranged start is kept.
+    private(set) var groupOrder: [String: [String]] = [:]
+    private(set) var channelOrder: [String: [String]] = [:]
 
     init() {}
 
@@ -28,6 +31,8 @@ struct Library: Codable, Equatable {
         resume = (try? c.decode([ResumePoint].self, forKey: .resume)) ?? []
         hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
         hiddenChannels = (try? c.decode([Playable].self, forKey: .hiddenChannels)) ?? []
+        groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
+        channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
     }
 
     static func groupKey(_ section: Catalogue, _ id: String) -> String { "\(section.rawValue)|\(id)" }
@@ -46,6 +51,46 @@ struct Library: Codable, Equatable {
     mutating func setHidden(_ hidden: Bool, channel: Playable) {
         hiddenChannels.removeAll { $0.id == channel.id }
         if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
+    }
+
+    // MARK: Order
+
+    func arranged(_ section: Catalogue, _ groups: [Category]) -> [Category] {
+        Self.arranged(groups, groupOrder[section.rawValue], \.id)
+    }
+
+    func arranged(channels: [Playable], in group: String) -> [Playable] {
+        Self.arranged(channels, channelOrder[group], \.id)
+    }
+
+    /// `original` is the provider's order of the same categories.
+    mutating func arrange(_ section: Catalogue, groups ids: [String], original: [String]) {
+        groupOrder[section.rawValue] = Self.changed(ids, original)
+    }
+
+    mutating func arrange(channels ids: [String], in group: String, original: [String]) {
+        channelOrder[group] = Self.changed(ids, original)
+    }
+
+    mutating func arrange(favouriteChannels ids: [String]) {
+        var live = Self.arranged(favourites.filter(\.isLive), ids, \.id)[...]
+        favourites = favourites.map { $0.isLive ? live.removeFirst() : $0 }
+    }
+
+    /// Arranged ones first, then everything else as it came, so new channels are never lost.
+    private static func arranged<T>(_ list: [T], _ order: [String]?, _ id: (T) -> String) -> [T] {
+        guard let order, !order.isEmpty else { return list }
+        let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let first = list.filter { place[id($0)] != nil }.sorted { place[id($0)]! < place[id($1)]! }
+        return first + list.filter { place[id($0)] == nil }
+    }
+
+    /// Drops the end that is still in the provider's order. Nil when nothing was moved.
+    private static func changed(_ ids: [String], _ original: [String]) -> [String]? {
+        guard ids.count == original.count else { return ids }
+        var end = ids.count
+        while end > 0, ids[end - 1] == original[end - 1] { end -= 1 }
+        return end == 0 ? nil : Array(ids[..<end])
     }
 
     func isFavourite(_ item: Playable) -> Bool { favourites.contains { $0.id == item.id } }

@@ -28,6 +28,23 @@ final class PlayerModel {
     private(set) var speed: Float = 1
     /// Where each chapter starts, in seconds. Empty when the file has none.
     private(set) var chapters: [Int] = []
+    /// How much later the sound and the subtitles come, in milliseconds. Belongs to the stream, so it resets with it.
+    private(set) var soundDelay = 0
+    private(set) var textDelay = 0
+    private(set) var sleep = Sleep.off
+    private(set) var facts: [(name: String, value: String)] = []
+    var showsFacts = false { didSet { facts = []; lastCount = nil } }
+
+    enum Sleep: Hashable {
+        case off, minutes(Int), end
+        var name: String {
+            switch self {
+            case .off: return "Off"
+            case .minutes(let n): return "\(n) min"
+            case .end: return "End of show"
+            }
+        }
+    }
 
     static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
 
@@ -38,7 +55,14 @@ final class PlayerModel {
     @ObservationIgnored private var seeking: Task<Void, Never>?
     @ObservationIgnored private var seekTarget: Int?
     @ObservationIgnored private var attempt = 0
-    @ObservationIgnored private let backups: Bool
+    @ObservationIgnored private var backups: Bool
+    @ObservationIgnored private var sleepAt: Date?
+    @ObservationIgnored private var closed = false
+    @ObservationIgnored private var dressed = false
+    @ObservationIgnored private var smoothingChanged = false
+    @ObservationIgnored private var lastCount: (at: Date, bytes: Int32, pictures: Int32)?
+    /// Where the viewer was before, for going back and forth between two channels.
+    @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
     @ObservationIgnored private var lastTime: Int32 = -1
     @ObservationIgnored private var lastMove = Date()
@@ -73,13 +97,50 @@ final class PlayerModel {
     func switchTo(_ newIndex: Int) {
         guard queue.indices.contains(newIndex), newIndex != index else { return }
         save()
+        if item.isLive { previous = (queue, index, backups) }
         index = newIndex
         begin(at: app.library.resumeSeconds(queue[newIndex]))
     }
 
-    func zap(_ step: Int) {
-        guard item.isLive, queue.count > 1 else { return }
-        switchTo((index + step + queue.count) % queue.count)
+    /// Moves to channels from outside the queue, such as those showing a game.
+    func load(_ channels: [Playable], at newIndex: Int = 0, backups: Bool = false) {
+        guard channels.indices.contains(newIndex) else { return }
+        save()
+        if item.isLive, item.id != channels[newIndex].id { previous = (queue, index, self.backups) }
+        tried = []
+        queue = channels
+        index = newIndex
+        self.backups = backups
+        begin(at: nil)
+    }
+
+    /// The channel watched before this one, today or another day.
+    var lastChannel: Playable? {
+        if let previous { return previous.queue[previous.index] }
+        return item.isLive ? app.library.recentChannels.first { $0.id != item.id } : nil
+    }
+
+    func goBack() {
+        if let previous { load(previous.queue, at: previous.index, backups: previous.backups) } else if let lastChannel { load([lastChannel]) }
+    }
+
+    func setSleep(_ next: Sleep, showEnds: Date?) {
+        sleep = next
+        switch next {
+        case .off: sleepAt = nil
+        case .minutes(let n): sleepAt = Date().addingTimeInterval(Double(n) * 60)
+        case .end: sleepAt = showEnds
+        }
+    }
+
+    func shiftSound(_ by: Int) {
+        soundDelay = max(-3000, min(3000, soundDelay + by))
+        vlc.currentAudioPlaybackDelay = soundDelay * 1000
+    }
+
+    func shiftText(_ by: Int) {
+        textDelay = max(-10000, min(10000, textDelay + by))
+        vlc.currentVideoSubTitleDelay = textDelay * 1000
     }
 
     func togglePause() {
@@ -131,12 +192,16 @@ final class PlayerModel {
     }
 
     func close() {
+        guard !closed else { return }
+        closed = true
         save()
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
         vlc.stop()
         vlc.drawable = nil
+        // Multiview may already have taken over.
+        guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -157,6 +222,10 @@ final class PlayerModel {
         subtitleTracks = []
         chapters = []
         speed = 1
+        soundDelay = 0
+        textDelay = 0
+        facts = []
+        lastCount = nil
         if item.isLive { app.watched(item) }
         open(at: start)
     }
@@ -185,11 +254,92 @@ final class PlayerModel {
         media.addOption(":network-caching=\(max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
         media.addOption(":http-reconnect")
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
+        if let codes = app.preferences.player.language.codes {
+            media.addOption(":audio-language=\(codes)")
+            media.addOption(":sub-language=\(codes)")
+        }
         vlc.media = media
         vlc.play()
+        dressed = false
+    }
+
+    // MARK: Picture and sound
+
+    /// Puts the player's settings to work. Some only take hold once there is a picture, so this runs then too.
+    func dress() {
+        guard !Demo.isOn else { return }
+        let s = app.preferences.player
+        Self.with(s.shape.crop) { vlc.videoCropGeometry = $0 }
+        Self.with(s.shape.aspect) { vlc.videoAspectRatio = $0 }
+
+        let filter = vlc.adjustFilter
+        if s.look != .standard || filter.isEnabled {
+            let v = s.look.values
+            filter.contrast.value = NSNumber(value: v.contrast)
+            filter.brightness.value = NSNumber(value: v.brightness)
+            filter.saturation.value = NSNumber(value: v.saturation)
+            filter.gamma.value = NSNumber(value: v.gamma)
+            filter.isEnabled = s.look != .standard
+        }
+        switch s.smoothing {
+        case .automatic: if smoothingChanged { vlc.setDeinterlace(.auto, withFilter: "blend") } // Automatic is where VLC starts.
+        case .on: vlc.setDeinterlaceFilter("blend"); smoothingChanged = true
+        case .off: vlc.setDeinterlaceFilter(nil); smoothingChanged = true
+        }
+
+        if let bands = s.tone.bands {
+            let equalizer = VLCAudioEqualizer()
+            equalizer.preAmplification = 12 // What VLC itself uses for an unchanged volume.
+            for (band, gain) in zip(equalizer.bands, bands) { band.amplification = gain }
+            vlc.equalizer = equalizer
+        } else if vlc.equalizer != nil {
+            vlc.equalizer = nil
+        }
+        let audio: VLCAudio? = vlc.audio
+        audio?.volume = s.loudness.volume
+
+        // Not in VLCKit's public header; VLC's own iPhone app sets it the same way.
+        let size = Selector(("setTextRendererFontSize:"))
+        if vlc.responds(to: size) { vlc.perform(size, with: NSNumber(value: s.textSize.lines)) }
+    }
+
+    private static func with(_ text: String?, _ use: (UnsafeMutablePointer<CChar>?) -> Void) {
+        guard let text else { use(nil); return }
+        text.withCString { use(UnsafeMutablePointer(mutating: $0)) }
+    }
+
+    private func readFacts() {
+        guard showsFacts, let media = vlc.media else { return }
+        if let lastCount, Date().timeIntervalSince(lastCount.at) < 2 { return }
+        var found: [(name: String, value: String)] = []
+        let tracks = media.tracksInformation.compactMap { $0 as? [String: Any] }
+        func number(_ track: [String: Any], _ key: String) -> Int { (track[key] as? NSNumber)?.intValue ?? 0 }
+        func codec(_ track: [String: Any]) -> String { StreamFacts.codec((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0) }
+        let stats = media.statistics, now = Date()
+
+        let size = vlc.videoSize
+        if size.height > 0 { found.append(("Picture", "\(Int(size.width)) × \(Int(size.height))")) }
+        if let video = tracks.first(where: { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }) {
+            found.append(("Video", codec(video)))
+        }
+        if let audio = tracks.first(where: { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio
+            && number($0, VLCMediaTracksInformationId) == Int(vlc.currentAudioTrackIndex) }) {
+            found.append(("Sound", "\(codec(audio)), \(StreamFacts.channels(number(audio, VLCMediaTracksInformationAudioChannelsNumber)))"))
+        }
+        if let last = lastCount {
+            let gone = now.timeIntervalSince(last.at)
+            if gone > 0, stats.displayedPictures > last.pictures {
+                found.append(("Frames", "\(Int((Double(stats.displayedPictures - last.pictures) / gone).rounded())) per second"))
+            }
+            if let rate = StreamFacts.rate(bytes: Int(stats.readBytes &- last.bytes), over: gone) { found.append(("Speed", rate)) }
+        }
+        found.append(("Dropped", "\(stats.lostPictures) frames"))
+        facts = found
+        lastCount = (now, stats.readBytes, stats.displayedPictures)
     }
 
     private func tick() {
+        if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
         guard !Demo.isOn, !paused, failure == nil, retry == nil else { return }
         // VLC can still report the previous stream's ending just after a new one is opened.
         let settled = Date().timeIntervalSince(openedAt) > 1.5
@@ -215,6 +365,8 @@ final class PlayerModel {
             if seekTarget == nil, time > 0 { seconds = Int(time / 1000) }
             if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
             readTracks()
+            if !dressed, vlc.hasVideoOut { dressed = true; dress() }
+            readFacts()
             if vlc.rate != speed { vlc.rate = speed }
         } else {
             let still = Date().timeIntervalSince(lastMove)

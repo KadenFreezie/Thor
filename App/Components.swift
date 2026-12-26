@@ -43,16 +43,30 @@ final class ArtLoader: @unchecked Sendable {
     func tone(_ url: String) async -> Color {
         if let hit = tones.object(forKey: url as NSString) as? ToneBox { return hit.color }
         guard let image = await load(url, 320)?.cgImage else { return Color(white: 0.16) }
+        let pick = LogoTone.pick(Self.tiny(image))
+        let color = Color(red: pick.red, green: pick.green, blue: pick.blue)
+        tones.setObject(ToneBox(color), forKey: url as NSString)
+        return color
+    }
+
+    /// The colours of a picture's left and right side, to light a page with.
+    func glow(_ url: String) async -> [Color] {
+        let standby = [Theme.glowCool, Theme.glowWarm]
+        guard let image = await load(url, 48)?.cgImage else { return standby }
+        return zip(ArtGlow.pick(Self.tiny(image)), standby).map { pick, other in
+            pick.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? other
+        }
+    }
+
+    /// 16 by 16 pixels, premultiplied RGBA.
+    private static func tiny(_ image: CGImage) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
         pixels.withUnsafeMutableBytes { raw in
             let context = CGContext(data: raw.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             context?.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
         }
-        let pick = LogoTone.pick(pixels)
-        let color = Color(red: pick.red, green: pick.green, blue: pick.blue)
-        tones.setObject(ToneBox(color), forKey: url as NSString)
-        return color
+        return pixels
     }
 
     private final class ToneBox { let color: Color; init(_ color: Color) { self.color = color } }
@@ -213,6 +227,8 @@ struct ProgressLine: View {
 /// A channel: its logo on a matching colour, with what's on now underneath.
 struct ChannelCard: View {
     let item: Playable
+    /// A programme to show instead of what's on now.
+    var programme: Programme?
     @Environment(AppModel.self) private var model
     @Environment(\.cardFocused) private var focused
     @State private var tone = Color(white: 0.16)
@@ -229,7 +245,7 @@ struct ChannelCard: View {
                 }
                 .padding(.horizontal, 48)
                 .padding(.vertical, 30)
-                if let now { ProgressLine(value: now.progress(at: Date()), track: .black.opacity(0.35), height: 5) }
+                if let now, programme == nil { ProgressLine(value: now.progress(at: Date()), track: .black.opacity(0.35), height: 5) }
             }
             .frame(height: 164)
             .overlay(alignment: .topTrailing) {
@@ -243,8 +259,8 @@ struct ChannelCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(now?.title ?? item.title).font(.system(size: 23, weight: .semibold))
-                Text(now == nil ? "No guide" : item.title).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
+                Text((programme ?? now)?.title ?? item.title).font(.system(size: 23, weight: .semibold))
+                Text(programme.map(when) ?? (now == nil ? "No guide" : item.title)).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,6 +275,16 @@ struct ChannelCard: View {
             let guide = await model.guide(item)
             if !Task.isCancelled { now = guide.first { $0.isOn(at: Date()) } }
         }
+    }
+}
+
+extension ChannelCard {
+    /// "9:30 PM · ESPN", or "Sun 1:00 PM · FOX"
+    private func when(_ p: Programme) -> String {
+        guard p.start > Date() else { return item.title }
+        let time = p.start.formatted(date: .omitted, time: .shortened)
+        let day = Calendar.current.isDateInToday(p.start) ? "" : p.start.formatted(.dateTime.weekday(.abbreviated)) + " "
+        return "\(day)\(time) · \(item.title)"
     }
 }
 
@@ -310,6 +336,8 @@ struct CategoryButton: View {
     let name: String
     /// For use on a surface that is already glass.
     var plain = false
+    /// Each change brings the highlight here.
+    var summons = 0
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
 
@@ -318,6 +346,7 @@ struct CategoryButton: View {
             if plain { button.buttonStyle(LinkStyle()) } else { button.buttonStyle(PillStyle()) }
         }
         .focused($focused)
+        .onChange(of: summons) { _, _ in focused = true }
         // Closing the list brings the highlight back here.
         .onChange(of: model.drawer) { closed, now in if now == nil, closed == .categories(section) { focused = true } }
     }

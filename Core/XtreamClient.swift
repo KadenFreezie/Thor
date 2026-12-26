@@ -117,7 +117,7 @@ struct XtreamClient {
     /// Downloads straight to disk: guide files run to a hundred megabytes and more.
     func download(_ url: URL, to destination: URL) async throws {
         var request = URLRequest(url: url, timeoutInterval: 180)
-        request.setValue("OdinTV/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             session.downloadTask(with: request) { file, response, error in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -139,7 +139,7 @@ struct XtreamClient {
     private func get<T: Decodable>(_ action: String?, _ params: [String: String] = [:]) async throws -> T {
         guard let url = apiURL(action, params) else { throw XtreamError.unreachable("The address isn't valid.") }
         var request = URLRequest(url: url, timeoutInterval: 45)
-        request.setValue("OdinTV/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
         let (data, code) = try await load(request)
         guard !Task.isCancelled else { throw CancellationError() }
         if code == 401 || code == 403 { throw XtreamError.badLogin }

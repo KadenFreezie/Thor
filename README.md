@@ -1,6 +1,8 @@
-# OdinTV
+# Thor
 
-An Xtream player for Apple TV (tvOS 26 or later), written in SwiftUI with VLC's engine for playback.
+**Built by Kaden Ward.**
+
+Live TV and sports for Apple TV (tvOS 26 or later): an Xtream player written in SwiftUI, with VLC's engine for playback.
 
 ## Build it (no Mac needed)
 
@@ -9,21 +11,23 @@ An Xtream player for Apple TV (tvOS 26 or later), written in SwiftUI with VLC's 
    ```
    git init -b main
    git add .
-   git commit -m "OdinTV"
-   gh repo create OdinTV --public --source . --push
+   git commit -m "Thor"
+   gh repo create Thor --public --source . --push
    ```
 
 2. Open the repository's **Actions** tab and wait for **Build** to finish.
-3. Download `OdinTV.ipa` from **Releases**. The screenshots next to it show every screen with made-up channels.
+3. Download `Thor.ipa` from **Releases**. The screenshots next to it show every screen with made-up channels.
 
-Public repositories get free Mac build time. The project never contains your TV login: you type that in on the Apple TV, and it is stored in the keychain there.
+Public repositories get free Mac build time. The project never contains your TV login: you type that in on the Apple TV, and it is stored in the keychain there (or in the app's private storage, if your signing certificate gives no keychain access).
 
 ## Put it on the Apple TV
 
 Use [atvloadly](https://github.com/bitxeno/atvloadly), which runs on Windows or in Docker on Linux.
 
 1. On the Apple TV, open **Settings > Remotes and Devices > Remote App and Devices**.
-2. Pair it in atvloadly, then install `OdinTV.ipa` with your Apple ID.
+2. Pair it in atvloadly, then install `Thor.ipa` with your Apple ID.
+
+To use a certificate of your own instead of an Apple ID, open **Accounts > Signing identities** in atvloadly and import the `.p12` file with its `.mobileprovision`. The profile has to be for tvOS and list your Apple TV. Then pick that certificate when you install.
 
 With a free Apple ID the app expires after 7 days, so leave atvloadly running to renew it. It can also follow this repository's releases and install new versions.
 
@@ -43,29 +47,52 @@ If times are off by whole hours, correct them in **Settings** with **Earlier** a
 
 Scores come from ESPN's free public feed, which isn't an official service and could change. Team names and logos belong to their owners.
 
+## Movies and series
+
+Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
+
 ## Hiding what you don't use
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
 
-## Remote
+## Order
 
-| | Watching live TV | Watching a movie or episode |
+Open the category list in the guide and choose **Change the order**, or hold the click on a group for **Arrange its channels**. Click a row to pick it up, move it with up and down, and click to drop it.
+
+## Search
+
+**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time.
+
+## Player
+
+| | Live TV | Movies and episodes |
 |---|---|---|
 | Click | Show the controls, then pause | Pause |
-| Up / down | Previous / next channel | Go to the round buttons |
-| Left | Channel list | Back 10 seconds |
-| Right | Go to the round buttons | Forward 30 seconds |
-| Back | Close the menu, then the player | Close the menu, then the player |
+| Down | Buttons | Buttons |
+| Up | Live scores | |
+| Left / right | Channel list / buttons | Back 10 / forward 30 seconds |
+| Back | Clear the picture, then return to the guide | Clear the picture, then leave |
 
-Hold the click on any channel, movie or series to add it to **Favorites**. Back opens the sidebar.
+**Options** holds the last channel, favorites, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
+
+Live scores show with the controls, always, or never: see **Settings**.
+
+**Multiview** shows up to four channels. Click one to hear it, click it again to fill the screen, hold for more. It needs a plan that allows as many streams at once.
+
+## In the guide
+
+Back jumps to the top of the category. Play/Pause opens the category list from anywhere. Hold the click on a channel for favorites, multiview, arranging and hiding.
 
 ## Code
 
 - `Core/`: Xtream API, guide files, data models, favorites and resume points. Test with `swift test`.
 - `App/`: the interface and the player. Colours and glass styles are in `Theme.swift`.
 - `App/Demo.swift`: made-up content for the automatic screenshots.
+- `Tests/RemoteTests/`: presses the remote's buttons in the simulator. Each release carries the result as `remote-test.txt`.
 - `project.yml`: becomes the Xcode project through XcodeGen.
 
 Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1).
 
-OdinTV is a personal project. It is not made by, or connected to, the developers of the Odin video player or AIOStreams.
+Thor is a personal project by Kaden Ward, named after the Norse god. It is not connected to the developers of the Odin video player or AIOStreams.
+
+The bundle identifier still carries the app's first name, OdinTV, so that updates install over it and keep your login and favorites.

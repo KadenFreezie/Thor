@@ -27,6 +27,7 @@ struct LoginView: View {
                     Label("Tip: the iPhone keyboard can type and paste here.", systemImage: "iphone")
                         .font(.system(size: 25))
                         .foregroundStyle(Theme.faint)
+                    Credit().padding(.top, 40)
                 }
                 .frame(width: 700, alignment: .leading)
 
@@ -34,8 +35,9 @@ struct LoginView: View {
                     TextField("Server, e.g. http://example.com:8080", text: $server)
                         .keyboardType(.URL)
                         .textContentType(.URL)
-                    TextField("Username", text: $username).textContentType(.username)
-                    SecureField("Password", text: $password).textContentType(.password)
+                        .fieldBase()
+                    TextField("Username", text: $username).textContentType(.username).fieldBase()
+                    SecureField("Password", text: $password).textContentType(.password).fieldBase()
                     Text(error ?? "A full M3U link works in the server box too.")
                         .font(.system(size: 24))
                         .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))

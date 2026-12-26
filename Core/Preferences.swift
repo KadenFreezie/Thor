@@ -46,6 +46,11 @@ struct Preferences: Codable, Equatable {
     var preview = true
     /// An extra XMLTV guide, used for channels the provider has no guide for.
     var extraGuide = ""
+    /// Live TV and sports are the app. Films and series stay out of sight until switched on in Settings.
+    var movies = false
+    var series = false
+    var scores = ScoresBar.controls
+    var player = PlayerSettings()
 
     init() {}
 
@@ -58,6 +63,10 @@ struct Preferences: Codable, Equatable {
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         preview = (try? c.decode(Bool.self, forKey: .preview)) ?? true
         extraGuide = (try? c.decode(String.self, forKey: .extraGuide)) ?? ""
+        movies = (try? c.decode(Bool.self, forKey: .movies)) ?? false
+        series = (try? c.decode(Bool.self, forKey: .series)) ?? false
+        scores = (try? c.decode(ScoresBar.self, forKey: .scores)) ?? .controls
+        player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }
 }
 
@@ -105,5 +114,35 @@ enum LogoTone {
         // A coloured logo: a deep shade of the same colour.
         let peak = max(red, green, blue)
         return (0.06 + 0.20 * red / peak, 0.06 + 0.20 * green / peak, 0.06 + 0.20 * blue / peak)
+    }
+}
+
+/// Colours to light a page with, taken from a poster or backdrop.
+enum ArtGlow {
+    /// One colour for the left half and one for the right, or nil where the picture is grey.
+    /// `pixels` is a small square image in premultiplied RGBA.
+    static func pick(_ pixels: [UInt8]) -> [(red: Double, green: Double, blue: Double)?] {
+        let side = Int(Double(pixels.count / 4).squareRoot())
+        return [0, 1].map { half in
+            var red = 0.0, green = 0.0, blue = 0.0, colour = 0.0, seen = 0.0
+            for y in 0..<side {
+                for x in (half * side / 2)..<((half + 1) * side / 2) {
+                    let i = (y * side + x) * 4
+                    let r = Double(pixels[i]) / 255, g = Double(pixels[i + 1]) / 255, b = Double(pixels[i + 2]) / 255
+                    // Vivid pixels count most, so white titles and black borders leave no trace.
+                    let vivid = max(r, g, b) - min(r, g, b)
+                    red += r * vivid; green += g * vivid; blue += b * vivid
+                    colour += vivid
+                    seen += 1
+                }
+            }
+            guard seen > 0, colour / seen > 0.05 else { return nil }
+            // Take out most of the grey, then bring every hue to a similar, page-friendly brightness.
+            let grey = 0.6 * min(red, green, blue)
+            red -= grey; green -= grey; blue -= grey
+            let light = 0.3 * red + 0.59 * green + 0.11 * blue
+            let k = min(0.55 / max(red, green, blue), 0.28 / light)
+            return (red * k, green * k, blue * k)
+        }
     }
 }

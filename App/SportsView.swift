@@ -31,6 +31,7 @@ struct SportsView: View {
                 .padding(.vertical, 54)
             }
             .ignoresSafeArea()
+            .besideMenu()
         }
         .task(id: "\(shown.rawValue)|\(dayOffset)|\(sports.choices.needed.map(\.path).joined())") {
             while !Task.isCancelled {
@@ -199,14 +200,8 @@ struct SportsGlow: View {
     let game: Game?
 
     var body: some View {
-        ZStack {
-            Theme.canvas
-            RadialGradient(colors: [(game?.away?.team).tone.opacity(0.75), .clear], center: .init(x: 0.25, y: 0.1), startRadius: 0, endRadius: 1000)
-            RadialGradient(colors: [(game?.home?.team).tone.opacity(0.75), .clear], center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 1000)
-            LinearGradient(colors: [.clear, Theme.canvas.opacity(0.9)], startPoint: .center, endPoint: .bottom)
-        }
-        .animation(.easeInOut(duration: 0.8), value: game?.id)
-        .ignoresSafeArea()
+        Glow(left: (game?.away?.team).tone, right: (game?.home?.team).tone)
+            .animation(.easeInOut(duration: 0.8), value: game?.id)
     }
 }
 

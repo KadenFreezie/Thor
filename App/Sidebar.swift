@@ -1,26 +1,45 @@
 import SwiftUI
 
+/// Open while it has the highlight, folded to icons the rest of the time.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), settings, add }
+    enum Item: Hashable { case page(Page), playlist(String), settings, add, exit }
 
     var focus: FocusState<Item?>.Binding
     let compact: Bool
+    /// Called when the viewer moves right, from any row.
+    let leave: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        HStack(spacing: -20) { // The strip sits in the menu's own margin.
+            menu
+            // An unseen strip along the open menu's edge. Every row has it directly to its right, so moving right
+            // always lands somewhere, whatever the page has at that height.
+            if !compact {
+                Button(action: leave) { Color.white.opacity(0.001).frame(width: 12) }
+                    .buttonStyle(UnseenStyle())
+                    .focused(focus, equals: .exit)
+                    .accessibilityHidden(true)
+            }
+        }
+        .ignoresSafeArea()
+        .onMoveCommand { if $0 == .right { leave() } }
+    }
+
+    private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.bottom, 30)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    row(.page(.home), "Home", "house.fill") { model.page = .home }
-                    row(.page(.search), "Search", "magnifyingglass") { model.page = .search }
-                    row(.page(.favorites), "Favorites", "heart.fill") { model.page = .favorites }
-                    row(.page(.live), "Live TV", "tv") { model.page = .live }
-                    row(.page(.sports), "Sports", "sportscourt.fill") { model.page = .sports }
-                    row(.page(.series), "Series", "rectangle.stack") { model.page = .series }
-                    row(.page(.movies), "Movies", "film") { model.page = .movies }
+                    row(.page(.home), "Home", "house.fill") { open(.home) }
+                    row(.page(.live), "Live TV", "tv") { open(.live) }
+                    row(.page(.sports), "Sports", "trophy.fill") { open(.sports) }
+                    row(.page(.favorites), "Favorites", "heart.fill") { open(.favorites) }
+                    row(.page(.search), "Search", "magnifyingglass") { open(.search) }
+                    if model.preferences.movies { row(.page(.movies), "Movies", "film") { open(.movies) } }
+                    if model.preferences.series { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
                     if model.accounts.count > 1 {
-                        Divider().overlay(Theme.hairline).padding(.vertical, 14)
+                        separator
                         ForEach(model.accounts) { account in
                             row(.playlist(account.id), account.name,
                                 account.id == model.account?.id ? "checkmark.circle.fill" : "circle") {
@@ -28,11 +47,12 @@ struct Sidebar: View {
                             }
                         }
                     }
-                    Divider().overlay(Theme.hairline).padding(.vertical, 14)
+                    separator
                     row(.settings, "Settings", "gearshape") { model.drawer = .settings }
                     row(.add, "Add playlist", "plus") { model.addingPlaylist = true }
                 }
             }
+            if !compact { Credit().padding(.leading, 18).padding(.vertical, 12) }
         }
         .padding(compact ? 14 : 22)
         .padding(.top, 16)
@@ -41,8 +61,12 @@ struct Sidebar: View {
         .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
         .glassPanel(radius: 44)
         .padding(24)
-        .ignoresSafeArea()
         .focusSection()
+    }
+
+    /// Choosing the page that is already showing steps into it.
+    private func open(_ page: Page) {
+        if model.page == page { leave() } else { model.page = page }
     }
 
     private var header: some View {
@@ -50,7 +74,7 @@ struct Sidebar: View {
             if compact {
                 Image("Mark").resizable().aspectRatio(contentMode: .fit).frame(width: 76, height: 48)
             } else {
-                Text("OdinTV").font(.system(size: 38, weight: .heavy))
+                Text("Thor").font(.system(size: 38, weight: .heavy))
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text(context.date.formatted(date: .omitted, time: .shortened))
@@ -62,6 +86,10 @@ struct Sidebar: View {
         }
         .frame(height: 48)
         .padding(.horizontal, compact ? 0 : 18)
+    }
+
+    private var separator: some View {
+        Theme.hairline.frame(height: 1).padding(.horizontal, compact ? 12 : 18).padding(.vertical, 14)
     }
 
     private func row(_ item: Item, _ name: String, _ icon: String, action: @escaping () -> Void) -> some View {
@@ -97,5 +125,16 @@ private struct SideStyle: ButtonStyle {
                 .background(focused ? Color.white : selected ? Color.white.opacity(0.15) : Color.clear, in: Capsule())
                 .animation(Theme.spring, value: focused)
         }
+    }
+}
+
+struct UnseenStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+/// Who made this.
+struct Credit: View {
+    var body: some View {
+        Text("Built by Kaden Ward").font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.faint).lineLimit(1)
     }
 }

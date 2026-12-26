@@ -10,7 +10,7 @@ struct BrowseView: View {
     @State private var loading = true
     @State private var error: String?
 
-    private let columns = Array(repeating: GridItem(.fixed(232), spacing: 45, alignment: .top), count: 5)
+    private let columns = Array(repeating: GridItem(.fixed(232), spacing: 45, alignment: .top), count: 6)
 
     var body: some View {
         ZStack {
@@ -31,6 +31,7 @@ struct BrowseView: View {
                     .padding(.vertical, 60)
                 }
                 .ignoresSafeArea()
+                .besideMenu()
             }
         }
         .task(id: model.generation) { await start() }

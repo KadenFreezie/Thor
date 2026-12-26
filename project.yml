@@ -1,4 +1,4 @@
-name: OdinTV
+name: Thor
 options:
   deploymentTarget:
     tvOS: '26.0'
@@ -9,21 +9,27 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     ENABLE_USER_SCRIPT_SANDBOXING: false
 targets:
-  OdinTV:
+  Thor:
     type: application
     platform: tvOS
-    sources: [App, Core, Resources]
+    sources:
+      - path: App
+        excludes: [OdinTVApp.swift] # The app's old name, in case an earlier copy is still in the folder.
+      - Core
+      - Resources
     settings:
       base:
+        # Unchanged from the app's first name, so new versions install over the old one and keep its login.
         PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv
         TARGETED_DEVICE_FAMILY: '3'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: OdinTV
+        CFBundleDisplayName: Thor
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: © 2026 Kaden Ward
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
@@ -31,7 +37,22 @@ targets:
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  RemoteTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests/RemoteTests]
+    dependencies:
+      - target: Thor
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.remotetests
 schemes:
-  OdinTV:
+  Thor:
     build:
-      targets: { OdinTV: all }
+      targets: { Thor: all }
+  RemoteTests:
+    build:
+      targets: { Thor: all, RemoteTests: [test] }
+    test:
+      targets: [RemoteTests]

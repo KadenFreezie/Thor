@@ -3,10 +3,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "OdinTVCore",
+    name: "ThorCore",
     platforms: [.macOS(.v13), .tvOS(.v17)],
     targets: [
-        .target(name: "OdinTVCore", path: "Core"),
-        .testTarget(name: "OdinTVCoreTests", dependencies: ["OdinTVCore"], path: "Tests/OdinTVCoreTests"),
+        .target(name: "ThorCore", path: "Core"),
+        .testTarget(name: "ThorCoreTests", dependencies: ["ThorCore"], path: "Tests/ThorCoreTests"),
     ]
 )

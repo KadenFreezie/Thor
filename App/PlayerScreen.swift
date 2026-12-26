@@ -15,32 +15,46 @@ struct PlayerScreen: View {
     }
 }
 
-private struct VideoSurface: UIViewRepresentable {
+/// Where the highlight can be in the player.
+enum PlayerTarget: Hashable { case video, button(String), choice(Int), row(String), game(String) }
+
+struct VideoSurface: UIViewRepresentable {
     let view: UIView
     func makeUIView(context: Context) -> UIView { view }
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
-/// Full-width controls over a dark fade: title and timeline on the left, round glass buttons on the right.
-/// Live: up/down changes channel, left opens the channel list, right goes to the buttons, click pauses.
-/// Films: left/right skips, up or down goes to the buttons, click pauses.
+/// Title and timeline over a dark fade, with a few round buttons. Everything else lives in the options panel.
+/// Down goes to the buttons, up to the scores, and click pauses. Live: left opens the channel list. Films: left/right skips.
+/// Back clears the picture first, then leaves.
 private struct PlayerControls: View {
     let player: PlayerModel
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
+    @Environment(SportsModel.self) private var sports
     @Environment(\.scenePhase) private var phase
-    @State private var zone = Zone.video
+    @State private var listing = false
+    @State private var options = false
     @State private var menu: Menu?
     @State private var overlay = true
     @State private var touched = Date()
     @State private var guide: [Programme] = []
-    @FocusState private var focus: Target?
+    @FocusState private var focus: PlayerTarget?
 
-    enum Zone { case video, buttons, channels }
-    enum Menu: String { case subtitles, audio, speed }
-    enum Target: Hashable { case video, button(String), choice(Int), row(String) }
+    enum Menu: String { case subtitles, audio }
 
     private var live: Bool { player.item.isLive }
+    /// A panel is open over the picture.
+    private var busy: Bool { listing || options }
+    private var games: [Game] {
+        guard live, !busy, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
+        return Array(sports.ahead.filter { $0.state == .live && $0.sides.count == 2 }.prefix(4))
+    }
+    private var onButtons: Bool {
+        switch focus {
+        case .button, .choice, .game: return true
+        default: return false
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -51,22 +65,53 @@ private struct PlayerControls: View {
             }
 
             // An invisible button holds focus while nothing else does, so the remote reaches the player.
-            Button(action: click) { Color.clear.contentShape(Rectangle()) }
-                .buttonStyle(InvisibleStyle())
-                .ignoresSafeArea()
-                .focused($focus, equals: .video)
-                .disabled(zone != .video || player.failure != nil)
-                .onMoveCommand(perform: move)
-                .accessibilityLabel(player.paused ? "Play" : "Pause")
+            // It covers the middle of the picture, with the scores directly above it and the round buttons below.
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 130)
+                Button(action: click) { Color.white.opacity(0.001) }
+                    .buttonStyle(UnseenStyle())
+                    .frame(height: 500)
+                    .focused($focus, equals: .video)
+                    .disabled(busy || menu != nil || player.failure != nil)
+                    .onMoveCommand(perform: move)
+                    .accessibilityLabel(player.paused ? "Play" : "Pause")
+                Spacer(minLength: 0)
+            }
+            .ignoresSafeArea()
 
             if player.buffering && player.failure == nil {
                 ProgressView().scaleEffect(1.6).padding(44).glassPanel(radius: 60)
             }
-            if overlay || player.paused, player.failure == nil {
+            if player.paused, player.failure == nil {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 54, weight: .bold))
+                    .frame(width: 130, height: 130)
+                    .glassPanel(radius: 65)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+            if overlay, !busy, player.failure == nil {
                 controls.transition(.opacity)
             }
-            if zone == .channels {
+            if !games.isEmpty, player.failure == nil {
+                VStack {
+                    ScoreStrip(games: games, focus: $focus) { matches in
+                        focus = .video
+                        player.load(matches.map(\.channel), backups: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 30)
+                .ignoresSafeArea()
+                .transition(.opacity)
+            }
+            if player.showsFacts, !player.facts.isEmpty, !busy { facts }
+            if listing {
                 channelList.transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            if options {
+                PlayerPanel(player: player, showEnds: guide.first { $0.isOn(at: Date()) }?.end, close: { options = false }, touch: wake)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if let failure = player.failure {
                 Color.black.opacity(0.7).ignoresSafeArea()
@@ -76,40 +121,62 @@ private struct PlayerControls: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: overlay)
-        .animation(Theme.spring, value: zone)
+        .animation(Theme.spring, value: listing)
+        .animation(Theme.spring, value: options)
         .animation(Theme.spring, value: menu)
         .onPlayPauseCommand { player.togglePause(); wake() }
-        .onExitCommand(perform: back)
-        .onAppear { focus = .video }
-        .onChange(of: zone) { _, now in
-            switch now {
-            case .video: focus = .video
-            case .buttons: focus = .button("subtitles")
-            case .channels: focus = .row(player.item.id)
+        .onExitCommand(perform: options ? nil : back)
+        .onAppear {
+            focus = .video
+            if Demo.showsOptions { options = true }
+        }
+        .onChange(of: options) { _, now in
+            guard !now else { return }
+            wake()
+            Task {
+                // The buttons come back first, then the highlight can land on one.
+                try? await Task.sleep(for: .milliseconds(80))
+                if !busy { focus = .button("options") }
             }
         }
+        .onChange(of: listing) { _, now in focus = now ? .row(player.item.id) : .video }
         .onChange(of: menu) { closed, now in
-            if now == nil, zone == .buttons, let closed { focus = .button(closed.rawValue) }
+            // Closing a menu returns to its button, unless the highlight has already moved on.
+            if now == nil, let closed, case .choice? = focus { focus = .button(closed.rawValue) }
         }
-        .onChange(of: focus) { _, _ in wake() }
+        .onChange(of: focus) { old, now in
+            if case .choice? = old, case .button? = now { menu = nil }
+            wake()
+        }
         .onChange(of: player.failure) { _, now in
             menu = nil
-            zone = .video
+            listing = false
+            options = false
             if now == nil { focus = .video }
         }
-        .onChange(of: player.finished) { _, done in if done { dismiss() } }
+        .onChange(of: player.finished) { _, done in if done { leave() } }
         .onChange(of: phase) { _, now in if now == .background { player.suspend() } }
         .task(id: touched) {
             guard !Demo.isOn else { return }
-            try? await Task.sleep(for: .seconds(zone == .video ? 5 : 12))
+            try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? 12 : 5))
             guard !Task.isCancelled else { return }
             menu = nil
-            zone = .video
-            overlay = false
+            listing = false
+            if options { options = false; return }
+            // Back to the picture first. That counts as a move, so the controls leave on the next round.
+            if focus == .video || focus == nil { overlay = false } else { focus = .video }
+        }
+        .task(id: "\(live)|\(app.preferences.scores.rawValue)") {
+            guard live, app.preferences.scores != .off else { return }
+            while !Task.isCancelled {
+                await sports.loadAhead()
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
         .task(id: player.item.id) {
             wake()
             guide = []
+            if player.sleep == .end { player.setSleep(.off, showEnds: nil) }
             guard live else { return }
             // Let quick channel hopping settle before asking for the guide.
             try? await Task.sleep(for: .milliseconds(400))
@@ -122,12 +189,48 @@ private struct PlayerControls: View {
         }
     }
 
+    /// One short column in the corner.
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(player.facts, id: \.name) { fact in
+                HStack(spacing: 24) {
+                    Text(fact.name).foregroundStyle(Theme.faint).frame(width: 110, alignment: .leading)
+                    Text(fact.value).monospacedDigit()
+                }
+            }
+        }
+        .font(.system(size: 23, weight: .medium))
+        .padding(26)
+        .glassPanel(radius: 28)
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
     // MARK: Remote
 
     private func wake() { overlay = true; touched = Date() }
 
     private func back() {
-        if menu != nil { menu = nil; wake() } else if zone != .video { zone = .video; wake() } else { dismiss() }
+        if menu != nil { menu = nil; wake(); return }
+        if listing { listing = false; return }
+        if player.failure == nil, overlay || onButtons { clear() } else { leave() }
+    }
+
+    /// Nothing but the picture.
+    private func clear() {
+        focus = .video
+        Task {
+            // Moving the highlight counts as using the remote, which would bring the controls straight back.
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(60))
+            overlay = false
+        }
+    }
+
+    private func leave() {
+        app.leave(player.item)
     }
 
     private func click() {
@@ -137,14 +240,22 @@ private struct PlayerControls: View {
     }
 
     private func move(_ direction: MoveCommandDirection) {
-        switch direction {
-        case .up: if live { player.zap(-1) } else { zone = .buttons }
-        case .down: if live { player.zap(1) } else { zone = .buttons }
-        case .left: if live { zone = .channels } else { player.seek(-10) }
-        case .right: if live { zone = .buttons } else { player.seek(30) }
-        @unknown default: break
-        }
         wake()
+        switch direction {
+        case .down: reach(.button("options"))
+        case .up: if let first = games.first { reach(.game(first.id)) }
+        case .left: if live { listing = true } else { player.seek(-10) }
+        case .right: if live { reach(.button("options")) } else { player.seek(30) }
+        default: break
+        }
+    }
+
+    /// The highlight finds its own way down while the controls are showing. This covers the times they weren't yet.
+    private func reach(_ target: PlayerTarget) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if focus == .video, !busy { focus = target }
+        }
     }
 
     // MARK: Controls
@@ -155,8 +266,7 @@ private struct PlayerControls: View {
                                    .init(color: .black.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
-            VStack(spacing: 34) {
-                if zone == .video { hint } else { Color.clear.frame(height: 104) }
+            VStack(spacing: 0) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     VStack(spacing: 30) {
                         HStack(alignment: .bottom, spacing: 40) {
@@ -169,22 +279,6 @@ private struct PlayerControls: View {
                 }
             }
         }
-    }
-
-    private var hint: some View {
-        HStack(spacing: 24) {
-            Image(systemName: "playpause.fill")
-                .font(.system(size: 30, weight: .bold))
-                .foregroundStyle(Color.black)
-                .frame(width: 76, height: 76)
-                .background(Color.white, in: Circle())
-            Text(player.paused ? "Press to play" : "Press to pause").font(.system(size: 42, weight: .bold))
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 48)
-        .frame(height: 104)
-        .glassPanel(radius: 52)
-        .allowsHitTesting(false)
     }
 
     @ViewBuilder private func heading(at now: Date) -> some View {
@@ -214,26 +308,27 @@ private struct PlayerControls: View {
         if live {
             if let on = guide.first(where: { $0.isOn(at: now) }) {
                 Scrubber(fraction: on.progress(at: now))
-                times(left: clock(on.start), ends: on.end, remaining: Int(on.end.timeIntervalSince(now)))
+                times(left: clock(on.start), right: guide.first { $0.start >= on.end }.map { "Next at \(clock($0.start)): \($0.title)" },
+                      remaining: Int(on.end.timeIntervalSince(now)))
             } else {
                 Scrubber(fraction: 1)
-                times(left: "Live", ends: nil, remaining: nil)
+                times(left: "Live", right: nil, remaining: nil)
             }
         } else {
             let total = max(1, player.duration)
             let rest = max(0, player.duration - player.seconds)
             Scrubber(fraction: Double(player.seconds) / Double(total), marks: player.chapters.map { Double($0) / Double(total) })
             times(left: Clock.text(player.seconds),
-                  ends: player.duration > 0 ? now.addingTimeInterval(Double(rest) / Double(player.speed)) : nil,
+                  right: player.duration > 0 ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
                   remaining: player.duration > 0 ? rest : nil)
         }
     }
 
-    private func times(left: String, ends: Date?, remaining: Int?) -> some View {
+    private func times(left: String, right: String?, remaining: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 22) {
             Text(left)
             Spacer()
-            if let ends { Text("Ends at \(clock(ends))").foregroundStyle(Theme.faint) }
+            if let right { Text(right).foregroundStyle(Theme.faint).lineLimit(1) }
             if let remaining { Text("-" + Clock.text(remaining)) }
         }
         .font(.system(size: 30, weight: .medium))
@@ -246,32 +341,16 @@ private struct PlayerControls: View {
 
     private var buttons: some View {
         HStack(spacing: 20) {
+            if live { round("channels", "list.bullet", "Channels") { menu = nil; listing = true } }
+            if player.hasNext {
+                round("next", "forward.end.fill", "Next episode") { focus = .video; player.switchTo(player.index + 1) }
+            }
             round("subtitles", "captions.bubble", "Subtitles") { toggle(.subtitles) }
             round("audio", "waveform", "Audio") { toggle(.audio) }
-            if player.item.kind != .episode {
-                let saved = app.library.isFavourite(player.item)
-                round("favourite", saved ? "heart.fill" : "heart", saved ? "Remove from favorites" : "Add to favorites") {
-                    app.toggleFavourite(player.item)
-                }
-            }
-            if live {
-                round("channels", "list.bullet", "Channels") { menu = nil; zone = .channels }
-            } else {
-                Button { toggle(.speed) } label: { Text(label(player.speed)).font(.system(size: 27, weight: .bold)) }
-                    .buttonStyle(RoundStyle())
-                    .focused($focus, equals: .button("speed"))
-                    .accessibilityLabel("Speed")
-            }
-            if player.hasNext {
-                round("next", "forward.end.fill", "Next episode") { zone = .video; player.switchTo(player.index + 1) }
-            }
+            round("options", "slider.horizontal.3", "Options") { menu = nil; options = true }
         }
-        .disabled(zone != .buttons)
+        .disabled(busy)
         .focusSection()
-        .onMoveCommand { direction in
-            guard menu == nil else { return }
-            if direction == .up || direction == .down { zone = .video }
-        }
         .overlay(alignment: .bottomTrailing) {
             if let menu { popover(menu).offset(y: -112).transition(.opacity) }
         }
@@ -286,10 +365,6 @@ private struct PlayerControls: View {
 
     private func toggle(_ which: Menu) { menu = menu == which ? nil : which; wake() }
 
-    private func label(_ speed: Float) -> String {
-        (speed == speed.rounded() ? String(Int(speed)) : String(format: "%g", Double(speed))) + "×"
-    }
-
     private func popover(_ which: Menu) -> some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 4) {
@@ -301,10 +376,6 @@ private struct PlayerControls: View {
                 case .audio:
                     choices("No other audio in this stream", player.audioTracks.map { track in
                         Choice(name: track.name, on: track.id == player.audioTrack) { player.choose(audio: track) }
-                    })
-                case .speed:
-                    choices("", PlayerModel.speeds.map { value in
-                        Choice(name: label(value), on: value == player.speed) { player.choose(speed: value) }
                     })
                 }
             }
@@ -351,10 +422,10 @@ private struct PlayerControls: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 6) {
                         ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, channel in
-                            Button { player.switchTo(i); zone = .video } label: {
+                            Button { player.switchTo(i); listing = false } label: {
                                 HStack(spacing: 20) {
                                     ChannelLogo(item: channel)
-                                    Text(channel.title).font(.system(size: 27, weight: .medium)).lineLimit(1)
+                                    ChannelLine(channel: channel)
                                 }
                             }
                             .buttonStyle(RowStyle(selected: i == player.index))
@@ -375,6 +446,27 @@ private struct PlayerControls: View {
             Spacer()
         }
         .focusSection()
+    }
+}
+
+/// A channel's name, with what it is showing underneath.
+struct ChannelLine: View {
+    let channel: Playable
+    @Environment(AppModel.self) private var app
+    @State private var now: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(channel.title).font(.system(size: 27, weight: .semibold))
+            if let now { Text(now).font(.system(size: 22, weight: .medium)).opacity(0.6) }
+        }
+        .lineLimit(1)
+        .task {
+            // Rows flying past during a fast scroll ask for nothing.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            now = await app.guide(channel).first { $0.isOn(at: Date()) }?.title
+        }
     }
 }
 
@@ -410,7 +502,7 @@ private struct Scrubber: View {
 }
 
 /// Round control button: dark glass at rest, solid white under focus.
-private struct RoundStyle: ButtonStyle {
+struct RoundStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Disc(configuration: configuration) }
 
     private struct Disc: View {
@@ -428,8 +520,4 @@ private struct RoundStyle: ButtonStyle {
                 .animation(Theme.spring, value: focused)
         }
     }
-}
-
-private struct InvisibleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
