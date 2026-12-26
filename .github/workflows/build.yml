@@ -1,0 +1,92 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          pod install
+      - name: Build for Apple TV
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild build -workspace CouchTV.xcworkspace -scheme CouchTV -configuration Release \
+            -destination 'generic/platform=tvOS' -derivedDataPath build/device \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO | tee build/device.log | grep -E 'error:|warning: .*App/|BUILD' 
+      - name: Show errors
+        if: failure()
+        run: grep -E 'error' build/device.log | sort -u | head -60 || true
+      - name: Package
+        run: |
+          app=build/device/Build/Products/Release-appletvos/CouchTV.app
+          chmod -R u+w "$app"
+          # Placeholder signatures: the sideloading tool replaces them with yours.
+          find "$app/Frameworks" -name '*.framework' -maxdepth 1 -exec codesign --force --sign - --timestamp=none {} \; 2>/dev/null || true
+          codesign --force --sign - --timestamp=none "$app"
+          mkdir Payload && cp -R "$app" Payload/
+          zip -qry CouchTV.ipa Payload
+          ls -lh CouchTV.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CouchTV-ipa
+          path: CouchTV.ipa
+      - name: Publish a release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" CouchTV.ipa --title "CouchTV $VERSION" --notes "Unsigned build for sideloading."
+
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          brew install xcodegen
+          xcodegen generate
+          pod install
+      - name: Build for the simulator
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild build -workspace CouchTV.xcworkspace -scheme CouchTV -configuration Debug \
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/sim \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- | grep -E 'error:|BUILD'
+      - name: Photograph each page with made-up channels
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          found = [d['udid'] for runtime, devices in sorted(json.load(sys.stdin)['devices'].items())
+                   if 'tvOS-26' in runtime for d in devices if '4K' in d['name']]
+          print(found[-1])")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/sim/Build/Products/Debug-appletvsimulator/CouchTV.app
+          mkdir shots
+          for page in home live movies series search settings player; do
+            xcrun simctl terminate "$udid" tv.couch.player 2>/dev/null || true
+            xcrun simctl launch "$udid" tv.couch.player -demo YES -page "$page"
+            sleep 12
+            xcrun simctl io "$udid" screenshot "shots/$page.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots

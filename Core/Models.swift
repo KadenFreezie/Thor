@@ -1,0 +1,265 @@
+import Foundation
+
+struct Account: Codable, Equatable {
+    var server: String
+    var username: String
+    var password: String
+
+    /// Accepts a bare host, a full URL, or a whole M3U link
+    /// (http://host:port/get.php?username=x&password=y), which fills in the login too.
+    static func parse(server rawServer: String, username: String, password: String) -> Account? {
+        var raw = rawServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        if !raw.lowercased().hasPrefix("http://") && !raw.lowercased().hasPrefix("https://") {
+            raw = "http://" + raw
+        }
+        guard var parts = URLComponents(string: raw), let host = parts.host, !host.isEmpty else { return nil }
+
+        var user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        var pass = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        for item in parts.queryItems ?? [] {
+            if item.name == "username", user.isEmpty { user = item.value ?? "" }
+            if item.name == "password", pass.isEmpty { pass = item.value ?? "" }
+        }
+        guard !user.isEmpty, !pass.isEmpty else { return nil }
+
+        parts.query = nil
+        parts.fragment = nil
+        parts.scheme = parts.scheme?.lowercased()
+        var path = parts.path
+        if path.hasSuffix(".php"), let slash = path.lastIndex(of: "/") { path = String(path[..<slash]) }
+        while path.hasSuffix("/") { path.removeLast() }
+        parts.path = path
+        guard let server = parts.string else { return nil }
+        return Account(server: server, username: user, password: pass)
+    }
+}
+
+struct AccountInfo: Decodable, Equatable {
+    let authorized: Bool
+    let status: String
+    let message: String?
+    let expires: Date?
+    let maxConnections: Int?
+    let activeConnections: Int?
+
+    init(from decoder: Decoder) throws {
+        let root = try decoder.container(keyedBy: AnyKey.self)
+        guard let user = root.object("user_info") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No user_info"))
+        }
+        authorized = (user.int("auth") ?? 0) == 1
+        status = user.string("status") ?? (authorized ? "Active" : "Unknown")
+        message = user.string("message")
+        expires = user.int("exp_date").map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        maxConnections = user.int("max_connections")
+        activeConnections = user.int("active_cons")
+    }
+}
+
+enum Catalogue: String, Codable, CaseIterable {
+    case live, movies, series
+}
+
+struct Category: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+
+    init(id: String, name: String) { self.id = id; self.name = name }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let id = c.string("category_id") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No category_id"))
+        }
+        self.id = id
+        name = c.string("category_name") ?? "Category \(id)"
+    }
+}
+
+/// Anything the player can open. Also what favourites, recents and resume points store.
+struct Playable: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case live, movie, episode }
+
+    let kind: Kind
+    let streamID: Int
+    let title: String
+    var subtitle: String?
+    var art: String?
+    var fileExtension: String
+    var rating: String?
+
+    var id: String { "\(kind.rawValue)-\(streamID)" }
+    var isLive: Bool { kind == .live }
+}
+
+struct LiveRow: Decodable {
+    let playable: Playable
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let id = c.int("stream_id") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No stream_id"))
+        }
+        playable = Playable(kind: .live, streamID: id, title: c.string("name") ?? "Channel \(id)",
+                            subtitle: nil, art: c.string("stream_icon"), fileExtension: "ts", rating: nil)
+    }
+}
+
+struct MovieRow: Decodable {
+    let playable: Playable
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let id = c.int("stream_id") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No stream_id"))
+        }
+        playable = Playable(kind: .movie, streamID: id, title: c.string("name", "title") ?? "Movie \(id)",
+                            subtitle: nil, art: c.string("stream_icon", "cover"),
+                            fileExtension: c.string("container_extension") ?? "mp4",
+                            rating: c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil })
+    }
+}
+
+struct Series: Decodable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let art: String?
+    let plot: String?
+    let rating: String?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let id = c.int("series_id") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No series_id"))
+        }
+        self.id = id
+        title = c.string("name", "title") ?? "Series \(id)"
+        art = c.string("cover", "stream_icon")
+        plot = c.string("plot")
+        rating = c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }
+    }
+}
+
+struct MovieDetail: Decodable {
+    let plot: String?
+    let genre: String?
+    let cast: String?
+    let duration: String?
+    let released: String?
+    let backdrop: String?
+
+    init(from decoder: Decoder) throws {
+        let info = try decoder.container(keyedBy: AnyKey.self).object("info")
+        plot = info?.string("plot", "description")
+        genre = info?.string("genre")
+        cast = info?.string("cast", "actors")
+        duration = info?.string("duration")
+        released = info?.string("releasedate", "release_date")
+        backdrop = info?.string("backdrop_path", "cover_big", "movie_image")
+    }
+}
+
+struct Episode: Decodable, Identifiable, Hashable {
+    let id: Int
+    let number: Int
+    let season: Int
+    let title: String
+    let plot: String?
+    let duration: String?
+    let art: String?
+    let fileExtension: String
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let id = c.int("id") else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No episode id"))
+        }
+        let info = c.object("info")
+        self.id = id
+        number = c.int("episode_num") ?? 0
+        season = c.int("season") ?? info?.int("season") ?? 1
+        title = c.string("title") ?? "Episode \(number)"
+        plot = info?.string("plot")
+        duration = info?.string("duration")
+        art = info?.string("movie_image", "cover_big")
+        fileExtension = c.string("container_extension") ?? "mp4"
+    }
+
+    func playable(seriesTitle: String, seriesArt: String?) -> Playable {
+        Playable(kind: .episode, streamID: id, title: seriesTitle,
+                 subtitle: "S\(season) E\(number) · \(title)", art: seriesArt ?? art,
+                 fileExtension: fileExtension, rating: nil)
+    }
+}
+
+struct Season: Identifiable, Hashable {
+    let number: Int
+    let episodes: [Episode]
+    var id: Int { number }
+}
+
+struct SeriesDetail: Decodable {
+    let plot: String?
+    let genre: String?
+    let cast: String?
+    let backdrop: String?
+    let seasons: [Season]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        let info = c.object("info")
+        plot = info?.string("plot")
+        genre = info?.string("genre")
+        cast = info?.string("cast")
+        backdrop = info?.string("backdrop_path", "cover")
+        // Either {"1": [...], "2": [...]} or [[...], [...]].
+        let groups = (try? c.decode(LossyList<LossyList<Episode>>.self, forKey: AnyKey("episodes")))?.items ?? []
+        seasons = Dictionary(grouping: groups.flatMap(\.items), by: \.season)
+            .map { Season(number: $0.key, episodes: $0.value.sorted { $0.number < $1.number }) }
+            .sorted { $0.number < $1.number }
+    }
+}
+
+struct Programme: Decodable, Identifiable, Hashable {
+    let title: String
+    let summary: String?
+    let start: Date
+    let end: Date
+    var id: Date { start }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        guard let s = c.int("start_timestamp"), let e = c.int("stop_timestamp", "end_timestamp"), e > s else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No programme times"))
+        }
+        start = Date(timeIntervalSince1970: TimeInterval(s))
+        end = Date(timeIntervalSince1970: TimeInterval(e))
+        title = Self.text(c.string("title")) ?? "No information"
+        summary = Self.text(c.string("description"))
+    }
+
+    /// Titles are normally base64, but some panels send plain text.
+    static func text(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        guard raw.count % 4 == 0, let data = Data(base64Encoded: raw),
+              let decoded = String(data: data, encoding: .utf8),
+              !decoded.unicodeScalars.contains(where: { $0.value < 9 }) else { return raw }
+        let trimmed = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func isOn(at date: Date) -> Bool { start <= date && date < end }
+
+    func progress(at date: Date) -> Double {
+        min(1, max(0, date.timeIntervalSince(start) / end.timeIntervalSince(start)))
+    }
+}
+
+struct EPGResponse: Decodable {
+    let programmes: [Programme]
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        let list = (try? c.decode(LossyList<Programme>.self, forKey: AnyKey("epg_listings")))?.items ?? []
+        var seen = Set<Date>()
+        programmes = list.sorted { $0.start < $1.start }.filter { seen.insert($0.start).inserted }
+    }
+}

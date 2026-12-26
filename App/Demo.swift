@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// Made-up channels, films and artwork, used only for the automatic screenshots
+/// (launch arguments: -demo YES -page live). Nothing here runs in normal use.
+enum Demo {
+    static let isOn = UserDefaults.standard.bool(forKey: "demo")
+    private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
+    static var page: Page? { isOn ? Page(rawValue: requested) : nil }
+    static var showsPlayer: Bool { isOn && requested == "player" }
+
+    static let account = Account(server: "http://demo.invalid", username: "demo", password: "demo")
+    static let still = "http://demo.invalid/wide/901"
+
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [DemoProtocol.self]
+        return URLSession(configuration: config)
+    }()
+
+    static let films = ["The Long Orbit", "Saltwater Kings", "Paper Lanterns", "Night Freight", "Glass Harbor",
+                        "A Quiet Ridge", "Ember Season", "The Cartographer", "Low Tide", "Northbound"]
+    static let channels = ["Harbor News", "Summit Sports", "Kite Kids", "Cinema Nine", "Atlas Nature",
+                           "Copper Comedy", "Signal Music", "Hearth & Home", "Vector Science", "Prairie Local"]
+
+    static var library: Library {
+        var lib = Library()
+        for i in [3, 2, 1, 0] {
+            lib.progress(Playable(kind: .movie, streamID: 100 + i, title: films[i], subtitle: "Movie",
+                                  art: "http://demo.invalid/wide/\(100 + i)", fileExtension: "mp4"),
+                         seconds: 1500 + i * 900, duration: 6600)
+        }
+        for i in [4, 3, 2, 1, 0] {
+            lib.watched(channel: Playable(kind: .live, streamID: i + 1, title: channels[i], subtitle: nil,
+                                          art: "http://demo.invalid/logo/\(i + 1)", fileExtension: "ts"))
+        }
+        return lib
+    }
+}
+
+final class DemoProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let parts = url.pathComponents
+        let body: Data
+        if parts.count == 3, let seed = Int(parts[2]) {
+            body = Self.picture(parts[1], seed)
+        } else {
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            body = Self.json(query.first { $0.name == "action" }?.value ?? "", query)
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private static func json(_ action: String, _ query: [URLQueryItem]) -> Data {
+        let base = "http://demo.invalid"
+        let object: Any
+        switch action {
+        case "get_live_categories":
+            object = ["News", "Sports", "Kids", "Movies", "Documentary", "Music", "Local", "World"].enumerated()
+                .map { ["category_id": "\($0.offset + 1)", "category_name": $0.element] }
+        case "get_vod_categories", "get_series_categories":
+            object = ["New this week", "Popular", "Drama", "Science fiction", "Comedy", "Family"].enumerated()
+                .map { ["category_id": "\($0.offset + 1)", "category_name": $0.element] }
+        case "get_live_streams":
+            object = Demo.channels.enumerated()
+                .map { ["stream_id": $0.offset + 1, "name": $0.element, "stream_icon": "\(base)/logo/\($0.offset + 1)"] as [String: Any] }
+        case "get_vod_streams", "get_series":
+            let shift = Int(query.first { $0.name == "category_id" }?.value ?? "") ?? 0
+            object = Demo.films.indices.map { i -> [String: Any] in
+                let n = (i + shift * 3) % Demo.films.count
+                return ["stream_id": 100 + n, "series_id": 200 + n, "name": Demo.films[n], "rating": "\(7.0 + Double(n) / 5)",
+                        "stream_icon": "\(base)/poster/\(100 + n)", "cover": "\(base)/poster/\(200 + n)"]
+            }
+        case "get_vod_info", "get_series_info":
+            let id = query.first { ["vod_id", "series_id"].contains($0.name) }?.value ?? "1"
+            object = ["info": ["plot": "A crew that was never meant to meet has one night to bring the last ship home, and nobody aboard agrees on where home is.",
+                               "genre": "Drama, Adventure", "releasedate": "2026-03-01", "duration": "1h 50m",
+                               "backdrop_path": ["\(base)/wide/\(id)"]]]
+        case "get_short_epg":
+            let start = Int(Date().timeIntervalSince1970) - 1500
+            object = ["epg_listings": ["Evening Report", "Weather Desk", "The Long View", "City Limits", "Late Edition"].enumerated()
+                .map { ["title": $0.element, "description": "Tonight's stories, told live from the studio floor.",
+                        "start_timestamp": start + $0.offset * 3000, "stop_timestamp": start + ($0.offset + 1) * 3000] as [String: Any] }]
+        default:
+            object = ["user_info": ["auth": 1, "status": "Active", "exp_date": "1830000000", "max_connections": "2"]]
+        }
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+    }
+
+    /// Layered hills under a low sun, coloured by the seed.
+    private static func picture(_ kind: String, _ seed: Int) -> Data {
+        let size = kind == "poster" ? CGSize(width: 500, height: 750) : kind == "logo" ? CGSize(width: 300, height: 180) : CGSize(width: 1920, height: 1080)
+        let hue = CGFloat((seed * 47) % 360) / 360
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            let g = context.cgContext
+            if kind == "logo" {
+                UIColor(hue: hue, saturation: 0.6, brightness: 1, alpha: 1).setFill()
+                g.fillEllipse(in: CGRect(x: 90, y: 30, width: 120, height: 120))
+                g.setBlendMode(.clear)
+                g.fillEllipse(in: CGRect(x: 135 + CGFloat(seed % 3) * 14, y: 45, width: 74, height: 74))
+                return
+            }
+            let sky = [UIColor(hue: hue, saturation: 0.75, brightness: 0.35, alpha: 1).cgColor,
+                       UIColor(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.6, brightness: 0.95, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: nil, colors: sky as CFArray, locations: nil) {
+                g.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height * 0.75), options: .drawsAfterEndLocation)
+            }
+            let sun = size.height * 0.3
+            UIColor(white: 1, alpha: 0.9).setFill()
+            g.fillEllipse(in: CGRect(x: size.width * 0.62 - sun / 2, y: size.height * 0.28, width: sun, height: sun))
+            for layer in 0..<4 {
+                UIColor(hue: hue, saturation: 0.7, brightness: 0.34 - CGFloat(layer) * 0.08, alpha: 1).setFill()
+                g.move(to: CGPoint(x: 0, y: size.height))
+                for x in stride(from: CGFloat(0), through: size.width, by: 8) {
+                    let wave = sin(x / size.width * (4 + CGFloat(layer) * 2) + CGFloat(seed + layer * 3)) * size.height * 0.06
+                    g.addLine(to: CGPoint(x: x, y: size.height * (0.56 + CGFloat(layer) * 0.11) + wave))
+                }
+                g.addLine(to: CGPoint(x: size.width, y: size.height))
+                g.fillPath()
+            }
+        }
+    }
+}
