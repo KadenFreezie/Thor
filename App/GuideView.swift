@@ -1,0 +1,404 @@
+import SwiftUI
+
+/// Live TV: a silent preview and the programme's details on top, the timeline below.
+struct GuideView: View {
+    @Environment(AppModel.self) private var model
+    @State private var groups: [Category] = []
+    @State private var channels: [Playable] = []
+    @State private var schedule: [String: [Programme]] = [:]
+    @State private var loading = true
+    @State private var error: String?
+    @State private var shown: Playable?
+    @State private var cell: GuideCell?
+    @State private var tone = Theme.glowCool
+    /// How far ahead the timeline has been moved, in half hours.
+    @State private var ahead = 0
+    @State private var preview = GuidePreview()
+    @FocusState private var focus: Spot?
+
+    enum Spot: Hashable {
+        case cell(String, Date)
+        /// Unseen stops at the ends of a row: landing on one turns the page.
+        case later(String), earlier(String)
+    }
+
+    private static let half: TimeInterval = 1800
+    private static let halves = 5
+    private static let furthest = 56
+    private let nameWidth: CGFloat = 320
+    private let timeWidth: CGFloat = 1370
+    private let rowHeight: CGFloat = 106
+
+    var body: some View {
+        ZStack {
+            background
+            if let error {
+                Notice(icon: "wifi.exclamationmark", title: "Live TV didn't load", message: error) { Task { await start() } }
+            } else {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let from = windowStart(context.date, ahead)
+                    VStack(alignment: .leading, spacing: 22) {
+                        top(now: context.date)
+                        grid(from: from, now: context.date)
+                    }
+                    .onChange(of: focus) { _, spot in moved(to: spot, from: from) }
+                }
+                .padding(.leading, Theme.railInset)
+                .padding(.trailing, 50)
+                .padding(.top, 34)
+                .ignoresSafeArea()
+            }
+        }
+        .task(id: model.generation) { await start() }
+        .task(id: model.category[.live]) { await loadChannels() }
+        .task(id: shown?.id) {
+            guard let art = shown?.art else { return }
+            let next = await ArtLoader.shared.tone(art)
+            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.6)) { tone = next } }
+        }
+        .task(id: previewKey) {
+            guard let shown, previewAllowed else { preview.stop(); return }
+            // Wait until the highlight settles, so passing over a channel never opens it.
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { preview.play(shown, app: model) }
+        }
+        .onDisappear { preview.stop() }
+    }
+
+    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.addingPlaylist }
+    private var previewKey: String { "\(shown?.id ?? "")|\(previewAllowed)" }
+
+    private var background: some View {
+        ZStack {
+            AmbientBackground(art: shown?.art)
+            RadialGradient(colors: [tone.opacity(0.9), .clear], center: .topLeading, startRadius: 0, endRadius: 1500)
+            RadialGradient(colors: [Theme.glowWarm.opacity(0.55), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 1300)
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: Top
+
+    private func top(now: Date) -> some View {
+        HStack(spacing: 26) {
+            previewBox.frame(width: 590, height: 332)
+            details(now: now).frame(maxWidth: .infinity).frame(height: 332)
+        }
+    }
+
+    private var previewBox: some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.35)
+            if let shown {
+                Art(url: shown.art, maxPixel: 420, fit: true) {
+                    Image(systemName: "tv").font(.system(size: 70, weight: .light)).foregroundStyle(Theme.faint)
+                }
+                .padding(90)
+            }
+            if Demo.isOn {
+                Art(url: Demo.still, maxPixel: 900) { Color.clear }
+            } else {
+                PreviewSurface(view: preview.surface).opacity(preview.quality == nil ? 0 : 1)
+            }
+            if let quality = preview.quality {
+                HStack(spacing: 12) {
+                    LiveBadge()
+                    Text(quality)
+                        .font(.system(size: 20, weight: .heavy))
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 7)
+                        .background(Color.black.opacity(0.5), in: Capsule())
+                }
+                .padding(20)
+            }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 2))
+        .animation(.easeOut(duration: 0.4), value: preview.quality)
+    }
+
+    private func details(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let shown {
+                HStack(spacing: 14) {
+                    Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    if model.library.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
+                }
+                if let programme = cell?.programme {
+                    Text(programme.title).font(.system(size: 44, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(programme.summary ?? "No description")
+                        .font(.system(size: 25))
+                        .foregroundStyle(programme.summary == nil ? Theme.faint : .white.opacity(0.78))
+                        .lineLimit(3)
+                    Spacer(minLength: 0)
+                    Text("\(when(programme, now)) · \(Int(programme.end.timeIntervalSince(programme.start) / 60)) min")
+                        .font(.system(size: 26, weight: .medium))
+                    if programme.isOn(at: now) { ProgressLine(value: programme.progress(at: now), height: 8) }
+                } else {
+                    Text("No guide information").font(.system(size: 44, weight: .bold))
+                    Text("You can still watch this channel.").font(.system(size: 25)).foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(34)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .glassPanel(radius: 34)
+    }
+
+    private func when(_ p: Programme, _ now: Date) -> String {
+        let day = Calendar.current.isDate(p.start, inSameDayAs: now) || p.isOn(at: now) ? "" : weekday(p.start) + ", "
+        return "\(day)\(clock(p.start)) – \(clock(p.end))"
+    }
+
+    // MARK: Timeline
+
+    private func grid(from: Date, now: Date) -> some View {
+        let to = from.addingTimeInterval(Self.half * Double(Self.halves))
+        return ZStack(alignment: .top) {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(channels) { channel in
+                        row(channel, from: from, to: to, now: now)
+                    }
+                }
+                .focusSection()
+            }
+            .contentMargins(.top, 92, for: .scrollContent)
+            .contentMargins(.bottom, 60, for: .scrollContent)
+            if loading {
+                ProgressView().padding(.top, 220)
+            } else if channels.isEmpty {
+                Text("No channels in this group").font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
+            }
+            ruler(from: from, now: now)
+        }
+    }
+
+    /// Rows pass beneath this strip, so its glass has something to bend.
+    private func ruler(from: Date, now: Date) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                CategoryButton(section: .live, name: groupName, plain: true)
+                Spacer(minLength: 0)
+                if ahead > 0 { Button("Now") { ahead = 0 }.buttonStyle(LinkStyle()) }
+            }
+            .padding(.leading, 10)
+            .frame(width: nameWidth)
+            ZStack(alignment: .leading) {
+                Color.clear
+                ForEach(0..<Self.halves, id: \.self) { i in
+                    let tick = from.addingTimeInterval(Self.half * Double(i))
+                    let named = i == 0 && !Calendar.current.isDate(tick, inSameDayAs: now)
+                    Text(named ? "\(weekday(tick)) \(clock(tick))" : clock(tick))
+                        .font(.system(size: 25, weight: i % 2 == 0 ? .bold : .medium))
+                        .foregroundStyle(i % 2 == 0 ? Color.white : Theme.secondary)
+                        .offset(x: timeWidth / CGFloat(Self.halves) * CGFloat(i) + 16)
+                }
+            }
+        }
+        .frame(height: 74)
+        .glassPanel(radius: 37)
+        .focusSection()
+    }
+
+    private func row(_ channel: Playable, from: Date, to: Date, now: Date) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 16) {
+                ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(2)
+                    if let quality = Quality.of(channel.title) {
+                        Text(quality).font(.system(size: 16, weight: .heavy)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(width: nameWidth, height: rowHeight)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+            HStack(spacing: 0) {
+                if ahead > 0 { stop(.earlier(channel.id)) }
+                ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
+                    let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
+                    Button { watch(channel) } label: { CellLabel(cell: block, known: schedule[channel.id] != nil, now: now) }
+                        .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
+                        .focused($focus, equals: .cell(channel.id, block.start))
+                        .contextMenu { FavouriteButton(item: channel) }
+                        .padding(.trailing, 8)
+                        .frame(width: width, height: rowHeight)
+                }
+                if ahead < Self.furthest { stop(.later(channel.id)) }
+            }
+            .frame(width: timeWidth, alignment: .leading)
+        }
+        .task(id: model.guideVersion) {
+            // Rows flying past during a fast scroll are gone before this ends, and ask for nothing.
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let found = await model.guide(channel)
+            guard !Task.isCancelled else { return }
+            schedule[channel.id] = found
+            if shown?.id == channel.id || shown == nil { showCurrent(channel) }
+        }
+    }
+
+    private func stop(_ spot: Spot) -> some View {
+        Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: rowHeight) }
+            .buttonStyle(StopStyle())
+            .focused($focus, equals: spot)
+            .accessibilityHidden(true)
+    }
+
+    private func elapsed(_ cell: GuideCell, _ now: Date) -> Double {
+        min(1, max(0, now.timeIntervalSince(cell.start) / cell.end.timeIntervalSince(cell.start)))
+    }
+
+    // MARK: Moving about
+
+    private func windowStart(_ now: Date, _ ahead: Int) -> Date {
+        let t = now.timeIntervalSince1970
+        return Date(timeIntervalSince1970: t - t.truncatingRemainder(dividingBy: Self.half) + Self.half * Double(ahead))
+    }
+
+    private func moved(to spot: Spot?, from: Date) {
+        let length = Self.half * Double(Self.halves)
+        switch spot {
+        case .cell(let id, let start)?:
+            guard let channel = channels.first(where: { $0.id == id }) else { return }
+            shown = channel
+            cell = GuideCell.row(schedule[id] ?? [], from: from, to: from.addingTimeInterval(length)).first { $0.start == start }
+        case .later(let id)?: turn(id, from: from, by: 3)
+        case .earlier(let id)?: turn(id, from: from, by: -3)
+        case nil: break
+        }
+    }
+
+    /// Moves the timeline and puts the highlight on the programme that comes next in that direction.
+    private func turn(_ id: String, from: Date, by step: Int) {
+        let length = Self.half * Double(Self.halves)
+        let target = min(Self.furthest, max(0, ahead + step))
+        let start = from.addingTimeInterval(Self.half * Double(target - ahead))
+        let cells = GuideCell.row(schedule[id] ?? [], from: start, to: start.addingTimeInterval(length))
+        let edge = step > 0 ? from.addingTimeInterval(length) : from
+        let next = step > 0 ? cells.first { $0.start >= edge } ?? cells.last : cells.last { $0.end <= edge } ?? cells.first
+        ahead = target
+        guard let next else { return }
+        Task {
+            await Task.yield()
+            focus = .cell(id, next.start)
+        }
+    }
+
+    private func showCurrent(_ channel: Playable) {
+        shown = channel
+        if case .cell(channel.id, _)? = focus, cell?.programme != nil { return }
+        let now = Date()
+        cell = (schedule[channel.id] ?? []).first { $0.isOn(at: now) }.map { GuideCell(start: $0.start, end: $0.end, programme: $0) }
+    }
+
+    private func watch(_ channel: Playable) {
+        guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
+        preview.stop()
+        model.play(channels, at: index)
+    }
+
+    // MARK: Loading
+
+    private var groupName: String {
+        groups.first { $0.id == model.category[.live] }?.name ?? groups.first?.name ?? "Channels"
+    }
+
+    private func start() async {
+        error = nil
+        do {
+            groups = try await model.categories(.live)
+            schedule = [:]
+            await loadChannels()
+        } catch is CancellationError {
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func loadChannels() async {
+        guard let group = model.category[.live] ?? groups.first?.id else { loading = groups.isEmpty && error == nil; return }
+        loading = true
+        channels = []
+        let list = (try? await model.channels(group)) ?? []
+        guard !Task.isCancelled else { return }
+        channels = list
+        ahead = 0
+        shown = list.first
+        cell = nil
+        loading = false
+    }
+
+    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
+}
+
+private struct PreviewSurface: UIViewRepresentable {
+    let view: UIView
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+private struct CellLabel: View {
+    let cell: GuideCell
+    /// False while the row's guide is still on its way.
+    let known: Bool
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let programme = cell.programme {
+                Text(programme.start.formatted(date: .omitted, time: .shortened)).font(.system(size: 19, weight: .medium)).opacity(0.6)
+                Text(programme.title).font(.system(size: 26, weight: .semibold))
+            } else {
+                Text(known ? "No information" : " ").font(.system(size: 24, weight: .medium)).opacity(0.45)
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// What's on now is glass, with the part already shown filled in. Later programmes are plain.
+private struct CellStyle: ButtonStyle {
+    let live: Bool
+    let elapsed: Double
+
+    func makeBody(configuration: Configuration) -> some View { Block(configuration: configuration, live: live, elapsed: elapsed) }
+
+    private struct Block: View {
+        let configuration: Configuration
+        let live: Bool
+        let elapsed: Double
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .background {
+                    if live && !focused {
+                        GeometryReader { box in
+                            Rectangle().fill(Color.white.opacity(0.13)).frame(width: box.size.width * elapsed)
+                        }
+                    }
+                }
+                .background(focused ? Color.white : Color.white.opacity(live ? 0.06 : 0.05))
+                .clipShape(shape)
+                .glassEffect(live && !focused ? .regular : .identity, in: shape)
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 16, y: 8)
+                .animation(.easeOut(duration: 0.16), value: focused)
+        }
+    }
+}
+
+private struct StopStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}

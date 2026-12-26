@@ -1,0 +1,417 @@
+import SwiftUI
+import ImageIO
+
+/// Downloads, shrinks and caches artwork. Providers often serve 4K posters; decoding them full size would exhaust memory.
+final class ArtLoader: @unchecked Sendable {
+    static let shared = ArtLoader()
+
+    private let memory = NSCache<NSString, UIImage>()
+    private let tones = NSCache<NSString, AnyObject>()
+    private let session: URLSession
+
+    private init() {
+        memory.totalCostLimit = 160 * 1024 * 1024
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 400 << 20)
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        config.timeoutIntervalForRequest = 20
+        config.httpMaximumConnectionsPerHost = 6
+        if Demo.isOn { config.protocolClasses = [DemoProtocol.self] }
+        session = URLSession(configuration: config)
+    }
+
+    func cached(_ url: String, _ maxPixel: Int) -> UIImage? { memory.object(forKey: key(url, maxPixel)) }
+
+    func load(_ url: String, _ maxPixel: Int) async -> UIImage? {
+        if let hit = cached(url, maxPixel) { return hit }
+        guard let address = URL(string: url), let (data, _) = try? await session.data(from: address),
+              !Task.isCancelled else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: small)
+        memory.setObject(image, forKey: key(url, maxPixel), cost: small.bytesPerRow * small.height)
+        return image
+    }
+
+    /// A card colour that suits a logo. Remembered, since it is asked for on every appearance.
+    func tone(_ url: String) async -> Color {
+        if let hit = tones.object(forKey: url as NSString) as? ToneBox { return hit.color }
+        guard let image = await load(url, 320)?.cgImage else { return Color(white: 0.16) }
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        pixels.withUnsafeMutableBytes { raw in
+            let context = CGContext(data: raw.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let pick = LogoTone.pick(pixels)
+        let color = Color(red: pick.red, green: pick.green, blue: pick.blue)
+        tones.setObject(ToneBox(color), forKey: url as NSString)
+        return color
+    }
+
+    private final class ToneBox { let color: Color; init(_ color: Color) { self.color = color } }
+
+    private func key(_ url: String, _ maxPixel: Int) -> NSString { "\(maxPixel)|\(url)" as NSString }
+}
+
+struct Art<Placeholder: View>: View {
+    let url: String?
+    var maxPixel = 700
+    var fit = false
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var image: UIImage?
+
+    var body: some View {
+        // The clear base takes the offered size, so a large image can never push the layout around.
+        Color.clear
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: fit ? .fit : .fill)
+                        .transition(.opacity)
+                } else {
+                    placeholder()
+                }
+            }
+            .clipped()
+            .task(id: url) {
+                guard let url, !url.isEmpty else { image = nil; return }
+                if let hit = ArtLoader.shared.cached(url, maxPixel) { image = hit; return }
+                image = nil
+                let loaded = await ArtLoader.shared.load(url, maxPixel)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.3)) { image = loaded }
+            }
+    }
+}
+
+struct TitlePlaceholder: View {
+    let title: String
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.17), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)
+            Text(title)
+                .font(.system(size: 26, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(4)
+                .padding(20)
+        }
+    }
+}
+
+struct ChannelLogo: View {
+    let item: Playable
+    var size = CGSize(width: 96, height: 60)
+
+    var body: some View {
+        Art(url: item.art, maxPixel: 320, fit: true) {
+            Image(systemName: "tv").font(.system(size: size.height * 0.45)).foregroundStyle(Theme.faint)
+        }
+        .padding(8)
+        .frame(width: size.width, height: size.height)
+        .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// 2:3 poster with its title below.
+struct PosterCard: View {
+    let title: String
+    let art: String?
+    var rating: String?
+    var width: CGFloat = 250
+    @Environment(\.cardFocused) private var focused
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Art(url: art, maxPixel: 560) { TitlePlaceholder(title: title) }
+                .overlay(alignment: .topTrailing) {
+                    if let score = rating.flatMap(Double.init) {
+                        Label(String(format: "%.1f", score), systemImage: "star.fill")
+                            .font(.system(size: 19, weight: .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.black.opacity(0.62), in: Capsule())
+                            .padding(12)
+                    }
+                }
+                .frame(width: width, height: width * 1.5)
+                .cardFrame()
+            Text(title)
+                .font(.system(size: 25, weight: .medium))
+                .foregroundStyle(focused ? Color.white : Theme.secondary)
+                .lineLimit(1)
+                .frame(width: width, alignment: .leading)
+                .offset(y: focused ? 14 : 0)
+        }
+    }
+}
+
+/// 16:9 card, with progress and time left over the picture.
+struct WideCard: View {
+    let item: Playable
+    var progress: Double?
+    var note: String?
+    @Environment(\.cardFocused) private var focused
+    private let size = CGSize(width: 420, height: 236)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ZStack(alignment: .bottom) {
+                Art(url: item.art, maxPixel: 900) { TitlePlaceholder(title: item.title) }
+                if progress != nil || note != nil {
+                    LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+                    HStack(spacing: 14) {
+                        if let progress { ProgressLine(value: progress, track: .white.opacity(0.3)) }
+                        if let note { Text(note).font(.system(size: 20, weight: .semibold)).fixedSize() }
+                    }
+                    .padding(18)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .cardFrame()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(focused ? Color.white : Color.white.opacity(0.85))
+                if let subtitle = item.subtitle {
+                    Text(subtitle).font(.system(size: 21)).foregroundStyle(Theme.faint)
+                }
+            }
+            .lineLimit(1)
+            .frame(width: size.width, alignment: .leading)
+            .offset(y: focused ? 10 : 0)
+        }
+    }
+}
+
+struct ProgressLine: View {
+    let value: Double
+    var tint: Color = .white
+    var track: Color = .white.opacity(0.18)
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { box in
+            ZStack(alignment: .leading) {
+                Capsule().fill(track)
+                Capsule().fill(tint).frame(width: max(height, box.size.width * min(1, max(0, value))))
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// A channel: its logo on a matching colour, with what's on now underneath.
+struct ChannelCard: View {
+    let item: Playable
+    @Environment(AppModel.self) private var model
+    @Environment(\.cardFocused) private var focused
+    @State private var tone = Color(white: 0.16)
+    @State private var now: Programme?
+
+    static let width: CGFloat = 300
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                tone
+                Art(url: item.art, maxPixel: 320, fit: true) {
+                    Text(item.title).font(.system(size: 26, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
+                }
+                .padding(.horizontal, 48)
+                .padding(.vertical, 30)
+                if let now { ProgressLine(value: now.progress(at: Date()), track: .black.opacity(0.35), height: 5) }
+            }
+            .frame(height: 164)
+            .overlay(alignment: .topTrailing) {
+                if let quality = Quality.of(item.title) {
+                    Text(quality)
+                        .font(.system(size: 17, weight: .heavy))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(12)
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(now?.title ?? item.title).font(.system(size: 23, weight: .semibold))
+                Text(now == nil ? "No guide" : item.title).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(Color(white: focused ? 0.22 : 0.12))
+        }
+        .frame(width: Self.width)
+        .cardFrame()
+        .task(id: "\(item.id)|\(model.guideVersion)") {
+            if let art = item.art { tone = await ArtLoader.shared.tone(art) }
+            let guide = await model.guide(item)
+            if !Task.isCancelled { now = guide.first { $0.isOn(at: Date()) } }
+        }
+    }
+}
+
+struct Rail<Content: View>: View {
+    let title: String
+    var viewAll: (() -> Void)?
+    @ViewBuilder var content: () -> Content
+    @Environment(\.pageInset) private var inset
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack {
+                Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
+                Spacer()
+                if let viewAll { Button("View all", action: viewAll).buttonStyle(LinkStyle()) }
+            }
+            .padding(.leading, inset)
+            .padding(.trailing, Theme.edge)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 34) { content() }
+            }
+            // Margins rather than padding: a card scrolled into view stops beside the sidebar, never under it.
+            .contentMargins(.leading, inset, for: .scrollContent)
+            .contentMargins(.trailing, Theme.edge, for: .scrollContent)
+            .scrollClipDisabled()
+        }
+        .focusSection()
+    }
+}
+
+/// Large heading at the top of a page, with an optional button beside it.
+struct PageHeader<Accessory: View>: View {
+    let title: String
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 30) {
+            Text(title).font(.system(size: 60, weight: .bold)).lineLimit(1)
+            Spacer()
+            accessory()
+        }
+        .focusSection()
+    }
+}
+
+/// The button that names the current category and opens the list of all of them.
+struct CategoryButton: View {
+    let section: Catalogue
+    let name: String
+    /// For use on a surface that is already glass.
+    var plain = false
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Group {
+            if plain { button.buttonStyle(LinkStyle()) } else { button.buttonStyle(PillStyle()) }
+        }
+        .focused($focused)
+        // Closing the list brings the highlight back here.
+        .onChange(of: model.drawer) { closed, now in if now == nil, closed == .categories(section) { focused = true } }
+    }
+
+    private var button: some View {
+        Button { model.drawer = .categories(section) } label: {
+            HStack(spacing: 16) {
+                Text(name).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 22, weight: .bold))
+            }
+        }
+        .accessibilityLabel("Category: \(name)")
+    }
+}
+
+/// "2024 · Drama · 1h 52m"
+struct Facts: View {
+    let items: [String?]
+
+    var body: some View {
+        Text(items.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  "))
+            .font(.system(size: 25, weight: .medium))
+            .foregroundStyle(.white.opacity(0.82))
+            .lineLimit(1)
+    }
+}
+
+struct Notice: View {
+    let icon: String
+    let title: String
+    var message: String?
+    var retry: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: icon).font(.system(size: 64, weight: .light)).foregroundStyle(Theme.accent)
+            Text(title).font(.system(size: 38, weight: .bold))
+            if let message {
+                Text(message).font(.system(size: 27)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            }
+            if let retry { Button("Try again", action: retry).buttonStyle(PillStyle()).padding(.top, 12) }
+        }
+        .frame(maxWidth: 820)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct LiveBadge: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            Circle().fill(Theme.accent).frame(width: 11, height: 11)
+            Text("LIVE").font(.system(size: 20, weight: .heavy))
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.5), in: Capsule())
+    }
+}
+
+/// A film or series poster that opens its page. Holding the click offers favorites.
+struct PosterLink: View {
+    let title: Title
+    var width: CGFloat = 232
+
+    var body: some View {
+        NavigationLink(value: title) {
+            PosterCard(title: title.name, art: title.art, rating: title.rating, width: width)
+        }
+        .buttonStyle(CardStyle())
+        .contextMenu { FavouriteButton(item: title.playable) }
+    }
+}
+
+/// A channel card that starts playing, with its neighbours in the list a press away.
+struct ChannelButton: View {
+    let channels: [Playable]
+    let index: Int
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { model.play(channels, at: index) } label: { ChannelCard(item: channels[index]) }
+            .buttonStyle(CardStyle())
+            .contextMenu { FavouriteButton(item: channels[index]) }
+    }
+}
+
+struct FavouriteButton: View {
+    let item: Playable
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let on = model.library.isFavourite(item)
+        Button { model.toggleFavourite(item) } label: {
+            Label(on ? "Remove from favorites" : "Add to favorites", systemImage: on ? "heart.slash" : "heart")
+        }
+    }
+}

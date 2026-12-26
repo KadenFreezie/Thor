@@ -1,0 +1,209 @@
+import Foundation
+
+/// A guide file (XMLTV), held ready for lookups by channel.
+///
+/// It is read with a plain byte scan rather than an XML parser: providers' files are huge and often
+/// slightly broken, and a strict parser would throw away everything after the first mistake.
+struct GuideFile {
+    private(set) var channels: [String: [Programme]] = [:]
+    /// Simplified channel names, for channels whose guide ID is missing or wrong.
+    private(set) var names: [String: String] = [:]
+
+    init() {}
+
+    /// Keeps only programmes that overlap `window`.
+    init(contentsOf file: URL, window: ClosedRange<Date>) throws {
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        self.init(data: data, window: window)
+    }
+
+    init(data: Data, window: ClosedRange<Date>) {
+        var found: [String: [Programme]] = [:]
+        var names: [String: String] = [:]
+        let from = window.lowerBound.timeIntervalSince1970, to = window.upperBound.timeIntervalSince1970
+        data.withUnsafeBytes { (all: UnsafeRawBufferPointer) in
+            let scan = Scanner(all)
+            var at = 0
+            while let open = scan.find("<channel ", at, all.count), let close = scan.find("</channel>", open, all.count) {
+                at = close + 10
+                guard let tagEnd = scan.find(">", open, close), let id = scan.attribute("id", open, tagEnd) else { continue }
+                var name = tagEnd
+                while let text = scan.element("display-name", &name, close) {
+                    let key = Self.simplify(text)
+                    if !key.isEmpty, names[key] == nil { names[key] = id.lowercased() }
+                }
+            }
+            at = 0
+            while let open = scan.find("<programme", at, all.count), let close = scan.find("</programme>", open, all.count) {
+                at = close + 12
+                guard let tagEnd = scan.find(">", open, close),
+                      let start = scan.time("start", open, tagEnd), start < to else { continue }
+                // Without an end time, assume an hour; tidy() trims it to the next programme.
+                let end = scan.time("stop", open, tagEnd) ?? start + 3600
+                guard end > from, end > start, let id = scan.attribute("channel", open, tagEnd) else { continue }
+                var cursor = tagEnd
+                guard let title = scan.element("title", &cursor, close), !title.isEmpty else { continue }
+                cursor = tagEnd
+                let summary = scan.element("desc", &cursor, close).flatMap { $0.isEmpty ? nil : String($0.prefix(320)) }
+                found[id.lowercased(), default: []].append(
+                    Programme(title: title, summary: summary, start: Date(timeIntervalSince1970: start), end: Date(timeIntervalSince1970: end)))
+            }
+        }
+        channels = found.mapValues(Programme.tidy)
+        self.names = names
+    }
+
+    func programmes(id: String?, name: String) -> [Programme]? {
+        if let id, let hit = channels[id.lowercased()] { return hit }
+        if let id = names[Self.simplify(name)], let hit = channels[id] { return hit }
+        return nil
+    }
+
+    /// "US: ESPN HD" and "ESPN" both become "espn".
+    static func simplify(_ name: String) -> String {
+        var text = name.lowercased()
+        if let cut = text.firstIndex(where: { $0 == ":" || $0 == "|" }),
+           text.distance(from: text.startIndex, to: cut) <= 5, text.index(after: cut) < text.endIndex {
+            text = String(text[text.index(after: cut)...])
+        }
+        let noise: Set<String> = ["hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "raw", "1080p", "720p", "60fps", "backup"]
+        return text.split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init).filter { !noise.contains($0) }.joined()
+    }
+
+    /// Strips a gzip wrapper, leaving the compressed data itself. Nil when the data isn't gzip.
+    static func gzipBody(_ data: Data) -> Data? {
+        let b = [UInt8](data.prefix(4096))
+        guard b.count > 18, b[0] == 0x1f, b[1] == 0x8b, b[2] == 8 else { return nil }
+        let flags = b[3]
+        var i = 10
+        if flags & 4 != 0 { i += 2 + Int(b[10]) + Int(b[11]) << 8 }
+        for flag in [UInt8(8), 16] where flags & flag != 0 {
+            while i < b.count, b[i] != 0 { i += 1 }
+            i += 1
+        }
+        if flags & 2 != 0 { i += 2 }
+        guard i < b.count, data.count > i + 8 else { return nil }
+        return data.subdata(in: data.startIndex + i ..< data.endIndex - 8)
+    }
+
+    private struct Scanner {
+        let bytes: UnsafeRawBufferPointer
+        init(_ bytes: UnsafeRawBufferPointer) { self.bytes = bytes }
+
+        func find(_ needle: StaticString, _ from: Int, _ to: Int) -> Int? {
+            guard let base = bytes.baseAddress, from < to,
+                  let hit = memmem(base + from, to - from, needle.utf8Start, needle.utf8CodeUnitCount) else { return nil }
+            return UnsafeRawPointer(hit) - base
+        }
+
+        private func findText(_ needle: String, _ from: Int, _ to: Int) -> Int? {
+            guard let base = bytes.baseAddress, from < to else { return nil }
+            var needle = needle
+            return needle.withUTF8 { n in memmem(base + from, to - from, n.baseAddress!, n.count).map { UnsafeRawPointer($0) - base } }
+        }
+
+        private func attributeRange(_ name: String, _ from: Int, _ to: Int) -> Range<Int>? {
+            guard let at = findText(" " + name + "=", from, to) else { return nil }
+            let open = at + name.utf8.count + 2
+            guard open < to, bytes[open] == 0x22 || bytes[open] == 0x27 else { return nil }
+            var end = open + 1
+            while end < to, bytes[end] != bytes[open] { end += 1 }
+            return open + 1 ..< end
+        }
+
+        func attribute(_ name: String, _ from: Int, _ to: Int) -> String? {
+            attributeRange(name, from, to).map(text)
+        }
+
+        /// "20261226143000 -0500", with the offset optional.
+        func time(_ name: String, _ from: Int, _ to: Int) -> TimeInterval? {
+            guard let r = attributeRange(name, from, to), r.count >= 12 else { return nil }
+            func number(_ at: Int, _ digits: Int) -> Int? {
+                guard at + digits <= r.upperBound else { return nil }
+                var n = 0
+                for i in at..<at + digits {
+                    guard bytes[i] >= 48, bytes[i] <= 57 else { return nil }
+                    n = n * 10 + Int(bytes[i] - 48)
+                }
+                return n
+            }
+            let s = r.lowerBound
+            guard let year = number(s, 4), let month = number(s + 4, 2), let day = number(s + 6, 2),
+                  let hour = number(s + 8, 2), let minute = number(s + 10, 2), (1...12).contains(month) else { return nil }
+            var seconds = 0, i = s + 12
+            if let n = number(i, 2) { seconds = n; i += 2 }
+            while i < r.upperBound, bytes[i] == 32 { i += 1 }
+            var offset = 0
+            if i < r.upperBound, bytes[i] == 43 || bytes[i] == 45, let h = number(i + 1, 2) {
+                let colon = i + 3 < r.upperBound && bytes[i + 3] == 58 ? 1 : 0
+                offset = (h * 60 + (number(i + 3 + colon, 2) ?? 0)) * (bytes[i] == 45 ? -60 : 60)
+            }
+            // Days since 1970, by the civil calendar.
+            let y = month <= 2 ? year - 1 : year
+            let era = y / 400, yoe = y - era * 400
+            let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+            let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+            return TimeInterval(days * 86400 + hour * 3600 + minute * 60 + seconds - offset)
+        }
+
+        /// The text of the next `<name …>…</name>`; moves `cursor` past it.
+        func element(_ name: String, _ cursor: inout Int, _ to: Int) -> String? {
+            guard let open = findText("<" + name, cursor, to), let tagEnd = find(">", open, to) else { return nil }
+            if bytes[tagEnd - 1] == 0x2f { cursor = tagEnd + 1; return "" }
+            guard let close = findText("</" + name, tagEnd, to) else { return nil }
+            cursor = close + 2
+            return text(tagEnd + 1 ..< close)
+        }
+
+        private func text(_ range: Range<Int>) -> String {
+            let raw = String(decoding: UnsafeRawBufferPointer(rebasing: bytes[range]), as: UTF8.self)
+            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if s.hasPrefix("<![CDATA["), s.hasSuffix("]]>") { s = String(s.dropFirst(9).dropLast(3)) }
+            guard s.contains("&") else { return s }
+            var out = "", rest = Substring(s)
+            while let amp = rest.firstIndex(of: "&") {
+                out += rest[..<amp]
+                rest = rest[amp...]
+                guard let semi = rest.prefix(10).firstIndex(of: ";") else { out += "&"; rest = rest.dropFirst(); continue }
+                let name = rest[rest.index(after: amp)..<semi]
+                let decoded: String?
+                switch name {
+                case "amp": decoded = "&"
+                case "lt": decoded = "<"
+                case "gt": decoded = ">"
+                case "quot": decoded = "\""
+                case "apos": decoded = "'"
+                default:
+                    let code = name.hasPrefix("#x") || name.hasPrefix("#X") ? UInt32(name.dropFirst(2), radix: 16)
+                        : name.hasPrefix("#") ? UInt32(name.dropFirst()) : nil
+                    decoded = code.flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+                }
+                if let decoded { out += decoded; rest = rest[rest.index(after: semi)...] } else { out += "&"; rest = rest.dropFirst() }
+            }
+            return out + rest
+        }
+    }
+}
+
+/// One block on the guide's timeline. `programme` is nil where nothing is known.
+struct GuideCell: Identifiable, Hashable {
+    let start: Date
+    let end: Date
+    let programme: Programme?
+    var id: Date { start }
+
+    /// Fills the window edge to edge, so there is always something to move to.
+    static func row(_ programmes: [Programme], from: Date, to: Date) -> [GuideCell] {
+        var cells: [GuideCell] = []
+        var at = from
+        for p in programmes where p.end > from && p.start < to {
+            let start = max(p.start, at), end = min(p.end, to)
+            guard end > start else { continue }
+            if start.timeIntervalSince(at) >= 60 { cells.append(GuideCell(start: at, end: start, programme: nil)) }
+            cells.append(GuideCell(start: start, end: end, programme: p))
+            at = end
+        }
+        if to.timeIntervalSince(at) >= 60 { cells.append(GuideCell(start: at, end: to, programme: nil)) }
+        return cells
+    }
+}
