@@ -9,6 +9,7 @@ enum XtreamError: LocalizedError, Equatable {
     case unreachable(String)
     case http(Int)
     case notXtream
+    case notM3U
 
     var errorDescription: String? {
         switch self {
@@ -17,13 +18,16 @@ enum XtreamError: LocalizedError, Equatable {
         case .unreachable(let why): return "Can't reach the server. \(why)"
         case .http(let code): return "The server answered with error \(code)."
         case .notXtream: return "That server answered, but not with Xtream data. Check the address and port."
+        case .notM3U: return "That link didn't hold a channel list."
         }
     }
 }
 
-struct XtreamClient {
+struct XtreamClient: TVProvider {
     let account: Account
     var session: URLSession = .shared
+    /// Seconds to wait for an answer.
+    var patience: TimeInterval = 45
 
     // MARK: URLs
 
@@ -114,14 +118,16 @@ struct XtreamClient {
         URL(string: "\(account.server)/xmltv.php?username=\(Self.escape(account.username))&password=\(Self.escape(account.password))")
     }
 
+    func guideFiles() async -> [URL] { [guideFileURL].compactMap { $0 } }
+
     /// Downloads straight to disk: guide files run to a hundred megabytes and more.
-    func download(_ url: URL, to destination: URL) async throws {
+    static func download(_ url: URL, to destination: URL, _ session: URLSession) async throws {
         var request = URLRequest(url: url, timeoutInterval: 180)
         request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             session.downloadTask(with: request) { file, response, error in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                if let error { done.resume(throwing: XtreamError.unreachable(Self.explain(error))); return }
+                if let error { done.resume(throwing: XtreamError.unreachable(explain(error))); return }
                 guard let file, (200..<300).contains(code) else { done.resume(throwing: XtreamError.http(code)); return }
                 do {
                     try? FileManager.default.removeItem(at: destination)
@@ -138,21 +144,21 @@ struct XtreamClient {
 
     private func get<T: Decodable>(_ action: String?, _ params: [String: String] = [:]) async throws -> T {
         guard let url = apiURL(action, params) else { throw XtreamError.unreachable("The address isn't valid.") }
-        var request = URLRequest(url: url, timeoutInterval: 45)
+        var request = URLRequest(url: url, timeoutInterval: patience)
         request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
-        let (data, code) = try await load(request)
+        let (data, code) = try await Self.load(request, session)
         guard !Task.isCancelled else { throw CancellationError() }
         if code == 401 || code == 403 { throw XtreamError.badLogin }
         guard (200..<300).contains(code) else { throw XtreamError.http(code) }
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw XtreamError.notXtream }
     }
 
-    private func load(_ request: URLRequest) async throws -> (Data, Int) {
+    static func load(_ request: URLRequest, _ session: URLSession) async throws -> (Data, Int) {
         try await withCheckedThrowingContinuation { done in
             session.dataTask(with: request) { data, response, error in
                 if let error {
                     // Never surface the URL: it contains the password.
-                    done.resume(throwing: XtreamError.unreachable(Self.explain(error)))
+                    done.resume(throwing: XtreamError.unreachable(explain(error)))
                 } else {
                     done.resume(returning: (data ?? Data(), (response as? HTTPURLResponse)?.statusCode ?? 0))
                 }

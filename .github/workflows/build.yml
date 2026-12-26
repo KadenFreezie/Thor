@@ -10,7 +10,7 @@ permissions:
 
 # A new push replaces a build that is still waiting or running.
 concurrency:
-  group: build
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 
 env:

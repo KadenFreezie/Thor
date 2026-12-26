@@ -293,7 +293,12 @@ struct MultiScreen: View {
 
     /// Said only when it matters: most plans limit how many streams run at once.
     private var limitNote: String? {
-        guard let most = app.info?.maxConnections, most > 0, tiles.count >= most else { return nil }
+        // Each playlist has a limit of its own.
+        let full = Dictionary(grouping: tiles, by: \.item.source).values.compactMap { own -> Int? in
+            guard let most = app.streamLimit(own[0].item), most > 0, own.count >= most else { return nil }
+            return most
+        }
+        guard let most = full.min() else { return nil }
         return most == 1 ? "Your plan allows one stream at a time." : "Your plan allows \(most) streams at a time."
     }
 }

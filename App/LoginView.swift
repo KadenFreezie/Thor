@@ -21,7 +21,7 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 26) {
                     Image("Mark").accessibilityHidden(true)
                     Text("Sit down.\nPress play.").font(.system(size: 80, weight: .bold)).lineSpacing(-6)
-                    Text("Sign in with the Xtream login from your TV provider.")
+                    Text("Sign in with the Xtream login or M3U link from your TV provider.")
                         .font(.system(size: 31))
                         .foregroundStyle(Theme.secondary)
                     HStack(spacing: 30) {
@@ -43,7 +43,7 @@ struct LoginView: View {
                         .fieldBase()
                     TextField("Username", text: $username).textContentType(.username).fieldBase()
                     SecureField("Password", text: $password).textContentType(.password).fieldBase()
-                    Text(error ?? "A full M3U link works in the server box too.")
+                    Text(error ?? "For an M3U link, fill in only the server box.")
                         .font(.system(size: 24))
                         .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))
                         .fixedSize(horizontal: false, vertical: true)
@@ -70,7 +70,7 @@ struct LoginView: View {
 
     private func signIn() {
         guard let account = Account.parse(server: server, username: username, password: password) else {
-            error = "Fill in the server, username and password."
+            error = "Fill in the server, username and password, or just an M3U link."
             return
         }
         busy = true

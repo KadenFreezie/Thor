@@ -38,7 +38,7 @@ struct Sidebar: View {
                     row(.page(.search), "Search", "magnifyingglass") { open(.search) }
                     if model.shows(.movie) { row(.page(.movies), "Movies", "film") { open(.movies) } }
                     if model.shows(.series) { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
-                    if model.accounts.count > 1, !model.profile.kids {
+                    if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
                         separator
                         ForEach(model.accounts) { account in
                             row(.playlist(account.id), account.name,

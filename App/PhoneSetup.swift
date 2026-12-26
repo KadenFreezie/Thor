@@ -180,7 +180,7 @@ final class PhoneSetup {
     private func login(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
         func text(_ key: String) -> String { fields[key] as? String ?? "" }
         guard let account = Account.parse(server: text("server"), username: text("username"), password: text("password")) else {
-            return .problem("Fill in the server, username and password.")
+            return .problem("Fill in the server, username and password, or just an M3U link.")
         }
         do { try await model.signIn(account, fromPhone: true) } catch { return .problem(error.localizedDescription) }
         return .json(await state(model))

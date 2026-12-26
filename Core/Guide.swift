@@ -8,6 +8,8 @@ struct GuideFile {
     private(set) var channels: [String: [Programme]] = [:]
     /// Simplified channel names, for channels whose guide ID is missing or wrong.
     private(set) var names: [String: String] = [:]
+    /// What the guide calls each channel, for choosing one by hand.
+    private(set) var titles: [String: String] = [:]
 
     init() {}
 
@@ -19,7 +21,7 @@ struct GuideFile {
 
     init(data: Data, window: ClosedRange<Date>) {
         var found: [String: [Programme]] = [:]
-        var names: [String: String] = [:]
+        var names: [String: String] = [:], titles: [String: String] = [:]
         let from = window.lowerBound.timeIntervalSince1970, to = window.upperBound.timeIntervalSince1970
         data.withUnsafeBytes { (all: UnsafeRawBufferPointer) in
             let scan = Scanner(all)
@@ -29,6 +31,7 @@ struct GuideFile {
                 guard let tagEnd = scan.find(">", open, close), let id = scan.attribute("id", open, tagEnd) else { continue }
                 var name = tagEnd
                 while let text = scan.element("display-name", &name, close) {
+                    if titles[id.lowercased()] == nil, !text.isEmpty { titles[id.lowercased()] = text }
                     let key = Self.simplify(text)
                     if !key.isEmpty, names[key] == nil { names[key] = id.lowercased() }
                 }
@@ -51,6 +54,44 @@ struct GuideFile {
         }
         channels = found.mapValues(Programme.tidy)
         self.names = names
+        self.titles = titles
+    }
+
+    /// Adds what this guide doesn't know yet.
+    mutating func fill(from other: GuideFile) {
+        channels.merge(other.channels) { own, _ in own }
+        names.merge(other.names) { own, _ in own }
+        titles.merge(other.titles) { own, _ in own }
+    }
+
+    struct Choice: Identifiable, Equatable {
+        /// The channel's ID in the guide.
+        let id: String
+        let name: String
+    }
+
+    /// Guide channels with something to show, those most like the name first. With `query`, only those that hold all its words.
+    func choices(like name: String, query: String = "", limit: Int = 40) -> [Choice] {
+        func words(_ text: String) -> Set<String> { Set(Self.plain(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)) }
+        let asked = Self.plain(query).split(separator: " ").map(String.init)
+        let noise: Set<String> = ["hd", "fhd", "uhd", "sd", "4k", "us", "usa", "uk", "ca", "tv", "the", "channel", "hevc", "backup"]
+        let wanted = words(name).subtracting(noise), simple = Self.simplify(name)
+        var found: [(score: Double, choice: Choice)] = []
+        for id in channels.keys {
+            let title = titles[id] ?? id
+            let all = Self.plain(title + " " + id)
+            if !asked.isEmpty {
+                guard asked.allSatisfy(all.contains) else { continue }
+            }
+            let own = words(title + " " + id).subtracting(noise), bare = Self.simplify(title)
+            let shared = Double(own.intersection(wanted).count)
+            // Mostly how much of the name is there, a little how much else there is.
+            var score = 0.7 * shared / Double(max(1, wanted.count)) + 0.3 * shared / Double(max(1, own.union(wanted).count))
+            if !simple.isEmpty, bare == simple { score += 2 } else if simple.count > 2, bare.hasPrefix(simple) { score += 0.1 }
+            guard score > 0 || !asked.isEmpty else { continue }
+            found.append((score, Choice(id: id, name: title)))
+        }
+        return found.sorted { ($1.score, $0.choice.name, $0.choice.id) < ($0.score, $1.choice.name, $1.choice.id) }.prefix(limit).map(\.choice)
     }
 
     func programmes(id: String?, name: String) -> [Programme]? {

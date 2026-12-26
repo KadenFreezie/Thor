@@ -19,6 +19,11 @@ struct Reminder: Codable, Identifiable, Hashable {
         self.channel = channel
     }
 
+    /// The same reminder for a channel that is now known by another ID.
+    func moved(to channel: Playable) -> Reminder {
+        Reminder(Programme(title: title, summary: nil, start: start, end: end), on: channel)
+    }
+
     init(_ game: Game) {
         id = game.id
         title = game.sides.count == 2 ? game.sides.map(\.team.short).joined(separator: " at ") : game.title

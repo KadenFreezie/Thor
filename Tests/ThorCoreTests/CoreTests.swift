@@ -494,6 +494,155 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(ScreenRate.counted(41))
     }
 
+    func testSeveralPlaylists() throws {
+        let a = Account(server: "http://a", username: "u", password: "p"), b = Account(server: "http://b", username: "u", password: "p")
+        let mark = Playlist.mark(b)
+        XCTAssertNotEqual(Playlist.mark(a), mark)
+        XCTAssertEqual(Playlist.split(Playlist.wrap("12", mark)).mark, mark)
+        XCTAssertEqual(Playlist.split(Playlist.wrap("12", mark)).id, "12")
+        XCTAssertNil(Playlist.split("12").mark)
+
+        func channel(_ id: Int, _ title: String, _ group: String = "1") -> Playable {
+            Playable(kind: .live, streamID: id, title: title, art: nil, fileExtension: "ts", rating: nil, group: group)
+        }
+        let abc = channel(7, "ABC"), fox = channel(7, "FOX", "3").from(mark)
+        XCTAssertEqual(abc.id, "live-7", "What is saved already keeps its ID")
+        XCTAssertNotEqual(abc.id, fox.id)
+        XCTAssertEqual(fox.group, "\(mark)/3")
+        XCTAssertEqual(fox.from(nil), channel(7, "FOX", "3"))
+        // Saved by an older version, without a source.
+        let old: Playable = try decode(#"{"kind":"live","streamID":7,"title":"ABC","fileExtension":"ts"}"#)
+        XCTAssertEqual(old.id, "live-7")
+
+        let merged = Playlist.merge([(nil, "a", [Category(id: "1", name: "Sports"), Category(id: "2", name: "News")]),
+                                     (mark, "b", [Category(id: "1", name: "sports"), Category(id: "9", name: "Kids")])])
+        XCTAssertEqual(merged.map(\.id), ["1", "2", "\(mark)/1", "\(mark)/9"])
+        XCTAssertEqual(merged.map(\.name), ["Sports", "News", "sports · b", "Kids"])
+
+        // Both have saved things.
+        var main = Library(), second = Library()
+        main.toggleFavourite(abc)
+        main.setHidden(true, .live, groups: ["5"])
+        second.toggleFavourite(channel(7, "FOX", "3"))
+        second.setHidden(true, .live, groups: ["5"])
+        second.progress(Playable(kind: .movie, streamID: 4, title: "F", fileExtension: "mkv"), seconds: 100, duration: 1000)
+        main.absorb(second, from: mark)
+        XCTAssertEqual(main.favourites, [abc, fox])
+        XCTAssertTrue(main.isHidden(.live, group: "\(mark)/5"))
+        XCTAssertFalse(main.isHidden(.live, group: "\(mark)/1"))
+        XCTAssertEqual(main.resume.first?.item.source, mark)
+        main.toggleFavourite(fox)
+        main.absorb(second, from: mark)
+        XCTAssertEqual(main.favourites, [abc], "Taken in once only")
+        main.toggleFavourite(fox)
+        main.watched(channel: fox)
+        main.arrange(channels: [fox.id, "live-8@\(mark)"], in: "\(mark)/3", original: ["live-8@\(mark)", fox.id])
+        let show = Programme(title: "Show", summary: nil, start: Date(timeIntervalSince1970: 100), end: Date(timeIntervalSince1970: 200))
+        main.toggle(Reminder(show, on: abc))
+        main.toggle(Reminder(show, on: fox))
+
+        var without = main
+        without.drop(mark)
+        XCTAssertEqual(without.favourites, [abc])
+        XCTAssertTrue(without.recentChannels.isEmpty)
+        XCTAssertTrue(without.isHidden(.live, group: "5"))
+        XCTAssertEqual(without.reminders.map(\.channel), [abc])
+
+        var alone = main
+        alone.promote(mark)
+        let plain = channel(7, "FOX", "3")
+        XCTAssertEqual(alone.favourites, [plain])
+        XCTAssertEqual(alone.recentChannels, [plain])
+        XCTAssertEqual(alone.reminders.map(\.id), [Reminder.id(plain, show.start)])
+        XCTAssertEqual(alone.arranged(channels: [channel(8, "x"), plain], in: "3").map(\.streamID), [7, 8])
+        XCTAssertTrue(alone.joined.isEmpty)
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(main), as: UTF8.self)) as Library, main)
+
+        // Guides: each fills the other's gaps.
+        func guide(_ id: String, _ title: String) -> GuideFile {
+            GuideFile(data: Data("<tv><programme start=\"19700101000100 +0000\" stop=\"19700101000200 +0000\" channel=\"\(id)\"><title>\(title)</title></programme></tv>".utf8),
+                      window: Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 1000))
+        }
+        let both = try XCTUnwrap(GuideFile.joined([guide("abc", "One"), guide("abc", "Two"), guide("fox", "Three")]))
+        XCTAssertEqual(both.programmes(id: "abc", name: "")?.first?.title, "One")
+        XCTAssertEqual(both.programmes(id: "fox", name: "")?.first?.title, "Three")
+        XCTAssertNil(GuideFile.joined([]))
+    }
+
+    func testM3U() throws {
+        let text = "\u{FEFF}#EXTM3U x-tvg-url=\"http://g/a.xml.gz,http://g/b.xml\"\r\n"
+            + "#EXTINF:-1 tvg-id=\"abc.us\" tvg-logo=\"http://l/a.png\" group-title=\"News, US;Locals\",US: ABC, Atlanta\r\n"
+            + "http://s/live/key1/1.ts\r\n"
+            + "#EXTINF:-1 tvg-id='' tvg-name=\"Fox\",\r\n#EXTGRP:Sports\r\n#EXTVLCOPT:http-user-agent=x\r\nhttp://s/2\r\n"
+            + "#EXTINF:-1,Twin\nhttp://s/3\n#EXTINF:-1,Twin\nhttp://s/4\n"
+            + "#EXTINF:0 group-title=\"Films\",A Film (1999)\nhttp://s/film.mkv\nnot an address\nfile:///etc/passwd\n"
+        let list = M3UList(Data(text.utf8))
+        XCTAssertEqual(list.guides.map(\.absoluteString), ["http://g/a.xml.gz", "http://g/b.xml"])
+        XCTAssertEqual(list.channels.map(\.title), ["US: ABC, Atlanta", "Fox", "Twin", "Twin"])
+        XCTAssertEqual(list.channels.map(\.group), ["News, US", "Sports", "Other", "Other"])
+        XCTAssertEqual(list.channelGroups.map(\.name), ["News, US", "Sports", "Other"])
+        XCTAssertEqual(list.channels[0].guideID, "abc.us")
+        XCTAssertNil(list.channels[1].guideID)
+        XCTAssertEqual(list.channels[0].art, "http://l/a.png")
+        XCTAssertEqual(list.movies.map(\.title), ["A Film (1999)"])
+        XCTAssertEqual(Set(list.channels.map(\.id)).count, 4)
+        XCTAssertTrue(list.channels.allSatisfy { $0.streamID > 0 })
+        // A new key in the address keeps favourites working.
+        let later = M3UList(Data(text.replacingOccurrences(of: "key1", with: "key2").utf8))
+        XCTAssertEqual(later.channels.map(\.id), list.channels.map(\.id))
+        XCTAssertTrue(M3UList(Data("<html>No</html>".utf8)).channels.isEmpty)
+
+        let plain = try XCTUnwrap(Account.parse(server: "https://h.example/lists/my.m3u?token=abc", username: "", password: ""))
+        XCTAssertTrue(plain.isList)
+        XCTAssertEqual(plain.server, "https://h.example/lists/my.m3u?token=abc")
+        XCTAssertFalse(plain.id.contains("abc"))
+        XCTAssertNil(Account.parse(server: "http://h.example:80", username: "", password: ""))
+        XCTAssertNil(Account.parse(server: "http://h.example:80/x", username: "u", password: ""))
+        XCTAssertFalse(try XCTUnwrap(Account.parse(server: "http://h/get.php?username=u&password=p", username: "", password: "")).isList)
+
+        let item = list.channels[0]
+        XCTAssertEqual(M3UProvider(account: plain).streamURL(item, attempt: 0, format: .automatic)?.absoluteString, "http://s/live/key1/1.ts")
+        var lib = Library()
+        lib.toggleFavourite(item)
+        lib.toggle(Reminder(Programme(title: "x", summary: nil, start: Date(), end: Date() + 60), on: item))
+        var backup = Backup(household: Household(), preferences: Preferences())
+        backup.shelves = [Backup.shelf(plain, "main", lib)]
+        let file = String(decoding: try backup.file(), as: UTF8.self)
+        XCTAssertFalse(file.contains("key1")); XCTAssertFalse(file.contains("token"))
+        XCTAssertEqual(Backup.owner(of: backup.shelves[0], among: [plain]), plain)
+        var back = backup.shelves[0].library
+        XCTAssertNil(back.favourites[0].link)
+        back.relink(from: later.channels)
+        XCTAssertEqual(back.favourites[0].link, "http://s/live/key2/1.ts")
+        XCTAssertEqual(back.reminders[0].channel?.link, "http://s/live/key2/1.ts")
+        let other = try XCTUnwrap(Account.parse(server: "http://o/x.m3u", username: "", password: ""))
+        XCTAssertNil(Backup.owner(of: backup.shelves[0], among: [other]))
+    }
+
+    func testGuideChoices() {
+        func channel(_ id: String, _ name: String) -> String { "<channel id=\"\(id)\"><display-name>\(name)</display-name></channel>" }
+        func show(_ id: String) -> String { "<programme start=\"19700101000100 +0000\" stop=\"19700101000200 +0000\" channel=\"\(id)\"><title>T</title></programme>" }
+        let all = [("abc.us", "ABC HD"), ("abcnews.us", "ABC News"), ("wsb.us", "ABC (WSB) Atlanta, GA"), ("fox.us", "FOX")]
+        let xml = "<tv>" + all.map { channel($0.0, $0.1) }.joined() + channel("empty.us", "ABC Empty") + all.map { show($0.0) }.joined() + "</tv>"
+        let guide = GuideFile(data: Data(xml.utf8), window: Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(guide.choices(like: "US: ABC FHD").first?.id, "abc.us")
+        XCTAssertFalse(guide.choices(like: "US: ABC FHD").contains { $0.id == "empty.us" || $0.id == "fox.us" })
+        XCTAssertEqual(guide.choices(like: "ABC Atlanta").first?.id, "wsb.us")
+        XCTAssertEqual(guide.choices(like: "Whatever", query: "wsb").map(\.id), ["wsb.us"])
+        XCTAssertEqual(guide.choices(like: "Whatever", query: "fox").first?.name, "FOX")
+        var lib = Library()
+        let abc = Playable(kind: .live, streamID: 7, title: "ABC", fileExtension: "ts")
+        lib.setGuide("wsb.us", for: abc)
+        XCTAssertEqual(lib.guides[abc.id], "wsb.us")
+        var main = Library()
+        main.absorb(lib, from: "~aaaaaaaa")
+        XCTAssertEqual(main.guides[abc.from("~aaaaaaaa").id], "wsb.us")
+        main.promote("~aaaaaaaa")
+        XCTAssertEqual(main.guides, lib.guides)
+        lib.setGuide(nil, for: abc)
+        XCTAssertTrue(lib.guides.isEmpty)
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

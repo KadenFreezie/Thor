@@ -46,11 +46,11 @@ struct Backup: Codable {
     }
 
     static func shelf(_ account: Account, _ profile: String, _ library: Library) -> Shelf {
-        Shelf(login: fingerprint(account.id), user: fingerprint(account.username), profile: profile, library: library)
+        Shelf(login: fingerprint(account.id), user: fingerprint(account.isList ? account.id : account.username), profile: profile, library: library.withoutLinks())
     }
 
     /// The same login, or the same username at an address the provider has since changed.
     static func owner(of shelf: Shelf, among accounts: [Account]) -> Account? {
-        accounts.first { fingerprint($0.id) == shelf.login } ?? accounts.first { fingerprint($0.username) == shelf.user }
+        accounts.first { fingerprint($0.id) == shelf.login } ?? accounts.first { !$0.isList && fingerprint($0.username) == shelf.user }
     }
 }

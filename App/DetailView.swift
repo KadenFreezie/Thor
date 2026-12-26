@@ -90,7 +90,7 @@ struct DetailView: View {
     }
 
     private func queue(_ series: Series) -> [Playable] {
-        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(seriesTitle: series.title, seriesArt: series.art) }
+        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series) }
     }
 
     /// The latest half-watched episode, or the first one.
@@ -125,7 +125,7 @@ struct DetailView: View {
             ForEach(seasons.first { $0.number == season }?.episodes ?? []) { episode in
                 Button {
                     if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                } label: { EpisodeRow(episode: episode, resume: model.library.resume.first { $0.id == "episode-\(episode.id)" }) }
+                } label: { EpisodeRow(episode: episode, resume: model.library.resume.first { $0.id == episode.playable(of: series).id }) }
                 .buttonStyle(RowStyle())
             }
         }

@@ -23,6 +23,10 @@ struct Library: Codable, Equatable {
     private(set) var groupOrder: [String: [String]] = [:]
     private(set) var channelOrder: [String: [String]] = [:]
     private(set) var reminders: [Reminder] = []
+    /// Guide channels chosen by hand, by channel.
+    private(set) var guides: [String: String] = [:]
+    /// Marks of the other playlists whose favourites have been taken in.
+    private(set) var joined: Set<String> = []
 
     init() {}
 
@@ -38,6 +42,8 @@ struct Library: Codable, Equatable {
         groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
         reminders = (try? c.decode([Reminder].self, forKey: .reminders)) ?? []
+        guides = (try? c.decode([String: String].self, forKey: .guides)) ?? [:]
+        joined = (try? c.decode(Set<String>.self, forKey: .joined)) ?? []
     }
 
     static func groupKey(_ section: Catalogue, _ id: String) -> String { "\(section.rawValue)|\(id)" }
@@ -65,6 +71,95 @@ struct Library: Codable, Equatable {
     mutating func setHidden(_ hidden: Bool, channel: Playable) {
         hiddenChannels.removeAll { $0.id == channel.id }
         if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
+    }
+
+    // MARK: Guide
+
+    /// Nil goes back to finding the guide automatically.
+    mutating func setGuide(_ id: String?, for channel: Playable) { guides[channel.id] = id }
+
+    // MARK: Several playlists
+
+    /// Addresses in M3U lists change from time to time. Everything saved gets the ones from a list just read.
+    mutating func relink(from list: [Playable]) {
+        var links: [String: String] = [:]
+        for item in list { links[item.id] = item.link }
+        func fresh(_ item: Playable) -> Playable {
+            guard let link = links[item.id], link != item.link else { return item }
+            var copy = item
+            copy.link = link
+            return copy
+        }
+        favourites = favourites.map(fresh)
+        recentChannels = recentChannels.map(fresh)
+        resume = resume.map { ResumePoint(item: fresh($0.item), seconds: $0.seconds, duration: $0.duration) }
+        reminders = reminders.map { var r = $0; r.channel = r.channel.map(fresh); return r }
+    }
+
+    /// For a backup: addresses in M3U lists can hold a login. They are looked up again by ID.
+    func withoutLinks() -> Library {
+        func bare(_ item: Playable) -> Playable { var copy = item; copy.link = nil; return copy }
+        var copy = self
+        copy.favourites = favourites.map(bare)
+        copy.recentChannels = recentChannels.map(bare)
+        copy.hiddenChannels = hiddenChannels.map(bare)
+        copy.resume = resume.map { ResumePoint(item: bare($0.item), seconds: $0.seconds, duration: $0.duration) }
+        copy.reminders = reminders.map { var r = $0; r.channel = r.channel.map(bare); return r }
+        return copy
+    }
+
+    /// Takes in what was saved for another playlist, once, so that using both together loses nothing.
+    mutating func absorb(_ other: Library, from mark: String) {
+        guard joined.insert(mark).inserted else { return }
+        func key(_ old: String) -> String {
+            let parts = old.split(separator: "|", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? "\(parts[0])|\(Playlist.wrap(parts[1], mark))" : old
+        }
+        // What the other playlist had itself taken in stays with it.
+        let own = other.favourites.filter { $0.source == nil }.map { $0.from(mark) }
+        favourites = Array((favourites + own.filter { !isFavourite($0) }).suffix(300))
+        resume = Array((resume + other.resume.filter { $0.item.source == nil }.map { ResumePoint(item: $0.item.from(mark), seconds: $0.seconds, duration: $0.duration) }).prefix(40))
+        hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(400))
+        hiddenGroups.formUnion(other.hiddenGroups.filter { !$0.contains("~") }.map(key))
+        for (channel, guide) in other.guides where !channel.contains("@") { guides["\(channel)@\(mark)"] = guide }
+        if allowedGroups != nil, let theirs = other.allowedGroups { allowedGroups?.formUnion(theirs.filter { !$0.contains("~") }.map(key)) }
+    }
+
+    /// Forgets everything from a playlist that was removed.
+    mutating func drop(_ mark: String) { keep { $0 == mark ? nil : .some($0) } }
+
+    /// The main playlist was removed and the one with this mark takes its place.
+    mutating func promote(_ mark: String) { keep { $0 == nil ? nil : $0 == mark ? .some(nil) : .some($0) } }
+
+    /// `rule` gets the mark of each thing and returns the one it should have from now on, or nothing at all to let it go.
+    private mutating func keep(_ rule: (String?) -> String??) {
+        func item(_ old: Playable) -> Playable? { rule(old.source).map { old.source == $0 ? old : old.from($0) } }
+        func group(_ old: String) -> String? {
+            let (mark, id) = Playlist.split(old)
+            return rule(mark).map { Playlist.wrap(id, $0) }
+        }
+        func key(_ old: String) -> String? {
+            let parts = old.split(separator: "|", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? group(parts[1]).map { "\(parts[0])|\($0)" } : old
+        }
+        func channel(_ old: String) -> String? {
+            let parts = old.split(separator: "@", maxSplits: 1).map(String.init)
+            return rule(parts.count == 2 ? parts[1] : nil).map { $0.map { "\(parts[0])@\($0)" } ?? parts[0] }
+        }
+        favourites = favourites.compactMap(item)
+        recentChannels = recentChannels.compactMap(item)
+        resume = resume.compactMap { point in item(point.item).map { ResumePoint(item: $0, seconds: point.seconds, duration: point.duration) } }
+        hiddenChannels = hiddenChannels.compactMap(item)
+        hiddenGroups = Set(hiddenGroups.compactMap(key))
+        allowedGroups = allowedGroups.map { Set($0.compactMap(key)) }
+        groupOrder = groupOrder.mapValues { $0.compactMap(group) }
+        channelOrder = Dictionary(channelOrder.compactMap { id, list in group(id).map { ($0, list.compactMap(channel)) } }) { a, _ in a }
+        guides = Dictionary(guides.compactMap { id, guide in channel(id).map { ($0, guide) } }) { a, _ in a }
+        reminders = reminders.compactMap { old in
+            guard let own = old.channel else { return old }
+            return item(own).map { $0.id == own.id ? old : old.moved(to: $0) }
+        }
+        joined = Set(joined.compactMap { rule($0).flatMap { $0 } })
     }
 
     // MARK: Reminders

@@ -32,6 +32,8 @@ enum Drawer: Equatable {
     case arrange(Catalogue, Category?)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
+    /// Choosing the right guide for a channel by hand.
+    case guide(Playable)
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -42,7 +44,7 @@ enum Title: Hashable, Identifiable {
     var id: String {
         switch self {
         case .movie(let m): return m.id
-        case .series(let s): return "series-\(s.id)"
+        case .series(let s): return "series-\(s.id)" + (s.source.map { "@\($0)" } ?? "")
         }
     }
     var name: String {
@@ -77,14 +79,14 @@ extension Title {
         switch self {
         case .movie(let m): return m
         case .series(let s):
-            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating)
+            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source)
         }
     }
 
     init?(_ item: Playable) {
         switch item.kind {
         case .movie: self = .movie(item)
-        case .series: self = .series(Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating))
+        case .series: self = .series(Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source))
         case .live, .episode: return nil
         }
     }
@@ -104,7 +106,8 @@ struct TitleDetail {
 final class AppModel {
     private(set) var accounts: [Account]
     private(set) var account: Account?
-    private(set) var info: AccountInfo?
+    /// What each provider says about its account, by account ID.
+    private(set) var infos: [String: AccountInfo] = [:]
     private(set) var library: Library
     private(set) var preferences: Preferences
     var playing: PlayRequest?
@@ -159,9 +162,10 @@ final class AppModel {
     @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
     @ObservationIgnored private var search: (version: String, index: GuideSearch)?
     @ObservationIgnored private var searchTask: (version: String, task: Task<GuideSearch, Never>)?
-    @ObservationIgnored private var guideFile: GuideFile?
+    /// The guides of the playlists in use, the main one's first.
+    @ObservationIgnored private var guideFiles: [(mark: String?, file: GuideFile)] = []
     @ObservationIgnored private var extraFile: GuideFile?
-    @ObservationIgnored private var guideCache: [Int: (fetched: Date, programmes: [Programme])] = [:]
+    @ObservationIgnored private var guideCache: [String: (fetched: Date, programmes: [Programme])] = [:]
     /// Changes whenever cached lists are thrown away, so visible pages reload.
     private(set) var generation = 0
     /// Changes whenever fresh guide data arrives.
@@ -181,6 +185,7 @@ final class AppModel {
         launching = choosingProfile
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
+        fence()
         switch Trail.begin() {
         case .lastChannel?: preferences.openLast = false
         case .frameRate?: preferences.matchRate = false
@@ -208,25 +213,69 @@ final class AppModel {
         "library|\(account?.id ?? "")" + (profile == Household.first ? "" : "|\(profile)")
     }
 
-    private var client: XtreamClient {
-        get throws {
-            guard let account else { throw XtreamError.badLogin }
-            return makeClient(account)
-        }
-    }
-
-    private func makeClient(_ account: Account) -> XtreamClient {
-        XtreamClient(account: account, session: Demo.isOn ? Demo.session : .shared)
-    }
-
     // MARK: Playlists
 
+    var info: AccountInfo? { account.flatMap { infos[$0.id] } }
+    /// The playlists used along with the main one.
+    var others: [Account] { preferences.together && account != nil ? accounts.filter { $0.id != account?.id } : [] }
+    /// Changes with the playlists in use.
+    var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
+
+    private func provider(_ account: Account, patience: TimeInterval = 45) -> any TVProvider {
+        let session: URLSession = Demo.isOn ? Demo.session : .shared
+        return account.isList ? M3UProvider(account: account, session: session) : XtreamClient(account: account, session: session, patience: patience)
+    }
+
+    /// The playlist something comes from. Things saved from another one keep working while it isn't in use.
+    private func owner(_ mark: String?) -> Account? { mark == nil ? account : accounts.first { Playlist.mark($0) == mark } }
+
+    private func client(_ mark: String? = nil) throws -> any TVProvider {
+        guard let account = owner(mark) else { throw XtreamError.badLogin }
+        return provider(account)
+    }
+
+    /// Asks every playlist in use at the same time. One that fails is left out, unless they all do.
+    private func ask<T>(_ question: @escaping (any TVProvider) async throws -> [T]) async throws -> [(mark: String?, name: String, list: [T])] {
+        let main = try client()
+        guard let account, !others.isEmpty else { return [(nil, "", try await question(main))] }
+        var asked: [(mark: String?, name: String, provider: any TVProvider)] = [(nil, account.name, main)]
+        // One that is down shouldn't keep the rest waiting for long.
+        for other in others { asked.append((Playlist.mark(other), other.name, provider(other, patience: 15))) }
+        var answers: [Int: Result<[T], Error>] = [:]
+        await withTaskGroup(of: (Int, Result<[T], Error>).self) { group in
+            for (i, one) in asked.enumerated() {
+                group.addTask {
+                    do { return (i, .success(try await question(one.provider))) } catch { return (i, .failure(error)) }
+                }
+            }
+            for await (i, answer) in group { answers[i] = answer }
+        }
+        try Task.checkCancellation()
+        let good = asked.enumerated().compactMap { i, one in (try? answers[i]?.get()).map { (mark: one.mark, name: one.name, list: $0) } }
+        if good.isEmpty { _ = try answers[0]?.get() }
+        return good
+    }
+
+    /// How many streams at once the playlist of a channel allows.
+    func streamLimit(_ item: Playable) -> Int? { owner(item.source).flatMap { infos[$0.id]?.maxConnections } }
+
+    func setTogether(_ on: Bool) {
+        setPreferences { $0.together = on }
+        fence()
+        category = [:]
+        clearCaches()
+    }
+
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
-        let fresh = try await makeClient(candidate).login()
+        let fresh = try await provider(candidate).login()
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
-        use(candidate)
-        info = fresh
+        infos[candidate.id] = fresh
+        if preferences.together, let account, account.id != candidate.id {
+            // It joins the ones already there.
+            fence()
+            clearCaches()
+        } else { use(candidate) }
         addingPlaylist = false
         guard fromPhone, !settingUp else { return }
         // On to the profiles, once the login screen has gone.
@@ -236,28 +285,65 @@ final class AppModel {
 
     func use(_ next: Account?) {
         account = next
-        info = nil
         library = Self.stored(Self.libraryKey(next, household.activeID)) ?? Library()
         fence()
         category = [:]
-        guideFile = nil
+        guideFiles = []
         extraFile = nil
         page = .home
         UserDefaults.standard.set(next?.id, forKey: "activePlaylist")
         clearCaches()
     }
 
-    /// Forgets the playlist in use, with its favourites, and moves to another if there is one.
-    func removePlaylist() {
-        guard let account else { return }
-        for profile in household.profiles { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, profile.id)) }
-        accounts.removeAll { $0.id == account.id }
+    /// Forgets a playlist, with its favourites. When it was the main one, another takes over if there is one.
+    func removePlaylist(_ gone: Account) {
+        let mark = Playlist.mark(gone), rest = accounts.filter { $0.id != gone.id }, wasMain = gone.id == account?.id
+        for profile in household.profiles {
+            if wasMain, let next = rest.first, var shared: Library = Self.stored(Self.libraryKey(gone, profile.id)),
+               shared.joined.contains(Playlist.mark(next)) {
+                // Everything saved while they were used as one is in the library of the main one.
+                shared.promote(Playlist.mark(next))
+                Self.store(shared, Self.libraryKey(next, profile.id))
+            }
+            UserDefaults.standard.removeObject(forKey: Self.libraryKey(gone, profile.id))
+            for other in rest {
+                guard var saved: Library = Self.stored(Self.libraryKey(other, profile.id)), saved.joined.contains(mark) else { continue }
+                saved.drop(mark)
+                Self.store(saved, Self.libraryKey(other, profile.id))
+            }
+        }
+        accounts = rest
+        infos[gone.id] = nil
         Keychain.save(accounts)
         drawer = nil
-        use(accounts.first)
+        if wasMain { use(rest.first); return }
+        library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
+        guideFiles.removeAll { $0.mark == mark }
+        category = [:]
+        clearCaches()
     }
 
-    func refreshInfo() async { info = (try? await client.login()) ?? info }
+    func refreshInfo() async {
+        for one in [account].compactMap({ $0 }) + others {
+            if let fresh = try? await provider(one).login() { infos[one.id] = fresh }
+        }
+    }
+
+    /// Fetches everything again. An M3U list is read once and then kept, so that has to go too.
+    func reload() async {
+        await M3UShelf.shared.forget()
+        clearCaches()
+    }
+
+    /// M3U addresses can change from day to day: gives everything the current ones.
+    func refreshLinks(again: Bool) async {
+        guard ([account].compactMap { $0 } + others).contains(where: \.isList) else { return }
+        if again {
+            guard playing == nil else { return }
+            await reload()
+        }
+        _ = try? await channels(nil)
+    }
 
     func setPreferences(_ edit: (inout Preferences) -> Void) {
         let shift = preferences.guideShift
@@ -296,8 +382,11 @@ final class AppModel {
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if let hit = categoryCache[section] { return hit }
-        let list = try await client.categories(section)
-        categoryCache[section] = list
+        let round = generation
+        let parts = try await ask { try await $0.categories(section) }
+        let list = Playlist.merge(parts)
+        // Without the main one it isn't worth remembering.
+        if round == generation, parts.contains(where: { $0.mark == nil }) { categoryCache[section] = list }
         return list
     }
 
@@ -307,8 +396,29 @@ final class AppModel {
         let key = category ?? "all"
         var list: [Playable]
         if let hit = channelCache[key] { list = hit } else {
-            list = try await client.channels(category: category)
-            channelCache[key] = list
+            let round = generation
+            var whole = true
+            if let category {
+                let (mark, id) = Playlist.split(category)
+                list = try await client(mark).channels(category: id)
+                if let mark { list = list.map { $0.from(mark) } }
+            } else {
+                let parts = try await ask { try await $0.channels(category: nil) }
+                whole = parts.contains { $0.mark == nil }
+                list = parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }
+            }
+            if round == generation, whole { channelCache[key] = list }
+            if list.contains(where: { $0.link != nil }) { let fresh = list; change { $0.relink(from: fresh) } }
+        }
+        if !library.guides.isEmpty {
+            // A guide chosen by hand counts everywhere the guide is used, search and sports included.
+            let chosen = library.guides
+            list = list.map { item in
+                guard let id = chosen[item.id] else { return item }
+                var copy = item
+                copy.guideID = id
+                return copy
+            }
         }
         if let category { list = library.arranged(channels: list, in: category) }
         let hidden = Set(library.hiddenChannels.map(\.id))
@@ -322,13 +432,27 @@ final class AppModel {
             category != nil || !library.hidesGroups ? list : list.filter { !library.isHidden(section, group: $0.group) }
         }
         if let hit = titleCache[key] { return visible(hit) }
-        let list: [Title]
-        if section == .series {
-            list = try await client.series(category: category).map(Title.series)
-        } else {
-            list = try await client.movies(category: category).map(Title.movie)
+        let round = generation
+        func some(_ provider: any TVProvider, _ id: String?) async throws -> [Title] {
+            section == .series ? try await provider.series(category: id).map(Title.series) : try await provider.movies(category: id).map(Title.movie)
         }
-        titleCache[key] = list
+        func marked(_ list: [Title], _ mark: String?) -> [Title] {
+            guard let mark else { return list }
+            return list.map {
+                switch $0 {
+                case .movie(let m): return .movie(m.from(mark))
+                case .series(let s): return .series(s.from(mark))
+                }
+            }
+        }
+        let list: [Title]
+        if let category {
+            let (mark, id) = Playlist.split(category)
+            list = marked(try await some(try client(mark), id), mark)
+        } else {
+            list = try await ask { try await some($0, nil) }.flatMap { marked($0.list, $0.mark) }
+        }
+        if round == generation { titleCache[key] = list }
         return visible(list)
     }
 
@@ -337,11 +461,11 @@ final class AppModel {
         let result: TitleDetail
         switch title {
         case .movie(let movie):
-            let d = try await client.movieDetail(movie.streamID)
+            let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
                                  year: d.released.map { String($0.prefix(4)) }, backdrop: d.backdrop)
         case .series(let series):
-            let d = try await client.seriesDetail(series.id)
+            let d = try await client(series.source).seriesDetail(series.id)
             result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast,
                                  backdrop: d.backdrop, seasons: d.seasons)
         }
@@ -388,7 +512,14 @@ final class AppModel {
     private func saveHousehold() { Self.store(household, "household") }
 
     /// A kids profile never opens without its limits, even with a playlist it hasn't seen before.
-    private func fence() { if profile.kids, library.allowedGroups == nil { library.allowOnly(live: []) } }
+    /// The first time playlists are used together, what was saved for each comes along.
+    private func fence() {
+        if profile.kids, library.allowedGroups == nil { library.allowOnly(live: []) }
+        for other in others where !library.joined.contains(Playlist.mark(other)) {
+            let saved: Library = Self.stored(Self.libraryKey(other, household.activeID)) ?? Library()
+            change { $0.absorb(saved, from: Playlist.mark(other)) }
+        }
+    }
 
     /// Changes the saved favourites of any profile, in use or not.
     private func edit(library id: String, _ edit: (inout Library) -> Void) {
@@ -445,6 +576,7 @@ final class AppModel {
         saveHousehold()
         if wasActive {
             library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
+            fence()
             startOver()
         }
         return true
@@ -505,8 +637,8 @@ final class AppModel {
             let task: Task<GameFinder?, Never>
             if let running = finderTask, running.version == version { task = running.task } else {
                 let all = (try? await channels(nil)) ?? []
-                let guide = guideFile
-                task = Task.detached(priority: .utility) { all.isEmpty ? nil : GameFinder(channels: all, guide: guide) }
+                let guides = guideFiles.map(\.file)
+                task = Task.detached(priority: .utility) { all.isEmpty ? nil : GameFinder(channels: all, guide: GuideFile.joined(guides)) }
                 finderTask = (version, task)
             }
             guard let built = await task.value else { return [] }
@@ -618,7 +750,7 @@ final class AppModel {
             let task: Task<GuideSearch, Never>
             if let running = searchTask, running.version == version { task = running.task } else {
                 let all = (try? await channels(nil)) ?? []
-                let guides = [guideFile, extraFile].compactMap { $0 }
+                let guides = guideFiles.map(\.file) + [extraFile].compactMap { $0 }
                 task = Task.detached(priority: .userInitiated) { GuideSearch(channels: all, guides: guides) }
                 searchTask = (version, task)
             }
@@ -637,41 +769,72 @@ final class AppModel {
         page = .live
     }
 
-    /// The provider's guide file first, then the channel's own listing, then the extra guide link.
+    /// One chosen by hand if there is, else the provider's guide file, the channel's own listing, then any other guide.
     func guide(_ channel: Playable) async -> [Programme] {
         let now = Date(), shift = preferences.guideShift
         func usable(_ list: [Programme]?) -> [Programme]? {
             guard let list, list.contains(where: { $0.end > now }) else { return nil }
             return shift == 0 ? list : list.map { $0.shifted(hours: shift) }
         }
-        if let hit = usable(guideFile?.programmes(id: channel.guideID, name: channel.title)) { return hit }
-        var listing = guideCache[channel.streamID].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
+        let files = guideFiles.map(\.file) + [extraFile].compactMap { $0 }
+        if let chosen = library.guides[channel.id] { return usable(files.lazy.compactMap { $0.channels[chosen] }.first) ?? [] }
+        let own = guideFiles.first { $0.mark == channel.source }?.file
+        if let hit = usable(own?.programmes(id: channel.guideID, name: channel.title)) { return hit }
+        var listing = guideCache[channel.id].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
         if listing == nil {
-            listing = try? await client.guide(channel: channel.streamID, limit: 40)
+            listing = try? await client(channel.source).guide(channel: channel.streamID, limit: 40)
             // Remember empty answers too, so a channel without a guide is asked once, not on every pass.
-            if let listing { guideCache[channel.streamID] = (now, listing) }
+            if let listing { guideCache[channel.id] = (now, listing) }
         }
-        return usable(listing) ?? usable(extraFile?.programmes(id: channel.guideID, name: channel.title)) ?? []
+        if let hit = usable(listing) { return hit }
+        for file in files { if let hit = usable(file.programmes(id: channel.guideID, name: channel.title)) { return hit } }
+        return []
+    }
+
+    struct GuideOption: Identifiable {
+        let choice: GuideFile.Choice
+        /// What is on there right now, which is the quickest way to tell whether it is the right one.
+        let now: String?
+        var id: String { choice.id }
+    }
+
+    /// Guides that could belong to a channel, the likeliest first.
+    func guideOptions(for channel: Playable, query: String) async -> [GuideOption] {
+        let files = guideFiles.map(\.file) + [extraFile].compactMap { $0 }, shift = preferences.guideShift
+        return await Task.detached(priority: .userInitiated) {
+            guard let all = GuideFile.joined(files) else { return [] }
+            let clock = Date().addingTimeInterval(TimeInterval(-shift * 3600))
+            return all.choices(like: channel.title, query: query).map { choice in
+                GuideOption(choice: choice, now: all.channels[choice.id]?.first { $0.isOn(at: clock) }?.title)
+            }
+        }.value
+    }
+
+    func setGuide(_ id: String?, for channel: Playable) {
+        change { $0.setGuide(id, for: channel) }
+        guideVersion += 1
     }
 
     func loadGuide(force: Bool = false) async {
         guard let account else { return }
         guard !Demo.isOn else { guideStatus = "Updated just now"; return }
         guideStatus = "Updating…"
-        let result = await GuideLoader.load(makeClient(account), extra: preferences.extraGuide, force: force)
-        guard self.account?.id == account.id else { return }
-        guideFile = result.provider
+        let now = lineup
+        let sources = [(mark: String?.none, provider: provider(account))] + others.map { (mark: String?.some(Playlist.mark($0)), provider: provider($0)) }
+        let result = await GuideLoader.load(sources, extra: preferences.extraGuide, force: force)
+        guard lineup == now else { return }
+        guideFiles = result.providers
         extraFile = result.extra
         guideCache = [:]
         guideVersion += 1
-        let count = (result.provider?.channels.count ?? 0) + (result.extra?.channels.count ?? 0)
+        let count = result.providers.map(\.file.channels.count).reduce(0, +) + (result.extra?.channels.count ?? 0)
         guideStatus = count > 0
             ? "Updated \(Date().formatted(date: .omitted, time: .shortened)) · \(count) channels"
             : "No guide file from your provider. Asking channel by channel."
     }
 
     func streamURL(_ item: Playable, attempt: Int) -> URL? {
-        try? client.streamURL(item, attempt: attempt, format: preferences.format)
+        try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
     }
 
     // MARK: Playing
