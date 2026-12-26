@@ -6,5 +6,10 @@
 	<string>AAAAAAAAAA.com.kadenfreezie.odintv</string>
 	<key>get-task-allow</key>
 	<false/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>AAAAAAAAAA.com.kadenfreezie.odintv</string>
+		<string>AAAAAAAAAA.com.kadenfreezie.odintv.shared</string>
+	</array>
 </dict>
 </plist>

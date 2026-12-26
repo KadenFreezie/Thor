@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  VERSION: 3.0.${{ github.run_number }}
+  VERSION: 3.1.${{ github.run_number }}
 
 jobs:
   ipa:
@@ -44,6 +44,7 @@ jobs:
           chmod -R u+w "$app"
           # Placeholder signatures: the sideloading tool replaces them with yours.
           find "$app/Frameworks" -name '*.framework' -maxdepth 1 -exec codesign --force --sign - --timestamp=none {} \; 2>/dev/null || true
+          codesign --force --sign - --timestamp=none --entitlements placeholder-homerow.entitlements "$app/PlugIns/HomeRow.appex"
           # The entitlements are placeholders too, but have to exist: without them, sideloading tools
           # refuse the app when the certificate's profile covers any app rather than this one.
           codesign --force --sign - --timestamp=none --entitlements placeholder.entitlements "$app"
@@ -91,7 +92,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" build/sim/Build/Products/Debug-appletvsimulator/Thor.app
           mkdir shots
-          for page in menu home live sports game favorites movies series detail search settings arrange player options multi film; do
+          for page in menu home live sports game favorites movies series detail search settings about arrange player options multi film profiles phone; do
             xcrun simctl terminate "$udid" com.kadenfreezie.odintv 2>/dev/null || true
             xcrun simctl launch "$udid" com.kadenfreezie.odintv -demo YES -page "$page"
             sleep 12

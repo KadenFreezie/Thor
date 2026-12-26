@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Thor setup</title>
+<style>
+:root { --page:#060606; --card:#ffffff12; --line:#ffffff1f; --soft:#ffffffa6; --faint:#ffffff80; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+body { margin:0; min-height:100dvh; background:radial-gradient(90% 45% at 20% 0, #2e3430 0, transparent 70%), radial-gradient(80% 40% at 100% 0, #554a3d90 0, transparent 70%), var(--page) no-repeat;
+  color:#fff; font:17px/1.4 -apple-system, system-ui, sans-serif; padding:max(24px, env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom)); }
+main { max-width:520px; margin:0 auto; }
+h1 { font-size:34px; font-weight:800; margin:0 0 4px; letter-spacing:-.02em; }
+h2 { font-size:22px; font-weight:700; margin:0 0 14px; }
+p { margin:0 0 18px; color:var(--soft); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:26px; padding:20px; margin-top:22px; }
+label.field { display:block; margin-bottom:14px; font-size:15px; color:var(--soft); }
+input[type=text], input[type=password], input[type=search] { display:block; width:100%; margin-top:6px; padding:14px 16px; font:inherit; color:#fff; background:#ffffff14; border:1px solid transparent; border-radius:16px; }
+input:focus-visible, button:focus-visible, .switch input:focus-visible + i, .photo:focus-within { outline:2px solid #fff; outline-offset:2px; }
+input::placeholder { color:var(--faint); }
+button { font:inherit; font-weight:650; color:#fff; background:#ffffff1f; border:0; border-radius:999px; min-height:50px; padding:0 22px; cursor:pointer; }
+button.main { background:#fff; color:#000; width:100%; }
+button.plain { background:none; color:var(--soft); width:100%; }
+button.danger { color:#ff9d92; }
+button:disabled { opacity:.5; }
+.people { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px 10px; }
+.person { background:none; padding:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:9px; font-weight:600; font-size:15px; min-width:0; }
+.person span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.face { width:84px; height:84px; border-radius:50%; display:grid; place-items:center; font-size:34px; font-weight:800; background-size:cover; background-position:center; overflow:hidden; border:1px solid var(--line); }
+.face.add { background:none; border:2px dashed var(--line); font-weight:300; }
+.face img { width:100%; height:100%; object-fit:cover; display:block; }
+.photo { display:flex; flex-direction:column; align-items:center; gap:10px; margin-bottom:18px; cursor:pointer; border-radius:20px; color:#fff; font-weight:600; }
+.photo .face { width:132px; height:132px; font-size:54px; }
+.photo input, .switch input { position:absolute; opacity:0; width:1px; height:1px; }
+.bar { width:132px; height:4px; border-radius:4px; background:var(--line); overflow:hidden; }
+.bar i { display:block; height:100%; width:0; background:#fff; transition:width .2s; }
+.colors { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 18px; padding:0; border:0; }
+.colors button { width:40px; min-height:40px; padding:0; border:2px solid transparent; }
+.colors button[aria-pressed=true] { border-color:#fff; }
+.switch { display:flex; align-items:center; gap:14px; padding:6px 0 16px; cursor:pointer; }
+.switch b { display:block; font-weight:600; } .switch small { color:var(--soft); font-size:14px; display:block; }
+.switch i { flex:none; margin-left:auto; width:52px; height:32px; border-radius:32px; background:#ffffff2e; position:relative; transition:background .2s; }
+.switch i::after { content:""; position:absolute; inset:3px auto 3px 3px; width:26px; border-radius:50%; background:#fff; transition:transform .2s; }
+.switch input:checked + i { background:#5a8f6d; } .switch input:checked + i::after { transform:translateX(20px); }
+.groups { max-height:300px; overflow:auto; margin:10px 0 16px; border-radius:16px; background:#00000040; -webkit-overflow-scrolling:touch; }
+.groups label { display:flex; gap:12px; align-items:center; padding:12px 14px; border-bottom:1px solid #ffffff0f; }
+.groups input { width:20px; height:20px; accent-color:#5a8f6d; flex:none; }
+.note { min-height:24px; margin:12px 0 0; font-size:15px; color:var(--soft); text-align:center; } .note.bad { color:#ff9d92; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Thor</h1>
+  <p id="hello">Connecting to your Apple TV…</p>
+
+  <form class="card" id="login" hidden>
+    <h2 id="loginTitle">Your TV login</h2>
+    <label class="field">Server, or a full M3U link<input type="text" id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="http://example.com:8080"></label>
+    <label class="field">Username<input type="text" id="username" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+    <label class="field">Password<input type="password" id="password" autocomplete="off"></label>
+    <button class="main">Sign in on the TV</button>
+    <button type="button" class="plain" id="loginBack" hidden>Cancel</button>
+    <div class="note" role="status"></div>
+  </form>
+
+  <section class="card" id="people" hidden>
+    <h2>Who's watching?</h2>
+    <div class="people"></div>
+  </section>
+
+  <section class="card" id="lock" hidden>
+    <h2>PIN</h2>
+    <p>Four digits, asked for when leaving a kids profile. <span id="pinState"></span></p>
+    <form style="display:flex; gap:10px">
+      <input type="text" id="pin" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="New PIN" placeholder="New PIN" style="margin:0">
+      <button>Save</button>
+    </form>
+    <button type="button" class="plain" id="pinOff">Turn the PIN off</button>
+    <div class="note" role="status"></div>
+  </section>
+
+  <button class="plain" id="another" style="margin-top:18px" hidden>Add another TV login</button>
+
+  <form class="card" id="edit" hidden>
+    <h2 id="editTitle"></h2>
+    <label class="photo">
+      <span class="face" id="face"></span>
+      <span id="photoText">Choose a photo or GIF</span>
+      <span class="bar" hidden><i></i></span>
+      <input type="file" id="file" accept="image/*">
+    </label>
+    <label class="field">Name<input type="text" id="name" maxlength="20" autocomplete="off"></label>
+    <fieldset class="colors" aria-label="Color"></fieldset>
+    <label class="switch"><span><b>Kids profile</b><small>Only shows the groups you pick below</small></span><input type="checkbox" id="kids"><i></i></label>
+    <div id="picks" hidden>
+      <input type="search" id="find" placeholder="Find a group" aria-label="Find a group">
+      <div class="groups"></div>
+    </div>
+    <button class="main">Save</button>
+    <button type="button" class="plain" id="editBack">Back</button>
+    <button type="button" class="plain danger" id="remove">Delete this profile</button>
+    <div class="note" role="status"></div>
+  </form>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
+let state = null, editing = null, photo = null, color = 0;
+
+async function ask(path, body, progress) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest();
+    x.open(body === undefined ? "GET" : "POST", "./" + path);
+    const raw = body instanceof Blob;
+    if (body !== undefined) x.setRequestHeader("Content-Type", raw ? body.type || "application/octet-stream" : "application/json");
+    if (progress) x.upload.onprogress = e => progress(e.loaded / e.total);
+    x.onload = () => {
+      let answer = {};
+      try { answer = JSON.parse(x.responseText); } catch {}
+      x.status === 200 ? done(answer) : fail(new Error(answer.error || "The TV couldn't do that."));
+    };
+    x.onerror = () => fail(new Error("Can't reach the TV. Keep the code on its screen and stay on the same Wi-Fi."));
+    x.send(body === undefined ? null : raw ? body : JSON.stringify(body));
+  });
+}
+
+function say(card, text, bad) {
+  const note = card.querySelector(".note");
+  note.textContent = text;
+  note.classList.toggle("bad", !!bad);
+}
+
+function paint(face, person, source) {
+  face.replaceChildren();
+  face.style.background = COLORS[(person.color || 0) % COLORS.length];
+  const src = source || (person.photo ? "./photo/" + encodeURIComponent(person.id) + "?" + person.stamp : null);
+  if (src) {
+    const img = new Image();
+    img.alt = "";
+    img.src = src;
+    face.append(img);
+  } else face.textContent = (person.name || "?").trim().charAt(0).toUpperCase() || "?";
+}
+
+function show(...ids) {
+  for (const id of ["login", "people", "lock", "another", "edit"]) $("#" + id).hidden = !ids.includes(id);
+  scrollTo(0, 0);
+}
+
+function home() {
+  editing = null;
+  if (!state.signedIn) {
+    $("#hello").textContent = "Sign in here, and the TV follows along.";
+    $("#loginBack").hidden = true;
+    return show("login");
+  }
+  $("#hello").textContent = "Changes show up on the TV right away.";
+  const list = $(".people");
+  list.replaceChildren();
+  for (const person of state.profiles) {
+    const b = document.createElement("button"), face = document.createElement("span"), name = document.createElement("span");
+    b.className = "person"; face.className = "face"; name.textContent = person.name;
+    paint(face, person);
+    b.append(face, name);
+    b.onclick = () => edit(person);
+    list.append(b);
+  }
+  if (state.profiles.length < state.most) {
+    const b = document.createElement("button");
+    b.className = "person";
+    b.innerHTML = '<span class="face add" aria-hidden="true">+</span><span>Add</span>';
+    b.onclick = () => edit(null);
+    list.append(b);
+  }
+  $("#pinState").textContent = state.pin ? "One is set." : "None is set.";
+  $("#pinOff").hidden = !state.pin;
+  show("people", "another", ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+}
+
+function edit(person) {
+  editing = person || { id: null, name: "", color: state.profiles.length % COLORS.length, kids: false, groups: null };
+  photo = null;
+  color = editing.color % COLORS.length;
+  $("#editTitle").textContent = person ? "Edit profile" : "New profile";
+  $("#name").value = editing.name;
+  $("#kids").checked = editing.kids;
+  $("#remove").hidden = !person || state.profiles.length < 2;
+  $("#photoText").textContent = editing.photo ? "Change the photo or GIF" : "Choose a photo or GIF";
+  $("#find").value = "";
+  $("#file").value = "";
+  say($("#edit"), "");
+  const colors = $(".colors");
+  colors.replaceChildren(...COLORS.map((c, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.style.background = c;
+    b.setAttribute("aria-label", "Color " + (i + 1));
+    b.onclick = () => { color = i; mark(); };
+    return b;
+  }));
+  const chosen = new Set(editing.groups || state.groups.filter(g => g.likely).map(g => g.id));
+  $(".groups").replaceChildren(...state.groups.map(g => {
+    const l = document.createElement("label"), c = document.createElement("input");
+    c.type = "checkbox"; c.value = g.id; c.checked = chosen.has(g.id);
+    l.append(c, g.name);
+    return l;
+  }));
+  mark();
+  show("edit");
+}
+
+function mark() {
+  document.querySelectorAll(".colors button").forEach((b, i) => b.setAttribute("aria-pressed", i === color));
+  paint($("#face"), { ...editing, color, name: $("#name").value }, photo && photo.preview);
+  $("#picks").hidden = !$("#kids").checked;
+}
+
+/** Photos are cut square and made small here, whatever their format. Animations go to the TV whole. */
+async function prepare(file) {
+  const moving = /^image\/(gif|webp|apng)$/.test(file.type) || /\.(gif|webp|apng)$/i.test(file.name);
+  if (moving) {
+    if (file.size > 24 * 1024 * 1024) throw new Error("That GIF is over 24 MB. Try a shorter one.");
+    return { blob: file, preview: URL.createObjectURL(file), moving };
+  }
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url;
+    await img.decode();
+  } catch { throw new Error("This phone can't open that picture. Try another one."); }
+  const side = Math.min(img.naturalWidth, img.naturalHeight), canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 480;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#111";
+  pen.fillRect(0, 0, 480, 480);
+  // Faces are usually above the middle of a tall photo.
+  const top = (img.naturalHeight - side) * (img.naturalHeight > img.naturalWidth ? 0.35 : 0.5);
+  pen.drawImage(img, (img.naturalWidth - side) / 2, top, side, side, 0, 0, 480, 480);
+  URL.revokeObjectURL(url);
+  const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.88));
+  return { blob, preview: URL.createObjectURL(blob) };
+}
+
+$("#file").onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  say($("#edit"), "");
+  try { photo = await prepare(file); mark(); } catch (problem) { say($("#edit"), problem.message, true); }
+};
+$("#name").oninput = $("#kids").onchange = mark;
+$("#find").oninput = e => {
+  const word = e.target.value.toLowerCase();
+  document.querySelectorAll(".groups label").forEach(l => l.hidden = !l.textContent.toLowerCase().includes(word));
+};
+
+async function busy(form, work) {
+  const buttons = [...form.querySelectorAll("button")];
+  buttons.forEach(b => b.disabled = true);
+  try { await work(); } catch (problem) { say(form, problem.message, true); }
+  buttons.forEach(b => b.disabled = false);
+}
+
+$("#login").onsubmit = e => {
+  e.preventDefault();
+  busy($("#login"), async () => {
+    say($("#login"), "Signing in…");
+    state = await ask("login", { server: $("#server").value, username: $("#username").value, password: $("#password").value });
+    $("#login").reset();
+    say($("#login"), "");
+    home();
+  });
+};
+
+$("#edit").onsubmit = e => {
+  e.preventDefault();
+  const form = $("#edit"), bar = $(".bar");
+  busy(form, async () => {
+    if (!$("#name").value.trim()) throw new Error("Give the profile a name.");
+    const kids = $("#kids").checked;
+    say(form, "Saving…");
+    let next = await ask("profile", { id: editing.id, name: $("#name").value, color, kids,
+      groups: kids ? [...document.querySelectorAll(".groups input:checked")].map(c => c.value) : null });
+    editing.id = next.saved;
+    if (photo) {
+      bar.hidden = false;
+      try {
+        next = await ask("photo?id=" + encodeURIComponent(next.saved), photo.blob, part => {
+          bar.firstElementChild.style.width = part * 100 + "%";
+          if (part >= 1) say(form, photo.moving ? "Converting it for the TV…" : "Saving…");
+        });
+      } finally { bar.hidden = true; bar.firstElementChild.style.width = 0; }
+    }
+    state = next;
+    home();
+  });
+};
+
+$("#remove").onclick = () => {
+  if (!confirm("Delete “" + editing.name + "”? Its favorites, order and teams go too.")) return;
+  busy($("#edit"), async () => { state = await ask("delete", { id: editing.id }); home(); });
+};
+$("#editBack").onclick = async () => { try { state = await ask("state"); } catch {} home(); };
+$("#another").onclick = () => { $("#loginBack").hidden = false; $("#loginTitle").textContent = "Another TV login"; show("login"); };
+$("#loginBack").onclick = home;
+
+const pin = (value, word) => busy($("#lock"), async () => {
+  state = await ask("pin", { pin: value });
+  $("#pin").value = "";
+  home();
+  say($("#lock"), word);
+});
+$("#lock form").onsubmit = e => {
+  e.preventDefault();
+  /^\d{4}$/.test($("#pin").value) ? pin($("#pin").value, "PIN saved.") : say($("#lock"), "Use exactly four digits.", true);
+};
+$("#pinOff").onclick = () => pin(null, "PIN turned off.");
+
+ask("state").then(s => { state = s; home(); }).catch(p => $("#hello").textContent = p.message);
+</script>
+</body>
+</html>

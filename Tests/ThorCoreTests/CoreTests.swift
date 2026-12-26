@@ -332,6 +332,77 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(search.find(" ", now: now).isEmpty)
     }
 
+    func testHousehold() throws {
+        var home = Household()
+        XCTAssertEqual(home.active.id, "main")
+        let kid = home.add(name: "  Little   One ", kids: true, id: "k")
+        XCTAssertEqual(kid?.name, "Little One")
+        XCTAssertNil(home.add(name: "   "))
+        home.activate("k"); home.activate("nobody")
+        XCTAssertEqual(home.activeID, "k")
+        XCTAssertFalse(home.remove("main"), "Only a kids profile would be left")
+        home.edit("main") { $0.kids = true; $0.name = "" }
+        XCTAssertFalse(home.profiles[0].kids)
+        XCTAssertEqual(home.profiles[0].name, "Main")
+        home.setPin("1234"); XCTAssertEqual(home.pin, "1234")
+        for bad in ["12", "12345", "12a4", ""] { home.setPin(bad); XCTAssertNil(home.pin) }
+        home.setPin("0007")
+        let back = try JSONDecoder().decode(Household.self, from: JSONEncoder().encode(home))
+        XCTAssertEqual(back, home)
+        XCTAssertTrue(home.remove("k"))
+        XCTAssertEqual(home.activeID, "main")
+        for i in 0..<9 { home.add(name: "P\(i)") }
+        XCTAssertEqual(home.profiles.count, Household.most)
+        XCTAssertEqual(try (decode("{}") as Household).profiles.count, 1)
+        XCTAssertTrue(Household.looksForKids("US | KIDS & Family") && Household.looksForKids("Cartoons") && !Household.looksForKids("UK | Kidderminster"))
+    }
+
+    func testKidsSeeOnlyWhatWasPicked() {
+        var lib = Library()
+        lib.allowOnly(live: ["7"])
+        XCTAssertFalse(lib.isHidden(.live, group: "7"))
+        XCTAssertTrue(lib.isHidden(.live, group: "8") && lib.isHidden(.live, group: nil) && lib.isHidden(.movies, group: "7"))
+        lib.setHidden(false, .live, groups: ["8"]); lib.setHidden(true, .live, groups: ["7"])
+        XCTAssertTrue(lib.isHidden(.live, group: "7") && !lib.isHidden(.live, group: "8") && lib.hidesGroups)
+        lib.allowOnly(live: nil)
+        XCTAssertFalse(lib.isHidden(.live, group: "7") || lib.hidesGroups)
+    }
+
+    func testMovingPhotoPlan() {
+        XCTAssertEqual(MovingPhoto.plan(delays: [0.1]).frames, [0])
+        XCTAssertEqual(MovingPhoto.plan(delays: []).frames, [0])
+        let even = MovingPhoto.plan(delays: Array(repeating: 0.1, count: 10))
+        XCTAssertEqual(Double(even.frames.count) * even.step, 1, accuracy: 0.001)
+        XCTAssertEqual(Set(even.frames).count, 10)
+        XCTAssertEqual(even.frames, even.frames.sorted())
+        let long = MovingPhoto.plan(delays: Array(repeating: 0.04, count: 900))
+        XCTAssertEqual(long.frames.count, 48)
+        XCTAssertEqual(long.step * 48, 8, accuracy: 0.001)
+        XCTAssertLessThan(long.frames.max()!, 201)
+        // Zero delays play at a tenth of a second.
+        XCTAssertEqual(MovingPhoto.plan(delays: [0, 0, 0]).step * Double(MovingPhoto.plan(delays: [0, 0, 0]).frames.count), 0.3, accuracy: 0.001)
+    }
+
+    func testWebInbox() {
+        var box = WebInbox()
+        let raw = Data("POST /abc/photo/x%20y?id=1&name=A%26B HTTP/1.1\r\nHost: tv\r\nContent-Type: image/GIF\r\ncontent-length: 5\r\n\r\nhello".utf8)
+        // However it is cut up, the request comes out whole, and only at the end.
+        for byte in raw.dropLast() { XCTAssertEqual(box.add(Data([byte])), .waiting) }
+        guard case .ready(let request) = box.add(raw.suffix(1)) else { return XCTFail() }
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.parts, ["abc", "photo", "x y"])
+        XCTAssertEqual(request.query, ["id": "1", "name": "A&B"])
+        XCTAssertEqual(request.type, "image/gif")
+        XCTAssertEqual(request.body, Data("hello".utf8))
+        func one(_ text: String) -> WebInbox.Progress { var b = WebInbox(); return b.add(Data(text.utf8)) }
+        XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n"), .refused(413))
+        XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: -5\r\n\r\n"), .refused(400))
+        XCTAssertEqual(one("POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"), .refused(411))
+        XCTAssertEqual(one("nonsense\r\n\r\n"), .refused(400))
+        XCTAssertEqual(one(String(repeating: "x", count: 20_000)), .refused(431))
+        XCTAssertTrue(String(decoding: WebReply.problem("No").bytes, as: UTF8.self).hasSuffix("\r\n\r\n{\"error\":\"No\"}"))
+    }
+
     func testPlayerSettings() throws {
         let p: PlayerSettings = try decode(#"{"shape":"fill","look":"from the future"}"#)
         XCTAssertEqual(p.shape, .fill)

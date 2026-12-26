@@ -20,14 +20,19 @@ struct LoginView: View {
             HStack(spacing: 120) {
                 VStack(alignment: .leading, spacing: 26) {
                     Image("Mark").accessibilityHidden(true)
-                    Text("Sit down.\nPress play.").font(.system(size: 92, weight: .bold)).lineSpacing(-6)
+                    Text("Sit down.\nPress play.").font(.system(size: 80, weight: .bold)).lineSpacing(-6)
                     Text("Sign in with the Xtream login from your TV provider.")
                         .font(.system(size: 31))
                         .foregroundStyle(Theme.secondary)
-                    Label("Tip: the iPhone keyboard can type and paste here.", systemImage: "iphone")
-                        .font(.system(size: 25))
-                        .foregroundStyle(Theme.faint)
-                    Credit().padding(.top, 40)
+                    HStack(spacing: 30) {
+                        PhoneCode(size: 230)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Easier on your phone").font(.system(size: 30, weight: .semibold))
+                            Text("Scan this to type or paste your login there. Use the same Wi-Fi.").font(.system(size: 24)).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .padding(.top, 14)
+                    Credit().padding(.top, 14)
                 }
                 .frame(width: 700, alignment: .leading)
 

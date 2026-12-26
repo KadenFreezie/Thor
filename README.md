@@ -55,6 +55,18 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
 
+## Profiles and your phone
+
+**Settings > Set up from your phone** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop.
+
+The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
+
+Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared. tvOS may clear an app's files when space runs low: a moving photo then stands still until you send it again.
+
+## Home screen row
+
+With Thor in the top row of the home screen, your favorite channels and your teams' games show above the apps. Some signing certificates don't allow it, and **Settings** says so. If an install fails because of it, switch on **Remove extensions (Plug-ins)** in atvloadly: everything else works without it.
+
 ## Order
 
 Open the category list in the guide and choose **Change the order**, or hold the click on a group for **Arrange its channels**. Click a row to pick it up, move it with up and down, and click to drop it.
@@ -87,6 +99,8 @@ Back jumps to the top of the category. Play/Pause opens the category list from a
 
 - `Core/`: Xtream API, guide files, data models, favorites and resume points. Test with `swift test`.
 - `App/`: the interface and the player. Colours and glass styles are in `Theme.swift`.
+- `HomeRow/`: the home screen row. `Shared/` is what it and the app both use.
+- `Resources/setup.html`: the page the phone opens.
 - `App/Demo.swift`: made-up content for the automatic screenshots.
 - `Tests/RemoteTests/`: presses the remote's buttons in the simulator. Each release carries the result as `remote-test.txt`.
 - `project.yml`: becomes the Xcode project through XcodeGen.

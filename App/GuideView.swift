@@ -130,7 +130,7 @@ struct GuideView: View {
         focus = .cell(id, target.start.flatMap { start in cells.first { $0.start <= start && start < $0.end } }?.start ?? from)
     }
 
-    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist }
+    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist && !model.settingUp }
     private var previewKey: String { "\(shown?.id ?? "")|\(previewAllowed)" }
 
     private var background: some View {
@@ -303,7 +303,7 @@ struct GuideView: View {
                             FavouriteButton(item: channel)
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
-                            Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") }
+                            if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
                         }
                         .padding(.trailing, 8)
                         .frame(width: width, height: rowHeight)

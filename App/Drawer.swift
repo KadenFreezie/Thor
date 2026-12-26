@@ -10,6 +10,7 @@ struct DrawerView: View {
             Group {
                 switch drawer {
                 case .settings: SettingsPanel()
+                case .about: AboutPanel()
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group): ArrangePanel(section: section, group: group)
@@ -91,15 +92,17 @@ private struct CategoryPanel: View {
                             if section == .live {
                                 Button { model.drawer = .arrange(section, category) } label: { Label("Arrange its channels", systemImage: "list.number") }
                             }
-                            if category.id != AppModel.favoritesGroup.id {
+                            if category.id != AppModel.favoritesGroup.id, !model.profile.kids {
                                 Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
                             }
                         }
                     }
-                    PanelRow(title: "Change the order", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
-                        .padding(.top, 16)
-                    PanelRow(title: section == .live ? "Hide groups and channels" : "Hide categories", icon: "eye.slash") {
-                        model.drawer = .manage(section)
+                    if !model.profile.kids {
+                        PanelRow(title: "Change the order", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
+                            .padding(.top, 16)
+                        PanelRow(title: section == .live ? "Hide groups and channels" : "Hide categories", icon: "eye.slash") {
+                            model.drawer = .manage(section)
+                        }
                     }
                 }
                 .padding(36)
@@ -333,6 +336,11 @@ private struct SettingsPanel: View {
                     model.setPreferences { $0.preview.toggle() }
                 }
 
+                PanelHeading(text: "People and phone")
+                PanelRow(title: "Set up from your phone", note: "Logins, profiles, photos and the kids PIN", icon: "iphone") { model.settingUp = true }
+                PanelRow(title: "Show on the home screen", note: model.homeRowWorks == false ? "This signing certificate doesn't allow it" : "Channels and games above your apps",
+                         value: preferences.homeRow ? "ON" : "OFF") { model.setPreferences { $0.homeRow.toggle() } }
+
                 PanelHeading(text: "Player")
                 PanelRow(title: "Live scores over the picture", value: preferences.scores.name) { model.setPreferences { $0.scores = $0.scores.next } }
                 PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
@@ -378,18 +386,22 @@ private struct SettingsPanel: View {
                 }
                 .padding(22)
                 PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { model.clearCaches(); model.drawer = nil }
+                PanelRow(title: "Add another playlist", icon: "plus") { model.addingPlaylist = true }
                 PanelRow(title: "Remove this playlist", icon: "trash") { removing = true }
 
-                HStack(spacing: 26) {
-                    Image("Mark").resizable().aspectRatio(contentMode: .fit).frame(width: 110, height: 86).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Thor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                            .font(.system(size: 28, weight: .bold))
-                        Text("Built by Kaden Ward").font(.system(size: 25, weight: .medium))
-                        Text("Playback by VLCKit, © VideoLAN, LGPL 2.1").font(.system(size: 20)).foregroundStyle(Theme.faint)
+                PanelHeading(text: "About")
+                Button { model.drawer = .about } label: {
+                    HStack(spacing: 24) {
+                        MakerFace(size: 84)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Made by Kaden Ward").font(.system(size: 28, weight: .semibold))
+                            Text("About Thor").font(.system(size: 21, weight: .medium)).opacity(0.6)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 28))
                     }
                 }
-                .padding(22)
+                .buttonStyle(RowStyle(selected: true))
             }
             .padding(36)
         }

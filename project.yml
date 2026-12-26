@@ -16,7 +16,10 @@ targets:
       - path: App
         excludes: [OdinTVApp.swift] # The app's old name, in case an earlier copy is still in the folder.
       - Core
+      - Shared
       - Resources
+    dependencies:
+      - target: HomeRow
     settings:
       base:
         # Unchanged from the app's first name, so new versions install over the old one and keep its login.
@@ -30,6 +33,10 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSHumanReadableCopyright: © 2026 Kaden Ward
+        # Items on the home screen open the app through this.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.kadenfreezie.odintv
+            CFBundleURLSchemes: [thortv]
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
@@ -37,6 +44,26 @@ targets:
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  HomeRow:
+    type: tv-app-extension
+    platform: tvOS
+    sources: [HomeRow, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.homerow
+        TARGETED_DEVICE_FAMILY: '3'
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: TVServices.framework
+    info:
+      path: build/HomeRow-Info.plist
+      properties:
+        CFBundleDisplayName: Thor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
   RemoteTests:
     type: bundle.ui-testing
     platform: tvOS

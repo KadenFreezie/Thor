@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Open while it has the highlight, folded to icons the rest of the time.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), settings, add, exit }
+    enum Item: Hashable { case page(Page), playlist(String), settings, profile, exit }
 
     var focus: FocusState<Item?>.Binding
     let compact: Bool
@@ -36,9 +36,9 @@ struct Sidebar: View {
                     row(.page(.sports), "Sports", "trophy.fill") { open(.sports) }
                     row(.page(.favorites), "Favorites", "heart.fill") { open(.favorites) }
                     row(.page(.search), "Search", "magnifyingglass") { open(.search) }
-                    if model.preferences.movies { row(.page(.movies), "Movies", "film") { open(.movies) } }
-                    if model.preferences.series { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
-                    if model.accounts.count > 1 {
+                    if model.shows(.movie) { row(.page(.movies), "Movies", "film") { open(.movies) } }
+                    if model.shows(.series) { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
+                    if model.accounts.count > 1, !model.profile.kids {
                         separator
                         ForEach(model.accounts) { account in
                             row(.playlist(account.id), account.name,
@@ -48,8 +48,16 @@ struct Sidebar: View {
                         }
                     }
                     separator
-                    row(.settings, "Settings", "gearshape") { model.drawer = .settings }
-                    row(.add, "Add playlist", "plus") { model.addingPlaylist = true }
+                    row(.settings, "Settings", "gearshape") { model.guarded { model.drawer = .settings } }
+                    Button { model.choosingProfile = true } label: {
+                        HStack(spacing: 20) {
+                            Face(profile: model.profile, size: 40)
+                            if !compact { Text(model.profile.name).font(.system(size: 28, weight: .semibold)).lineLimit(1) }
+                        }
+                    }
+                    .buttonStyle(SideStyle(selected: false, compact: compact))
+                    .focused(focus, equals: .profile)
+                    .accessibilityLabel("Profile: \(model.profile.name)")
                 }
             }
             if !compact { Credit().padding(.leading, 18).padding(.vertical, 12) }

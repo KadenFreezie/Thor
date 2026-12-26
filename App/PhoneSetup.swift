@@ -1,0 +1,212 @@
+import SwiftUI
+import Network
+import CoreImage
+
+/// A tiny web server on the home network, running only while its code is on the screen.
+/// The address holds a long random word, so nobody finds the page without seeing the TV.
+@MainActor @Observable
+final class PhoneSetup {
+    /// What the code leads to. Nil until the server is up, or without a network.
+    private(set) var address: String?
+    private(set) var failed = false
+    /// Counts what the phone has done, so the screen can answer.
+    private(set) var changes = 0
+
+    @ObservationIgnored private var listener: NWListener?
+    @ObservationIgnored private var word = ""
+    @ObservationIgnored private var screens = 0
+    @ObservationIgnored private weak var model: AppModel?
+
+    func appear(_ model: AppModel) {
+        self.model = model
+        screens += 1
+        if Demo.isOn { address = "http://192.168.1.20:8080/demo/" } else if listener == nil { start() }
+    }
+
+    /// Lingers a little: after a login the profiles screen follows, and the phone keeps its page.
+    func disappear() {
+        screens -= 1
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if screens <= 0 { stop() }
+        }
+    }
+
+    private func start() {
+        let letters = Array("abcdefghjkmnpqrstuvwxyz23456789")
+        word = String((0..<12).map { _ in letters.randomElement()! })
+        failed = false
+        guard let listener = try? NWListener(using: .tcp) else { failed = true; return }
+        self.listener = listener
+        listener.stateUpdateHandler = { [weak self] state in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    guard let port = self.listener?.port?.rawValue, let host = Self.homeAddress() else { self.failed = true; return }
+                    self.address = "http://\(host):\(port)/\(self.word)/"
+                case .failed: self.stop(); self.failed = true
+                default: break
+                }
+            }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            MainActor.assumeIsolated {
+                guard let self, self.listener != nil else { connection.cancel(); return }
+                connection.start(queue: .main)
+                self.listen(to: connection, WebInbox())
+                // Browsers open spare connections and leave them hanging.
+                Task {
+                    try? await Task.sleep(for: .seconds(120))
+                    connection.cancel()
+                }
+            }
+        }
+        listener.start(queue: .main)
+    }
+
+    private func stop() {
+        listener?.cancel()
+        listener = nil
+        address = nil
+    }
+
+    func restart() { stop(); start() }
+
+    private func listen(to connection: NWConnection, _ inbox: WebInbox) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { [weak self] data, _, ended, error in
+            MainActor.assumeIsolated {
+                guard let self, error == nil, let data, !data.isEmpty else { connection.cancel(); return }
+                var inbox = inbox
+                switch inbox.add(data) {
+                case .waiting: if ended { connection.cancel() } else { self.listen(to: connection, inbox) }
+                case .refused(let code): self.send(.problem("That can't be sent here.", code: code), on: connection)
+                case .ready(let request): Task { self.send(await self.answer(request), on: connection) }
+                }
+            }
+        }
+    }
+
+    private func send(_ reply: WebReply, on connection: NWConnection) {
+        connection.send(content: reply.bytes, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    /// The Apple TV's own address, by cable or Wi-Fi.
+    private static func homeAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        var found: [String: String] = [:]
+        var next = list
+        while let entry = next?.pointee {
+            next = entry.ifa_next
+            let name = String(cString: entry.ifa_name)
+            guard name.hasPrefix("en"), let address = entry.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+            var text = [CChar](repeating: 0, count: 64)
+            guard getnameinfo(address, socklen_t(MemoryLayout<sockaddr_in>.size), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let host = String(cString: text)
+            if !host.hasPrefix("169.254.") { found[name] = host }
+        }
+        return found.sorted { $0.key < $1.key }.first?.value
+    }
+
+    // MARK: Answers
+
+    private func answer(_ request: WebRequest) async -> WebReply {
+        let parts = request.parts
+        guard let model, parts.first == word else { return .problem("Scan the code on the TV again.", code: 404) }
+        let fields = request.type.hasPrefix("application/json")
+            ? (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:] : [:]
+        switch (request.method, parts.dropFirst().first) {
+        case ("GET", nil):
+            // Relative links on the page need the slash.
+            guard request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
+                  let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
+            return WebReply(type: "text/html; charset=utf-8", body: html)
+        case ("GET", "state"): return .json(await state(model))
+        case ("GET", "photo"):
+            guard let id = parts.dropFirst(2).first, let photo = model.household.profiles.first(where: { $0.id == id })?.photo else { return .problem("No photo.", code: 404) }
+            return WebReply(type: "image/jpeg", body: photo)
+        case ("POST", "login"): return await login(fields, model)
+        case ("POST", "profile"):
+            let groups = fields["groups"] as? [String]
+            guard let id = model.saveProfile(fields["id"] as? String, name: fields["name"] as? String ?? "", color: fields["color"] as? Int ?? 0,
+                                             kids: fields["kids"] as? Bool ?? false, groups: groups) else {
+                return .problem(model.household.isFull ? "There is room for \(Household.most) profiles." : "Give the profile a name.")
+            }
+            changes += 1
+            return .json(await state(model).merging(["saved": id]) { $1 })
+        case ("POST", "photo"):
+            let body = request.body
+            guard let id = request.query["id"], let ready = await Task.detached(priority: .userInitiated, operation: { ProfilePhoto.convert(body) }).value else {
+                return .problem("The TV can't read that picture. Try another one.")
+            }
+            model.setPhoto(ready, for: id)
+            changes += 1
+            return .json(await state(model))
+        case ("POST", "delete"):
+            guard let id = fields["id"] as? String, model.removeProfile(id) else { return .problem("One profile that isn't for kids has to stay.") }
+            changes += 1
+            return .json(await state(model))
+        case ("POST", "pin"):
+            model.setPin(fields["pin"] as? String)
+            return .json(await state(model))
+        default: return .problem("Nothing here.", code: 404)
+        }
+    }
+
+    private func login(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
+        func text(_ key: String) -> String { fields[key] as? String ?? "" }
+        guard let account = Account.parse(server: text("server"), username: text("username"), password: text("password")) else {
+            return .problem("Fill in the server, username and password.")
+        }
+        do { try await model.signIn(account, fromPhone: true) } catch { return .problem(error.localizedDescription) }
+        return .json(await state(model))
+    }
+
+    /// Never holds the TV login.
+    private func state(_ model: AppModel) async -> [String: Any] {
+        let groups = model.account == nil ? [] : (try? await model.categories(.live)) ?? []
+        return [
+            "signedIn": model.account != nil, "most": Household.most, "pin": model.household.pin != nil,
+            "groups": groups.map { ["id": $0.id, "name": $0.name, "likely": Household.looksForKids($0.name)] as [String: Any] },
+            "profiles": model.household.profiles.map { p -> [String: Any] in
+                ["id": p.id, "name": p.name, "color": p.color, "kids": p.kids, "photo": p.photo != nil, "stamp": p.stamp,
+                 "groups": model.allowedGroups(of: p.id) as Any? ?? NSNull()]
+            },
+        ]
+    }
+}
+
+/// The code to point a phone's camera at.
+struct PhoneCode: View {
+    var size: CGFloat = 300
+    @Environment(PhoneSetup.self) private var phone
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ZStack {
+            if let address = phone.address, let code = Self.draw(address) {
+                Image(uiImage: code).interpolation(.none).resizable().aspectRatio(contentMode: .fit).padding(size * 0.07)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: size * 0.09, style: .continuous))
+                    .accessibilityLabel("Code for setting up from your phone")
+            } else if phone.failed {
+                Text("Connect the Apple TV to your network to use your phone.")
+                    .font(.system(size: 24)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(width: size, height: size)
+        .onAppear { phone.appear(model) }
+        .onDisappear { phone.disappear() }
+    }
+
+    private static func draw(_ text: String) -> UIImage? {
+        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let picture = filter.outputImage, let image = CIContext().createCGImage(picture, from: picture.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}

@@ -17,6 +17,8 @@ struct Library: Codable, Equatable {
     /// Hidden categories, as "live|12": the same number means different things for channels and movies.
     private(set) var hiddenGroups: Set<String> = []
     private(set) var hiddenChannels: [Playable] = []
+    /// For a kids profile: the only categories it sees. A category the provider adds later stays out until it is picked.
+    private(set) var allowedGroups: Set<String>?
     /// The user's own order: categories by page, and channels by category. Only the rearranged start is kept.
     private(set) var groupOrder: [String: [String]] = [:]
     private(set) var channelOrder: [String: [String]] = [:]
@@ -31,6 +33,7 @@ struct Library: Codable, Equatable {
         resume = (try? c.decode([ResumePoint].self, forKey: .resume)) ?? []
         hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
         hiddenChannels = (try? c.decode([Playable].self, forKey: .hiddenChannels)) ?? []
+        allowedGroups = try? c.decode(Set<String>.self, forKey: .allowedGroups)
         groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
     }
@@ -38,14 +41,23 @@ struct Library: Codable, Equatable {
     static func groupKey(_ section: Catalogue, _ id: String) -> String { "\(section.rawValue)|\(id)" }
 
     func isHidden(_ section: Catalogue, group: String?) -> Bool {
-        group.map { hiddenGroups.contains(Self.groupKey(section, $0)) } ?? false
+        if let allowedGroups { return !(group.map { allowedGroups.contains(Self.groupKey(section, $0)) } ?? false) }
+        return group.map { hiddenGroups.contains(Self.groupKey(section, $0)) } ?? false
     }
+
+    /// Whether lists that span categories need going through at all.
+    var hidesGroups: Bool { allowedGroups != nil || !hiddenGroups.isEmpty }
+
+    /// Nil lifts the limit.
+    mutating func allowOnly(live groups: [String]?) { allowedGroups = groups.map { Set($0.map { Self.groupKey(.live, $0) }) } }
 
     func isHidden(channel: Playable) -> Bool { hiddenChannels.contains { $0.id == channel.id } }
 
     mutating func setHidden(_ hidden: Bool, _ section: Catalogue, groups: [String]) {
         let keys = groups.map { Self.groupKey(section, $0) }
-        if hidden { hiddenGroups.formUnion(keys) } else { hiddenGroups.subtract(keys) }
+        if allowedGroups != nil {
+            if hidden { allowedGroups?.subtract(keys) } else { allowedGroups?.formUnion(keys) }
+        } else if hidden { hiddenGroups.formUnion(keys) } else { hiddenGroups.subtract(keys) }
     }
 
     mutating func setHidden(_ hidden: Bool, channel: Playable) {

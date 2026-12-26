@@ -49,7 +49,7 @@ struct HomeView: View {
             .ignoresSafeArea()
             .besideMenu()
         }
-        .task(id: "\(model.generation)|\(model.preferences.movies)|\(model.preferences.series)") { await load() }
+        .task(id: "\(model.generation)|\(model.shows(.movie))|\(model.shows(.series))") { await load() }
         .task(id: sports.choices.needed.map(\.path).joined()) {
             while !Task.isCancelled {
                 await sports.loadAhead()

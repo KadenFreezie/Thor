@@ -69,7 +69,7 @@ struct SearchView: View {
     }
 
     private var prompt: String {
-        switch (model.preferences.movies, model.preferences.series) {
+        switch (model.shows(.movie), model.shows(.series)) {
         case (true, true): return "Search channels, shows, movies and series"
         case (true, false): return "Search channels, shows and movies"
         case (false, true): return "Search channels, shows and series"
@@ -90,10 +90,10 @@ struct SearchView: View {
         let found = await model.searchGuide(query)
         guard !Task.isCancelled else { return }
         guide = found
-        let m = model.preferences.movies ? await Self.match((try? await model.titles(.movies, nil)) ?? [], query, \.name) : []
+        let m = model.shows(.movie) ? await Self.match((try? await model.titles(.movies, nil)) ?? [], query, \.name) : []
         guard !Task.isCancelled else { return }
         movies = m
-        let s = model.preferences.series ? await Self.match((try? await model.titles(.series, nil)) ?? [], query, \.name) : []
+        let s = model.shows(.series) ? await Self.match((try? await model.titles(.series, nil)) ?? [], query, \.name) : []
         guard !Task.isCancelled else { return }
         series = s
         searching = false

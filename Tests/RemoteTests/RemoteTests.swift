@@ -2,7 +2,7 @@ import XCTest
 
 /// Drives the app with the Siri Remote in the simulator, using the made-up channels.
 final class RemoteTests: XCTestCase {
-    private let menu = ["Home", "Live TV", "Sports", "Favorites", "Search", "Settings", "Add playlist"]
+    private let menu = ["Home", "Live TV", "Sports", "Favorites", "Search", "Settings", "Profile: Alex"]
     private let remote = XCUIRemote.shared
 
     private func open(_ page: String) -> XCUIApplication {

@@ -6,12 +6,21 @@ enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
     static var page: Page? { isOn ? requested == "game" ? .sports : Page(rawValue: requested) : nil }
-    static var drawer: Drawer? { isOn ? requested == "settings" ? .settings : requested == "arrange" ? .arrange(.live, nil) : nil : nil }
+    static var drawer: Drawer? { isOn ? requested == "settings" ? .settings : requested == "arrange" ? .arrange(.live, nil) : requested == "about" ? .about : nil : nil }
     static var showsGame: Bool { isOn && requested == "game" }
     static var showsOptions: Bool { isOn && requested == "options" }
+    static var showsProfiles: Bool { isOn && requested == "profiles" }
+    static var showsPhone: Bool { isOn && requested == "phone" }
+    static var household: Household {
+        var home = Household()
+        home.edit(Household.first) { $0.name = "Alex" }
+        home.add(name: "Sam", id: "sam")
+        home.add(name: "Robin", kids: true, id: "robin")
+        return home
+    }
     static var showsMulti: Bool { isOn && requested == "multi" }
     /// Every picture but "menu" shows the page with the sidebar folded.
-    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "settings", "arrange", "player", "options", "multi", "film", "remote"].contains(requested) }
+    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "settings", "arrange", "player", "options", "multi", "film", "remote", "profiles", "phone", "about"].contains(requested) }
     static var preferences: Preferences {
         var p = Preferences()
         p.movies = ["movies", "series", "detail", "film"].contains(requested)

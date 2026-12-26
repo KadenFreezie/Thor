@@ -33,6 +33,7 @@ enum Drawer: Equatable {
     case arrange(Catalogue, Category?)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
+    case about
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -117,6 +118,23 @@ final class AppModel {
     var guideTarget: GuideTarget?
     /// The sleep timer ended playback, so the guide's preview stays off until someone picks up the remote.
     var dozing = false
+    private(set) var household: Household
+    /// The "Who's watching?" screen is up.
+    var choosingProfile = false
+    /// That screen came up by itself, at the start.
+    private(set) var launching = false
+    /// The screen with the code for the phone.
+    var settingUp = false
+    var pinAsk: PinAsk?
+    /// The PIN was given, so going between the grown-ups' profiles doesn't ask again.
+    @ObservationIgnored private var unlocked = false
+    /// Something picked on the home screen, waiting for the app to be ready for it.
+    var link: URL?
+    /// False when the signing certificate keeps the home screen row from working. Nil until tried.
+    var homeRowWorks: Bool?
+
+    struct PinAsk { let then: () -> Void }
+    var profile: Profile { household.active }
     /// The category last opened on each page.
     var category: [Catalogue: String] = [:]
 
@@ -142,10 +160,15 @@ final class AppModel {
     init() {
         let saved = Demo.isOn ? [Demo.account] : Keychain.load()
         let active = saved.first { $0.id == UserDefaults.standard.string(forKey: "activePlaylist") } ?? saved.first
+        let home = Demo.isOn ? Demo.household : Self.stored("household") ?? Household()
         accounts = saved
         account = active
-        library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active)) ?? Library()
+        household = home
+        library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
         preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
+        choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1
+        launching = choosingProfile
+        settingUp = Demo.showsPhone
     }
 
     private static func stored<T: Decodable>(_ key: String) -> T? {
@@ -157,8 +180,10 @@ final class AppModel {
         UserDefaults.standard.set(data, forKey: key)
     }
 
-    /// Each playlist keeps its own favourites: channel numbers mean nothing to another provider.
-    private static func libraryKey(_ account: Account?) -> String { "library|\(account?.id ?? "")" }
+    /// Each playlist keeps its own favourites, because channel numbers mean nothing to another provider, and so does each profile.
+    private static func libraryKey(_ account: Account?, _ profile: String) -> String {
+        "library|\(account?.id ?? "")" + (profile == Household.first ? "" : "|\(profile)")
+    }
 
     private var client: XtreamClient {
         get throws {
@@ -173,19 +198,24 @@ final class AppModel {
 
     // MARK: Playlists
 
-    func signIn(_ candidate: Account) async throws {
+    func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await makeClient(candidate).login()
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         use(candidate)
         info = fresh
         addingPlaylist = false
+        guard fromPhone, !settingUp else { return }
+        // On to the profiles, once the login screen has gone.
+        try? await Task.sleep(for: .seconds(0.8))
+        settingUp = true
     }
 
     func use(_ next: Account?) {
         account = next
         info = nil
-        library = Self.stored(Self.libraryKey(next)) ?? Library()
+        library = Self.stored(Self.libraryKey(next, household.activeID)) ?? Library()
+        fence()
         category = [:]
         guideFile = nil
         extraFile = nil
@@ -197,7 +227,7 @@ final class AppModel {
     /// Forgets the playlist in use, with its favourites, and moves to another if there is one.
     func removePlaylist() {
         guard let account else { return }
-        UserDefaults.standard.removeObject(forKey: Self.libraryKey(account))
+        for profile in household.profiles { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, profile.id)) }
         accounts.removeAll { $0.id == account.id }
         Keychain.save(accounts)
         drawer = nil
@@ -218,8 +248,8 @@ final class AppModel {
     func shows(_ kind: Playable.Kind) -> Bool {
         switch kind {
         case .live: return true
-        case .movie: return preferences.movies
-        case .series, .episode: return preferences.series
+        case .movie: return preferences.movies && !profile.kids
+        case .series, .episode: return preferences.series && !profile.kids
         }
     }
 
@@ -259,14 +289,14 @@ final class AppModel {
         }
         if let category { list = library.arranged(channels: list, in: category) }
         let hidden = Set(library.hiddenChannels.map(\.id))
-        guard !hidden.isEmpty || category == nil && !library.hiddenGroups.isEmpty else { return list }
+        guard !hidden.isEmpty || category == nil && library.hidesGroups else { return list }
         return list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
     }
 
     func titles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
         let key = "\(section.rawValue)|\(category ?? "all")"
         func visible(_ list: [Title]) -> [Title] {
-            category != nil || library.hiddenGroups.isEmpty ? list : list.filter { !library.isHidden(section, group: $0.group) }
+            category != nil || !library.hidesGroups ? list : list.filter { !library.isHidden(section, group: $0.group) }
         }
         if let hit = titleCache[key] { return visible(hit) }
         let list: [Title]
@@ -294,6 +324,112 @@ final class AppModel {
         }
         detailCache[title.id] = result
         return result
+    }
+
+    // MARK: Profiles
+
+    /// Runs `action`, after the PIN if there is one.
+    func withPin(_ action: @escaping () -> Void) {
+        if household.pin == nil || unlocked { action() } else { pinAsk = PinAsk(then: action) }
+    }
+
+    /// In a kids profile, asks for the PIN first.
+    func guarded(_ action: @escaping () -> Void) { if profile.kids { withPin(action) } else { action() } }
+
+    func choose(_ next: Profile) {
+        if next.kids { enter(next) } else { withPin { self.unlocked = true; self.enter(next) } }
+    }
+
+    private func enter(_ next: Profile) {
+        if next.kids { unlocked = false }
+        if next.id != household.activeID {
+            household.activate(next.id)
+            saveHousehold()
+            library = Self.stored(Self.libraryKey(account, next.id)) ?? Library()
+            fence()
+            startOver()
+        }
+        choosingProfile = false
+        launching = false
+    }
+
+    private func startOver() {
+        category = [:]
+        drawer = nil
+        guideTarget = nil
+        page = .home
+        finder = nil
+        generation += 1
+    }
+
+    private func saveHousehold() { Self.store(household, "household") }
+
+    /// A kids profile never opens without its limits, even with a playlist it hasn't seen before.
+    private func fence() { if profile.kids, library.allowedGroups == nil { library.allowOnly(live: []) } }
+
+    /// Changes the saved favourites of any profile, in use or not.
+    private func edit(library id: String, _ edit: (inout Library) -> Void) {
+        if id == household.activeID { change(edit); return }
+        var other: Library = Self.stored(Self.libraryKey(account, id)) ?? Library()
+        edit(&other)
+        Self.store(other, Self.libraryKey(account, id))
+    }
+
+    func allowedGroups(of id: String) -> [String]? {
+        let own = id == household.activeID ? library : Self.stored(Self.libraryKey(account, id)) ?? Library()
+        return own.allowedGroups.map { $0.compactMap { $0.hasPrefix("live|") ? String($0.dropFirst(5)) : nil } }
+    }
+
+    /// Adds a profile, or changes one. Returns its ID, or nil if it can't be done.
+    func saveProfile(_ id: String?, name: String, color: Int, kids: Bool, groups: [String]?) -> String? {
+        var home = household
+        let saved: String
+        if let id {
+            guard home.profiles.contains(where: { $0.id == id }) else { return nil }
+            home.edit(id) { $0.name = name; $0.color = color; $0.kids = kids }
+            saved = id
+        } else {
+            guard let new = home.add(name: name, color: color, kids: kids) else { return nil }
+            saved = new.id
+        }
+        household = home
+        saveHousehold()
+        let limited = home.profiles.first { $0.id == saved }?.kids == true
+        edit(library: saved) { $0.allowOnly(live: limited ? groups ?? [] : nil) }
+        if saved == home.activeID { startOver() }
+        return saved
+    }
+
+    func setPhoto(_ photo: ProfilePhoto.Ready, for id: String) {
+        guard let old = household.profiles.first(where: { $0.id == id }) else { return }
+        var new = old
+        new.photo = photo.still
+        new.step = photo.step
+        new.stamp += 1
+        // The file first: the picture on screen looks for it as soon as the profile changes.
+        ProfilePhoto.keep(photo.strip, for: new, replacing: old)
+        household.edit(id) { $0 = new }
+        saveHousehold()
+    }
+
+    func removeProfile(_ id: String) -> Bool {
+        guard let old = household.profiles.first(where: { $0.id == id }) else { return false }
+        let wasActive = id == household.activeID
+        guard household.remove(id) else { return false }
+        for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id)) }
+        UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
+        ProfilePhoto.keep(nil, for: old, replacing: old)
+        saveHousehold()
+        if wasActive {
+            library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
+            startOver()
+        }
+        return true
+    }
+
+    func setPin(_ pin: String?) {
+        household.setPin(pin)
+        saveHousehold()
     }
 
     // MARK: Order
@@ -471,7 +607,7 @@ final class AppModel {
         edit(&next)
         guard next != library else { return }
         library = next
-        Self.store(next, Self.libraryKey(account))
+        Self.store(next, Self.libraryKey(account, household.activeID))
     }
 }
 

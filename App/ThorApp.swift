@@ -4,12 +4,14 @@ import SwiftUI
 struct ThorApp: App {
     @State private var model = AppModel()
     @State private var sports = SportsModel()
+    @State private var phone = PhoneSetup()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
                 .environment(sports)
+                .environment(phone)
                 .preferredColorScheme(.dark)
         }
     }
@@ -17,11 +19,28 @@ struct ThorApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         @Bindable var model = model
-        Group {
-            if model.account == nil { LoginView() } else { MainView() }
+        ZStack {
+            Group {
+                if model.account == nil { LoginView() } else if model.choosingProfile { ProfilePicker() } else { MainView() }
+            }
+            .disabled(model.pinAsk != nil)
+            if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
+        }
+        .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
+        .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
+        .onChange(of: model.profile.id, initial: true) { _, id in sports.use(profile: id) }
+        .onOpenURL { model.link = $0 }
+        .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
+        // Leaving for the home screen is when its row is about to be seen.
+        .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
+        .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { await HomeRowWriter.update(model, sports) }
         }
         .fullScreenCover(item: $model.playing) { request in
             Group {
@@ -30,6 +49,25 @@ struct RootView: View {
             .id(request.token)
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
+        .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
+    }
+
+    /// Opens what was picked on the home screen, once someone is signed in and has said who they are.
+    private func follow() async {
+        guard let link = model.link, model.account != nil, !model.choosingProfile else { return }
+        model.link = nil
+        guard let id = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value else { return }
+        switch link.host {
+        case "channel":
+            let known = model.library.favourites.filter(\.isLive) + model.library.recentChannels
+            if let channel = known.first(where: { $0.id == id }) { model.play(channel) }
+        case "game":
+            await sports.loadMine()
+            guard let game = sports.mine.first(where: { $0.id == id }) else { model.page = .sports; return }
+            let matches = game.state == .live ? await model.channels(for: game) : []
+            if let best = matches.first { model.watch(matches, from: best) } else { model.page = .sports }
+        default: break
+        }
     }
 }
 
@@ -113,6 +151,7 @@ struct MainView: View {
     /// Back closes the panel, then returns to the sidebar, then leaves the app. Details pages close themselves.
     private var back: (() -> Void)? {
         switch model.drawer {
+        case .about?: return { model.drawer = .settings }
         case .follow(.some)?: return { model.drawer = .follow(nil) }
         case .some: return { model.drawer = nil }
         case nil: break

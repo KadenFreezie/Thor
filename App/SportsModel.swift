@@ -13,15 +13,23 @@ final class SportsModel {
     @ObservationIgnored private var tables: [String: (fetched: Date, table: Standings)] = [:]
     @ObservationIgnored private var teamLists: [String: [Team]] = [:]
 
-    init() {
-        choices = Demo.isOn ? Demo.sports : UserDefaults.standard.data(forKey: "sports")
-            .flatMap { try? JSONDecoder().decode(SportsChoices.self, from: $0) } ?? SportsChoices()
+    @ObservationIgnored private var profile = Household.first
+
+    init() { choices = Demo.isOn ? Demo.sports : SportsChoices() }
+
+    static func key(_ profile: String) -> String { "sports" + (profile == Household.first ? "" : "|\(profile)") }
+
+    /// Every profile follows its own teams.
+    func use(profile id: String) {
+        guard !Demo.isOn else { return }
+        profile = id
+        choices = UserDefaults.standard.data(forKey: Self.key(id)).flatMap { try? JSONDecoder().decode(SportsChoices.self, from: $0) } ?? SportsChoices()
     }
 
     func edit(_ change: (inout SportsChoices) -> Void) {
         change(&choices)
         guard !Demo.isOn, let data = try? JSONEncoder().encode(choices) else { return }
-        UserDefaults.standard.set(data, forKey: "sports")
+        UserDefaults.standard.set(data, forKey: Self.key(profile))
     }
 
     // MARK: Reading

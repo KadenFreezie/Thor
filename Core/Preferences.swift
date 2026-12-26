@@ -51,6 +51,8 @@ struct Preferences: Codable, Equatable {
     var series = false
     var scores = ScoresBar.controls
     var player = PlayerSettings()
+    /// Channels and games above the apps on the Apple TV's home screen.
+    var homeRow = true
 
     init() {}
 
@@ -66,6 +68,7 @@ struct Preferences: Codable, Equatable {
         movies = (try? c.decode(Bool.self, forKey: .movies)) ?? false
         series = (try? c.decode(Bool.self, forKey: .series)) ?? false
         scores = (try? c.decode(ScoresBar.self, forKey: .scores)) ?? .controls
+        homeRow = (try? c.decode(Bool.self, forKey: .homeRow)) ?? true
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }
 }
