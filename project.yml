@@ -20,6 +20,8 @@ targets:
       - Resources
     dependencies:
       - target: HomeRow
+      # Named here because nothing else makes the linker keep it, and matching the frame rate crashes without it.
+      - sdk: AVKit.framework
     settings:
       base:
         # Unchanged from the app's first name, so new versions install over the old one and keep its login.

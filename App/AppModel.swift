@@ -186,11 +186,9 @@ final class AppModel {
         case .frameRate?: preferences.matchRate = false
         case nil: break
         }
-        // Versions before 3.3.9 left no trail, so one stuck crashing at every start can't be recognised.
-        // Both are switched off once, before anything plays. Switched on again, they stay on.
-        if !UserDefaults.standard.bool(forKey: "calmStart") {
-            UserDefaults.standard.set(true, forKey: "calmStart")
-            preferences.openLast = false
+        // Matching the frame rate crashed every version up to 3.3.10, so it is switched off once. Switched on again, it stays on.
+        if !UserDefaults.standard.bool(forKey: "rateReset") {
+            UserDefaults.standard.set(true, forKey: "rateReset")
             preferences.matchRate = false
         }
         Self.store(preferences, "preferences")

@@ -304,7 +304,13 @@ final class PlayerModel {
     }
 
     private func show(at rate: Float) {
-        guard rate != screenRate, let screen = surface.window?.avDisplayManager, screen.isDisplayCriteriaMatchingEnabled else { return }
+        guard rate != screenRate, let window = surface.window else { return }
+        // Noted before anything is asked of the TV, so a crash here is blamed on the right thing.
+        Trail.risk(.frameRate, for: 10)
+        // Only there when AVKit is loaded.
+        guard window.responds(to: Selector(("avDisplayManager"))) else { return }
+        let screen = window.avDisplayManager
+        guard screen.isDisplayCriteriaMatchingEnabled else { return }
         // VLC draws in the ordinary color range, so that is what the TV is told.
         let colors: [CFString: Any] = [
             kCMFormatDescriptionExtension_ColorPrimaries: kCMFormatDescriptionColorPrimaries_ITU_R_709_2,
@@ -315,7 +321,6 @@ final class PlayerModel {
         CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: kCMVideoCodecType_H264, width: 1920, height: 1080,
                                        extensions: colors as CFDictionary, formatDescriptionOut: &format)
         guard let format else { return }
-        Trail.risk(.frameRate, for: 10)
         Trail.mark(.frameRate)
         Trail.mark(.watching, after: 10)
         screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
