@@ -34,6 +34,8 @@ final class MultiTile: Identifiable {
         }
     }
 
+    deinit { VLCDisposal.free(vlc, drawingIn: surface) }
+
     func open() {
         guard let url = app.streamURL(item, attempt: attempt) else { failed = true; return }
         failed = false
@@ -55,7 +57,6 @@ final class MultiTile: Identifiable {
         ticker = nil
         guard !Demo.isOn else { return }
         vlc.stop()
-        vlc.drawable = nil
     }
 
     private func tick() {

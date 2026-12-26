@@ -9,11 +9,14 @@ final class GuidePreview {
     /// "1080p" once there is a picture, nil until then.
     private(set) var quality: String?
 
-    @ObservationIgnored private let vlc = VLCMediaPlayer()
+    /// Made when first needed: SwiftUI makes and drops this object every time the page around the guide is redrawn.
+    @ObservationIgnored private var vlc: VLCMediaPlayer?
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var channel: String?
 
     init() { surface.backgroundColor = .black }
+
+    deinit { if let vlc { VLCDisposal.free(vlc, drawingIn: surface) } }
 
     func play(_ item: Playable, app: AppModel) {
         guard item.id != channel else { return }
@@ -30,15 +33,17 @@ final class GuidePreview {
         } else {
             media.addOption(":no-audio")
         }
+        let vlc = self.vlc ?? VLCMediaPlayer()
+        self.vlc = vlc
         vlc.drawable = surface
         vlc.media = media
         vlc.play()
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(700))
-                guard !Task.isCancelled, let self else { return }
-                let height = Int(self.vlc.videoSize.height)
-                self.quality = self.vlc.hasVideoOut && height > 0 ? Self.label(height) : nil
+                guard !Task.isCancelled, let self, let vlc = self.vlc else { return }
+                let height = Int(vlc.videoSize.height)
+                self.quality = vlc.hasVideoOut && height > 0 ? Self.label(height) : nil
             }
         }
     }
@@ -47,7 +52,7 @@ final class GuidePreview {
     func stop() {
         watcher?.cancel()
         watcher = nil
-        if channel != nil, !Demo.isOn { vlc.stop() }
+        if channel != nil { vlc?.stop() }
         channel = nil
         quality = nil
     }
