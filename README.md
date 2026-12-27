@@ -28,14 +28,9 @@ Scores, schedules and tables for 110 leagues. Choose a game and Thor opens the b
 
 Turn off the leagues you don't care about. There are two layouts to pick from.
 
-## Player
-
-![The player, with the time bar and buttons](docs/player.jpg)
-
-Pause and rewind live TV by swiping on the remote. Scores in a game are marked on the time bar once you have seen them. Multiview plays up to four channels at once.
-
 ## Also included
 
+- Pause and rewind for live TV, and multiview with up to four channels
 - Profiles with their own favorites and teams, kids profiles, and a PIN
 - Sign-in, profile photos and backups from your phone
 - Several playlists used as one
