@@ -32,7 +32,6 @@ struct LoginView: View {
                         }
                     }
                     .padding(.top, 14)
-                    Credit().padding(.top, 14)
                 }
                 .frame(width: 700, alignment: .leading)
 
