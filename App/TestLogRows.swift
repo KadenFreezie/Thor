@@ -7,11 +7,11 @@ struct TestLogRows: View {
 
     var body: some View {
         Group {
-            PanelHeading(text: "Copy it with your phone")
+            PanelHeading(text: "Report a problem with your phone")
             HStack(spacing: 34) {
                 PhoneCode(size: 230, page: "log")
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(phone.note ?? "Scan, copy, paste").font(.system(size: 30, weight: .bold))
+                    Text(phone.note ?? "Scan, copy, report").font(.system(size: 30, weight: .bold))
                     Text("Use the same Wi-Fi. The log never leaves the Apple TV by itself, and has no addresses, links or logins in it.")
                         .font(.system(size: 24)).foregroundStyle(Theme.secondary)
                 }

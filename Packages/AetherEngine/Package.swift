@@ -9,7 +9,8 @@ let package = Package(
     products: [.library(name: "AetherEngine", targets: ["AetherEngine"])],
     dependencies: [
         // The same files as FFmpegBuild, without its whole history: about 890 MB less for every build to fetch.
-        .package(url: "https://github.com/superuser404notfound/FFmpegBuild-SPM", .upToNextMinor(from: "4.4.0")),
+        // An exact version, because tools/sources.sh offers the source of just that one.
+        .package(url: "https://github.com/superuser404notfound/FFmpegBuild-SPM", exact: "4.4.0"),
         .package(url: "https://github.com/superuser404notfound/LibDovi", .upToNextMinor(from: "2.3.0")),
     ],
     targets: [

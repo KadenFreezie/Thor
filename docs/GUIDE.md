@@ -64,7 +64,7 @@ Each profile has its own favorites, order, hidden groups and teams. Playlists an
 
 ## Test log
 
-**Settings > Test Log** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone to copy. It stays on the Apple TV otherwise, and addresses, links and logins are left out.
+**Settings > Test Log** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. Addresses, links and logins are left out, channel names are not.
 
 ## Home screen row
 

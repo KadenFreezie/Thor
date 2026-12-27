@@ -1,0 +1,14 @@
+Thor
+Copyright (c) 2026 Kaden Ward. All rights reserved.
+
+You may look at this source code, build it, and change it for your own personal use. You may not publish,
+share or sell Thor or changed versions of it without written permission.
+
+You may also change the LGPL libraries in Thor, use your own versions of them with it, and reverse engineer
+Thor to find mistakes in such changes. Nothing here limits the rights those licenses give you.
+
+Parts by others are not covered by this file. They stay under their own licenses, listed in
+Licenses/NOTICE.txt: this includes Packages/AetherEngine, which is under the GNU LGPL 3.
+
+THOR IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. THE AUTHOR IS NOT LIABLE FOR ANY
+CLAIM OR DAMAGES THAT COME FROM USING IT.
