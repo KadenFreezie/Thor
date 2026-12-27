@@ -1,0 +1,201 @@
+"""python3 -m unittest, in this folder. Nothing here asks TheSportsDB."""
+import json
+import re
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import thor_scores as ts
+
+START = ts.when("2026-10-04T17:00:00")
+
+
+def event(**more):
+    return {"idEvent": "1", "idLeague": "4391", "strEvent": "Houston Texans vs Dallas Cowboys", "strTimestamp": "2026-10-04T17:00:00", "dateEvent": "2026-10-04",
+            "strHomeTeam": "Houston Texans", "strAwayTeam": "Dallas Cowboys", "idHomeTeam": "134926", "idAwayTeam": "134934", "intHomeScore": None, "intAwayScore": None,
+            "strStatus": "NS", "strPostponed": "no", "strVenue": "NRG Stadium", "strCity": "Houston, TX", "strResult": "", **more}
+
+
+def made(one, now=START, live=None, tv=()):
+    return ts.game(one, live, {}, list(tv), now)
+
+
+class Games(unittest.TestCase):
+    def test_before_during_after(self):
+        path, day, one = made(event(), START - 60)
+        self.assertEqual((path, day, one["state"], one["id"]), ("football/nfl", "20261004", "pre", "t1"))
+        self.assertEqual((one["home"]["short"], one["home"]["others"], one["away"]["code"]), ("Texans", ["Houston", "Texans"], "DC"))
+        self.assertNotIn("score", one["home"])
+        live = {"strStatus": "Q3", "strProgress": "4:12", "intHomeScore": "17", "intAwayScore": "10"}
+        one = made(event(), START + 7200, live)[2]
+        self.assertEqual((one["state"], one["status"], one["home"]["score"], one["away"]["score"]), ("in", "Q3 4:12", "17", "10"))
+        # Live data that lags behind must not reopen a game that is over.
+        done = event(strStatus="AOT", intHomeScore="30", intAwayScore="34",
+                     strResult=" Houston Texans Quarter 1:<br>10 3 <br>Quarter 2<br>6 3 <br>Quarter 3<br>7 14 <br>Quarter 4<br>7 14 <br>Overtime<br>0 0")
+        one = made(done, START + 9999, live)[2]
+        self.assertEqual((one["state"], one["status"], one["away"].get("win"), one["home"].get("win")), ("post", "Final/OT", True, None))
+        self.assertEqual((one["home"]["line"], one["away"]["line"]), (["10", "6", "7", "7", "0"], ["3", "3", "14", "14", "0"]))
+
+    def test_nobody_says_how_it_stands(self):
+        one = made(event(intHomeScore="0", intAwayScore="0"), START + 3600)[2]
+        self.assertEqual((one["state"], one["status"]), ("in", ""))
+        self.assertNotIn("score", one["home"])
+        self.assertEqual(made(event(), START + 5 * 3600)[2]["state"], "post")
+        # A game stuck in its third quarter since yesterday isn't on.
+        self.assertEqual(made(event(strStatus="Q3"), START + 20 * 3600)[2]["state"], "post")
+
+    def test_postponed_and_final_words(self):
+        one = made(event(strStatus="PST", intHomeScore="0", intAwayScore="0"))[2]
+        self.assertEqual((one["state"], one["status"], one["home"].get("score")), ("post", "Postponed", None))
+        # The NFL's live feed ends without a status.
+        one = made(event(), START + 9000, {"strStatus": None, "strProgress": "Final", "intHomeScore": "3", "intAwayScore": "0"})[2]
+        self.assertEqual((one["status"], one["home"]["score"]), ("Final", "3"))
+
+    def test_days(self):
+        # Eight in the evening in New York is already tomorrow in UTC.
+        self.assertEqual(made(event(strTimestamp="2026-10-05T00:20:00"))[1], "20261004")
+        golf = event(idLeague="4425", strEvent="Some Open", strTimestamp="2026-10-04T00:00:00", strHomeTeam=None, strAwayTeam=None, strStatus="")
+        path, day, one = made(golf, START)
+        self.assertEqual((path, day, one["on"], one["state"]), ("golf/pga", "20261004", "2026-10-04", "in"))
+        self.assertIsNone(made(event(idLeague="4444")))
+
+    def test_periods(self):
+        innings = " Milwaukee Brewers Innings:<br>0 0 2 0 0 0 1 0  <br>Hits: 7 - Errors: 0<br><br>San Diego Padres Innings:<br>0 2 0 0 0 0 0 0 0 <br>Hits: 9"
+        self.assertEqual(ts.periods(innings, "3", "2"), (["0", "0", "2", "0", "0", "0", "1", "0"], ["0", "2"] + ["0"] * 7))
+        self.assertEqual(ts.periods(innings, "9", "2"), ([], []))
+        self.assertEqual(ts.periods(None, "9", "2"), ([], []))
+
+    def test_words(self):
+        for sport, status, clock, words in [("Soccer", "2H", "78", "78'"), ("Soccer", "HT", "45+4", "Halftime"), ("Baseball", "IN7", "", "Inning 7"),
+                                            ("Basketball", "Q3", "4", "Q3"), ("Ice Hockey", "P2", "19", "P2"), ("Soccer", "NS", None, None)]:
+            self.assertEqual(ts.progress(sport, status, clock or ""), words)
+
+
+class Teams(unittest.TestCase):
+    def test_names_and_colours(self):
+        t = ts.team_record("baseball/mlb", "1", "Boston Red Sox", {"strTeamShort": "BOS", "strColour1": "#FFFFFF", "strColour2": "#BD3039", "idESPN": "2"})
+        self.assertEqual((t["short"], t["others"], t["code"], t["color"], t["was"]), ("Red Sox", ["Boston", "Red Sox"], "BOS", "bd3039", "2"))
+        t = ts.team_record("soccer/eng.1", "2", "Arsenal", {"strTeamAlternate": "Arsenal Football Club, AFC, Arsenal FC", "idESPN": "0"})
+        self.assertEqual((t["short"], t["others"], t["code"]), ("Arsenal", ["Arsenal Football Club", "Arsenal FC"], "ARS"))
+        self.assertNotIn("was", t)
+
+    def test_networks(self):
+        def on(*pairs):
+            return ts.networks([{"strCountry": c, "strChannel": n} for c, n in pairs])
+        us = "United States"
+        self.assertEqual(on(("Norway", "V Sport"), (us, "MLB.tv"), (us, "WBAL TV"), (us, "Fox Sports 1 US"), (us, "NHL Network USA"), ("Canada", "TSN 1")),
+                         ["FS1", "NHL Network", "WBAL TV", "MLB.TV"])
+        self.assertEqual(on(("Canada", "TSN 1"), ("Norway", "V Sport")), ["TSN 1"])
+        self.assertEqual(on((us, "NBC (WCAU Philadelphia only)"), (us, "ESPN +")), ["NBC", "ESPN+"])
+
+
+class Fake:
+    """TheSportsDB, as far as the store can tell."""
+    free, calls = False, []
+
+    def __init__(self):
+        self.broken = False
+
+    def answer(self, rows):
+        if self.broken:
+            raise OSError("gone")
+        return rows
+
+    def day(self, day, sport):
+        return self.answer([event()] if (day.isoformat(), sport) == ("2026-10-04", "American Football") else [])
+
+    def tv(self, day): return self.answer([{"idEvent": "1", "strCountry": "United States", "strChannel": "CBS"}] if day.isoformat() == "2026-10-04" else [])
+    def live(self): return self.answer([{**event(), "strStatus": "Q2", "strProgress": "", "intHomeScore": "7", "intAwayScore": "3"}])
+    def teams(self, path): return self.answer([{"idTeam": "134926", "strTeam": "Houston Texans", "strTeamShort": "HOU", "strColour1": "#03202F"}] if path == "football/nfl" else [])
+    def table(self, path): return self.answer([{"idTeam": "9", "strTeam": "Arsenal", "intRank": "1", "intGoalDifference": "4", "intPoints": "12"}] if path == "soccer/eng.1" else [])
+
+
+class Keeping(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.now, self.source = START + 3600, Fake()
+        self.store = ts.Store(self.source, self.folder.name, lambda: self.now)
+
+    def page(self, address):
+        return json.loads(self.store.pages[address][1])
+
+    def test_a_round(self):
+        self.store.refresh()
+        self.store.write()
+        day = self.page("/v1/day/20261004.json")
+        one = day["leagues"]["football/nfl"][0]
+        self.assertEqual((day["scores"], one["status"], one["tv"], one["home"]["code"], one["home"]["score"]), ("ok", "Q2", ["CBS"], "HOU", "7"))
+        self.assertEqual(self.page("/v1/teams/football/nfl.json")["teams"][0]["name"], "Houston Texans")
+        self.assertEqual(self.page("/v1/table/soccer/eng.1.json")["groups"][0]["rows"][0]["stats"]["pointdifferential"], "+4")
+        self.assertEqual(self.page("/v1/day/20261012.json")["leagues"], {})
+
+    def test_losing_the_source(self):
+        self.store.refresh()
+        self.source.broken = True
+        self.now += 700
+        self.store.refresh()
+        self.store.write()
+        day = self.page("/v1/day/20261004.json")
+        # The games stay, and Thor learns that the scores can't be trusted.
+        self.assertEqual((day["scores"], len(day["leagues"]["football/nfl"])), ("down", 1))
+        self.source.broken = False
+        self.now += 61
+        self.store.refresh()
+        self.store.write()
+        self.assertEqual(self.page("/v1/day/20261004.json")["scores"], "ok")
+
+    def test_restart_and_notice(self):
+        self.store.refresh()
+        self.store.save()
+        with open(self.folder.name + "/notice.txt", "w") as f:
+            f.write("Back at 5\n")
+        again = ts.Store(self.source, self.folder.name, lambda: self.now)
+        again.write()
+        day = json.loads(again.pages["/v1/day/20261004.json"][1])
+        self.assertEqual((day["scores"], day["notice"], len(day["leagues"])), ("down", "Back at 5", 1))
+        self.assertLess(again.refresh(), 5)
+
+    def test_answers(self):
+        self.store.refresh()
+        self.store.write()
+        server = ts.Server(("127.0.0.1", 0), ts.handler(self.store))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        with urllib.request.urlopen(base + "/v1/day/20261004.json") as answer:
+            tag = answer.headers["ETag"]
+            self.assertIn("leagues", json.load(answer))
+        for path, headers, code in [("/v1/day/20261004.json", {"If-None-Match": tag}, 304), ("/v1/../etc/passwd", {}, 404), ("/v1/day/20200101.json", {}, 404)]:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(urllib.request.Request(base + path, headers=headers))
+            self.assertEqual(caught.exception.code, code)
+            caught.exception.close()
+        with urllib.request.urlopen(base + "/status") as answer:
+            self.assertEqual(json.load(answer)["key"], "paid")
+
+
+class Asking(unittest.TestCase):
+    def test_every_league_once(self):
+        self.assertEqual(len(ts.PATHS), len(ts.LEAGUES))
+
+    def test_the_same_leagues_as_the_app(self):
+        core = Path(__file__).parent.parent / "Core"
+        sports, feed = (core / "Sports.swift").read_text(), (core / "ScoresFeed.swift").read_text()
+        known = set(re.findall(r'League\(path: "([^"\\]+)"', sports)) | {"soccer/" + c for c in re.findall(r'club\("([^"]+)"', sports)}
+        missing = set(re.findall(r'"([a-z-]+/[^"]+)"', feed.split("static let missing")[1].split("]")[0]))
+        self.assertEqual(known - missing, set(ts.LEAGUES))
+
+    def test_the_key_stays_out_of_messages(self):
+        source = ts.Source("secret99", base="http://127.0.0.1:9")
+        with self.assertRaises(OSError) as caught:
+            source.v1("eventsday", d="2026-10-04")
+        self.assertNotIn("secret99", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

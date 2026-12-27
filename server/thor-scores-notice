@@ -1,0 +1,7 @@
+#!/bin/sh
+# Shows a line of your own on everyone's Sports page within a minute: sudo thor-scores-notice "Maintenance until 5 PM"
+# Without any words, the line goes away.
+set -eu
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo." >&2; exit 1; }
+file=/var/lib/thor-scores/notice.txt
+if [ -n "${*:-}" ]; then printf '%s\n' "$*" > "$file"; chmod 644 "$file"; echo "Showing: $*"; else rm -f "$file"; echo "No notice."; fi
