@@ -34,6 +34,8 @@ enum Drawer: Equatable {
     case follow(String?)
     /// Choosing the right guide for a channel by hand.
     case guide(Playable)
+    /// The copies of a channel that were folded into one.
+    case versions(Playable)
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -160,6 +162,11 @@ final class AppModel {
     @ObservationIgnored private var finder: (version: String, finder: GameFinder)?
     @ObservationIgnored private var finderTask: (version: String, task: Task<GameFinder?, Never>)?
     @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
+    /// Copies of each channel by its ID: from the lists that were opened, then from every channel there is.
+    @ObservationIgnored private var copies: [String: [Playable]] = [:]
+    @ObservationIgnored private var allCopies: (version: String, byID: [String: [Playable]])?
+    @ObservationIgnored private var copyTask: (version: String, task: Task<[String: [Playable]], Never>)?
+    private(set) var copyRound = 0
     @ObservationIgnored private var search: (version: String, index: GuideSearch)?
     @ObservationIgnored private var searchTask: (version: String, task: Task<GuideSearch, Never>)?
     /// The guides of the playlists in use, the main one's first.
@@ -370,6 +377,7 @@ final class AppModel {
     }
 
     func clearCaches() {
+        copies = [:]; allCopies = nil
         categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]
         generation += 1
     }
@@ -399,7 +407,7 @@ final class AppModel {
 
     /// Visible channels of one group, or of all visible groups.
     func channels(_ category: String?) async throws -> [Playable] {
-        if category == Self.favoritesGroup.id { return library.favourites.filter(\.isLive) }
+        if category == Self.favoritesGroup.id { return favouriteChannels }
         let key = category ?? "all"
         var list: [Playable]
         if let hit = channelCache[key] { list = hit } else {
@@ -429,8 +437,92 @@ final class AppModel {
         }
         if let category { list = library.arranged(channels: list, in: category) }
         let hidden = Set(library.hiddenChannels.map(\.id))
-        guard !hidden.isEmpty || category == nil && library.hidesGroups else { return list }
-        return list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
+        if !hidden.isEmpty || category == nil && library.hidesGroups {
+            list = list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
+        }
+        // The full list is for searching in, where every copy counts.
+        guard category != nil, preferences.fold else { return list }
+        let picks = visiblePicks, splits = library.splits, all = list
+        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
+        for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
+        return entries.map(\.shown)
+    }
+
+    // MARK: Copies of a channel
+
+    /// Pages reload when the panel closes, as with hiding.
+    func toggleFold() {
+        setPreferences { $0.fold.toggle() }
+        hidingChanged = true
+    }
+
+    /// A pick never brings back something hidden, or something a kids profile doesn't see.
+    private var visiblePicks: [Playable] { library.picks.filter { !library.isHidden(channel: $0) && (!library.hidesGroups || !library.isHidden(.live, group: $0.group)) } }
+
+    /// All copies of a channel, sharpest first. Just the channel itself when there are none, or when folding is off.
+    func versions(of channel: Playable) -> [Playable] {
+        _ = copyRound
+        guard preferences.fold, channel.isLive, !library.splits.contains(channel.id) else { return [channel] }
+        return allCopies?.byID[channel.id] ?? copies[channel.id] ?? [channel]
+    }
+
+    /// Looks through every channel, other groups and playlists included.
+    func findCopies() async {
+        guard preferences.fold else { return }
+        let version = "\(generation)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
+        guard allCopies?.version != version else { return }
+        let task: Task<[String: [Playable]], Never>
+        if let running = copyTask, running.version == version { task = running.task } else {
+            let all = (try? await channels(nil)) ?? [], splits = library.splits
+            task = Task.detached(priority: .utility) {
+                var byID: [String: [Playable]] = [:]
+                for entry in ChannelFold.fold(all, splits: splits) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
+                return byID
+            }
+            copyTask = (version, task)
+        }
+        let found = await task.value
+        guard !found.isEmpty, allCopies?.version != version else { return }
+        allCopies = (version, found)
+        copyRound += 1
+    }
+
+    private func folded(_ list: [Playable]) -> [Playable] {
+        guard preferences.fold, list.count > 1 || !library.picks.isEmpty else { return list }
+        return ChannelFold.fold(list, picks: visiblePicks, splits: library.splits, sharpest: false).map(\.shown)
+    }
+
+    var favouriteChannels: [Playable] { folded(library.favourites.filter(\.isLive)) }
+    var recentChannels: [Playable] { folded(library.recentChannels) }
+    func isFavourite(_ item: Playable) -> Bool { versions(of: item).contains(where: library.isFavourite) }
+
+    /// Plays this version from now on. Nil goes back to the sharpest.
+    func pick(_ version: Playable?, of channel: Playable) { change { $0.pick(version, among: versions(of: channel) + [channel]) } }
+
+    func split(_ channel: Playable) {
+        let all = versions(of: channel)
+        change { $0.split(all) }
+        forgetCopies()
+    }
+
+    func unsplit(_ channel: Playable) async {
+        let all = (try? await channels(nil)) ?? []
+        let entry = await Task.detached { ChannelFold.fold(all).first { $0.versions.contains { $0.id == channel.id } } }.value
+        change { $0.unsplit(entry?.versions ?? [channel]) }
+        forgetCopies()
+    }
+
+    private func forgetCopies() {
+        copies = [:]
+        allCopies = nil
+        Task { await findCopies() }
+    }
+
+    /// Where a version is from: its group, and its playlist when there are several.
+    func place(of channel: Playable) -> String {
+        let group = categoryCache[.live]?.first { $0.id == channel.group }?.name
+        let playlist = others.isEmpty ? nil : owner(channel.source)?.name
+        return [group, playlist].compactMap { $0 }.joined(separator: " · ")
     }
 
     func titles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
@@ -603,6 +695,9 @@ final class AppModel {
     }
 
     func arrange(channels ids: [String], in group: String) {
+        // The list shows one copy of each channel. The order is kept for the copy that belongs to the group.
+        let members = Set((group == Self.favoritesGroup.id ? library.favourites : channelCache[group] ?? []).map(\.id))
+        let ids = ids.map { id in members.contains(id) ? id : (copies[id] ?? allCopies?.byID[id])?.first { members.contains($0.id) }?.id ?? id }
         if group == Self.favoritesGroup.id {
             change { $0.arrange(favouriteChannels: ids) }
         } else {
@@ -776,7 +871,22 @@ final class AppModel {
         }
         guard let index = search?.index else { return GuideSearch.Result() }
         let liked = Set(library.favourites.map(\.id)), shift = preferences.guideShift
-        return await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked) }.value
+        await findCopies()
+        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked) }.value
+        guard preferences.fold else { return found }
+        // One line per channel here too. The first one found is the best one.
+        var seen = Set<String>()
+        func first(_ channel: Playable, _ more: String) -> Bool { seen.insert((versions(of: channel).first?.id ?? channel.id) + more).inserted }
+        found.channels = found.channels.filter { first($0, "") }.map(current)
+        found.now = found.now.filter { first($0.channel, "|\($0.programme.start)") }
+        found.later = found.later.filter { first($0.channel, "|\($0.programme.start)") }
+        return found
+    }
+
+    /// The version that would play.
+    private func current(_ channel: Playable) -> Playable {
+        let all = versions(of: channel)
+        return visiblePicks.first { pick in all.contains { $0.id == pick.id } } ?? all[0]
     }
 
     /// Opens the guide at a channel, and at a time if one is given.
@@ -804,6 +914,10 @@ final class AppModel {
         }
         if let hit = usable(listing) { return hit }
         for file in files { if let hit = usable(file.programmes(id: channel.guideID, name: channel.title)) { return hit } }
+        // Another copy of the channel may know what this one doesn't.
+        for copy in versions(of: channel) where copy.id != channel.id {
+            for file in files { if let hit = usable(copy.guideID.flatMap { file.channels[$0.lowercased()] }) { return hit } }
+        }
         return []
     }
 
@@ -879,7 +993,12 @@ final class AppModel {
 
     // MARK: Library
 
-    func toggleFavourite(_ item: Playable) { change { $0.toggleFavourite(item) } }
+    func toggleFavourite(_ item: Playable) {
+        let saved = versions(of: item).filter(library.isFavourite)
+        change { library in
+            if saved.isEmpty { library.toggleFavourite(item) } else { saved.forEach { library.toggleFavourite($0) } }
+        }
+    }
     func watched(_ channel: Playable) { change { $0.watched(channel: channel) } }
     func forget(_ item: Playable) { change { $0.forget(item) } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {

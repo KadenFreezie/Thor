@@ -25,6 +25,9 @@ struct Library: Codable, Equatable {
     private(set) var reminders: [Reminder] = []
     /// Guide channels chosen by hand, by channel.
     private(set) var guides: [String: String] = [:]
+    /// Versions chosen by hand where copies of a channel are folded into one, and channels that never fold.
+    private(set) var picks: [Playable] = []
+    private(set) var splits: Set<String> = []
     /// Marks of the other playlists whose favourites have been taken in.
     private(set) var joined: Set<String> = []
 
@@ -43,6 +46,8 @@ struct Library: Codable, Equatable {
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
         reminders = (try? c.decode([Reminder].self, forKey: .reminders)) ?? []
         guides = (try? c.decode([String: String].self, forKey: .guides)) ?? [:]
+        picks = (try? c.decode([Playable].self, forKey: .picks)) ?? []
+        splits = (try? c.decode(Set<String>.self, forKey: .splits)) ?? []
         joined = (try? c.decode(Set<String>.self, forKey: .joined)) ?? []
     }
 
@@ -73,6 +78,22 @@ struct Library: Codable, Equatable {
         if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
     }
 
+    // MARK: Copies of a channel
+
+    /// Nil goes back to the sharpest.
+    mutating func pick(_ version: Playable?, among copies: [Playable]) {
+        let ids = Set(copies.map(\.id))
+        picks.removeAll { ids.contains($0.id) }
+        if let version { picks = Array((picks + [version]).suffix(300)) }
+    }
+
+    mutating func split(_ copies: [Playable]) {
+        pick(nil, among: copies)
+        splits.formUnion(copies.map(\.id))
+    }
+
+    mutating func unsplit(_ copies: [Playable]) { splits.subtract(copies.map(\.id)) }
+
     // MARK: Guide
 
     /// Nil goes back to finding the guide automatically.
@@ -92,6 +113,7 @@ struct Library: Codable, Equatable {
         }
         favourites = favourites.map(fresh)
         recentChannels = recentChannels.map(fresh)
+        picks = picks.map(fresh)
         resume = resume.map { ResumePoint(item: fresh($0.item), seconds: $0.seconds, duration: $0.duration) }
         reminders = reminders.map { var r = $0; r.channel = r.channel.map(fresh); return r }
     }
@@ -102,6 +124,7 @@ struct Library: Codable, Equatable {
         var copy = self
         copy.favourites = favourites.map(bare)
         copy.recentChannels = recentChannels.map(bare)
+        copy.picks = picks.map(bare)
         copy.hiddenChannels = hiddenChannels.map(bare)
         copy.resume = resume.map { ResumePoint(item: bare($0.item), seconds: $0.seconds, duration: $0.duration) }
         copy.reminders = reminders.map { var r = $0; r.channel = r.channel.map(bare); return r }
@@ -121,6 +144,8 @@ struct Library: Codable, Equatable {
         resume = Array((resume + other.resume.filter { $0.item.source == nil }.map { ResumePoint(item: $0.item.from(mark), seconds: $0.seconds, duration: $0.duration) }).prefix(40))
         hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(400))
         hiddenGroups.formUnion(other.hiddenGroups.filter { !$0.contains("~") }.map(key))
+        picks = Array((picks + other.picks.filter { $0.source == nil }.map { $0.from(mark) }).suffix(300))
+        splits.formUnion(other.splits.filter { !$0.contains("@") }.map { "\($0)@\(mark)" })
         for (channel, guide) in other.guides where !channel.contains("@") { guides["\(channel)@\(mark)"] = guide }
         if allowedGroups != nil, let theirs = other.allowedGroups { allowedGroups?.formUnion(theirs.filter { !$0.contains("~") }.map(key)) }
     }
@@ -150,6 +175,8 @@ struct Library: Codable, Equatable {
         recentChannels = recentChannels.compactMap(item)
         resume = resume.compactMap { point in item(point.item).map { ResumePoint(item: $0, seconds: point.seconds, duration: point.duration) } }
         hiddenChannels = hiddenChannels.compactMap(item)
+        picks = picks.compactMap(item)
+        splits = Set(splits.compactMap(channel))
         hiddenGroups = Set(hiddenGroups.compactMap(key))
         allowedGroups = allowedGroups.map { Set($0.compactMap(key)) }
         groupOrder = groupOrder.mapValues { $0.compactMap(group) }

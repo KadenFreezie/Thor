@@ -84,7 +84,12 @@ struct GuideView: View {
         .onPlayPauseCommand { model.drawer = .categories(.live) }
         // Closing a panel that was opened from a channel brings the highlight back to it.
         .onChange(of: model.drawer) { closed, now in
-            guard now == nil, case .guide(let channel)? = closed else { return }
+            guard now == nil else { return }
+            let channel: Playable
+            switch closed {
+            case .guide(let one)?, .versions(let one)?: channel = entry(for: one) ?? one
+            default: return
+            }
             Task {
                 try? await Task.sleep(for: .milliseconds(120))
                 let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
@@ -99,16 +104,44 @@ struct GuideView: View {
             let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
             focus = .cell(channel.id, cells.first { $0.start == cell?.start }?.start ?? from)
         }
-        .onChange(of: model.library.favourites) { _, now in
+        .onChange(of: model.library.favourites) { _, _ in
             guard groupID == AppModel.favoritesGroup.id else { return }
-            channels = now.filter(\.isLive)
+            channels = model.favouriteChannels
         }
+        // Another version was picked, or a channel was split: the list changes in place.
+        .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
+        .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
     }
 
     /// On the first channel, or up in the bar, Back goes on to the sidebar as everywhere else.
     private var atTop: Bool {
         guard case .cell(let id, _)? = focus else { return true }
         return id == channels.first?.id
+    }
+
+    /// The entry in the list that stands for a channel, which may be another copy of it.
+    private func entry(for channel: Playable) -> Playable? {
+        channels.first { $0.id == channel.id } ?? {
+            let copies = Set(model.versions(of: channel).map(\.id))
+            return copies.count > 1 ? channels.first { copies.contains($0.id) } : nil
+        }()
+    }
+
+    private func refold() async {
+        guard let group = groupID, !loading else { return }
+        let old = channels, spot = focus
+        guard let list = try? await model.channels(group), list != old, group == groupID else { return }
+        let known = Set(old.map(\.id))
+        for new in list where !known.contains(new.id) {
+            // Same channel, same programmes.
+            let copies = model.versions(of: new)
+            if let before = old.first(where: { one in copies.contains { $0.id == one.id } }) { schedule[new.id] = schedule[before.id] }
+        }
+        channels = list
+        if let was = shown, !list.contains(where: { $0.id == was.id }), let now = entry(for: was) {
+            shown = now
+            if case .cell(was.id, let start)? = spot { focus = .cell(now.id, start) }
+        }
     }
 
     private func toTop() {
@@ -119,7 +152,7 @@ struct GuideView: View {
     /// Opens the right category, scrolls to the channel and highlights the programme.
     private func goToTarget() async {
         guard let target = model.guideTarget, !loading else { return }
-        guard channels.contains(where: { $0.id == target.channel.id }) else {
+        guard let channel = entry(for: target.channel) else {
             // Loading that category ends up here again.
             if let group = target.channel.group, group != groupID, groups.contains(where: { $0.id == group }) {
                 model.category[.live] = group
@@ -130,9 +163,9 @@ struct GuideView: View {
         }
         model.guideTarget = nil
         entered = true
-        let id = target.channel.id, now = windowStart(Date(), 0)
+        let id = channel.id, now = windowStart(Date(), 0)
         ahead = target.start.map { min(Self.furthest, max(0, Int($0.timeIntervalSince(now) / Self.half))) } ?? 0
-        shown = target.channel
+        shown = channel
         scrollTo = id
         // The row has to be on screen, and to know its programmes, before one can be highlighted.
         // Coming from the player, the screen also needs a moment to close.
@@ -204,7 +237,7 @@ struct GuideView: View {
                 HStack(spacing: 14) {
                     Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
                     if let tag = cell?.programme?.tag { Text(tag).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule()) }
-                    if model.library.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
+                    if model.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
                 if let programme = cell?.programme {
                     Text(programme.title).font(.system(size: 44, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -304,8 +337,17 @@ struct GuideView: View {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(model.preferences.compactGuide ? 1 : 2)
-                    if let quality = Quality.of(channel.title) {
-                        Text(quality).font(.system(size: 16, weight: .heavy)).foregroundStyle(Theme.secondary)
+                    let quality = Quality.of(channel.title), copies = model.versions(of: channel).count
+                    if quality != nil || copies > 1 {
+                        HStack(spacing: 10) {
+                            if let quality { Text(quality) }
+                            if copies > 1 {
+                                HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
+                                    .accessibilityLabel("\(copies) versions")
+                            }
+                        }
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Theme.secondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -327,6 +369,11 @@ struct GuideView: View {
                         .contextMenu {
                             if later != nil { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
                             FavouriteButton(item: channel)
+                            if model.versions(of: channel).count > 1 {
+                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(model.versions(of: channel).count))", systemImage: "square.stack.3d.up") }
+                            } else if model.preferences.fold, model.library.splits.contains(channel.id) {
+                                Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
+                            }
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
                             if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
@@ -406,7 +453,8 @@ struct GuideView: View {
     }
 
     private func hide(_ channel: Playable) {
-        model.setHidden(true, channel: channel)
+        // All copies, or the next one would take its place.
+        for one in model.versions(of: channel) { model.setHidden(true, channel: one) }
         channels.removeAll { $0.id == channel.id }
         if shown?.id == channel.id { shown = channels.first; cell = nil }
     }
@@ -447,6 +495,8 @@ struct GuideView: View {
         cell = nil
         loading = false
         if model.guideTarget != nil { await goToTarget() } else { await enter() }
+        guard !Task.isCancelled else { return }
+        await model.findCopies()
     }
 
     /// Steps into the guide when the page opens, which also folds the sidebar away.

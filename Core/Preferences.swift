@@ -50,6 +50,8 @@ enum StartPage: String, Codable, CaseIterable {
 }
 
 struct Preferences: Codable, Equatable {
+    /// Copies of a channel as one entry.
+    var fold = true
     var startPage = StartPage.home
     /// Leaving a channel opens the guide there. Otherwise it goes back to the page it was started from.
     var toGuide = true
@@ -102,6 +104,7 @@ struct Preferences: Codable, Equatable {
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        fold = (try? c.decode(Bool.self, forKey: .fold)) ?? true
         startPage = (try? c.decode(StartPage.self, forKey: .startPage)) ?? .home
         toGuide = (try? c.decode(Bool.self, forKey: .toGuide)) ?? true
         controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))

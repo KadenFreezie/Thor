@@ -17,8 +17,8 @@ struct HomeView: View {
     var body: some View {
         let library = model.library
         let games = sports.ahead
-        let channels = library.favourites.filter(\.isLive)
-        let recent = library.recentChannels.filter { !library.isFavourite($0) }
+        let channels = model.favouriteChannels
+        let recent = model.recentChannels.filter { !model.isFavourite($0) }
         let resume = library.resume.filter { model.shows($0.item.kind) }
         let titles = library.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         ZStack {

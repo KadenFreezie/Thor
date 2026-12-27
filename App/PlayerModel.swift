@@ -116,6 +116,7 @@ final class PlayerModel {
 
     func switchTo(_ newIndex: Int) {
         guard queue.indices.contains(newIndex), newIndex != index else { return }
+        if !backups { tried = [] }
         save()
         if item.isLive { previous = (queue, index, backups) }
         index = newIndex
@@ -131,6 +132,13 @@ final class PlayerModel {
         queue = channels
         index = newIndex
         self.backups = backups
+        begin(at: nil)
+    }
+
+    /// Another copy of the same channel, in the same place in the list.
+    func swap(to version: Playable) {
+        guard version.id != item.id else { return }
+        queue[index] = version
         begin(at: nil)
     }
 
@@ -594,6 +602,11 @@ final class PlayerModel {
         if backups, attempt > 2 {
             tried.insert(item.id)
             if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }
+        }
+        if !backups, item.isLive, attempt > 2 {
+            // This copy is down. The next one may not be.
+            tried.insert(item.id)
+            if let next = app.versions(of: item).first(where: { !tried.contains($0.id) }) { swap(to: next); return }
         }
         guard attempt <= Reconnect.maxAttempts else {
             vlc.stop()
