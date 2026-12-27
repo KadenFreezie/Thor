@@ -167,7 +167,10 @@ private struct TileStyle: ButtonStyle {
 /// A sport's leagues, each with a switch. In the second column, or in the panel on the right.
 struct LeagueList: View {
     let sport: String
+    /// In the panel the highlight has to come along from the page behind it.
+    var grabs = false
     @Environment(SportsModel.self) private var sports
+    @FocusState private var at: String?
 
     var body: some View {
         let choices = sports.choices
@@ -196,6 +199,7 @@ struct LeagueList: View {
                         }
                     }
                     .buttonStyle(SlimStyle(selected: false, height: 80))
+                    .focused($at, equals: league.path)
                     .accessibilityLabel("\(league.name), \(shows ? "on" : "off")")
                 }
             }
@@ -203,6 +207,13 @@ struct LeagueList: View {
             .padding(.vertical, 38)
         }
         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+        .task {
+            guard grabs else { return }
+            for wait in [60, 250] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                if at == nil { at = leagues.first?.path }
+            }
+        }
     }
 }
 
