@@ -37,9 +37,10 @@ private struct FaceLabel: View {
     @Environment(\.rainbow) private var rainbow
 
     var body: some View {
+        let thick = Theme.filled(focused) && !rainbow
         VStack(spacing: 26) {
             Face(profile: profile, size: 210)
-                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(focused && !rainbow ? Theme.accent : Theme.hairline, lineWidth: focused && !rainbow ? 6 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(thick ? Theme.accent : Theme.hairline, lineWidth: thick ? 6 : 1))
                 .rainbow(focused, Circle())
                 .scaleEffect(focused ? 1.1 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 28, y: 18)

@@ -264,6 +264,7 @@ struct SettingsView: View {
         PanelHeading(text: "Look")
         PanelRow(title: "Accent color", note: "The highlight and the timeline", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
             .focused($focus, equals: .accent)
+        toggle("Accent outline", note: "A thin line around whatever is selected, instead of filling it", \.accentOutline)
         toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: "The name, when Thor starts", \.intro)

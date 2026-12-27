@@ -6,8 +6,11 @@ final class Tint {
     static let shared = Tint()
     private(set) var color = Color.white
     private(set) var words = Color.black
+    /// A line around the highlight instead of a fill.
+    private(set) var outline = false
 
-    func use(_ name: String) {
+    func use(_ name: String, outline: Bool) {
+        self.outline = outline
         let accent = Accent.named(name)
         color = accent.color
         words = accent.darkWords ? .black : .white
@@ -24,6 +27,9 @@ enum Theme {
     /// Read while drawing, so everything on screen follows when it changes.
     static var accent: Color { Tint.shared.color }
     static var onAccent: Color { Tint.shared.words }
+    static var outline: Bool { Tint.shared.outline }
+    /// Whether the highlight fills what it is on. With the accent as an outline, things keep their resting look.
+    static func filled(_ focused: Bool) -> Bool { focused && !outline }
     static let glowWarm = Color(red: 85 / 255, green: 74 / 255, blue: 61 / 255)
     static let glowCool = Color(red: 46 / 255, green: 52 / 255, blue: 48 / 255)
     static let secondary = Color.white.opacity(0.65)
@@ -91,10 +97,10 @@ struct PillStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 29, weight: .semibold))
                 .lineLimit(1)
-                .foregroundStyle(focused ? Theme.onAccent : Color.white)
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 38)
                 .frame(height: 74)
-                .background(focused ? Theme.accent : Color.clear, in: Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
                 .glassEffect(glass, in: Capsule())
                 .rainbow(focused, Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
@@ -104,7 +110,7 @@ struct PillStyle: ButtonStyle {
         }
 
         private var glass: Glass {
-            if focused { return .identity }
+            if Theme.filled(focused) { return .identity }
             return primary ? .regular.tint(Color.white.opacity(0.24)) : .regular
         }
     }
@@ -121,10 +127,10 @@ struct LinkStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: 25, weight: .semibold))
-                .foregroundStyle(focused ? Theme.onAccent : Color.white)
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 24)
                 .frame(height: 50)
-                .background(focused ? Theme.accent : Color.clear, in: Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
                 .rainbow(focused, Capsule())
                 .animation(Theme.spring, value: focused)
         }
@@ -251,9 +257,10 @@ struct CardFrame: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+        let thick = Theme.filled(focused) && !rainbow
         content
             .clipShape(shape)
-            .overlay(shape.strokeBorder(focused && !rainbow ? Theme.accent : Theme.hairline, lineWidth: focused && !rainbow ? 4 : 1))
+            .overlay(shape.strokeBorder(thick ? Theme.accent : Theme.hairline, lineWidth: thick ? 4 : 1))
             .rainbow(focused, shape)
             .shadow(color: .black.opacity(focused ? 0.6 : 0.25), radius: focused ? 34 : 10, y: focused ? 22 : 6)
     }
@@ -275,11 +282,11 @@ struct RowStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .environment(\.cardFocused, focused)
-                .foregroundStyle(focused ? Theme.onAccent : Color.white)
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, radius > 30 ? 34 : 22)
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                .background(focused ? Theme.accent : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
+                .background(Theme.filled(focused) ? Theme.accent : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
                 .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.985 : focused ? 1.025 : 1)
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)

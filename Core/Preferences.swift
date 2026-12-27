@@ -73,6 +73,8 @@ struct Preferences: Codable, Equatable {
     var rainbow = false
     /// The name of the accent colour.
     var accent = "White"
+    /// The accent as a thin line around the highlight, instead of filling it.
+    var accentOutline = false
     /// The launch animation, at every start.
     var intro = true
     var format = StreamFormat.automatic
@@ -126,6 +128,7 @@ struct Preferences: Codable, Equatable {
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         rainbow = (try? c.decode(Bool.self, forKey: .rainbow)) ?? false
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
+        accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal

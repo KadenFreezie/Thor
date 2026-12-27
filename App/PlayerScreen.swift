@@ -617,10 +617,10 @@ struct RoundStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Theme.onAccent : Color.white)
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .frame(width: 78, height: 78)
-                .background(focused ? Theme.accent : Color.white.opacity(0.10), in: Circle())
-                .glassEffect(focused ? .identity : .regular, in: Circle())
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(0.10), in: Circle())
+                .glassEffect(Theme.filled(focused) ? .identity : .regular, in: Circle())
                 .rainbow(focused, Circle())
                 .scaleEffect(configuration.isPressed ? 0.95 : focused ? 1.12 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 18, y: 10)

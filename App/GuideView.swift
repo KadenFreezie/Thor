@@ -563,17 +563,17 @@ private struct CellStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             configuration.label
-                .foregroundStyle(focused ? Theme.onAccent : Color.white)
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .background {
-                    if live && !focused {
+                    if live && !Theme.filled(focused) {
                         GeometryReader { box in
                             Rectangle().fill(Color.white.opacity(0.13)).frame(width: box.size.width * elapsed)
                         }
                     }
                 }
-                .background(focused ? Theme.accent : Color.white.opacity(live ? 0.06 : 0.05))
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(live ? 0.06 : 0.05))
                 .clipShape(shape)
-                .glassEffect(live && !focused ? .regular : .identity, in: shape)
+                .glassEffect(live && !Theme.filled(focused) ? .regular : .identity, in: shape)
                 .rainbow(focused, shape)
                 .zIndex(focused ? 1 : 0)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
