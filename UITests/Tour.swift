@@ -45,7 +45,7 @@ final class Tour: XCTestCase {
 
     @MainActor func test3Sports() {
         open("sports")
-        press(.right)
+        press(.right, .up)
         shoot("sports")
         press(.down, .down, .left)
         shoot("x-sports-left")
@@ -73,6 +73,7 @@ final class Tour: XCTestCase {
         press(.select)
         pause(1)
         shoot("leagues-panel")
+        XCTAssertTrue(app.buttons["Rugby World Cup, off"].hasFocus, "The panel has the highlight")
         press(.menu)
         shoot("x-tiles-back")
     }
@@ -92,7 +93,8 @@ final class Tour: XCTestCase {
         remote.press(.home)
         pause(4)
         app.activate()
-        pause(1.2)
+        _ = app.wait(for: .runningForeground, timeout: 5)
+        pause(0.8)
         shoot("x-launch-again")
         pause(8)
         shoot("x-launch-after")
