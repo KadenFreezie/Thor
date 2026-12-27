@@ -390,7 +390,7 @@ struct SettingsView: View {
                      value: "\(model.homeRowCount)") {}
             PanelRow(title: "Last asked for", note: seen.map { "The home screen \($0.text)" } ?? "The home screen hasn't started Thor's extension yet",
                      value: seen.map { $0.at.formatted(date: .omitted, time: .shortened) } ?? "Never") {}
-            Text("Move Thor to the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", the signing certificate doesn't let the extension run.")
+            Text(HomeRowStore.obstacle() ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
                 .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
         }
     }
