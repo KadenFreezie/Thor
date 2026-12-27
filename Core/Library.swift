@@ -265,6 +265,8 @@ struct Library: Codable, Equatable {
         recentChannels = Array(([channel] + recentChannels).prefix(20))
     }
 
+    mutating func unwatched(channel: Playable) { recentChannels.removeAll { $0.id == channel.id } }
+
     /// Keeps a resume point between the first minute and the last 5%; otherwise clears it.
     mutating func progress(_ item: Playable, seconds: Int, duration: Int) {
         guard !item.isLive, duration > 0 else { return }

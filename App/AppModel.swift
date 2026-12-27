@@ -182,7 +182,7 @@ final class AppModel {
     /// Copies of each channel by its ID: from the lists that were opened, then from every channel there is.
     @ObservationIgnored private var copies: [String: [Playable]] = [:]
     @ObservationIgnored private var allCopies: (version: String, byID: [String: [Playable]])?
-    @ObservationIgnored private var copyTask: (version: String, task: Task<[String: [Playable]], Never>)?
+    @ObservationIgnored private var copyTask: (version: String, task: Task<[String: [Playable]]?, Never>)?
     /// Channels whose own listing could not be fetched, and when.
     @ObservationIgnored private var guideMissed: [String: Date] = [:]
     private(set) var copyRound = 0
@@ -579,11 +579,12 @@ final class AppModel {
         guard preferences.fold else { return }
         let version = "\(generation)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
         guard allCopies?.version != version else { return }
-        let task: Task<[String: [Playable]], Never>
+        let task: Task<[String: [Playable]]?, Never>
         if let running = copyTask, running.version == version { task = running.task } else {
             // Noted before the list is there, so that whoever asks meanwhile waits for this one.
             task = Task {
                 let all = (try? await self.channels(nil)) ?? [], splits = self.library.splits
+                guard !all.isEmpty else { return nil }
                 return await Task.detached(priority: .utility) {
                     var byID: [String: [Playable]] = [:]
                     for entry in ChannelFold.fold(all, splits: splits) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
@@ -592,9 +593,10 @@ final class AppModel {
             }
             copyTask = (version, task)
         }
-        let found = await task.value
+        let answer = await task.value
         if copyTask?.version == version { copyTask = nil }
-        guard !found.isEmpty, allCopies?.version != version else { return }
+        // A playlist without any copies is an answer too, and needn't be gone through again. Only no channels at all is none.
+        guard let found = answer, allCopies?.version != version else { return }
         allCopies = (version, found)
         copyRound += 1
     }
@@ -1168,6 +1170,7 @@ final class AppModel {
         }
     }
     func watched(_ channel: Playable) { change { $0.watched(channel: channel) } }
+    func unwatched(_ channel: Playable) { change { $0.unwatched(channel: channel) } }
     func forget(_ item: Playable) { change { $0.forget(item) } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {
         change { $0.progress(item, seconds: seconds, duration: duration) }

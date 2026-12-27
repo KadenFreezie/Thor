@@ -302,6 +302,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual((1...6).map(Reconnect.delay), [1, 2, 4, 8, 8, 8])
     }
 
+    func testADeadChannelLeavesTheRecentOnes() {
+        func channel(_ id: Int) -> Playable { Playable(kind: .live, streamID: id, title: "C\(id)", fileExtension: "ts") }
+        var lib = Library()
+        for id in 1...3 { lib.watched(channel: channel(id)) }
+        lib.unwatched(channel: channel(3))
+        XCTAssertEqual(lib.recentChannels.map(\.streamID), [2, 1])
+        lib.unwatched(channel: channel(9))
+        XCTAssertEqual(lib.recentChannels.count, 2)
+    }
+
     func testArtGlow() {
         func picture(_ colour: (Int, Int) -> (UInt8, UInt8, UInt8)) -> [UInt8] {
             (0..<256).flatMap { i -> [UInt8] in let c = colour(i % 16, i / 16); return [c.0, c.1, c.2, 255] }
