@@ -25,6 +25,8 @@ final class GuidePreview {
     @ObservationIgnored private var local: LocalStream?
     @ObservationIgnored private var place = LivePlace()
     @ObservationIgnored private var log = BigPlays()
+    /// How often the channel on show was asked for again.
+    @ObservationIgnored private var tries = 0
 
     init() {
         let view = Self.stage()
@@ -52,6 +54,7 @@ final class GuidePreview {
         let found = app.collect(entry, copies: true)
         stop(app, keep: app.hasRoom(entry))
         channel = entry.id
+        tries = 0
         item = found?.item ?? entry
         if Demo.isOn { quality = "1080p"; return }
         let sound = app.preferences.previewSound
@@ -147,6 +150,15 @@ final class GuidePreview {
             case .failed:
                 self.recorder = nil
                 recorder.stop()
+                // Where a plan allows one stream, the provider can still be busy ending the last one.
+                guard self.tries < 2 else { return }
+                self.tries += 1
+                self.place = LivePlace()
+                self.log = BigPlays()
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let url = app.streamURL(item, attempt: 0), let again = LiveRecorder(url) else { return }
+                self.recorder = again
+                self.listen(to: again, app)
             default:
                 let buffer = recorder.buffer, lead = Double(app.preferences.buffer.milliseconds) / 1000 + 1
                 let live = self.place.atLive, from = self.place.watched == 0 ? 0 : live ? buffer.status.end - lead : self.place.position

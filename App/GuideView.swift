@@ -8,6 +8,10 @@ struct GuideView: View {
     @State private var schedule: [String: [Programme]] = [:]
     @State private var loading = true
     @State private var error: String?
+    /// The channels of this group couldn't be had.
+    @State private var missing = false
+    /// Counts the times everything was loaded anew, so that each row asks for its programmes again.
+    @State private var round = 0
     @State private var shown: Playable?
     @State private var cell: GuideCell?
     @State private var tone = Theme.glowCool
@@ -312,10 +316,18 @@ struct GuideView: View {
             if loading {
                 HammerWait().padding(.top, 200)
             } else if channels.isEmpty {
-                Text(groupID == AppModel.favoritesGroup.id ? "Hold the click on a channel to add it here" : "No channels in this group").font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
+                Text(nothing).font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
             }
             ruler(from: from, now: now)
         }
+    }
+
+    /// Why there are no channels to see.
+    private var nothing: String {
+        if missing { return "The channels didn't load. Trying again shortly." }
+        if groupID == AppModel.favoritesGroup.id { return "Hold the click on a channel to add it here" }
+        guard groups.isEmpty else { return "No channels in this group" }
+        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles, Phone Setup and Backup" : "Every group is hidden. Settings > Groups and Channels"
     }
 
     /// Rows pass beneath this strip, so its glass has something to bend.
@@ -402,7 +414,7 @@ struct GuideView: View {
             }
             .frame(width: timeWidth, alignment: .leading)
         }
-        .task(id: model.guideVersion) {
+        .task(id: "\(model.guideVersion)|\(round)") {
             // Rows flying past during a fast scroll are gone before this ends, and ask for nothing.
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
@@ -486,7 +498,8 @@ struct GuideView: View {
     private var groupID: String? { model.category[.live] ?? groups.first?.id }
 
     private var groupName: String {
-        groups.first { $0.id == groupID }?.name ?? "Channels"
+        // The first favorite makes a group that wasn't there when these were loaded.
+        groups.first { $0.id == groupID }?.name ?? (groupID == AppModel.favoritesGroup.id ? AppModel.favoritesGroup.name : "Channels")
     }
 
     private func start() async {
@@ -494,16 +507,34 @@ struct GuideView: View {
         do {
             groups = try await model.groups(.live)
             schedule = [:]
+            round += 1
+            guard groupID != nil else {
+                channels = []
+                shown = nil
+                cell = nil
+                missing = false
+                loading = false
+                return
+            }
             await loadChannels()
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 
     private func loadChannels() async {
-        guard let group = groupID else { loading = groups.isEmpty && error == nil; return }
+        guard let group = groupID else { return }
         loading = true
+        missing = false
         channels = []
-        let list = (try? await model.channels(group)) ?? []
+        let list: [Playable]
+        do { list = try await model.channels(group) } catch {
+            guard !Task.isCancelled, group == groupID else { return }
+            missing = true
+            loading = false
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled, group == groupID, missing { await loadChannels() }
+            return
+        }
         guard !Task.isCancelled else { return }
         channels = list
         ahead = 0
