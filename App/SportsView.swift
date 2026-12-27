@@ -83,7 +83,7 @@ struct SportsView: View {
             }
             .padding(48)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassPanel()
+            .solidPanel()
             .padding(.leading, inset)
             .padding(.trailing, Theme.edge)
             .focusSection()
@@ -238,7 +238,7 @@ struct GameStatus: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(short ? Color.white.opacity(0.12) : Color.black.opacity(0.42), in: Capsule())
+        .background(Color.white.opacity(0.12), in: Capsule())
     }
 
     private var text: String {
@@ -375,7 +375,7 @@ struct Matchup: View {
 
     private func club(_ side: Side?) -> some View {
         VStack(spacing: 12) {
-            Text(side?.team.short ?? "TBD").font(.system(size: size, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+            Text(side?.team.headline ?? "TBD").font(.system(size: size, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
             Capsule().fill((side?.team).line).overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1)).frame(width: size * 3.6, height: 12)
             if let rest = side?.team.rest { Text(rest).font(.system(size: 32, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 6) }
             if let record = side?.record { Text(record).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
@@ -416,7 +416,7 @@ struct FeaturedGame: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity)
-        .glassPanel(radius: 46)
+        .solidPanel(radius: 46)
         .focusSection()
         .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
             matches = await model.channels(for: game)
@@ -478,7 +478,7 @@ struct LeagueTable: View {
                         }
                     }
                     .padding(22)
-                    .glassPanel(radius: 34)
+                    .solidPanel(radius: 34)
                     .focusSection()
                 }
                 Text("Click a team to follow it.").font(.system(size: 23)).foregroundStyle(Theme.faint)

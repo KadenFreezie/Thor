@@ -337,6 +337,12 @@ extension View {
 
     func cardFrame() -> some View { modifier(CardFrame()) }
 
+    /// Glass mirrors what is right above it in its edge: a page's title looks like half a line of text there. This doesn't.
+    func solidPanel(radius: CGFloat = Theme.panelRadius) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Color(white: 0.086), in: shape).overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).allowsHitTesting(false))
+    }
+
     func glassPanel(radius: CGFloat = Theme.panelRadius) -> some View {
         glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }

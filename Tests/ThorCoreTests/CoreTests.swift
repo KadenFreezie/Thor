@@ -241,6 +241,8 @@ final class CoreTests: XCTestCase {
 
     func testTheRestOfAName() {
         func rest(_ name: String, _ short: String) -> String? { Team(league: "x", teamID: "1", name: name, short: short).rest }
+        let norfolk = Team(league: "x", teamID: "1", name: "Norfolk State Spartans", short: "Norfolk St", others: ["Norfolk State", "Spartans", "Norfolk St"])
+        XCTAssertEqual([norfolk.headline, norfolk.rest], ["Norfolk State", "Spartans"])
         XCTAssertEqual(rest("Tennessee Volunteers", "Tennessee"), "Volunteers")
         XCTAssertEqual(rest("Cincinnati Bengals", "Bengals"), "Cincinnati")
         XCTAssertEqual(rest("Norfolk State Spartans", "Norfolk St"), "Norfolk State Spartans")

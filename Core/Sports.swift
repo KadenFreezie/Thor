@@ -236,8 +236,15 @@ struct Team: Codable, Hashable, Identifiable {
         color = c.string("color")?.replacingOccurrences(of: "#", with: "")
     }
 
-    /// What its full name adds to the short one: "Volunteers" for Tennessee, "Cincinnati" for the Bengals.
+    /// Its short name in large letters. There is room for "Norfolk State" instead of "Norfolk St".
+    var headline: String {
+        if name.hasPrefix(short + " ") || name.hasSuffix(" " + short) { return short }
+        return others.filter { name.hasPrefix($0 + " ") }.max { $0.count < $1.count } ?? short
+    }
+
+    /// What its full name adds to that: "Volunteers" for Tennessee, "Cincinnati" for the Bengals.
     var rest: String? {
+        let short = headline
         if name == short { return nil }
         if name.hasPrefix(short + " ") { return String(name.dropFirst(short.count + 1)) }
         if name.hasSuffix(" " + short) { return String(name.dropLast(short.count + 1)) }
