@@ -1,0 +1,38 @@
+name: Stable
+
+# Merging dev into stable gives its newest dev version to everyone. Nothing is built again: it is the same file.
+on:
+  push:
+    branches: [stable]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Make the newest dev version the stable one
+        run: |
+          set -euo pipefail
+          tag=$(git tag --merged HEAD --list 'v*' --sort=-v:refname | head -1)
+          # What is in the app has to be what was built.
+          if ! git diff --quiet "$tag" HEAD -- App Core HomeRow Shared Resources Licenses Engine Packages project.yml Podfile tools/engine.sh tools/vlc-lgpl.py placeholder.entitlements placeholder-homerow.entitlements; then
+            echo "::error::stable has changes that $tag doesn't. Wait for the build on dev, then run this again."
+            exit 1
+          fi
+          if [ "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = false ]; then echo "$tag is the stable version already"; exit 0; fi
+          last=$(gh release list --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          tools/release-notes.sh "$last" "$tag" 60 > notes.txt
+          gh release edit "$tag" --prerelease=false --latest --title "Thor ${tag#v}" --notes-file notes.txt

@@ -1,0 +1,52 @@
+Thor
+Copyright (c) 2026 Kaden Ward
+
+Thor uses the software below. Each part stays under its own license, and the full texts are in this folder.
+
+
+VLCKit 3.7.4, with VLC 3.0.24 inside
+  Copyright (c) VideoLAN and the VLC authors. GNU LGPL 2.1 or later: LGPL-2.1.txt.
+  A separate framework, as VideoLAN publishes it, with one change made for Thor on 2026-12-27: the four
+  functions of libzvbi's packet-830.c, which is under the GPL 2, are replaced. See tools/vlc-lgpl.py.
+  VLC brings libraries of its own: VLCKit-libraries.txt.
+  https://code.videolan.org/videolan/VLCKit
+
+AetherEngine 7.87.0
+  Copyright (c) 2026 Vincent Herbst. GNU LGPL 3 with an app store exception: AetherEngine.txt.
+  The LGPL 3 adds to the GPL 3, which is why that text is here too: GPL-3.0.txt.
+  Changed for Thor on 2026-12-27, as described in Packages/AetherEngine/CHANGES.md.
+  Its picture scaling is by Michael Connelly, after libplacebo by Niklas Haas and others (LGPL 2.1 or later).
+  Its line art networks are Anime4K, Copyright (c) 2019-2021 bloc97. MIT: Anime4K.MIT.txt.
+  https://github.com/superuser404notfound/AetherEngine
+
+FFmpeg n9.1, built by FFmpegBuild 4.4.0
+  Copyright (c) the FFmpeg developers. GNU LGPL 2.1 or later: LGPL-2.1.txt.
+  Changed by the patches in FFmpegBuild. Built without its GPL and version 3 parts.
+  https://ffmpeg.org and https://github.com/superuser404notfound/FFmpegBuild
+
+libzvbi 0.2.46, built by FFmpegBuild 4.4.0
+  Copyright (c) Michael H. Schimek and others. GNU LGPL 2 or later, used under 2.1: LGPL-2.1.txt.
+  Changed by FFmpegBuild, which takes out its GPL files. ure.c is MIT: libzvbi-ure.MIT.txt.
+  https://github.com/zapping-vbi/zvbi
+
+dav1d 1.5.5
+  Copyright (c) 2018-2026 VideoLAN and dav1d authors. BSD 2-Clause: dav1d.BSD-2-Clause.txt.
+
+libdovi
+  Copyright (c) quietvoid and contributors. MIT: libdovi.MIT.txt.
+
+zimg 3.0.6
+  By Sekrit-Twc. WTFPL: zimg.WTFPL.txt.
+
+
+Source code
+
+The source of VLCKit, VLC, the libraries inside VLCKit, FFmpeg and libzvbi, at the versions used here, can be
+downloaded where Thor itself is: https://github.com/KadenFreezie/Thor/releases, under "Source of the libraries
+in Thor". The source of AetherEngine with its changes, and everything needed to build Thor with other versions
+of these libraries, is in https://github.com/KadenFreezie/Thor.
+
+You may change these libraries, use your own versions of them in Thor, and reverse engineer Thor to find
+mistakes in such changes.
+
+These libraries come without any warranty. Their licenses say so in full.

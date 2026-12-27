@@ -1,12 +1,14 @@
 name: Build
 
+# Builds every push to dev, and publishes it as a dev version: a pre-release on GitHub.
+# Merging dev into stable makes the newest of those the version for everyone, see stable.yml.
 on:
   push:
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a release when it's done. Off only checks that everything compiles.
+        description: Publish a dev version when it's done. Off only checks that everything compiles.
         type: boolean
         default: true
 
@@ -22,7 +24,7 @@ env:
   VERSION: 4.0.${{ github.run_number }}
 
 jobs:
-  # Beside the build rather than before it, so it holds nothing up.
+  # Beside the build rather than before it, so it holds nothing up. Nothing is published unless both pass.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -35,15 +37,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # The release notes are made from the commits since the last one.
       - name: Get ready
         id: tools
         run: |
           brew install xcodegen
           echo "xcode=$(xcodebuild -version | tr -s ' \n' '-')" >> "$GITHUB_OUTPUT"
       # The engine is most of the work and hardly ever changes. Compiled once, it is used again until it does.
-      # What a build on main saves, builds everywhere can use. What another branch saves stays with that branch.
+      # What a build on dev saves, later builds on dev can use.
       - name: Look for the compiled engine
         id: engine
         uses: actions/cache/restore@v4
@@ -72,7 +72,7 @@ jobs:
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO | tee build/device.log | grep -E 'error:|warning: .*App/|BUILD' 
       - name: Publish the errors
-        if: failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+        if: failure() && github.ref == 'refs/heads/dev' && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -83,6 +83,9 @@ jobs:
         run: |
           app=build/device/Build/Products/Release-appletvos/Thor.app
           chmod -R u+w "$app"
+          python3 tools/vlc-lgpl.py "$app/Frameworks/TVVLCKit.framework/TVVLCKit"
+          # The licenses ask for their texts to come along.
+          for text in Licenses/*.txt; do [ -s "$app/$text" ] || { echo "error: $text is missing in the app"; exit 1; }; done
           # Placeholder signatures: the sideloading tool replaces them with yours.
           find "$app/Frameworks" -name '*.framework' -maxdepth 1 -exec codesign --force --sign - --timestamp=none {} \; 2>/dev/null || true
           codesign --force --sign - --timestamp=none --entitlements placeholder-homerow.entitlements "$app/PlugIns/HomeRow.appex"
@@ -97,13 +100,23 @@ jobs:
         with:
           name: Thor-ipa
           path: Thor.ipa
-      - name: Publish a release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+
+  release:
+    needs: [tests, ipa]
+    if: github.ref == 'refs/heads/dev' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The release notes are made from the commits since the last one.
+      - uses: actions/download-artifact@v4
+        with:
+          name: Thor-ipa
+      - name: Publish a dev version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=$(git tag --list 'v*' --sort=-v:refname | head -1)
-          since=$([ -n "$last" ] && git log -1 --format=%ct "$last" || echo 0)
-          # Thor shows these lines in Settings > What's New. Commits that start with "Internal" stay out of them.
-          git log --no-merges --format='%ct - %s' HEAD | awk -v s="$since" '$1 > s' | cut -d' ' -f2- | grep -v '^- Internal' | head -30 > notes.txt || true
-          gh release create "v$VERSION" Thor.ipa --title "Thor $VERSION" --target "$GITHUB_SHA" --notes-file notes.txt
+          tools/release-notes.sh "$last" "$GITHUB_SHA" > notes.txt
+          gh release create "v$VERSION" Thor.ipa --prerelease --title "Thor $VERSION (dev)" --target "$GITHUB_SHA" --notes-file notes.txt

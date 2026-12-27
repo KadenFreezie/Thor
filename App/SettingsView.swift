@@ -19,7 +19,7 @@ struct SettingsView: View {
         case playback, player, scores, guide, reminders
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
-        case home, playlist, storage, news, log, about
+        case home, playlist, storage, news, log, about, licenses
 
         var name: String {
             switch self {
@@ -43,6 +43,7 @@ struct SettingsView: View {
             case .news: return "What's New"
             case .log: return "Test Log"
             case .about: return "About"
+            case .licenses: return "Licenses"
             }
         }
 
@@ -66,11 +67,12 @@ struct SettingsView: View {
             case .news: return "gift.fill"
             case .log: return "stethoscope"
             case .about: return "info"
+            case .licenses: return "doc.text"
             }
         }
 
         /// Where Back leads.
-        var parent: Section? { self == .movies || self == .series ? .titles : self == .accent ? .look : nil }
+        var parent: Section? { self == .movies || self == .series ? .titles : self == .accent ? .look : self == .licenses ? .about : nil }
     }
 
     var body: some View {
@@ -188,6 +190,7 @@ struct SettingsView: View {
                     case .news: NewVersionRows()
                     case .log: TestLogRows()
                     case .about: about
+                    case .licenses: LicenseRows()
                     default: top
                     }
                 }
@@ -460,6 +463,7 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores", value: "ESPN") {}
+        link(.licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
             PanelRow(title: crash.step, note: crash.off.map { "Switched off: \($0.name)" },

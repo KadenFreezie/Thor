@@ -132,6 +132,7 @@ final class PhoneSetup {
         case ("GET", "log"):
             note = "Log sent to your phone"
             return WebReply(type: "text/html; charset=utf-8", body: Data(TestLog.page(TestLog.shared.lines).utf8))
+        case ("GET", "licenses"): return WebReply(type: "text/html; charset=utf-8", body: Data(Licenses.page().utf8))
         case ("GET", "state"): return .json(await state(model))
         case ("GET", "photo"):
             guard let id = parts.dropFirst(2).first, let photo = model.household.profiles.first(where: { $0.id == id })?.photo else { return .problem("No photo.", code: 404) }
