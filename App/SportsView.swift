@@ -283,7 +283,8 @@ struct GameCard: View {
     @Environment(SportsModel.self) private var sports
     @Environment(AppModel.self) private var model
     @Environment(\.cardFocused) private var focused
-    @State private var channel: String?
+    @State private var matches: [ChannelMatch] = []
+    @State private var searched = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -302,23 +303,25 @@ struct GameCard: View {
                 line(game.home).padding(.top, 8)
             }
             Spacer(minLength: 10)
+            let place = WhereToWatch.of(game, matches: matches, searched: searched)
             HStack(spacing: 9) {
-                if channel != nil { Image(systemName: "tv.fill").font(.system(size: 17)) }
-                Text(channel ?? game.networks.first.map(GameFinder.fullName) ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                if place?.have == true { Image(systemName: "tv.fill").font(.system(size: 17)) }
+                Text(place?.text ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(.white.opacity(channel == nil ? 0.55 : 0.9))
+            .foregroundStyle(.white.opacity(place?.have == true ? 0.9 : 0.6))
         }
         .padding(22)
         .frame(width: 420, height: 262)
         .background(LinearGradient(colors: [(game.away?.team).tone, (game.home?.team).tone], startPoint: .topLeading, endPoint: .bottomTrailing))
         .overlay(LinearGradient(colors: [.white.opacity(focused ? 0.20 : 0.10), .clear], startPoint: .top, endPoint: .center).allowsHitTesting(false))
         .cardFrame()
-        .task(id: "\(game.id)|\(model.guideVersion)") {
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
             guard game.state != .final else { return }
             // Only look for channels once the card has stayed on screen for a moment.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            channel = await model.channels(for: game).first { $0.certainty == .showing }?.channel.title
+            matches = await model.channels(for: game)
+            searched = model.knowsChannels
         }
     }
 
@@ -401,10 +404,14 @@ struct FeaturedGame: View {
     let game: Game
     @Environment(AppModel.self) private var model
     @State private var matches: [ChannelMatch] = []
+    @State private var searched = false
 
     var body: some View {
         VStack(spacing: 30) {
             Matchup(game: game)
+            if matches.isEmpty, let place = WhereToWatch.of(game, matches: [], searched: searched) {
+                Text(place.text).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            }
             HStack(spacing: 20) {
                 if let best = matches.first {
                     WatchButton(game: game, matches: matches, best: best)
@@ -416,7 +423,10 @@ struct FeaturedGame: View {
         .frame(maxWidth: .infinity)
         .glassPanel(radius: 46)
         .focusSection()
-        .task(id: "\(game.id)|\(model.guideVersion)") { matches = await model.channels(for: game) }
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
+            matches = await model.channels(for: game)
+            searched = model.knowsChannels
+        }
     }
 }
 
@@ -428,7 +438,8 @@ struct WatchButton: View {
 
     var body: some View {
         Button { model.watch(matches, from: best) } label: {
-            Label(best.certainty == .showing ? "Watch on \(best.channel.title)" : "Try \(best.channel.title)", systemImage: "play.fill")
+            let name = GameFinder.short(best.channel.title)
+            Label(best.certainty == .showing ? "Watch on \(name)" : "Try \(name)", systemImage: "play.fill")
         }
         .buttonStyle(PillStyle(primary: true))
     }

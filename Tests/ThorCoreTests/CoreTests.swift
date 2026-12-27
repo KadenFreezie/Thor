@@ -239,6 +239,38 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(found), ["US: FOX 5 New York", "ESPN FHD"])
     }
 
+    func testNetworkInTheList() {
+        let now = Date(timeIntervalSince1970: 1_798_400_000)
+        func game(_ networks: [String], days: Double = 4, _ state: Game.State = .upcoming) -> Game {
+            func side(_ name: String) -> Side { Side(team: Team(league: "football/nfl", teamID: name, name: name, short: name), score: nil, record: nil, rank: nil, winner: false, periods: []) }
+            return Game(league: League.all[0], eventID: "1", title: "", start: now.addingTimeInterval(days * 86400), state: state, status: "", away: side("Ravens"), home: side("Bengals"),
+                        networks: networks, venue: nil, note: nil)
+        }
+        func look(_ game: Game, _ names: String...) -> (first: String?, place: WhereToWatch?) {
+            let list = names.enumerated().map { Playable(kind: .live, streamID: $0.offset, title: $0.element, fileExtension: "ts") }
+            let found = GameFinder(channels: list, guide: nil).channels(for: game)
+            return (found.first?.channel.title, WhereToWatch.of(game, matches: found, searched: true, now: now))
+        }
+        // The guide doesn't reach that far yet, but the network is in the list, whatever it is called there.
+        for name in ["US: ESPN HD", "USA ESPN FHD", "ESPN (US)", "US | ESPN ᴴᴰ"] {
+            XCTAssertEqual(look(game(["ESPN"]), "ESPN2", "US: ESPN News", name).first, name)
+            XCTAssertEqual(look(game(["ESPN"]), name).place, WhereToWatch(text: "ESPN", have: true))
+        }
+        XCTAssertEqual(look(game(["ESPN"]), "AU: ESPN 4K", "US: ESPN HD").first, "US: ESPN HD")
+        XCTAssertEqual(look(game(["Prime Video"]), "US: Amazon Prime Video 02").place, WhereToWatch(text: "Prime Video", have: true))
+        XCTAssertEqual(look(game(["Prime Video"]), "US: ESPN", "Prime Video Movies").place, WhereToWatch(text: "Prime Video · not in your playlist", have: false))
+        // ESPN+ is not ESPN.
+        XCTAssertNil(look(game(["ESPN+"]), "US: ESPN HD").first)
+        XCTAssertEqual(look(game([]), "US: ESPN HD").place, WhereToWatch(text: "No channel announced yet", have: false))
+        // One that names the game: behind the network days ahead, before it on the day.
+        let abroad = "CA (TSN+ 045) | NFL: Ravens vs Bengals"
+        XCTAssertEqual(look(game(["ESPN"]), abroad, "US: ESPN").place, WhereToWatch(text: "ESPN", have: true))
+        XCTAssertEqual(look(game(["ESPN"], days: 0.1), abroad, "US: ESPN").place, WhereToWatch(text: "TSN+ 045", have: true))
+        XCTAssertEqual(look(game([]), abroad).place, WhereToWatch(text: "TSN+ 045", have: true))
+        XCTAssertEqual(WhereToWatch.of(game(["ESPN"], days: -1, .final), matches: [], searched: true, now: now), WhereToWatch(text: "ESPN", have: false))
+        XCTAssertEqual(["US: ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"].map(GameFinder.short), ["ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"])
+    }
+
     func testNetworksInTheOrderOfATV() throws {
         func networks(_ parts: String) throws -> [String] {
             let event = #"{"events":[{"id":"1","date":"2026-12-27T20:30Z","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"1","displayName":"A"}},{"homeAway":"away","team":{"id":"2","displayName":"B"}}],"# + parts + "}]}]}"

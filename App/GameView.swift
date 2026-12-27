@@ -76,7 +76,8 @@ struct GameView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20).padding(.bottom, 10)
             if matches.isEmpty {
-                Text(searched ? "None of your channels lists this game." : "Looking through your channels…")
+                Text(!searched ? "Looking through your channels…" : opened.networks.isEmpty ? "No channel announced yet, and none of yours lists this game."
+                     : "It's on \(opened.networks.prefix(3).map(GameFinder.fullName).formatted(.list(type: .or))), which isn't in your playlist.")
                     .font(.system(size: 26))
                     .foregroundStyle(Theme.secondary)
                     .padding(20)
@@ -88,7 +89,7 @@ struct GameView: View {
                         Text(match.channel.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
-                        Text(match.certainty == .showing ? "Showing it" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
+                        Text(match.certainty == .showing ? "Showing it" : match.network != nil ? "Its network" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
                     }
                 }
                 .buttonStyle(RowStyle())

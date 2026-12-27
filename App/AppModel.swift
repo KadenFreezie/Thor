@@ -899,6 +899,9 @@ final class AppModel {
 
     // MARK: Sports
 
+    /// Whether there are channels to look through. Without, finding nothing means nothing.
+    var knowsChannels: Bool { finder != nil }
+
     /// The user's channels that carry a game, best first.
     func channels(for game: Game) async -> [ChannelMatch] {
         let version = "\(generation)|\(guideVersion)"
@@ -921,11 +924,13 @@ final class AppModel {
                 matchCache = [:]
             }
         }
-        if let hit = matchCache[game.id] { return hit }
+        // Its networks are often announced later.
+        let key = "\(game.id)|\(game.networks)"
+        if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
         let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
         let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
-        matchCache[game.id] = found
+        matchCache[key] = found
         return found
     }
 

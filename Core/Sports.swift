@@ -560,7 +560,31 @@ struct ChannelMatch: Identifiable, Hashable {
     enum Certainty: Int { case maybe, showing }
     let channel: Playable
     let certainty: Certainty
+    /// "ESPN", when it is one of those the game is announced for.
+    var network: String?
     var id: String { channel.id }
+}
+
+/// Where a game can be seen, in a few words for its card.
+struct WhereToWatch: Equatable {
+    let text: String
+    /// Whether it is in the user's own list.
+    let have: Bool
+
+    /// `searched` once the user's channels have been looked through.
+    static func of(_ game: Game, matches: [ChannelMatch], searched: Bool, now: Date = Date()) -> WhereToWatch? {
+        let sure = matches.filter { $0.certainty == .showing }, announced = game.networks.first.map(GameFinder.fullName)
+        if game.state != .final {
+            if let network = sure.lazy.compactMap(\.network).first { return WhereToWatch(text: network, have: true) }
+            let own = matches.lazy.compactMap(\.network).first, named = sure.first.map { GameFinder.short($0.channel.title) }
+            // Days ahead the guide has nothing yet, so the network says more than a channel from abroad that names the game.
+            let soon = game.start < now.addingTimeInterval(24 * 3600)
+            if let best = soon ? named ?? own : own ?? named { return WhereToWatch(text: best, have: true) }
+            if searched, let announced { return WhereToWatch(text: "\(announced) · not in your playlist", have: false) }
+            if searched, game.state == .upcoming { return WhereToWatch(text: "No channel announced yet", have: false) }
+        }
+        return announced.map { WhereToWatch(text: $0, have: false) }
+    }
 }
 
 /// Finds which channels carry a game: first those whose guide or name says so, then those of the listed networks.
@@ -574,6 +598,8 @@ struct GameFinder {
         /// The same without a leading "US:".
         let bare: [UInt8]
         let simple: String
+        /// Without its country and quality, wherever in the name those are.
+        let mark: ChannelFold.Mark?
     }
 
     private struct Listing {
@@ -605,7 +631,7 @@ struct GameFinder {
                 }
             }
             entries.append(Entry(channel: channel, words: Self.words(channel.title),
-                                 bare: Self.words(GuideFile.withoutRegion(channel.title)), simple: simple))
+                                 bare: Self.words(GuideFile.withoutRegion(channel.title)), simple: simple, mark: ChannelFold.Mark(channel)))
         }
 
         var owners: [[Int]] = [], listings: [Listing] = [], text: [UInt8] = []
@@ -642,7 +668,10 @@ struct GameFinder {
             }
         }
 
-        let networks = game.networks.flatMap(Self.aliases)
+        let networks = game.networks.map { (name: Self.fullName($0), aliases: Self.aliases($0)) }
+        func network(_ entry: Entry) -> String? {
+            networks.first { $0.aliases.contains { Self.carries(entry.simple, entry.mark?.name, entry.bare, $0) } }?.name
+        }
         let teams = game.sides.map { Self.words($0.team.name) }
         for (i, entry) in entries.enumerated() where found[i] == nil {
             let named = entry.words.withUnsafeBytes { bytes -> ChannelMatch.Certainty? in
@@ -651,23 +680,32 @@ struct GameFinder {
             }
             if let named {
                 found[i] = named
-            } else if networks.contains(where: { entry.simple == $0.simple || $0.broadcast && Self.isLocal(entry.bare, of: $0.words) }) {
+            } else if network(entry) != nil {
                 found[i] = .maybe
             }
         }
 
         // The guide may know only one copy of a channel. If that one is showing the game, so are the others.
-        let sure = found.filter { $0.value == .showing }.compactMap { ChannelFold.Mark(entries[$0.key].channel) }
+        let sure = found.filter { $0.value == .showing }.compactMap { entries[$0.key].mark }
         for (i, certainty) in found where certainty == .maybe {
-            guard let mark = ChannelFold.Mark(entries[i].channel) else { continue }
+            guard let mark = entries[i].mark else { continue }
             if sure.contains(where: { $0.name == mark.name && ($0.region == mark.region || $0.region == nil || mark.region == nil) }) { found[i] = .showing }
         }
 
         var ranks: [String: Int] = [:]
         for i in found.keys { let one = entries[i].channel; ranks[one.id] = ChannelFold.rank(one.title, lines: seen[one.id]) }
-        return found.map { ChannelMatch(channel: entries[$0.key].channel, certainty: $0.value) }
+        // Among those that may have it, first its own network, and that one's American channel before one from abroad.
+        var close: [String: Int] = [:]
+        let all = found.map { i, certainty -> ChannelMatch in
+            let entry = entries[i], name = network(entry)
+            if certainty == .maybe, name != nil { close[entry.channel.id] = ["us", nil].contains(entry.mark?.region) ? 2 : 1 }
+            return ChannelMatch(channel: entry.channel, certainty: certainty, network: name)
+        }
+        return all
             .sorted {
                 if $0.certainty != $1.certainty { return $0.certainty.rawValue > $1.certainty.rawValue }
+                let near = close[$0.id] ?? 0, far = close[$1.id] ?? 0
+                if near != far { return near > far }
                 let q = ranks[$0.id] ?? 0, r = ranks[$1.id] ?? 0
                 if q != r { return q > r }
                 let a = favourites.contains($0.id), b = favourites.contains($1.id)
@@ -686,14 +724,36 @@ struct GameFinder {
         if let first = named.first { return first }
 
         // Otherwise its network may have only one, as long as the guide doesn't say something else is on.
-        let simple = GuideFile.simplify(channel.title), bare = words(GuideFile.withoutRegion(channel.title))
+        let simple = GuideFile.simplify(channel.title), bare = words(GuideFile.withoutRegion(channel.title)), mark = ChannelFold.Mark(channel)?.name
         let carried = live.filter { game in
-            guard game.networks.flatMap(aliases).contains(where: { simple == $0.simple || $0.broadcast && isLocal(bare, of: $0.words) }) else { return false }
+            guard game.networks.flatMap(aliases).contains(where: { carries(simple, mark, bare, $0) }) else { return false }
             guard let programme else { return true }
             let sport = game.league.path.split(separator: "/").first.map(String.init) ?? ""
             return names(programme.title, Wanted(groups: [(game.league.words + [sport]).map(words)]))
         }
         return carried.count == 1 ? carried[0] : nil
+    }
+
+    /// Whether a channel is this network, going by its name.
+    private static func carries(_ simple: String, _ mark: String?, _ bare: [UInt8], _ network: Alias) -> Bool {
+        if simple == network.simple || mark == network.simple || simple == network.simple + "us" { return true }
+        if network.broadcast { return isLocal(bare, of: network.words) }
+        // "Prime Video 02": a service without a channel of its own gets a few numbered ones.
+        guard network.numbered, let mark, mark.hasPrefix(network.simple) else { return false }
+        let rest = mark.dropFirst(network.simple.count)
+        return rest.count <= 2 && rest.allSatisfy(\.isNumber)
+    }
+
+    /// "CA (TSN+ 045) | NCAA Men's Basketball: Vanderbilt vs Tennessee" is TSN+ 045, and "US: ESPN" is ESPN.
+    static func short(_ title: String) -> String {
+        guard let cut = title.firstIndex(where: { $0 == "|" || $0 == ":" }) else { return title }
+        let front = title[..<cut].trimmingCharacters(in: .whitespaces)
+        if front.hasSuffix(")"), let open = front.firstIndex(of: "("), front.distance(from: front.startIndex, to: open) <= 5 {
+            let inside = front[front.index(after: open)...].dropLast().trimmingCharacters(in: .whitespaces)
+            if !inside.isEmpty { return inside }
+        }
+        let rest = title[title.index(after: cut)...].trimmingCharacters(in: .whitespaces)
+        return front.count <= 3 && front.allSatisfy(\.isLetter) && !rest.isEmpty ? rest : title
     }
 
     /// "FOX 5 New York" is a FOX station; "FOX News" is another channel altogether.
@@ -782,8 +842,13 @@ struct GameFinder {
         "nfl net": ["NFL Network"], "nba tv": ["NBA TV"], "usa net": ["USA Network", "USA"], "fs1": ["FS1", "Fox Sports 1"],
         "fs2": ["FS2", "Fox Sports 2"], "cbssn": ["CBS Sports Network"], "nhl net": ["NHL Network"], "mlbn": ["MLB Network"],
         "btn": ["Big Ten Network", "BTN"], "secn": ["SEC Network"], "accn": ["ACC Network"], "espnu": ["ESPNU"],
-        "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video"],
-        "peacock": ["Peacock"], "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"], "tele": ["Telemundo"], "nbcsn": ["NBCSN", "NBC Sports Network"],
+        "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video", "Amazon Prime", "Prime Video Sports", "Thursday Night Football"],
+        "amazon prime video": ["Prime Video", "Amazon Prime Video", "Amazon Prime"], "amazon prime": ["Prime Video", "Amazon Prime Video", "Amazon Prime"],
+        "peacock": ["Peacock", "Peacock TV", "Peacock Sports"], "espn+": ["ESPN+", "ESPN Plus"], "espn unlmtd": ["ESPN Unlimited"],
+        "secn+": ["SEC Network+", "SEC Network Plus", "SECN+"], "sec network+": ["SEC Network+", "SEC Network Plus", "SECN+"], "accnx": ["ACC Network Extra", "ACCNX"],
+        "b1g+": ["B1G+", "Big Ten Plus", "Big Ten+"], "paramount+": ["Paramount+", "Paramount Plus"], "apple tv+": ["Apple TV+", "Apple TV"],
+        "nfl network": ["NFL Network", "NFL Net"], "big ten network": ["Big Ten Network", "BTN"], "sec network": ["SEC Network", "SECN"], "acc network": ["ACC Network", "ACCN"],
+        "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"], "tele": ["Telemundo"], "nbcsn": ["NBCSN", "NBC Sports Network"],
         "ion": ["ION", "ION Television"], "cw": ["The CW", "CW"], "the cw": ["The CW", "CW"], "cw network": ["The CW", "CW"], "the cw network": ["The CW", "CW"],
         "chsn": ["Chicago Sports Network", "CHSN"], "mnmt": ["Monumental Sports Network", "MNMT"], "marquee sports net": ["Marquee Sports Network", "Marquee"],
         "spectrum sports net": ["Spectrum SportsNet"], "yes": ["YES Network", "YES"], "sny": ["SNY", "SportsNet New York"], "msg": ["MSG", "MSG Network"],
@@ -794,10 +859,20 @@ struct GameFinder {
     /// "USA Net" is short for "USA Network".
     static func fullName(_ network: String) -> String { known[network.lowercased()]?.first ?? network }
 
-    /// All that a network may be called. `broadcast` ones have local stations: "FOX 5 New York".
-    private static func aliases(_ network: String) -> [(simple: String, words: String, broadcast: Bool)] {
+    private struct Alias {
+        let simple: String
+        let words: String
+        /// Has local stations: "FOX 5 New York".
+        let broadcast: Bool
+        let numbered: Bool
+    }
+
+    /// All that a network may be called.
+    private static func aliases(_ network: String) -> [Alias] {
         let locals: Set<String> = ["abc", "cbs", "nbc", "fox", "cw", "the cw", "telemundo", "univision", "ion"]
-        return (known[network.lowercased()] ?? [network]).map { (GuideFile.simplify($0), $0.lowercased(), locals.contains($0.lowercased())) }
+        return (known[network.lowercased()] ?? [network]).map {
+            Alias(simple: GuideFile.simplify($0), words: $0.lowercased(), broadcast: locals.contains($0.lowercased()), numbered: fullName(network) == "Prime Video")
+        }
     }
 }
 
