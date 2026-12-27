@@ -71,7 +71,7 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 ## Look, storage and updates
 
-**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, and a rainbow outline.
+**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, an option to outline the selection instead of filling it, and a rainbow outline.
 
 **Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
 

@@ -35,7 +35,9 @@ struct RootView: View {
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
             if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation { opening = false }.zIndex(1) }
         }
-        .onChange(of: model.preferences.accent, initial: true) { _, now in Tint.shared.use(now) }
+        .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
+            Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
+        }
         .onAppear { if !model.preferences.intro || !model.preferences.animations || still { opening = false } }
         .environment(\.moves, model.preferences.animations && !still)
         .environment(\.rainbow, model.preferences.rainbow)

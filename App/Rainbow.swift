@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// A thin line of slowly turning colour around whatever is highlighted. Off unless switched on in Settings.
+/// A thin line around whatever is highlighted: slowly turning colours, or one plain colour. Off unless switched on in Settings.
 private struct RainbowRing<S: InsettableShape>: View {
     let shape: S
+    /// Without one it is a rainbow.
+    let plain: Color?
     @Environment(\.moves) private var moves
     @State private var turned = false
 
@@ -14,12 +16,17 @@ private struct RainbowRing<S: InsettableShape>: View {
 
     var body: some View {
         ZStack {
-            wheel.mask(shape.inset(by: -5).stroke(lineWidth: 5)).blur(radius: 9).opacity(0.3)
-            wheel.mask(shape.inset(by: -5).stroke(lineWidth: 2.5))
+            if let plain {
+                shape.inset(by: -5).stroke(plain, lineWidth: 5).blur(radius: 9).opacity(0.3)
+                shape.inset(by: -5).stroke(plain, lineWidth: 2.5)
+            } else {
+                wheel.mask(shape.inset(by: -5).stroke(lineWidth: 5)).blur(radius: 9).opacity(0.3)
+                wheel.mask(shape.inset(by: -5).stroke(lineWidth: 2.5))
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { if moves { withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { turned = true } } }
+        .onAppear { if moves, plain == nil { withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { turned = true } } }
     }
 
     /// One wheel of colours that covers the shape from every angle, so only its turn has to be drawn anew.
@@ -42,7 +49,7 @@ private struct Rainbow<S: InsettableShape>: ViewModifier {
     @Environment(\.rainbow) private var wanted
 
     func body(content: Content) -> some View {
-        content.overlay { if wanted, on { RainbowRing(shape: shape).transition(.opacity) } }
+        content.overlay { if on, wanted || Theme.outline { RainbowRing(shape: shape, plain: wanted ? nil : Theme.accent).transition(.opacity) } }
     }
 }
 
@@ -57,5 +64,6 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// The line around the highlight, if one is switched on: the rainbow, or else the accent.
     func rainbow(_ on: Bool, _ shape: some InsettableShape) -> some View { modifier(Rainbow(on: on, shape: shape)) }
 }
