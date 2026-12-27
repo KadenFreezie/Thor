@@ -355,7 +355,8 @@ final class AppModel {
         guard update != .working, account != nil else { return }
         update = .working
         await reload()
-        let worked = Demo.isOn || (try? await channels(nil)) != nil
+        let list = try? await channels(nil)
+        let worked = Demo.isOn || list != nil
         if worked {
             await loadGuide(force: true)
             await refreshInfo()
