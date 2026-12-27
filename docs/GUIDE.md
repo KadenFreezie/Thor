@@ -8,7 +8,7 @@
 2. the provider's listing for that one channel, when the file doesn't cover it
 3. an extra XMLTV link of your own (`.xml` or `.xml.gz`), set in **Settings**
 
-If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Show the highlighted channel** in **Settings > TV Guide**.
+If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Play channels as you highlight them** in **Settings > TV Guide**. The guide then shows a channel's logo, and nothing plays until you click.
 
 Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all and can send a test. Apple TV doesn't let apps show reminders while they are closed.
 
