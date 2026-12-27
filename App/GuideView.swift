@@ -190,7 +190,7 @@ struct GuideView: View {
         focus = .cell(id, target.start.flatMap { start in cells.first { $0.start <= start && start < $0.end } }?.start ?? from)
     }
 
-    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.dozing && !model.addingPlaylist && !model.settingUp && phase != .background }
+    private var previewAllowed: Bool { model.preferences.preview && model.playing == nil && !model.opening && !model.dozing && !model.addingPlaylist && !model.settingUp && phase != .background }
     private var previewKey: String { "\(shown?.id ?? "")|\(previewAllowed)" }
 
     private var background: some View {

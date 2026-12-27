@@ -145,6 +145,8 @@ final class AppModel {
     @ObservationIgnored private var started = false
     /// The app is in front and ready to show things.
     @ObservationIgnored var awake = false
+    /// The launch animation is still to come or playing.
+    var opening = !Demo.isOn
     /// Something picked on the home screen, waiting for the app to be ready for it.
     var link: URL?
     /// How the home screen row reaches its extension: nil until tried, empty when the certificate allows no way.

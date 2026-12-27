@@ -1,13 +1,30 @@
 import SwiftUI
 
-/// Plays when Thor starts: the hammer straightens up, and its head opens into a screen with the app on it.
+/// Time that passes only while pictures are being drawn. A start is the busiest moment there is, and an animation that goes by
+/// the clock on the wall can be over before the first of them is on screen.
+final class FrameClock {
+    private(set) var time = 0.0
+    var going = false { didSet { last = nil } }
+    private var last: Date?
+
+    func tick(_ now: Date) -> Double {
+        guard going else { return time }
+        if let last { time += min(1.0 / 24, max(0, now.timeIntervalSince(last))) }
+        last = now
+        return time
+    }
+}
+
+/// Plays when Thor is opened: the hammer straightens up, and its head opens into a screen with the app on it.
 /// The app loads underneath in the meantime, so this costs no time.
 /// The brief one, with the hammer already upright, is for coming in another way: a first sign-in, another profile.
 struct LaunchAnimation: View {
     var brief = false
     var sound = false
+    /// Thor is in front. Before that nobody would see or hear it.
+    var run = true
     let done: () -> Void
-    @State private var start: Date?
+    @State private var clock = FrameClock()
 
     private var length: Double { brief ? 1.35 : 2.0 }
     private let screen = CGSize(width: 1920, height: 1080)
@@ -17,23 +34,26 @@ struct LaunchAnimation: View {
     private let head = CGRect(x: 129, y: 110, width: 383, height: 239)
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = start.map { context.date.timeIntervalSince($0) } ?? 0
+        TimelineView(.animation(paused: !run)) { context in
+            let t = clock.tick(context.date)
             Canvas { canvas, _ in draw(&canvas, t) }
+                .onChange(of: t >= length) { _, over in if over { done() } }
         }
         .frame(width: screen.width, height: screen.height)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task {
-            // The first frames after a start are often late.
-            if !brief { try? await Task.sleep(for: .milliseconds(120)) }
-            let now = Date()
-            start = now
+        .task(id: run) {
+            guard run else { clock.going = false; return }
+            // The picture waits a moment for the sound. The screen is black until then, as it is while Thor loads.
+            if sound, clock.time == 0 { await LaunchSound.prepare(within: 0.8) }
+            guard !Task.isCancelled else { return }
+            clock.going = true
             // On its own, because it goes on after the picture is done.
-            if sound { Task { await LaunchSound.play(from: now) } }
-            try? await Task.sleep(for: .seconds(length))
-            done()
+            if sound { Task { [clock] in await LaunchSound.play(along: clock) } }
+            // Should no pictures come at all, this still ends.
+            try? await Task.sleep(for: .seconds(length + 4))
+            if !Task.isCancelled { done() }
         }
     }
 
