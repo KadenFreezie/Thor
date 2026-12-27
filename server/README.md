@@ -20,6 +20,8 @@ That sets up the service and Caddy with a certificate. If something else already
 location / { proxy_pass http://127.0.0.1:8377; }
 ```
 
+On a home network, leave the domain off: `sudo ./install.sh`. Apple TVs elsewhere then reach it through a Cloudflare Tunnel whose public hostname leads to `http://127.0.0.1:8377`. That needs no open ports and doesn't show your home's address.
+
 To update, run `git pull` and the same script again. The settings stay.
 
 ## The key
