@@ -302,7 +302,7 @@ struct GuideView: View {
                 }
             }
             if loading {
-                ProgressView().padding(.top, 220)
+                HammerWait().padding(.top, 200)
             } else if channels.isEmpty {
                 Text(groupID == AppModel.favoritesGroup.id ? "Hold the click on a channel to add it here" : "No channels in this group").font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
             }

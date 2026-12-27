@@ -84,7 +84,7 @@ private struct PlayerControls: View {
             .ignoresSafeArea()
 
             if player.buffering, player.hasPicture, player.failure == nil {
-                ProgressView().scaleEffect(1.6).padding(44).glassPanel(radius: 60)
+                HammerWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
             if player.paused, player.failure == nil {
                 Image(systemName: "pause.fill")
@@ -529,7 +529,7 @@ private struct Tuning: View {
                 }
                 .frame(width: 520, height: 240)
                 .arrive(rise: 0)
-                ProgressView()
+                HammerWait(height: 120)
             }
         }
         .ignoresSafeArea()

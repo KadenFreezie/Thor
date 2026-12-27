@@ -52,7 +52,7 @@ struct SearchView: View {
                             .padding(.leading, inset - Theme.edge)
                             .padding(.top, 190)
                     } else if searching {
-                        ProgressView().frame(maxWidth: .infinity).padding(.leading, inset)
+                        HammerWait().frame(maxWidth: .infinity).padding(.leading, inset)
                     } else if text.count >= 2 && guide.isEmpty && movies.isEmpty && series.isEmpty {
                         Text("Nothing found for “\(text)”")
                             .font(.system(size: 30))
