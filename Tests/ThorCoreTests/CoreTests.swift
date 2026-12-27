@@ -968,6 +968,18 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(cache.read("http://tv.example.com|me|1", as: [Playable].self))
     }
 
+    func testAccents() {
+        XCTAssertEqual(Accent.all.count, 28)
+        XCTAssertEqual(Set(Accent.all.map(\.name)).count, 28)
+        for accent in Accent.all {
+            // Words on it can be read, and it stands out from the graphite around it.
+            XCTAssertGreaterThan(accent.contrast, 4.5, accent.name)
+            XCTAssertGreaterThan((accent.light + 0.05) / 0.08, 3, accent.name)
+        }
+        XCTAssertEqual(Accent.named("Something old").name, "White")
+        XCTAssertEqual(Preferences().accent, "White")
+    }
+
     func testScrub() {
         // Left is back, a slow finger is exact and a flick goes far.
         XCTAssertEqual(Scrub.seconds(moved: -1900, speed: 0), -90, accuracy: 0.001)

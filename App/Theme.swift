@@ -1,9 +1,29 @@
 import SwiftUI
 
+/// The accent in use.
+@Observable
+final class Tint {
+    static let shared = Tint()
+    private(set) var color = Color.white
+    private(set) var words = Color.black
+
+    func use(_ name: String) {
+        let accent = Accent.named(name)
+        color = accent.color
+        words = accent.darkWords ? .black : .white
+    }
+}
+
+extension Accent {
+    var color: Color { Color(red: red, green: green, blue: blue) }
+}
+
 enum Theme {
-    // Black, graphite and white. Colour comes only from artwork.
+    // Black, graphite and white. Colour comes from artwork, and from the accent if another one is picked in Settings.
     static let canvas = Color(white: 6 / 255)
-    static let accent = Color.white
+    /// Read while drawing, so everything on screen follows when it changes.
+    static var accent: Color { Tint.shared.color }
+    static var onAccent: Color { Tint.shared.words }
     static let glowWarm = Color(red: 85 / 255, green: 74 / 255, blue: 61 / 255)
     static let glowCool = Color(red: 46 / 255, green: 52 / 255, blue: 48 / 255)
     static let secondary = Color.white.opacity(0.65)
@@ -71,10 +91,10 @@ struct PillStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 29, weight: .semibold))
                 .lineLimit(1)
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 38)
                 .frame(height: 74)
-                .background(focused ? Color.white : Color.clear, in: Capsule())
+                .background(focused ? Theme.accent : Color.clear, in: Capsule())
                 .glassEffect(glass, in: Capsule())
                 .rainbow(focused, Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
@@ -101,10 +121,10 @@ struct LinkStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: 25, weight: .semibold))
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 24)
                 .frame(height: 50)
-                .background(focused ? Color.white : Color.clear, in: Capsule())
+                .background(focused ? Theme.accent : Color.clear, in: Capsule())
                 .rainbow(focused, Capsule())
                 .animation(Theme.spring, value: focused)
         }
@@ -255,11 +275,11 @@ struct RowStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .environment(\.cardFocused, focused)
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .padding(.horizontal, radius > 30 ? 34 : 22)
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                .background(focused ? Color.white : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
+                .background(focused ? Theme.accent : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
                 .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.985 : focused ? 1.025 : 1)
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
