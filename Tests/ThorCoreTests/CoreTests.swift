@@ -946,6 +946,20 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(odd.startPage, .home)
     }
 
+    func testSettingsSearch() {
+        func names(_ query: String) -> [String] { SettingsIndex.find(query).map(\.title) }
+        XCTAssertEqual(names("buff").first, "Buffer")
+        XCTAssertTrue(names("buffering").contains("Buffer"))
+        XCTAssertEqual(names("discord"), ["Community"])
+        XCTAssertTrue(names("GIF").contains("Profiles"))
+        XCTAssertEqual(names("whos watching"), ["Always ask who's watching"])
+        XCTAssertEqual(names("who\u{2019}s watching"), names("who's watching"))
+        XCTAssertTrue(names("launch sound").first == "Launch sound")
+        XCTAssertEqual(names("  "), [])
+        XCTAssertEqual(names("zebra"), [])
+        XCTAssertEqual(Set(SettingsIndex.all.map(\.id)).count, SettingsIndex.all.count)
+    }
+
     func testTrialReminder() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         for early in [0, 15] {

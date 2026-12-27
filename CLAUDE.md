@@ -44,7 +44,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - The left menu has six styles (MenuStyle in Core/Preferences.swift, Sidebar.swift). Closed, all but the
   strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
-- Settings opens on tiles (SettingsTiles.swift). The invite for the Discord goes in Community there, and its logo in CommunityCard.
+- Settings opens on tiles (SettingsTiles.swift). A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert

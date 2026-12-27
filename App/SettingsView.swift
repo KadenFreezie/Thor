@@ -16,6 +16,9 @@ struct SettingsView: View {
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
     @State private var link = ""
+    @State private var query = ""
+    /// What was opened from the search.
+    @State private var found: SettingsIndex.Entry?
     @FocusState private var focus: Section?
 
     enum Section: String, Hashable {
@@ -102,7 +105,8 @@ struct SettingsView: View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
             if section == nil || section == .community {
-                SettingsTiles(focus: $focus) { if $0 == .people { model.settingUp = true } else { open($0) } }
+                SettingsTiles(focus: $focus, query: $query, open: { found = nil; enter($0) }, find: find)
+                    .environment(\.sought, found?.title)
                     .padding(.top, 52)
                     .padding(.leading, inset)
                     .padding(.trailing, Theme.edge)
@@ -111,7 +115,7 @@ struct SettingsView: View {
                     .besideMenu()
                     .disabled(section == .community)
                     .opacity(section == .community ? 0.28 : 1)
-                    .onChange(of: model.entries) { _, _ in if section == nil { focus = .playback } }
+                    .onChange(of: model.entries) { _, _ in if section == nil, query.isEmpty { focus = .playback } }
             } else {
                 HStack(spacing: 0) {
                     emblem
@@ -119,6 +123,7 @@ struct SettingsView: View {
                         .opacity(menuOpen ? 0 : 1)
                     list
                         .environment(\.rowRadius, 42)
+                        .environment(\.sought, found?.target)
                         .frame(width: 900)
                         .padding(.trailing, 70)
                 }
@@ -129,8 +134,10 @@ struct SettingsView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: section)
         .animation(Theme.menu, value: menuOpen)
-        .onChange(of: section, initial: true) { _, now in if now != nil { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
-        .onChange(of: model.steps) { _, _ in if section != nil { back() } }
+        .onChange(of: section != nil || !query.isEmpty, initial: true) { _, inside in if inside { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
+        // What was found takes the highlight only right after it was opened or left.
+        .onChange(of: query) { _, _ in found = nil }
+        .onChange(of: model.steps) { _, _ in if section != nil { back() } else if !query.isEmpty { clear() } }
         .onAppear { link = model.preferences.extraGuide }
         .onDisappear {
             if model.stepPage == .settings { model.stepPage = nil }
@@ -144,6 +151,24 @@ struct SettingsView: View {
         }
     }
 
+    private func enter(_ next: Section) { if next == .people { model.settingUp = true } else { open(next) } }
+
+    private func find(_ entry: SettingsIndex.Entry) {
+        guard let next = Section(rawValue: entry.section) else { return }
+        found = entry
+        enter(next)
+    }
+
+    /// Back from the results to the tiles.
+    private func clear() {
+        model.rearrange()
+        query = ""
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            focus = .playback
+        }
+    }
+
     private func open(_ next: Section) {
         model.rearrange()
         section = next
@@ -154,6 +179,8 @@ struct SettingsView: View {
         model.rearrange()
         section = section?.parent
         apply()
+        // The results highlight what was opened from them by themselves.
+        if section == nil, !query.isEmpty { return }
         Task {
             // The list has to be back on screen before a row in it can be highlighted.
             for wait in [30, 150] {

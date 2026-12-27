@@ -44,6 +44,8 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 **Settings > Look and Start** has 28 accent colors for the highlight and the timeline, an option to outline the selection instead of filling it, and a rainbow outline.
 
+**Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
+
 The left menu opens when you press left at the edge of a page, or Back. **Settings > Menu** has six ways for it to open and close. All but the icon strip leave the whole screen to the page.
 
 **Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.

@@ -162,6 +162,7 @@ private struct MovesKey: EnvironmentKey { static let defaultValue = true }
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
 private struct RowRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 20 }
 private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
+private struct SoughtKey: EnvironmentKey { static let defaultValue: String? = nil }
 private struct MenuShiftKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct MenuPaceKey: EnvironmentKey { static let defaultValue = Theme.menu }
 
@@ -179,6 +180,11 @@ extension EnvironmentValues {
     var menuOpen: Bool {
         get { self[MenuOpenKey.self] }
         set { self[MenuOpenKey.self] = newValue }
+    }
+    /// The name of the row that was searched for, which takes the highlight when it appears.
+    var sought: String? {
+        get { self[SoughtKey.self] }
+        set { self[SoughtKey.self] = newValue }
     }
     /// How far the page has to move over for the menu right now.
     var menuShift: CGFloat {

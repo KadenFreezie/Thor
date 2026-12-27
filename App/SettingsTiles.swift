@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The first page of Settings: a tile for each section, with what it is set to.
+/// The first page of Settings: a tile for each section, with what it is set to, and a search over all of them.
 struct SettingsTiles: View {
     let focus: FocusState<SettingsView.Section?>.Binding
+    @Binding var query: String
     let open: (SettingsView.Section) -> Void
+    let find: (SettingsIndex.Entry) -> Void
     @Environment(AppModel.self) private var model
 
     private static let across = 4
@@ -11,16 +13,48 @@ struct SettingsTiles: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
-            Text("Settings").font(.system(size: 60, weight: .heavy))
-            VStack(spacing: 24) {
-                ForEach(Array(stride(from: 0, to: all.count, by: Self.across)), id: \.self) { first in
-                    HStack(spacing: 24) {
-                        ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { tile($0) }
-                    }
-                }
+            HStack {
+                Text("Settings").font(.system(size: 60, weight: .heavy))
+                Spacer()
+                TextField("Search settings", text: $query).autocorrectionDisabled().fieldBase().frame(width: 700)
             }
+            .frame(height: 72)
+            .focusSection()
+            if asked { results } else { grid }
+        }
+    }
+
+    private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    @ViewBuilder private var results: some View {
+        let hits = SettingsIndex.find(query)
+        if hits.isEmpty {
+            Text("No setting found for “\(query)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.top, 40)
+        } else {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    ForEach(hits) { hit in PanelRow(title: hit.title, note: hit.place, icon: "chevron.right") { find(hit) } }
+                }
+                // Room for the highlight, which reaches past the rows.
+                .padding(.horizontal, 30)
+                .padding(.top, 10)
+                .padding(.bottom, 60)
+            }
+            .padding(.horizontal, -30)
+            .environment(\.rowRadius, 42)
             .focusSection()
         }
+    }
+
+    private var grid: some View {
+        VStack(spacing: 24) {
+            ForEach(Array(stride(from: 0, to: all.count, by: Self.across)), id: \.self) { first in
+                HStack(spacing: 24) {
+                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { tile($0) }
+                }
+            }
+        }
+        .focusSection()
     }
 
     private func tile(_ section: SettingsView.Section) -> some View {
