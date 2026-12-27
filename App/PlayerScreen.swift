@@ -188,7 +188,7 @@ private struct PlayerControls: View {
         }
         .task(id: "\(player.item.id)|\(player.rewindable && app.preferences.bigPlays)") {
             guard live, player.rewindable, app.preferences.bigPlays, !Demo.isOn else { return }
-            var game: Game?
+            var game: Game?, looks = 0
             // The guide is usually there by then.
             try? await Task.sleep(for: .seconds(3))
             while !Task.isCancelled {
@@ -201,7 +201,9 @@ private struct PlayerControls: View {
                     player.note(fresh)
                     if fresh.state == .final { game = nil }
                 }
-                try? await Task.sleep(for: .seconds(game == nil ? 20 : 12))
+                looks += 1
+                // Gently: the feed is free, and turns away whoever asks too often.
+                try? await Task.sleep(for: .seconds(game != nil ? 15 : looks < 3 ? 15 : 90))
             }
         }
         .task(id: player.item.id) {

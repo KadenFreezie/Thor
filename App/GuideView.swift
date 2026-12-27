@@ -292,6 +292,9 @@ struct GuideView: View {
                 }
                 .contentMargins(.top, 92, for: .scrollContent)
                 .contentMargins(.bottom, 60, for: .scrollContent)
+                // Room for the outline of a programme at either end.
+                .contentMargins(.horizontal, 24, for: .scrollContent)
+                .padding(.horizontal, -24)
                 .onChange(of: scrollTo) { _, id in
                     guard let id else { return }
                     scroll.scrollTo(id, anchor: id == channels.first?.id ? .top : .center)

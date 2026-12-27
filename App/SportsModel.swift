@@ -10,6 +10,8 @@ final class SportsModel {
     private(set) var unreachable = false
 
     @ObservationIgnored private var fetched: [String: Date] = [:]
+    /// What failed, and when, so it isn't asked for again at once.
+    @ObservationIgnored private var missed: [String: Date] = [:]
     @ObservationIgnored private var tables: [String: (fetched: Date, table: Standings)] = [:]
     @ObservationIgnored private var teamLists: [String: [Team]] = [:]
 
@@ -55,8 +57,11 @@ final class SportsModel {
     /// Everything followed, from yesterday to six days ahead.
     var mine: [Game] {
         let teams = choices.teamIDs, leagues = Set(choices.leagues)
-        return choices.needed.flatMap { boards["\($0.path)|mine"] ?? [] }
-            .filter { leagues.contains($0.league.path) || $0.involves(teams) }
+        let days = Self.week.map(Self.stamp)
+        // A race weekend is listed on each of its days.
+        var seen = Set<String>()
+        return choices.needed.flatMap { league in days.flatMap { boards["\(league.path)|\($0)"] ?? [] } }
+            .filter { (leagues.contains($0.league.path) || $0.involves(teams)) && seen.insert($0.id).inserted }
             .sorted { a, b in
                 // While several games are on, your teams come before the rest of a league.
                 if a.state == .live, b.state == .live, a.involves(teams) != b.involves(teams) { return a.involves(teams) }
@@ -118,23 +123,30 @@ final class SportsModel {
     }
 
     func loadMine() async {
-        let calendar = Calendar.current, now = Date()
-        let from = calendar.date(byAdding: .day, value: -1, to: now) ?? now
-        let to = calendar.date(byAdding: .day, value: 6, to: now) ?? now
-        await load(choices.needed.map { ($0, "\($0.path)|mine", "dates=\(Self.stamp(from))-\(Self.stamp(to))") })
+        // One day at a time, since the feed no longer takes a range of dates. Yesterday and today come first.
+        let days = Self.week.map(Self.stamp), leagues = choices.needed
+        func wanted(_ days: [String]) -> [(league: League, key: String, dates: String)] {
+            days.flatMap { day in leagues.map { ($0, "\($0.path)|\(day)", "dates=\(day)") } }
+        }
+        await load(wanted(Array(days.prefix(2))))
+        guard !Task.isCancelled, !unreachable else { return }
+        await load(wanted(Array(days.dropFirst(2))), quietly: true)
     }
 
-    /// Asks again every half minute while a league has a game on, otherwise every five.
-    private func load(_ wanted: [(league: League, key: String, dates: String)]) async {
+    /// Yesterday to six days ahead.
+    private static var week: [Date] { (-1...6).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: Date()) } }
+
+    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour.
+    private func load(_ wanted: [(league: League, key: String, dates: String)], quietly: Bool = false) async {
         let now = Date()
         let due = wanted.filter { item in
-            guard let last = fetched[item.key] else { return true }
+            guard let last = fetched[item.key] else { return missed[item.key].map { now.timeIntervalSince($0) > 25 } ?? true }
             let games = boards[item.key] ?? []
             let busy = games.contains { $0.state == .live || $0.state == .upcoming && $0.start < now.addingTimeInterval(120) }
-            return now.timeIntervalSince(last) > (busy ? 25 : 300)
+            return now.timeIntervalSince(last) > (busy ? 25 : quietly ? 3600 : 300)
         }
         guard !due.isEmpty else { return }
-        loading = true
+        if !quietly { loading = true }
         var worked = 0
         await withTaskGroup(of: (String, [Game]?).self) { group in
             for item in due {
@@ -146,6 +158,7 @@ final class SportsModel {
             }
             for await (key, games) in group {
                 guard !Task.isCancelled else { continue }
+                if games == nil { missed[key] = Date() }
                 if let games {
                     worked += 1
                     fetched[key] = Date()
@@ -153,8 +166,8 @@ final class SportsModel {
                 }
             }
         }
-        loading = false
-        if !Task.isCancelled { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
+        if !quietly { loading = false }
+        if !Task.isCancelled, !quietly { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
     }
 
     func table(_ league: League) async throws -> Standings {
@@ -172,11 +185,16 @@ final class SportsModel {
     }
 
     private nonisolated static func fetch(_ path: String) async throws -> Data {
-        guard let url = URL(string: "https://site.api.espn.com/\(path)") else { throw URLError(.badURL) }
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        let (data, response) = try await (Demo.isOn ? Demo.session : URLSession.shared).data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return data
+        // The second address has the same feed, for when the first turns this network away.
+        for host in ["site.api.espn.com", "site.web.api.espn.com"] {
+            guard let url = URL(string: "https://\(host)/\(path)") else { throw URLError(.badURL) }
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            let (data, response) = try await (Demo.isOn ? Demo.session : URLSession.shared).data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode
+            if code == 200 { return data }
+            guard code == 403 || code == 429 else { break }
+        }
+        throw URLError(.badServerResponse)
     }
 
     private static func stamp(_ date: Date) -> String {

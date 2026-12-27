@@ -28,6 +28,8 @@ struct Sidebar: View {
         .onMoveCommand { if $0 == .right { leave() } }
     }
 
+    private var margin: CGFloat { compact ? 14 : 22 }
+
     private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.bottom, 30)
@@ -65,10 +67,15 @@ struct Sidebar: View {
                         .accessibilityLabel("Profile: \(model.profile.name)")
                     }
                 }
+                // The highlight and its outline reach past the rows. Without this room the list cuts them off.
+                .padding(.horizontal, margin)
+                .padding(.vertical, 24)
             }
+            .padding(.horizontal, -margin)
+            .padding(.vertical, -24)
             if !compact { Credit(text: "Made by Kaden").padding(.leading, 18).padding(.vertical, 12) }
         }
-        .padding(compact ? 14 : 22)
+        .padding(margin)
         .padding(.top, 16)
         .frame(width: compact ? 104 : 410, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
