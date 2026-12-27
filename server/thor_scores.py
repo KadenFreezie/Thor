@@ -391,7 +391,7 @@ def networks(listings):
     return [name for country, _, _, name in sorted(ranked) if country == best][:8]
 
 
-def game(event, live, teams, listings, now):
+def game(event, live, teams, listings, now, records=None):
     """One of TheSportsDB's events the way Thor reads it, and the day it belongs to."""
     path = PATHS.get(text(event.get("idLeague")) or "")
     start = when(event.get("strTimestamp")) or when(f"{event.get('dateEvent')}T{event.get('strTime') or '00:00:00'}")
@@ -420,6 +420,8 @@ def game(event, live, teams, listings, now):
         def side(number, name, score, other, line):
             known = teams.get(path, {}).get(f"t{number}") or team_record(path, number, name)
             one = {k: v for k, v in known.items() if k != "was"}
+            if records and records.get(path, {}).get(number):
+                one["rec"] = records[path][number]
             if score is not None:
                 one["score"] = score
                 if kind == "post" and score.isdigit() and other.isdigit() and int(score) > int(other):
@@ -453,6 +455,115 @@ def table_rows(rows, path, teams):
             "stats": {"gamesplayed": text(row.get("intPlayed")), "wins": text(row.get("intWin")), "ties": text(row.get("intDraw")),
                       "losses": text(row.get("intLoss")), "pointdifferential": f"{gap:+d}" if gap else "0", "points": text(row.get("intPoints"))}})
     return [{"name": name, "rows": rows} for name, rows in groups.items()]
+
+
+# --- Records and tables from a season's results --------------------------------------------------------------------
+# TheSportsDB has no records, and tables for the big soccer leagues only. Both follow from how the games ended.
+
+# Leagues where everyone plays everyone. In a cup or a season in two halves, a plain count would be wrong.
+ROUND_ROBIN = {"soccer/" + slug for slug in ("usa.1", "usa.nwsl", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "eng.2", "eng.3", "eng.4", "ger.2", "ned.1", "por.1", "tur.1", "ksa.1", "bra.1", "jpn.1", "aus.1")}
+TALLIED = [path for path, (_, _, sport) in LEAGUES.items() if path in ROUND_ROBIN or sport in ("American Football", "Basketball", "Ice Hockey", "Baseball", "Lacrosse")
+           and path not in ("basketball/fiba", "baseball/world-baseball-classic", "baseball/caribbean-series")]
+# More games than one answer holds, so these are read day by day, once.
+BY_DAY = ("basketball/mens-college-basketball", "basketball/womens-college-basketball")
+QUALIFIER, PRESEASON, KNOCKOUT = 400, 500, {125, 150, 160, 170, 180, 200}
+
+DIVISIONS = {path: {nick.strip().lower(): name for name, nicks in groups.items() for nick in nicks.split(",")} for path, groups in {
+    "football/nfl": {
+        "AFC East": "Bills, Dolphins, Patriots, Jets", "AFC North": "Bengals, Browns, Ravens, Steelers", "AFC South": "Texans, Colts, Jaguars, Titans", "AFC West": "Broncos, Chiefs, Raiders, Chargers",
+        "NFC East": "Cowboys, Giants, Eagles, Commanders", "NFC North": "Bears, Lions, Packers, Vikings", "NFC South": "Falcons, Panthers, Saints, Buccaneers", "NFC West": "Cardinals, Rams, 49ers, Seahawks"},
+    "basketball/nba": {
+        "Atlantic": "Celtics, Nets, Knicks, 76ers, Raptors", "Central": "Bulls, Cavaliers, Pistons, Pacers, Bucks", "Southeast": "Hawks, Hornets, Heat, Magic, Wizards",
+        "Northwest": "Nuggets, Timberwolves, Thunder, Trail Blazers, Jazz", "Pacific": "Warriors, Clippers, Lakers, Suns, Kings", "Southwest": "Mavericks, Rockets, Grizzlies, Pelicans, Spurs"},
+    "hockey/nhl": {
+        "Atlantic": "Bruins, Sabres, Red Wings, Panthers, Canadiens, Senators, Lightning, Maple Leafs", "Metropolitan": "Hurricanes, Blue Jackets, Devils, Islanders, Rangers, Flyers, Penguins, Capitals",
+        "Central": "Blackhawks, Avalanche, Stars, Wild, Predators, Blues, Mammoth, Jets", "Pacific": "Ducks, Flames, Oilers, Kings, Sharks, Kraken, Canucks, Golden Knights"},
+    "baseball/mlb": {
+        "AL East": "Orioles, Red Sox, Yankees, Rays, Blue Jays", "AL Central": "White Sox, Guardians, Tigers, Royals, Twins", "AL West": "Astros, Angels, Athletics, Mariners, Rangers",
+        "NL East": "Braves, Marlins, Mets, Phillies, Nationals", "NL Central": "Cubs, Reds, Brewers, Pirates, Cardinals", "NL West": "Diamondbacks, Rockies, Dodgers, Padres, Giants"},
+}.items()}
+
+
+def result(event, now):
+    """[start, home, away, their scores, whether it took longer, stage] of a game that is over. None for any other."""
+    hs, as_, home, away = (text(event.get(k)) for k in ("intHomeScore", "intAwayScore", "idHomeTeam", "idAwayTeam"))
+    if not home or not away or not (hs or "").isdigit() or not (as_ or "").isdigit():
+        return None
+    status = (text(event.get("strStatus")) or "").upper()
+    start = when(event.get("strTimestamp")) or when(f"{event.get('dateEvent')}T{event.get('strTime') or '00:00:00'}")
+    # Some have a score and nothing else to say that they ended.
+    if start is None or not (status in ("FT", "AOT", "AET", "AP", "PEN", "MATCH FINISHED") or not status and start < now - 8 * 3600):
+        return None
+    stage = text(event.get("intRound")) or "0"
+    return [start, home, away, int(hs), int(as_), status in ("AOT", "AET", "AP", "PEN"), int(stage) if stage.isdigit() else 0]
+
+
+def tally(path, results):
+    """What each team has won and lost, by its number."""
+    sport, teams = LEAGUES[path][2], {}
+    for start, home, away, hs, as_, longer, stage in sorted(results):
+        # A college's record counts every game of the season. A professional table ends with the regular one.
+        if stage in (QUALIFIER, PRESEASON) or stage in KNOCKOUT and "college" not in path:
+            continue
+        for me, mine, theirs in ((home, hs, as_), (away, as_, hs)):
+            t = teams.setdefault(me, {"w": 0, "l": 0, "t": 0, "otl": 0, "for": 0, "against": 0, "run": ["", 0]})
+            t["for"] += mine
+            t["against"] += theirs
+            how = "w" if mine > theirs else "t" if mine == theirs else "otl" if longer and sport == "Ice Hockey" else "l"
+            t[how] += 1
+            letter = {"w": "W", "t": "D" if sport == "Soccer" else "T", "l": "L", "otl": "L"}[how]
+            t["run"] = [letter, t["run"][1] + 1 if t["run"][0] == letter else 1]
+    return teams
+
+
+def record_text(path, t):
+    if LEAGUES[path][2] == "Soccer":
+        return f"{t['w']}-{t['t']}-{t['l']}"
+    if LEAGUES[path][2] == "Ice Hockey":
+        return f"{t['w']}-{t['l']}-{t['otl'] + t['t']}"
+    return f"{t['w']}-{t['l']}" + (f"-{t['t']}" if t["t"] else "")
+
+
+def tally_groups(path, tallied, teams, names):
+    """The table, by division where a league has them."""
+    sport, rows = LEAGUES[path][2], []
+    played = lambda t: t["w"] + t["l"] + t["t"] + t["otl"]
+    most = max(map(played, tallied.values()), default=0)
+    for number, t in tallied.items():
+        games = played(t)
+        # An all-star team plays once.
+        if most >= 8 and games * 4 < most:
+            continue
+        known = teams.get(path, {}).get(f"t{number}") or team_record(path, number, names.get(number) or "?")
+        share, points = (t["w"] + t["t"] / 2) / games, t["w"] * 3 + t["t"] if sport == "Soccer" else t["w"] * 2 + t["otl"] + t["t"]
+        gap = t["for"] - t["against"]
+        rows.append((known, t, games, share, points, gap))
+    by_points = sport in ("Soccer", "Ice Hockey")
+    rows.sort(key=lambda r: ((-r[4], -r[5]) if by_points else (-r[3], -r[1]["w"], -r[5]), r[0]["name"]))
+    divisions, groups = DIVISIONS.get(path, {}), {}
+    if divisions and not all((r[0].get("short") or "").lower() in divisions for r in rows):
+        log.warning("%s: no division for %s", path, [r[0]["name"] for r in rows if (r[0].get("short") or "").lower() not in divisions])
+        divisions = {}
+    for row in rows:
+        groups.setdefault(divisions.get(row[0]["short"].lower()) if divisions else LEAGUES[path][1], []).append(row)
+    order = {name: i for i, name in enumerate(dict.fromkeys(divisions.values()))}
+    out = []
+    for name in sorted(groups, key=lambda n: order.get(n, 0)):
+        top = groups[name][0][1]
+        lines = []
+        for known, t, games, share, points, gap in groups[name]:
+            behind = ((top["w"] - t["w"]) + (t["l"] - top["l"])) / 2
+            lines.append({"team": {k: v for k, v in known.items() if k != "was"},
+                          "stats": {"gamesplayed": str(games), "wins": str(t["w"]), "losses": str(t["l"]), "ties": str(t["t"]), "otlosses": str(t["otl"]), "points": str(points),
+                                    "winpercent": f"{share:.3f}".removeprefix("0"), "pointsfor": str(t["for"]), "pointsagainst": str(t["against"]),
+                                    "pointdifferential": f"{gap:+d}" if gap else "0", "gamesbehind": f"{behind:g}" if behind else "-", "streak": f"{t['run'][0]}{t['run'][1]}"}})
+        out.append({"name": name, "rows": lines})
+    return out
+
+
+def season_before(name):
+    """"2026-2027" follows "2025-2026"."""
+    return "-".join(str(int(year) - 1) for year in name.split("-"))
 
 
 # --- Asking TheSportsDB -------------------------------------------------------------------------------------------
@@ -558,6 +669,15 @@ class Source:
     def table(self, path):
         return self.v1("lookuptable", l=LEAGUES[path][0])
 
+    def season_name(self, path):
+        return next((text(row.get("strCurrentSeason")) for row in self.v1("lookupleague", id=LEAGUES[path][0])), None)
+
+    def season(self, path, name):
+        return self.v1("eventsseason", id=LEAGUES[path][0], s=name)
+
+    def league_day(self, path, day):
+        return self.v1("eventsday", d=day.isoformat(), l=LEAGUES[path][0])
+
 
 # --- Keeping the answers ------------------------------------------------------------------------------------------
 
@@ -570,6 +690,9 @@ class Store:
         self.live = {}      # event number -> its live entry
         self.teams = {}     # path -> {number: team}
         self.tables = {}    # path -> groups
+        self.results = {}   # path -> event number -> how it ended, see result()
+        self.names = {}     # path -> team number -> name, for the teams in there
+        self.past = {}      # path -> whether those are of the season before, as the new one hasn't begun
         self.asked = {}     # what was asked for, and when it last worked
         self.failed = {}    # and when it last didn't
         self.live_at = 0
@@ -586,6 +709,7 @@ class Store:
             # An older version kept them by day alone, and cut off.
             self.listings = {k: v for k, v in saved["listings"].items() if " " in k}
             self.teams, self.tables = saved["teams"], saved["tables"]
+            self.results, self.names, self.past = saved.get("results", {}), saved.get("names", {}), saved.get("past", {})
             self.asked, self.days_at = saved["asked"], saved["days_at"]
             if not self.source.free and saved.get("free", True):
                 # The free key gave a few of everything. With the paid one all of it is worth asking for again, right away.
@@ -596,13 +720,14 @@ class Store:
     def save(self):
         with self.lock:
             kept = json.dumps({"days": {"|".join(k): v for k, v in self.days.items()}, "listings": self.listings, "teams": self.teams, "tables": self.tables,
-                               "asked": self.asked, "days_at": self.days_at, "free": self.source.free})
+                               "asked": self.asked, "days_at": self.days_at, "free": self.source.free,
+                               "results": self.results, "names": self.names, "past": self.past})
         new = self.folder / "kept.new"
         new.write_text(kept)
         os.replace(new, self.folder / "kept.json")
 
     KEEP = ("idEvent", "idLeague", "strEvent", "strTimestamp", "dateEvent", "dateEventLocal", "strTime", "strHomeTeam", "strAwayTeam", "idHomeTeam", "idAwayTeam",
-            "intHomeScore", "intAwayScore", "strStatus", "strPostponed", "strVenue", "strCity", "strResult")
+            "intHomeScore", "intAwayScore", "strStatus", "strPostponed", "strVenue", "strCity", "strResult", "intRound")
 
     def due(self, name, every):
         now = self.clock()
@@ -668,6 +793,23 @@ class Store:
             if path.startswith("soccer/") and self.due(f"table {path}", 6 * 3600):
                 count += 1
                 self.attempt(f"table {path}", lambda: self.ask_table(path))
+        # A few games of a season say nothing about a record, and the free key gives no more.
+        for path in [] if self.source.free else TALLIED:
+            if stop() or self.due("live", live):
+                return count
+            if path not in BY_DAY and self.due(f"season {path}", 12 * 3600):
+                count += 1
+                self.attempt(f"season {path}", lambda: self.ask_season(path))
+        for path in [] if self.source.free else BY_DAY:
+            day = date(today.year if today.month > 8 else today.year - 1, 11, 1)
+            self.begin(path, day)
+            while day < today - timedelta(days=1):
+                if stop() or self.due("live", live):
+                    return count
+                if self.due(f"past {path} {day}", 400 * 86400):
+                    count += 1
+                    self.attempt(f"past {path} {day}", lambda: self.ask_past(path, day))
+                day += timedelta(days=1)
         self.forget(today)
         return count
 
@@ -712,6 +854,62 @@ class Store:
             if found or path not in self.teams:
                 self.teams[path] = found
 
+    def note(self, path, rows):
+        """Keeps how these games ended."""
+        now = self.clock()
+        with self.lock:
+            results, names = self.results.setdefault(path, {}), self.names.setdefault(path, {})
+            for event in rows:
+                number, ended = text(event.get("idEvent")), result(event, now)
+                if number and ended:
+                    results[number] = ended
+                    names[ended[1]], names[ended[2]] = text(event.get("strHomeTeam")) or "?", text(event.get("strAwayTeam")) or "?"
+
+    def ask_season(self, path):
+        name = self.source.season_name(path)
+        if not name or not re.fullmatch(r"\d{4}(-\d{4})?", name):
+            return
+        rows = self.source.season(path, name)
+        begun = any((r := result(e, self.clock())) and r[6] not in (PRESEASON, QUALIFIER) for e in rows)
+        if not begun:
+            rows = self.source.season(path, season_before(name))
+        if len(rows) >= 3000:
+            log.warning("%s: %d games are more than one answer holds, so its table may be short", path, len(rows))
+        with self.lock:
+            self.results[path], self.names[path], self.past[path] = {}, {}, not begun
+        self.note(path, rows)
+
+    def begin(self, path, first):
+        """Lets go of the season before."""
+        after = datetime(first.year, first.month, first.day, tzinfo=timezone.utc).timestamp()
+        with self.lock:
+            self.results[path] = {k: v for k, v in self.results.get(path, {}).items() if v[0] >= after}
+
+    def ask_past(self, path, day):
+        self.note(path, self.source.league_day(path, day))
+
+    def standings(self):
+        """Everyone's record and the tables, with the games that ended since the season was last asked for."""
+        now, records, tables = self.clock(), {}, {}
+        for path in TALLIED:
+            if path not in self.results:
+                continue
+            ended = dict(self.results[path])
+            names = dict(self.names.get(path, {}))
+            for rows in self.days.values():
+                for event in rows:
+                    if not self.past.get(path) and text(event.get("idLeague")) == str(LEAGUES[path][0]) and (one := result(event, now)):
+                        ended[text(event.get("idEvent"))] = one
+                        names[one[1]], names[one[2]] = text(event.get("strHomeTeam")) or "?", text(event.get("strAwayTeam")) or "?"
+            tallied = tally(path, ended.values())
+            if not tallied:
+                continue
+            if not self.past.get(path):
+                records[path] = {number: record_text(path, t) for number, t in tallied.items()}
+            if "college" not in path:
+                tables[path] = tally_groups(path, tallied, self.teams, names)
+        return records, tables
+
     def ask_table(self, path):
         rows = self.source.table(path)
         with self.lock:
@@ -738,6 +936,9 @@ class Store:
             for day in self.listings.values():
                 for number, found in day.items():
                     channels.setdefault(number, []).extend(found)
+            records, tables = self.standings()
+            # Their own table knows the finer rules, such as points that were taken away.
+            tables.update({path: groups for path, groups in self.tables.items() if groups})
             seen = set()
             for rows in self.days.values():
                 for event in rows:
@@ -746,7 +947,7 @@ class Store:
                         continue
                     seen.add(number)
                     try:
-                        made = game(event, self.live.get(number), self.teams, channels.get(number, []), now)
+                        made = game(event, self.live.get(number), self.teams, channels.get(number, []), now, records)
                     except (KeyError, TypeError, ValueError) as error:
                         log.warning("event %s left out: %r", number, error)
                         continue
@@ -764,7 +965,7 @@ class Store:
                 pages[f"/v1/day/{day}.json"] = page
             for path, teams in self.teams.items():
                 pages[f"/v1/teams/{path}.json"] = {"v": 1, "teams": sorted(teams.values(), key=lambda t: t["name"])}
-            for path, groups in self.tables.items():
+            for path, groups in tables.items():
                 pages[f"/v1/table/{path}.json"] = {"v": 1, "groups": groups}
             self.pages = {address: self.packed(address, page) for address, page in pages.items()}
 
@@ -779,7 +980,7 @@ class Store:
         return {"scores": self.health(), "live_age": int(now - self.live_at) if self.live_at else None, "schedule_age": int(now - self.days_at) if self.days_at else None,
                 "key": "free, 3 games per sport and day" if self.source.free else "paid", "asked_last_minute": sum(1 for c in list(self.source.calls) if time.monotonic() - c < 60),
                 "resting": max(0, int(self.source.resting - time.monotonic())),
-                "games": sum(len(v) for v in self.days.values()), "leagues_with_teams": sum(1 for t in self.teams.values() if t), "notice": self.notice()}
+                "games": sum(len(v) for v in self.days.values()), "leagues_with_teams": sum(1 for t in self.teams.values() if t), "results": sum(len(v) for v in self.results.values()), "notice": self.notice()}
 
 
 # --- Answering the Apple TVs --------------------------------------------------------------------------------------

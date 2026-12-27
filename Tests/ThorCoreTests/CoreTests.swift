@@ -710,7 +710,7 @@ final class CoreTests: XCTestCase {
         let data = Data("""
         {"v":1,"scores":"ok","leagues":{"football/nfl":[
           {"id":"t1","name":"Houston Texans vs Dallas Cowboys","start":1791133200,"state":"in","status":"Q3 4:12","tv":["CBS"],"venue":"NRG Stadium, Houston, TX",
-           "home":{"id":"t26","name":"Houston Texans","short":"Texans","code":"HOU","color":"03202f","others":["Houston","Texans"],"score":"17","line":["10","7"]},
+           "home":{"id":"t26","name":"Houston Texans","short":"Texans","code":"HOU","color":"03202f","others":["Houston","Texans"],"score":"17","line":["10","7"],"rec":"10-5"},
            "away":{"id":"t34","name":"Dallas Cowboys","short":"Cowboys","code":"DAL","score":"10"}},
           {"id":"t2","name":"A vs B","start":1791147600,"state":"pre","home":{"id":"t3","name":"Buffalo Bills","short":"Bills"},"away":{"id":"t4","name":"New York Jets","short":"Jets"}},
           {"name":"broken"}],
@@ -728,8 +728,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(one.sides.map(\.score), ["10", "17"])
         XCTAssertEqual(one.home?.team.letters, "HOU")
         XCTAssertEqual(one.home?.periods, ["10", "7"])
+        XCTAssertEqual(one.sides.map(\.record), [nil, "10-5"])
         XCTAssertEqual(one.networks, ["CBS"])
         XCTAssertEqual(one.state, .live)
+        let nfl = try XCTUnwrap(League.at("football/nfl"))
+        let table = try ScoresFeed.table(Data(#"{"v":1,"groups":[{"name":"AFC North","rows":[{"team":{"id":"t23","name":"Cincinnati Bengals","short":"Bengals"},"stats":{"wins":"10","losses":"5","ties":"0","winpercent":".667","streak":"W2"}}]}]}"#.utf8), league: nfl)
+        XCTAssertEqual(table.groups.map(\.name), ["AFC North"])
+        XCTAssertEqual(nfl.brief(table.groups[0].rows[0].values), "10-5")
         // A tournament's day is a day wherever the viewer lives.
         let open = try XCTUnwrap(day.games["golf/pga"]?.first)
         XCTAssertEqual(open.start, Calendar.current.startOfDay(for: open.start))

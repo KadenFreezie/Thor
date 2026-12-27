@@ -84,12 +84,14 @@ enum ScoresFeed {
         let score: String?
         let win: Bool?
         let line: [String]?
+        /// "11-3"
+        let rec: String?
 
         func team(_ league: String) -> Team {
             Team(league: league, teamID: id, name: name, short: short ?? name, others: others ?? [], code: code, color: color)
         }
         func side(_ league: String) -> Side {
-            Side(team: team(league), score: score, record: nil, rank: nil, winner: win ?? false, periods: line ?? [])
+            Side(team: team(league), score: score, record: rec, rank: nil, winner: win ?? false, periods: line ?? [])
         }
     }
 

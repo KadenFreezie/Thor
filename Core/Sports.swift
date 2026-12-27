@@ -25,12 +25,7 @@ struct League: Identifiable, Hashable {
 
     static let all: [League] = {
         guard ScoresFeed.isOn else { return usual + more }
-        return (usual + more).filter { !ScoresFeed.missing.contains($0.path) }.map { league in
-            // Only soccer has tables there.
-            var league = league
-            if !league.path.hasPrefix("soccer/") { league.columns = [] }
-            return league
-        }
+        return (usual + more).filter { !ScoresFeed.missing.contains($0.path) }
     }()
 
     /// On from the start. The others wait to be switched on, under Sports > Leagues.
