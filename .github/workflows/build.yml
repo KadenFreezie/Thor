@@ -37,9 +37,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # The release notes are made from the commits since the last one.
-      - name: Generate the Xcode project
+      - name: Get ready
+        id: tools
         run: |
           brew install xcodegen
+          echo "xcode=$(xcodebuild -version | tr -s ' \n' '-')" >> "$GITHUB_OUTPUT"
+      # The engine is most of the work and hardly ever changes. Compiled once, it is used again until it does.
+      # What a build on main saves, builds everywhere can use. What another branch saves stays with that branch.
+      - name: Look for the compiled engine
+        id: engine
+        uses: actions/cache/restore@v4
+        with:
+          path: build/engine
+          key: engine-${{ steps.tools.outputs.xcode }}${{ hashFiles('Engine/**', 'Packages/**', 'tools/engine.sh') }}
+      - name: Compile the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: bash tools/engine.sh
+      - name: Keep the compiled engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/engine
+          key: ${{ steps.engine.outputs.cache-primary-key }}
+      - name: Generate the Xcode project
+        run: |
           xcodegen generate
           pod install
       - name: Build for Apple TV
@@ -55,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { grep -E 'error' build/device.log | sort -u | head -80; echo ----; tail -60 build/device.log; } > errors.txt || true
+          { cat build/*.log | grep -E 'error' | sort -u | head -80; echo ----; tail -n 60 build/*.log; } > errors.txt || true
           cat errors.txt
           gh release create "failed-${{ github.run_number }}" errors.txt --prerelease --title "Build ${{ github.run_number }} failed" --notes "The errors are in errors.txt." || true
       - name: Package

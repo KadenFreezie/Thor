@@ -17,6 +17,7 @@ jobs:
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
+          bash tools/engine.sh 'generic/platform=tvOS Simulator' ARCHS=arm64
           xcodegen generate
           pod install
       - name: Walk through the app
