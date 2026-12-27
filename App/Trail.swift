@@ -16,13 +16,14 @@ enum Trail {
 
     /// Things done without being asked, which would otherwise bring the app down again at every start.
     enum Risk: String, Codable {
-        case lastChannel, frameRate, hdr, rewind
+        case lastChannel, frameRate, hdr, rewind, aether
         var name: String {
             switch self {
             case .lastChannel: return "Open on the last channel"
             case .frameRate: return "Match the frame rate"
             case .hdr: return "True HDR"
             case .rewind: return "Pause and rewind live TV"
+            case .aether: return "AetherEngine"
             }
         }
     }
@@ -39,6 +40,7 @@ enum Trail {
     private static var step = Step.browsing
     private static var risks: [Risk] = []
     private static var inFront = false
+    private static var holds = 0
 
     static var report: Report? { store.data(forKey: "lastCrash").flatMap { try? JSONDecoder().decode(Report.self, from: $0) } }
 
@@ -53,7 +55,7 @@ enum Trail {
         guard let last = store.string(forKey: "trail") else { return nil }
         let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
         // The latest of them is the likeliest cause. If it wasn't, the next time finds the other.
-        let blame = [Risk.hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
+        let blame = [Risk.aether, .hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
         let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"))
         store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
         testLog("Last time Thor closed by itself while: \(last)\(report.error.map { " (\($0))" } ?? "")")
@@ -82,6 +84,25 @@ enum Trail {
         Task {
             try? await Task.sleep(for: .seconds(seconds))
             if let i = risks.firstIndex(of: risk) { risks.remove(at: i); save() }
+        }
+    }
+
+    /// For something that can go wrong at any time while it runs. Lasts until `release`.
+    static func hold(_ risk: Risk) {
+        holds += 1
+        guard !risks.contains(risk) else { return }
+        risks.append(risk)
+        save()
+    }
+
+    /// A moment later, because letting go can go wrong as well.
+    static func release(_ risk: Risk) {
+        let mark = holds
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard holds == mark else { return }
+            risks.removeAll { $0 == risk }
+            save()
         }
     }
 

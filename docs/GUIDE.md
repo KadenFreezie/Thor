@@ -16,7 +16,9 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 **Settings > Playback** can start Thor on the last channel, and can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
-**Settings > Playback > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. Subtitles and picture looks aren't available on those channels.
+**Settings > Playback > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
+
+**Settings > Playback > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is new: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over and Thor remembers that. Picking an engine again gives every channel a fresh start. AetherEngine doesn't show subtitles in Thor yet, has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. **Automatic** uses VLC for now. To compare the two, turn on **Options > Stream info** in the player.
 
 ## Playlists
 
