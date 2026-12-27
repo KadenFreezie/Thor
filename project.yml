@@ -5,8 +5,8 @@ options:
 packages:
   AetherEngine:
     path: Packages/AetherEngine # Version 7.87.0 with one change, see its CHANGES.md. Move up on purpose, in a release of its own.
-  FFmpegBuild: # The same as in AetherEngine's Package.swift.
-    url: https://github.com/superuser404notfound/FFmpegBuild
+  FFmpegBuild-SPM: # The same as in AetherEngine's Package.swift.
+    url: https://github.com/superuser404notfound/FFmpegBuild-SPM
     minorVersion: 4.4.0
 settings:
   base:
@@ -29,7 +29,7 @@ targets:
       - target: ThorEngine
       # ThorEngine's own libraries. Xcode only puts them in the app when the app asks for them itself, and without them it
       # closes at the start.
-      - package: FFmpegBuild
+      - package: FFmpegBuild-SPM
         products: [AetherLibavcodec, AetherLibavfilter, AetherLibavformat, AetherLibavutil, AetherLibdav1d, AetherLibswresample,
                    AetherLibswscale, AetherLibzimg, AetherLibzvbi]
       # Named here because nothing else makes the linker keep it, and matching the frame rate crashes without it.

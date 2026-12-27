@@ -49,7 +49,7 @@ enum PlayEngine: String, Codable, CaseIterable {
     var note: String {
         switch self {
         case .automatic: return "Thor picks. For now that is VLC"
-        case .aether: return "New. HDR, Dolby Atmos and smooth 1080i. VLC steps in when it can't play a channel"
+        case .aether: return "New: HDR, Dolby Atmos and smoother 1080i"
         case .vlc: return "Plays almost anything"
         }
     }
