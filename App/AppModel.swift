@@ -168,6 +168,8 @@ final class AppModel {
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
     @ObservationIgnored private var detailCache: [String: TitleDetail] = [:]
     @ObservationIgnored private var hidingChanged = false
+    /// The full channel list on its way. Home, Sports, search and the guide all want it right after a start.
+    @ObservationIgnored private var allChannels: (round: Int, task: Task<[Playable], Error>)?
     @ObservationIgnored private var finder: (version: String, finder: GameFinder)?
     @ObservationIgnored private var finderTask: (version: String, task: Task<GameFinder?, Never>)?
     @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
@@ -175,6 +177,8 @@ final class AppModel {
     @ObservationIgnored private var copies: [String: [Playable]] = [:]
     @ObservationIgnored private var allCopies: (version: String, byID: [String: [Playable]])?
     @ObservationIgnored private var copyTask: (version: String, task: Task<[String: [Playable]], Never>)?
+    /// Channels whose own listing could not be fetched, and when.
+    @ObservationIgnored private var guideMissed: [String: Date] = [:]
     private(set) var copyRound = 0
     @ObservationIgnored private var search: (version: String, index: GuideSearch)?
     @ObservationIgnored private var searchTask: (version: String, task: Task<GuideSearch, Never>)?
@@ -459,7 +463,7 @@ final class AppModel {
 
     func clearCaches() {
         copies = [:]; allCopies = nil
-        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]
+        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]; guideMissed = [:]
         generation += 1
     }
 
@@ -489,20 +493,46 @@ final class AppModel {
     /// Visible channels of one group, or of all visible groups.
     func channels(_ category: String?) async throws -> [Playable] {
         if category == Self.favoritesGroup.id { return favouriteChannels }
+        let whole: [Playable]
+        if let hit = channelCache[category ?? "all"] { whole = hit } else if category == nil { whole = try await everyChannel() } else { whole = try await fetchChannels(category) }
+        // A full list can be tens of thousands long, so going through it is kept off the main thread.
+        let own = library
+        let list = await Task.detached(priority: .userInitiated) { Self.visible(whole, in: category, own) }.value
+        // The full list is for searching in, where every copy counts.
+        guard category != nil, preferences.fold else { return list }
+        let picks = visiblePicks, splits = library.splits, all = list
+        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
+        for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
+        return entries.map(\.shown)
+    }
+
+    /// The full list, fetched once however many ask for it at the same time.
+    private func everyChannel() async throws -> [Playable] {
+        if let running = allChannels, running.round == generation { return try await running.task.value }
+        let round = generation, task = Task { try await self.fetchChannels(nil) }
+        allChannels = (round, task)
+        defer { if allChannels?.round == round { allChannels = nil } }
+        return try await task.value
+    }
+
+    private func fetchChannels(_ category: String?) async throws -> [Playable] {
         let key = category ?? "all"
-        var list: [Playable]
-        if let hit = channelCache[key] { list = hit } else {
-            list = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
-                if let category {
-                    let (mark, id) = Playlist.split(category)
-                    let list = try await self.client(mark).channels(category: id)
-                    return (mark == nil ? list : list.map { $0.from(mark) }, true)
-                }
-                let parts = try await self.ask { try await $0.channels(category: nil) }
-                return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
-            } remember: { self.channelCache[key] = $0 }
-            if list.contains(where: { $0.link != nil }) { let fresh = list; change { $0.relink(from: fresh) } }
-        }
+        let list: [Playable] = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
+            if let category {
+                let (mark, id) = Playlist.split(category)
+                let list = try await self.client(mark).channels(category: id)
+                return (mark == nil ? list : list.map { $0.from(mark) }, true)
+            }
+            let parts = try await self.ask { try await $0.channels(category: nil) }
+            return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
+        } remember: { self.channelCache[key] = $0 }
+        if list.contains(where: { $0.link != nil }) { change { $0.relink(from: list) } }
+        return list
+    }
+
+    /// In the viewer's order, with the guides chosen by hand, and without what is hidden.
+    private nonisolated static func visible(_ all: [Playable], in category: String?, _ library: Library) -> [Playable] {
+        var list = all
         if !library.guides.isEmpty {
             // A guide chosen by hand counts everywhere the guide is used, search and sports included.
             let chosen = library.guides
@@ -515,15 +545,8 @@ final class AppModel {
         }
         if let category { list = library.arranged(channels: list, in: category) }
         let hidden = Set(library.hiddenChannels.map(\.id))
-        if !hidden.isEmpty || category == nil && library.hidesGroups {
-            list = list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
-        }
-        // The full list is for searching in, where every copy counts.
-        guard category != nil, preferences.fold else { return list }
-        let picks = visiblePicks, splits = library.splits, all = list
-        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
-        for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
-        return entries.map(\.shown)
+        guard !hidden.isEmpty || category == nil && library.hidesGroups else { return list }
+        return list.filter { !hidden.contains($0.id) && (category != nil || !library.isHidden(.live, group: $0.group)) }
     }
 
     // MARK: Copies of a channel
@@ -551,15 +574,19 @@ final class AppModel {
         guard allCopies?.version != version else { return }
         let task: Task<[String: [Playable]], Never>
         if let running = copyTask, running.version == version { task = running.task } else {
-            let all = (try? await channels(nil)) ?? [], splits = library.splits
-            task = Task.detached(priority: .utility) {
-                var byID: [String: [Playable]] = [:]
-                for entry in ChannelFold.fold(all, splits: splits) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
-                return byID
+            // Noted before the list is there, so that whoever asks meanwhile waits for this one.
+            task = Task {
+                let all = (try? await self.channels(nil)) ?? [], splits = self.library.splits
+                return await Task.detached(priority: .utility) {
+                    var byID: [String: [Playable]] = [:]
+                    for entry in ChannelFold.fold(all, splits: splits) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
+                    return byID
+                }.value
             }
             copyTask = (version, task)
         }
         let found = await task.value
+        if copyTask?.version == version { copyTask = nil }
         guard !found.isEmpty, allCopies?.version != version else { return }
         allCopies = (version, found)
         copyRound += 1
@@ -822,14 +849,21 @@ final class AppModel {
         if finder?.version != version {
             let task: Task<GameFinder?, Never>
             if let running = finderTask, running.version == version { task = running.task } else {
-                let all = (try? await channels(nil)) ?? []
-                let guides = guideFiles.map(\.file)
-                task = Task.detached(priority: .utility) { all.isEmpty ? nil : GameFinder(channels: all, guide: GuideFile.joined(guides)) }
+                // Noted before the channels are there: every game on Home asks at the same moment.
+                task = Task {
+                    let all = (try? await self.channels(nil)) ?? [], guides = self.guideFiles.map(\.file)
+                    return await Task.detached(priority: .utility) { () -> GameFinder? in all.isEmpty ? nil : GameFinder(channels: all, guide: GuideFile.joined(guides)) }.value
+                }
                 finderTask = (version, task)
             }
-            guard let built = await task.value else { return [] }
-            finder = (version, built)
-            matchCache = [:]
+            let built = await task.value
+            // Without channels there is nothing to keep, and the next one to ask tries again.
+            if finderTask?.version == version { finderTask = nil }
+            guard let built else { return [] }
+            if finder?.version != version {
+                finder = (version, built)
+                matchCache = [:]
+            }
         }
         if let hit = matchCache[game.id] { return hit }
         guard let search = finder?.finder else { return [] }
@@ -947,14 +981,17 @@ final class AppModel {
         if search?.version != version {
             let task: Task<GuideSearch, Never>
             if let running = searchTask, running.version == version { task = running.task } else {
-                let all = (try? await channels(nil)) ?? []
-                let guides = guideFiles.map(\.file) + [extraFile].compactMap { $0 }
-                task = Task.detached(priority: .userInitiated) { GuideSearch(channels: all, guides: guides) }
+                task = Task {
+                    let all = (try? await self.channels(nil)) ?? []
+                    let guides = self.guideFiles.map(\.file) + [self.extraFile].compactMap { $0 }
+                    return await Task.detached(priority: .userInitiated) { GuideSearch(channels: all, guides: guides) }.value
+                }
                 searchTask = (version, task)
             }
             let index = await task.value
+            if searchTask?.version == version { searchTask = nil }
             // A failed channel list leaves nothing to search: try again next time.
-            if index.isEmpty { searchTask = nil } else { search = (version, index) }
+            if !index.isEmpty { search = (version, index) }
         }
         guard let index = search?.index else { return GuideSearch.Result() }
         let liked = Set(library.favourites.map(\.id)), shift = preferences.guideShift
@@ -994,8 +1031,12 @@ final class AppModel {
         let own = guideFiles.first { $0.mark == channel.source }?.file
         if let hit = usable(own?.programmes(id: channel.guideID, name: channel.title)) { return hit }
         var listing = guideCache[channel.id].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
-        if listing == nil {
-            listing = try? await client(channel.source).guide(channel: channel.streamID, limit: 40)
+        // One that just failed isn't asked again at once: a slow provider would hold up every row that scrolls by.
+        if listing == nil, guideMissed[channel.id].map({ now.timeIntervalSince($0) > 120 }) ?? true {
+            do {
+                listing = try await client(channel.source).guide(channel: channel.streamID, limit: 40)
+                guideMissed[channel.id] = nil
+            } catch { if !Task.isCancelled { guideMissed[channel.id] = Date() } }
             // Remember empty answers too, so a channel without a guide is asked once, not on every pass.
             if let listing { guideCache[channel.id] = (now, listing) }
         }

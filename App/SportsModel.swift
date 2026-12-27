@@ -3,13 +3,16 @@ import SwiftUI
 /// Schedules, scores and tables, from ESPN's free public feed, and what the user follows.
 @MainActor @Observable
 final class SportsModel {
-    private(set) var choices: SportsChoices
-    private(set) var boards: [String: [Game]] = [:]
+    private(set) var choices: SportsChoices { didSet { forget() } }
+    private(set) var boards: [String: [Game]] = [:] { didSet { forget() } }
     private(set) var loading = false
     /// Set when nothing at all could be loaded.
     private(set) var unreachable = false
 
     @ObservationIgnored private var fetched: [String: Date] = [:]
+    /// Lists worked out from the boards. Pages ask for them on every redraw, and they only change with the boards, the choices and the day.
+    @ObservationIgnored private var mineCache: (day: String, games: [Game])?
+    @ObservationIgnored private var dayCache: [String: [(league: League, games: [Game])]] = [:]
     /// What failed, and when, so it isn't asked for again at once.
     @ObservationIgnored private var missed: [String: Date] = [:]
     @ObservationIgnored private var tables: [String: (fetched: Date, table: Standings)] = [:]
@@ -36,11 +39,15 @@ final class SportsModel {
 
     // MARK: Reading
 
+    private func forget() { mineCache = nil; dayCache = [:] }
+
     /// Games of one day by league: followed leagues first, then those with something on, then the rest.
     func day(_ day: Date) -> [(league: League, games: [Game])] {
-        let followed = Set(choices.needed.map(\.path))
+        // Read first in any case: that is how a page learns that it has to redraw.
+        let followed = Set(choices.needed.map(\.path)), boards = self.boards
         let stamp = Self.stamp(day)
-        return League.all.enumerated()
+        if let hit = dayCache[stamp] { return hit }
+        let list = League.all.enumerated()
             .compactMap { offset, league -> (Int, League, [Game])? in
                 let games = (boards["\(league.path)|\(stamp)"] ?? [])
                     // Race weekends arrive whole; show only this day's sessions.
@@ -51,22 +58,27 @@ final class SportsModel {
                 return (rank * 100 + offset, league, games)
             }
             .sorted { $0.0 < $1.0 }
-            .map { ($0.1, $0.2) }
+            .map { (league: $0.1, games: $0.2) }
+        dayCache[stamp] = list
+        return list
     }
 
     /// Everything followed, from yesterday to six days ahead.
     var mine: [Game] {
-        let teams = choices.teamIDs, leagues = Set(choices.leagues)
+        let teams = choices.teamIDs, leagues = Set(choices.leagues), boards = self.boards, today = Self.stamp(Date())
+        if let hit = mineCache, hit.day == today { return hit.games }
         let days = Self.week.map(Self.stamp)
         // A race weekend is listed on each of its days.
         var seen = Set<String>()
-        return choices.needed.flatMap { league in days.flatMap { boards["\(league.path)|\($0)"] ?? [] } }
+        let list = choices.needed.flatMap { league in days.flatMap { boards["\(league.path)|\($0)"] ?? [] } }
             .filter { (leagues.contains($0.league.path) || $0.involves(teams)) && seen.insert($0.id).inserted }
             .sorted { a, b in
                 // While several games are on, your teams come before the rest of a league.
                 if a.state == .live, b.state == .live, a.involves(teams) != b.involves(teams) { return a.involves(teams) }
                 return Game.order(a, b)
             }
+        mineCache = (today, list)
+        return list
     }
 
     /// For Home: what you follow that is on or still to come, or today's games while nothing is followed.
@@ -147,7 +159,14 @@ final class SportsModel {
         }
         guard !due.isEmpty else { return }
         if !quietly { loading = true }
-        var worked = 0
+        var worked = 0, arrived: [String: [Game]] = [:], shown = Date()
+        // A week of several leagues is dozens of answers. Pages redraw for a handful of them at a time, not for each.
+        func show() {
+            shown = Date()
+            guard !arrived.isEmpty else { return }
+            boards.merge(arrived) { _, new in new }
+            arrived = [:]
+        }
         await withTaskGroup(of: (String, [Game]?).self) { group in
             for item in due {
                 let extra = item.league.query.isEmpty ? "limit=200" : item.league.query
@@ -162,24 +181,28 @@ final class SportsModel {
                 if let games {
                     worked += 1
                     fetched[key] = Date()
-                    if boards[key] != games { boards[key] = games }
+                    if boards[key] != games { arrived[key] = games }
                 }
+                if Date().timeIntervalSince(shown) > 0.3 { show() }
             }
         }
+        show()
         if !quietly { loading = false }
         if !Task.isCancelled, !quietly { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
     }
 
     func table(_ league: League) async throws -> Standings {
         if let hit = tables[league.path], Date().timeIntervalSince(hit.fetched) < 900 { return hit.table }
-        let table = try Standings.parse(try await Self.fetch("apis/v2/sports/\(league.path)/standings"), league: league)
+        let data = try await Self.fetch("apis/v2/sports/\(league.path)/standings")
+        let table = try await Task.detached { try Standings.parse(data, league: league) }.value
         tables[league.path] = (Date(), table)
         return table
     }
 
     func teams(_ league: League) async throws -> [Team] {
         if let hit = teamLists[league.path] { return hit }
-        let list = try TeamList.parse(try await Self.fetch("apis/site/v2/sports/\(league.path)/teams?limit=1000"), league: league.path)
+        let data = try await Self.fetch("apis/site/v2/sports/\(league.path)/teams?limit=1000"), path = league.path
+        let list = try await Task.detached { try TeamList.parse(data, league: path) }.value
         teamLists[league.path] = list
         return list
     }

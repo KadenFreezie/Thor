@@ -339,12 +339,13 @@ struct GuideView: View {
     }
 
     private func row(_ channel: Playable, from: Date, to: Date, now: Date) -> some View {
-        HStack(spacing: 10) {
+        let copies = model.versions(of: channel).count
+        return HStack(spacing: 10) {
             HStack(spacing: 16) {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(model.preferences.compactGuide ? 1 : 2)
-                    let quality = Quality.of(channel.title), copies = model.versions(of: channel).count
+                    let quality = Quality.of(channel.title)
                     if quality != nil || copies > 1 {
                         HStack(spacing: 10) {
                             if let quality { Text(quality) }
@@ -376,8 +377,8 @@ struct GuideView: View {
                         .contextMenu {
                             if later != nil { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
                             FavouriteButton(item: channel)
-                            if model.versions(of: channel).count > 1 {
-                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(model.versions(of: channel).count))", systemImage: "square.stack.3d.up") }
+                            if copies > 1 {
+                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
                             } else if model.preferences.fold, model.library.splits.contains(channel.id) {
                                 Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
                             }
@@ -399,7 +400,7 @@ struct GuideView: View {
             guard !Task.isCancelled else { return }
             let found = await model.guide(channel)
             guard !Task.isCancelled else { return }
-            schedule[channel.id] = found
+            if schedule[channel.id] != found { schedule[channel.id] = found }
             if shown?.id == channel.id || shown == nil { showCurrent(channel) }
         }
     }

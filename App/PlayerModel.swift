@@ -357,10 +357,10 @@ final class PlayerModel {
         let kept = recorder.buffer.status
         let clock = cast?.time ?? Double(vlc.time.intValue) / 1000
         place.follow(paused ? nil : clock, start: kept.start, end: kept.end)
-        if !paused, clock.isFinite, clock > 0, hasPicture { rewindable = true }
-        position = place.position
-        edge = place.edge
-        oldest = place.oldest
+        if !paused, clock.isFinite, clock > 0, hasPicture { note(\.rewindable, true) }
+        note(\.position, place.position)
+        note(\.edge, place.edge)
+        note(\.oldest, place.oldest)
         if let aim, aim < oldest { self.aim = oldest; freeAim = oldest }
         let shown = app.preferences.bigPlays ? log.shown(watched: place.watched, oldest: oldest) : []
         if shown != plays { plays = shown }
@@ -437,6 +437,11 @@ final class PlayerModel {
     }
 
     // MARK: Engine
+
+    /// For what is read again on every tick: the controls redraw for a change, not for the same value once more.
+    private func note<T: Equatable>(_ path: ReferenceWritableKeyPath<PlayerModel, T>, _ value: T) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
 
     private func begin(at start: Int?, _ handed: Carried? = nil) {
         retry?.cancel()
@@ -640,23 +645,23 @@ final class PlayerModel {
             return
         case .playing:
             lastMove = Date()
-            buffering = false
+            note(\.buffering, false)
             if steadySince == nil { steadySince = Date(); HDRMemory.note(item, true) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
-            hasPicture = true
-            range = status.range
+            note(\.hasPicture, true)
+            note(\.range, status.range)
             if let format = status.format { app.saw(item, lines: Int(CMVideoFormatDescriptionGetDimensions(format).height)) }
-            audioTracks = status.sounds.enumerated().map { i, track in
+            note(\.audioTracks, status.sounds.enumerated().map { i, track in
                 Track(id: Int32(track.pid), name: track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
-            }
-            subtitleTracks = []
-            audioTrack = status.sound.map(Int32.init) ?? -1
+            })
+            note(\.subtitleTracks, [])
+            note(\.audioTrack, status.sound.map(Int32.init) ?? -1)
             if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { cast.choose(sound: Int(chosenSound)) }
             if !castShown, let format = status.format, let frames = status.frames { castShown = true; show(format, frames) }
             readFacts(status)
         case .opening, .stalled:
             let still = Date().timeIntervalSince(lastMove)
-            if still > 1.5 { buffering = true; steadySince = nil }
+            if still > 1.5 { note(\.buffering, true); steadySince = nil }
             if still > 12 { endCast(); reconnect() }
         }
     }
@@ -869,11 +874,11 @@ final class PlayerModel {
         if time != lastTime, vlc.isPlaying {
             lastTime = time
             lastMove = Date()
-            buffering = false
+            note(\.buffering, false)
             if steadySince == nil { steadySince = Date() }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
-            if seekTarget == nil, time > 0 { seconds = Int(time / 1000) }
-            if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
+            if seekTarget == nil, time > 0 { note(\.seconds, Int(time / 1000)) }
+            if let length = vlc.media?.length.intValue, length > 0 { note(\.duration, Int(length / 1000)) }
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { hasPicture = true }
             readTracks()
@@ -889,7 +894,7 @@ final class PlayerModel {
             if vlc.rate != speed { vlc.rate = speed }
         } else {
             let still = Date().timeIntervalSince(lastMove)
-            if still > 1.5 { buffering = true; steadySince = nil }
+            if still > 1.5 { note(\.buffering, true); steadySince = nil }
             if still > (item.isLive ? 12 : 30) { reconnect() }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
@@ -944,10 +949,10 @@ final class PlayerModel {
     }
 
     private func readTracks() {
-        audioTracks = tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 }
-        subtitleTracks = tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames)
-        audioTrack = vlc.currentAudioTrackIndex
-        subtitleTrack = vlc.currentVideoSubTitleIndex
+        note(\.audioTracks, tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 })
+        note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames))
+        note(\.audioTrack, vlc.currentAudioTrackIndex)
+        note(\.subtitleTrack, vlc.currentVideoSubTitleIndex)
         if app.preferences.captions, !captioned, !choseText, let first = subtitleTracks.first(where: { $0.id >= 0 }) {
             captioned = true
             if subtitleTrack < 0 { vlc.currentVideoSubTitleIndex = first.id; subtitleTrack = first.id }
