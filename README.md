@@ -69,6 +69,14 @@ Scores come from ESPN's free public feed, which isn't an official service and co
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
+## Look, storage and updates
+
+**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, and a rainbow outline.
+
+**Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
+
+Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **What's New** says what changed.
+
 ## Hiding what you don't use
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
@@ -97,11 +105,14 @@ Open the category list in the guide and choose **Change the order**, or hold the
 
 | | Live TV | Movies and episodes |
 |---|---|---|
-| Click | Show the controls, then pause | Pause |
+| Click | Pause | Pause |
+| Swipe left / right | Rewind / forward | Back 10 / forward 30 seconds |
 | Down | Buttons | Buttons |
 | Up | Live scores | |
-| Left / right | Channel list / buttons | Back 10 / forward 30 seconds |
+| Press left / right | Channel list / buttons | Back 10 / forward 30 seconds |
 | Back | Clear the picture, then return to the guide | Clear the picture, then leave |
+
+Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. Both have a switch in **Settings > Playback**. Channels that come in parts (HLS) can't be paused this way.
 
 **Options** holds the last channel, favorites, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
 
