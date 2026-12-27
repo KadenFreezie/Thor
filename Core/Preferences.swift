@@ -67,7 +67,7 @@ struct Preferences: Codable, Equatable {
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     var animations = true
-    /// The spear, at every start.
+    /// The launch animation, at every start.
     var intro = true
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
