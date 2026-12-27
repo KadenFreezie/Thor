@@ -589,19 +589,19 @@ private struct Scrubber: View {
                             }
                         }
                         .overlay(alignment: .leading) {
-                            Rectangle().fill(Color.white).frame(width: min(length, max(0, position - start)))
+                            Rectangle().fill(Theme.accent).frame(width: min(length, max(0, position - start)))
                         }
                         .clipShape(Capsule())
                         .frame(width: length, height: 11)
                         .offset(x: start)
                 }
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
-                    Circle().fill(Color.white).frame(width: 11, height: 11)
+                    Circle().fill(Theme.accent).frame(width: 11, height: 11)
                         .overlay(Circle().stroke(Color.black, lineWidth: 3).padding(-3))
                         .offset(x: min(width - 11, max(0, width * dot - 5.5)))
                         .transition(.scale.combined(with: .opacity))
                 }
-                Capsule().fill(Color.white).frame(width: 6, height: 17).offset(x: min(width - 6, max(0, position - 3)))
+                Capsule().fill(Theme.accent).frame(width: 6, height: 17).offset(x: min(width - 6, max(0, position - 3)))
             }
             .frame(height: 17)
         }
@@ -619,9 +619,9 @@ struct RoundStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .frame(width: 78, height: 78)
-                .background(focused ? Color.white : Color.white.opacity(0.10), in: Circle())
+                .background(focused ? Theme.accent : Color.white.opacity(0.10), in: Circle())
                 .glassEffect(focused ? .identity : .regular, in: Circle())
                 .rainbow(focused, Circle())
                 .scaleEffect(configuration.isPressed ? 0.95 : focused ? 1.12 : 1)

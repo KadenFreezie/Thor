@@ -170,14 +170,14 @@ private struct SideStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : selected ? Color.white : Theme.secondary)
+                .foregroundStyle(focused ? Theme.onAccent : selected ? Color.white : Theme.secondary)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
                 .background {
                     // One mark for the page that is open. It slides to the next one.
                     if selected { Capsule().fill(Color.white.opacity(focused ? 0 : 0.15)).matchedGeometryEffect(id: "here", in: space) }
                 }
-                .background(focused ? Color.white : Color.clear, in: Capsule())
+                .background(focused ? Theme.accent : Color.clear, in: Capsule())
                 .rainbow(focused, Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.03 : 1)
                 .animation(Theme.spring, value: focused)

@@ -16,7 +16,7 @@ struct SettingsView: View {
 
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
-        case look, menu, homePage
+        case look, accent, menu, homePage
         case order, groups, titles, movies, series
         case home, playlist, storage, about
 
@@ -25,6 +25,7 @@ struct SettingsView: View {
             case .playback: return "Playback"
             case .player: return "Player"
             case .look: return "Look and Start"
+            case .accent: return "Accent Color"
             case .menu: return "Menu"
             case .homePage: return "Home Page"
             case .scores: return "Live Scores"
@@ -47,6 +48,7 @@ struct SettingsView: View {
             case .playback: return "play.fill"
             case .player: return "slider.horizontal.3"
             case .look: return "sparkles"
+            case .accent: return "paintpalette.fill"
             case .menu: return "sidebar.left"
             case .homePage: return "house.fill"
             case .scores: return "trophy.fill"
@@ -63,7 +65,7 @@ struct SettingsView: View {
         }
 
         /// Where Back leads.
-        var parent: Section? { self == .movies || self == .series ? .titles : nil }
+        var parent: Section? { self == .movies || self == .series ? .titles : self == .accent ? .look : nil }
     }
 
     var body: some View {
@@ -168,6 +170,7 @@ struct SettingsView: View {
                     case .playback: playback
                     case .player: playerRows
                     case .look: look
+                    case .accent: AccentGrid()
                     case .menu: menuRows
                     case .homePage: homePage
                     case .scores: scores
@@ -255,6 +258,8 @@ struct SettingsView: View {
         PanelHeading(text: "Start with")
         pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
         PanelHeading(text: "Look")
+        PanelRow(title: "Accent color", note: "The highlight and the timeline", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
+            .focused($focus, equals: .accent)
         toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: "The name, when Thor starts", \.intro)

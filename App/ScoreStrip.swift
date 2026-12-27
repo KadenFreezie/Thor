@@ -64,10 +64,10 @@ private struct ChipStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 22)
                 .frame(height: 62)
-                .background(focused ? Color.white : Color.black.opacity(0.25), in: Capsule())
+                .background(focused ? Theme.accent : Color.black.opacity(0.25), in: Capsule())
                 .glassEffect(focused ? .identity : .regular, in: Capsule())
                 .rainbow(focused, Capsule())
                 .scaleEffect(focused ? 1.06 : 1)

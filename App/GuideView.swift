@@ -562,7 +562,7 @@ private struct CellStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             configuration.label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Theme.onAccent : Color.white)
                 .background {
                     if live && !focused {
                         GeometryReader { box in
@@ -570,7 +570,7 @@ private struct CellStyle: ButtonStyle {
                         }
                     }
                 }
-                .background(focused ? Color.white : Color.white.opacity(live ? 0.06 : 0.05))
+                .background(focused ? Theme.accent : Color.white.opacity(live ? 0.06 : 0.05))
                 .clipShape(shape)
                 .glassEffect(live && !focused ? .regular : .identity, in: shape)
                 .rainbow(focused, shape)
