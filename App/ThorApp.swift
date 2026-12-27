@@ -181,7 +181,7 @@ struct MainView: View {
         }
         .animation(Theme.spring, value: path.isEmpty)
         .animation(Theme.spring, value: model.drawer)
-        .animation(Theme.spring, value: open)
+        .animation(Theme.menu, value: open)
         .onExitCommand(perform: back)
         .onChange(of: side) { _, now in if now == .exit { leave() } }
         .onAppear {

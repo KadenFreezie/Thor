@@ -10,7 +10,6 @@ struct Sidebar: View {
     let leave: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.moves) private var moves
-    @Namespace private var space
 
     var body: some View {
         HStack(spacing: -20) { // The strip sits in the menu's own margin.
@@ -28,7 +27,11 @@ struct Sidebar: View {
         .onMoveCommand { if $0 == .right { leave() } }
     }
 
-    private var margin: CGFloat { compact ? 14 : 22 }
+    /// Everything in the menu stays in place while it opens and folds: only the panel, the rows' width and the names'
+    /// opacity change. Taking names and icons out and putting them back made them flicker and arrive late.
+    private static let margin: CGFloat = 14
+    private var width: CGFloat { compact ? 104 : 410 }
+    private var inner: CGFloat { width - Self.margin * 2 }
 
     private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,34 +58,42 @@ struct Sidebar: View {
                     updateRow
                     row(.page(.settings), "Settings", "gearshape") { model.guarded { open(.settings) } }
                     // While the menu is folded, the picture is at the top instead.
-                    if !compact {
-                        Button { model.choosingProfile = true } label: {
-                            HStack(spacing: 20) {
-                                face(40)
-                                Text(model.profile.name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(8))
-                            }
+                    Button { model.choosingProfile = true } label: {
+                        HStack(spacing: 20) {
+                            Face(profile: model.profile, size: 40)
+                            label(model.profile.name)
                         }
-                        .buttonStyle(SideStyle(selected: false, space: space))
-                        .focused(focus, equals: .profile)
-                        .accessibilityLabel("Profile: \(model.profile.name)")
+                        .modifier(Shown(when: !compact))
                     }
+                    .buttonStyle(SideStyle(selected: false, width: inner))
+                    .focused(focus, equals: .profile)
+                    .accessibilityLabel("Profile: \(model.profile.name)")
                 }
                 // The highlight and its outline reach past the rows. Without this room the list cuts them off.
-                .padding(.horizontal, margin)
+                .padding(.horizontal, Self.margin)
                 .padding(.vertical, 24)
             }
-            .padding(.horizontal, -margin)
+            // Cut off above and below only: the sides move while the menu opens, and would slice through the rows.
+            .scrollClipDisabled()
+            .mask(alignment: .leading) { Rectangle().frame(width: 480).offset(x: -30) }
+            .padding(.horizontal, -Self.margin)
             .padding(.vertical, -24)
-            if !compact { Credit(text: "Made by Kaden").padding(.leading, 18).padding(.vertical, 12) }
+            Credit(text: "Made by Kaden")
+                .fixedSize()
+                .modifier(Shown(when: !compact))
+                .padding(.leading, 18)
+                .padding(.vertical, 12)
+                .frame(width: inner, alignment: .leading)
         }
-        .padding(margin)
-        .padding(.top, 16)
-        .frame(width: compact ? 104 : 410, alignment: .leading)
+        .padding(Self.margin)
+        .padding(.top, 24)
+        .frame(width: width, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
-        .glassPanel(radius: 44)
+        // Behind the menu rather than around it: glass redraws what it holds, and the icons went missing with it.
+        .background { Color.clear.glassPanel(radius: 44) }
         .padding(24)
         .focusSection()
+        .animation(Theme.menu, value: compact)
     }
 
     /// Choosing the page that is already showing steps into it.
@@ -91,11 +102,10 @@ struct Sidebar: View {
     }
 
     private var header: some View {
-        HStack {
-            if compact {
-                face(56).frame(maxWidth: .infinity)
-            } else {
-                Text("Thor").font(.system(size: 38, weight: .heavy)).transition(label(0))
+        ZStack(alignment: .leading) {
+            Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: compact))
+            HStack {
+                Text("Thor").font(.system(size: 38, weight: .heavy))
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text(context.date.formatted(date: .omitted, time: .shortened))
@@ -104,13 +114,23 @@ struct Sidebar: View {
                         .foregroundStyle(Theme.secondary)
                 }
             }
+            .lineLimit(1)
+            .padding(.horizontal, 18)
+            .frame(width: 410 - Self.margin * 2)
+            .modifier(Shown(when: !compact))
         }
-        .frame(height: 56)
-        .padding(.horizontal, compact ? 0 : 18)
+        .frame(width: inner, height: 56, alignment: .leading)
     }
 
     private var separator: some View {
-        Theme.hairline.frame(height: 1).padding(.horizontal, compact ? 12 : 18).padding(.vertical, 14)
+        Theme.hairline.frame(width: inner - 36, height: 1).padding(.horizontal, 18).padding(.vertical, 14)
+    }
+
+    /// A row's name. Always as wide as in the open menu, so that it never wraps or shortens on the way.
+    private func label(_ name: String) -> some View {
+        Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+            .frame(width: 286, alignment: .leading)
+            .modifier(Shown(when: !compact))
     }
 
     private func row(_ item: Item, _ name: String, _ icon: String, action: @escaping () -> Void) -> some View {
@@ -122,10 +142,10 @@ struct Sidebar: View {
                     .overlay(alignment: .topTrailing) {
                         if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
                     }
-                if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(order(item))) }
+                label(name)
             }
         }
-        .buttonStyle(SideStyle(selected: item == .page(model.page), space: space))
+        .buttonStyle(SideStyle(selected: item == .page(model.page), width: inner))
         .focused(focus, equals: item)
         .accessibilityLabel(name)
     }
@@ -140,60 +160,53 @@ struct Sidebar: View {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
                     .contentTransition(moves ? .symbolEffect(.replace) : .identity)
                     .symbolEffect(.rotate, options: .repeat(.continuous), isActive: moves && state == .working)
-                if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(7)) }
+                label(name)
             }
         }
-        .buttonStyle(SideStyle(selected: false, space: space))
+        .buttonStyle(SideStyle(selected: false, width: inner))
         .focused(focus, equals: .update)
-        .animation(Theme.spring, value: state)
+        .animation(Theme.menu, value: state)
         .accessibilityLabel(name)
     }
+}
 
-    /// The same picture in both places, so it glides from one to the other.
-    private func face(_ size: CGFloat) -> some View {
-        Face(profile: model.profile, size: size).matchedGeometryEffect(id: "face", in: space, properties: moves ? .frame : [])
-    }
+/// Comes and goes without leaving its place: quickly in, and out even quicker.
+private struct Shown: ViewModifier {
+    let when: Bool
 
-    /// Names come in one after the other as the menu opens, and all leave at once.
-    private func label(_ place: Int) -> AnyTransition {
-        guard moves else { return .opacity }
-        return .asymmetric(insertion: .opacity.combined(with: .offset(x: -16)).animation(Theme.spring.delay(0.04 + 0.025 * Double(place))),
-                           removal: .opacity.animation(.easeOut(duration: 0.1)))
-    }
-
-    private func order(_ item: Item) -> Int {
-        guard case .page(let page) = item else { return 6 }
-        return [Page.home, .live, .sports, .favorites, .search, .movies, .series].firstIndex(of: page) ?? 7
+    func body(content: Content) -> some View {
+        content
+            .opacity(when ? 1 : 0)
+            .animation(when ? .easeOut(duration: 0.14) : .easeOut(duration: 0.07), value: when)
+            .accessibilityHidden(!when)
     }
 }
 
 private struct SideStyle: ButtonStyle {
     let selected: Bool
-    let space: Namespace.ID
+    let width: CGFloat
 
-    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected, space: space) }
+    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected, width: width) }
 
     private struct Row: View {
         let configuration: Configuration
         let selected: Bool
-        let space: Namespace.ID
+        let width: CGFloat
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             configuration.label
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : selected || focused ? Color.white : Theme.secondary)
                 .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                .background {
-                    // One mark for the page that is open. It slides to the next one.
-                    if selected { Capsule().fill(Color.white.opacity(Theme.filled(focused) ? 0 : 0.15)).matchedGeometryEffect(id: "here", in: space) }
-                }
+                .frame(width: width, alignment: .leading)
+                .frame(minHeight: 68)
+                .background(Color.white.opacity(selected && !Theme.filled(focused) ? 0.15 : 0), in: Capsule())
                 .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
                 .rainbow(focused, Capsule())
-                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.03 : 1)
-                .animation(Theme.spring, value: focused)
-                .animation(Theme.spring, value: configuration.isPressed)
-                .animation(Theme.spring, value: selected)
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.02 : 1)
+                .animation(Theme.menu, value: focused)
+                .animation(Theme.menu, value: configuration.isPressed)
+                .animation(Theme.menu, value: selected)
         }
     }
 }

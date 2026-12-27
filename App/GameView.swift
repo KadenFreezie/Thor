@@ -13,7 +13,7 @@ struct GameView: View {
     var body: some View {
         let game = self.game
         ZStack {
-            SportsGlow(game: game)
+            Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 36) {
                     VStack(spacing: 34) {

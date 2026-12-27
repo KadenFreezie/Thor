@@ -45,6 +45,8 @@ enum Theme {
     static let cardRadius: CGFloat = 22
     static let panelRadius: CGFloat = 40
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.78)
+    /// For the left menu and the page that makes room for it: over before the next press, and no overshoot.
+    static let menu = Animation.smooth(duration: 0.18)
     /// For cards under the highlight: quick, with a hint of overshoot.
     static let lift = Animation.spring(response: 0.34, dampingFraction: 0.66)
     /// For what is inside a card, which follows a moment later and gives it depth.
@@ -207,7 +209,7 @@ private struct Arrive: ViewModifier {
             .opacity(here || !moves ? 1 : 0)
             .offset(y: here || !moves ? 0 : rise)
             .scaleEffect(here || !moves ? 1 : 0.985)
-            .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.85).delay(delay)) { here = true } }
+            .onAppear { withAnimation(.spring(response: 0.28, dampingFraction: 0.9).delay(delay)) { here = true } }
     }
 }
 

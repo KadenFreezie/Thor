@@ -18,7 +18,7 @@ struct SportsView: View {
 
     var body: some View {
         ZStack {
-            SportsGlow(game: spotlight)
+            Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 46) {
                     header.padding(.leading, inset).padding(.trailing, Theme.edge)
@@ -42,14 +42,6 @@ struct SportsView: View {
                 }
                 try? await Task.sleep(for: .seconds(30))
             }
-        }
-    }
-
-    private var spotlight: Game? {
-        switch shown {
-        case .mine: return sports.mine.first
-        case .all: return sports.day(day).first?.games.first
-        case .tables: return nil
         }
     }
 
@@ -192,16 +184,6 @@ struct SportsView: View {
             .id(current)
             .padding(.leading, inset)
             .padding(.trailing, Theme.edge)
-    }
-}
-
-/// The page's light comes from the two teams' colours.
-struct SportsGlow: View {
-    let game: Game?
-
-    var body: some View {
-        Glow(left: (game?.away?.team).tone, right: (game?.home?.team).tone)
-            .animation(.easeInOut(duration: 0.8), value: game?.id)
     }
 }
 
