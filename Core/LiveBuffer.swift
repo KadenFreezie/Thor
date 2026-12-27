@@ -140,7 +140,7 @@ final class LiveBuffer: @unchecked Sendable {
                 offset += Int64(got)
                 return got == size ? data : data.prefix(got)
             }
-            lock.wait(until: Date(timeIntervalSinceNow: 0.25))
+            _ = lock.wait(until: Date(timeIntervalSinceNow: 0.25))
         }
         return nil
     }

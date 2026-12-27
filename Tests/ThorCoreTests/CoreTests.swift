@@ -832,7 +832,7 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(old, 188)
 
         // Waits for what is still to come, and stops waiting when it is closed.
-        var edge = buffer.status.bytes
+        nonisolated(unsafe) var edge = buffer.status.bytes
         let more = expectation(description: "more"), over = expectation(description: "over")
         Thread {
             XCTAssertEqual(buffer.read(from: &edge, most: 10)?.count, 10)
@@ -885,6 +885,69 @@ final class CoreTests: XCTestCase {
         source.close()
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
         XCTAssertNil(LiveRecorder(door.url, limit: 1 << 20))
+    }
+
+    private func match(_ league: String, _ away: Int, _ home: Int, id: String = "1", state: Game.State = .live, networks: [String] = []) -> Game {
+        func side(_ name: String, _ short: String, _ score: Int) -> Side {
+            Side(team: Team(league: league, teamID: short, name: name, short: short), score: "\(score)", record: nil, rank: nil, winner: false, periods: [])
+        }
+        return Game(league: League.at(league)!, eventID: id, title: "", start: Date(), state: state, status: "", away: side("Cincinnati Bengals", "Bengals", away),
+                    home: side("Indianapolis Colts", "Colts", home), networks: networks, venue: nil, note: nil)
+    }
+
+    func testBigPlays() {
+        var log = BigPlays()
+        log.take(match("football/nfl", 7, 10), now: 100) // Tuned in late: nothing to go back to.
+        log.take(match("football/nfl", 7, 10), now: 200)
+        XCTAssertTrue(log.all.isEmpty)
+        log.take(match("football/nfl", 13, 10), now: 300)
+        XCTAssertEqual(log.all.map(\.title), ["Bengals touchdown"])
+        XCTAssertEqual(log.all[0].at, 265)
+        log.take(match("football/nfl", 14, 10), now: 360) // The kick belongs to it.
+        XCTAssertEqual(log.all.map(\.score), ["Bengals 14, Colts 10"])
+        log.take(match("football/nfl", 14, 13), now: 900)
+        XCTAssertEqual(log.all.last?.title, "Colts field goal")
+        log.take(match("football/nfl", 14, 19), now: 1500)
+        log.take(match("football/nfl", 14, 13), now: 1560) // Overturned.
+        XCTAssertEqual(log.all.map(\.title), ["Bengals touchdown", "Colts field goal"])
+        log.take(match("football/nfl", 16, 13), now: 2500)
+        XCTAssertEqual(log.all.last?.title, "Bengals safety")
+
+        // Nothing is given away before it has been watched.
+        XCTAssertEqual(log.shown(watched: 300, oldest: 0).count, 0)
+        XCTAssertEqual(log.shown(watched: 311, oldest: 0).count, 1)
+        XCTAssertEqual(log.shown(watched: 9999, oldest: 300).count, 2)
+
+        // The next game on the same channel starts afresh.
+        log.take(match("football/nfl", 21, 0, id: "2"), now: 4000)
+        XCTAssertEqual(log.all.count, 3)
+
+        var court = BigPlays()
+        for (i, score) in [(2, 0), (4, 0), (4, 5), (6, 5), (6, 20), (21, 20), (21, 21), (23, 21), (23, 24)].enumerated() {
+            court.take(match("basketball/nba", score.0, score.1), now: Double(i) * 60)
+        }
+        XCTAssertEqual(court.all.map(\.title), ["Colts take the lead", "Bengals take the lead", "Colts take the lead", "Bengals take the lead", "Colts take the lead"])
+        var diamond = BigPlays()
+        diamond.take(match("baseball/mlb", 0, 0), now: 0)
+        diamond.take(match("baseball/mlb", 3, 0), now: 60)
+        diamond.take(match("baseball/mlb", 3, 1), now: 120)
+        XCTAssertEqual(diamond.all.map(\.title), ["Bengals 3 runs", "Colts run"])
+    }
+
+    func testGameOnScreen() {
+        func channel(_ title: String) -> Playable { Playable(kind: .live, streamID: 1, title: title, fileExtension: "ts") }
+        func show(_ title: String, _ summary: String? = nil) -> Programme { Programme(title: title, summary: summary, start: Date(), end: Date().addingTimeInterval(9000)) }
+        let game = match("football/nfl", 0, 0, networks: ["CBS"])
+        let other = match("basketball/nba", 0, 0, id: "2", state: .final, networks: ["CBS"])
+        func found(_ c: String, _ p: Programme?, _ games: [Game]? = nil) -> String? { GameFinder.game(on: channel(c), showing: p, of: games ?? [game, other])?.id }
+        XCTAssertEqual(found("Whatever", show("NFL Football", "Bengals at Colts, from Indianapolis")), game.id)
+        XCTAssertEqual(found("NFL 03: Bengals vs Colts", nil), game.id)
+        XCTAssertEqual(found("US: CBS 2 New York", show("NFL Football")), game.id)
+        XCTAssertEqual(found("US: CBS 2 New York", nil), game.id)
+        // Something else is on, another network, or no telling which of two.
+        XCTAssertNil(found("US: CBS 2 New York", show("60 Minutes")))
+        XCTAssertNil(found("US: FOX 5 New York", show("NFL Football")))
+        XCTAssertNil(found("US: CBS 2 New York", show("NFL Football"), [game, match("football/nfl", 0, 0, id: "3", networks: ["CBS"])]))
     }
 
     func testScrub() {

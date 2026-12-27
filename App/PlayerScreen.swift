@@ -192,6 +192,24 @@ private struct PlayerControls: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        .task(id: "\(player.item.id)|\(player.rewindable && app.preferences.bigPlays)") {
+            guard live, player.rewindable, app.preferences.bigPlays, !Demo.isOn else { return }
+            var game: Game?
+            // The guide is usually there by then.
+            try? await Task.sleep(for: .seconds(3))
+            while !Task.isCancelled {
+                if game == nil {
+                    let now = guide.first { $0.isOn(at: Date()) }
+                    game = GameFinder.game(on: player.item, showing: now, of: await sports.onNow())
+                }
+                if let known = game, let fresh = await sports.fresh(known) {
+                    if Task.isCancelled { return }
+                    player.note(fresh)
+                    if fresh.state == .final { game = nil }
+                }
+                try? await Task.sleep(for: .seconds(game == nil ? 20 : 12))
+            }
+        }
         .task(id: player.item.id) {
             wake()
             guide = []
@@ -321,16 +339,18 @@ private struct PlayerControls: View {
 
     @ViewBuilder private func heading(at now: Date) -> some View {
         let on = guide.first { $0.isOn(at: moment(now)) }
+        let play = player.aimedPlay
         HStack(alignment: .center, spacing: 28) {
             if live { ChannelLogo(item: player.item, size: CGSize(width: 150, height: 94)) }
             VStack(alignment: .leading, spacing: 8) {
                 if live {
                     HStack(spacing: 16) {
-                        Text(player.item.title).font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        Text(play.flatMap { sports.choices.hideScores ? nil : $0.score } ?? player.item.title)
+                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
                         LiveBadge(behind: player.behind ?? 0)
                     }
                 }
-                Text(live ? on?.title ?? player.item.title : player.item.title)
+                Text(live ? play?.title ?? on?.title ?? player.item.title : player.item.title)
                     .font(.system(size: 54, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -348,11 +368,13 @@ private struct PlayerControls: View {
             if let on = guide.first(where: { $0.isOn(at: seen) }) {
                 let length = max(1, on.end.timeIntervalSince(on.start))
                 let place = { (date: Date) in min(1, max(0, date.timeIntervalSince(on.start) / length)) }
-                Scrubber(fraction: place(seen), kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil)
+                Scrubber(fraction: place(seen), kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil,
+                         dots: player.plays.map { now.addingTimeInterval($0.at - player.edge) }.filter { $0 >= on.start && $0 < on.end }.map(place))
                 times(left: clock(on.start), right: guide.first { $0.start >= on.end }.map { "Next at \(clock($0.start)): \($0.title)" },
                       remaining: Int(on.end.timeIntervalSince(seen)))
             } else if player.rewindable, player.reach > 10 {
-                Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, kept: 0...1)
+                Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, kept: 0...1,
+                         dots: player.plays.map { ($0.at - player.oldest) / player.reach })
                 times(left: "-" + Clock.text(Int(player.reach)), right: "Live", remaining: nil)
             } else {
                 Scrubber(fraction: 1)
@@ -545,6 +567,8 @@ private struct Scrubber: View {
     var marks: [Double] = []
     /// The part of live TV that can be gone back to.
     var kept: ClosedRange<Double>?
+    /// Scores.
+    var dots: [Double] = []
 
     var body: some View {
         GeometryReader { box in
@@ -570,6 +594,12 @@ private struct Scrubber: View {
                         .clipShape(Capsule())
                         .frame(width: length, height: 11)
                         .offset(x: start)
+                }
+                ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
+                    Circle().fill(Color.white).frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(Color.black, lineWidth: 3).padding(-3))
+                        .offset(x: min(width - 11, max(0, width * dot - 5.5)))
+                        .transition(.scale.combined(with: .opacity))
                 }
                 Capsule().fill(Color.white).frame(width: 6, height: 17).offset(x: min(width - 6, max(0, position - 3)))
             }

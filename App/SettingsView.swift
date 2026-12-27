@@ -280,6 +280,7 @@ struct SettingsView: View {
         let preferences = model.preferences
         toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
         toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel", \.rewind)
+        if preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays) }
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
         toggle("True HDR and Dolby Vision", note: "For live channels. Needs Match Content > Match Dynamic Range", \.hdr)
         PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
