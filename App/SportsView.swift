@@ -8,7 +8,7 @@ struct SportsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @Environment(\.pageInset) private var inset
-    @State private var tab: Tab?
+    @State private var tab: Tab? = Demo.showsLeagues ? .leagues : nil
     @State private var dayOffset = 0
     @State private var tableLeague: League?
 

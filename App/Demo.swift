@@ -5,8 +5,9 @@ import SwiftUI
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
-    static var page: Page? { isOn ? requested == "game" ? .sports : requested == "about" ? .settings : Page(rawValue: requested) : nil }
+    static var page: Page? { isOn ? ["game", "leagues", "tiles"].contains(requested) ? .sports : requested == "about" ? .settings : Page(rawValue: requested) : nil }
     static var drawer: Drawer? { isOn ? requested == "arrange" ? .arrange(.live, nil) : nil : nil }
+    static var showsLeagues: Bool { isOn && ["leagues", "tiles"].contains(requested) }
     static var showsGame: Bool { isOn && requested == "game" }
     static var showsOptions: Bool { isOn && requested == "options" }
     static var showsProfiles: Bool { isOn && requested == "profiles" }
@@ -26,6 +27,7 @@ enum Demo {
         var p = Preferences()
         p.movies = ["movies", "series", "detail", "film"].contains(requested)
         p.series = p.movies
+        p.leagueLook = requested == "tiles" ? .tiles : .columns
         return p
     }
     static var showsDetail: Bool { isOn && requested == "detail" }
@@ -82,6 +84,17 @@ enum DemoSports {
                                 ("Northfield", "Owls", "22714a"), ("Red Mesa", "Hawks", "a8232f"), ("Lakeshore", "Pilots", "1b3f73"),
                                 ("Stonebridge", "Rams", "5a6470"), ("Palm Point", "Rays", "0f7f86")]
 
+    /// The letter and colour for a badge, by the number its picture is asked for with.
+    static func badge(_ seed: Int) -> (text: String, color: UIColor)? {
+        if seed >= 20, seed < 20 + clubs.count {
+            let club = clubs[seed - 20], hex = Int(club.2, radix: 16) ?? 0
+            return (String(club.1.prefix(1)), UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1))
+        }
+        guard seed >= 1, seed <= Demo.channels.count else { return nil }
+        let words = Demo.channels[seed - 1].split(separator: " ").filter { $0.first?.isLetter == true && !["HD", "FHD"].contains($0) }
+        return (words.prefix(2).compactMap(\.first).map(String.init).joined(), UIColor(hue: CGFloat((seed * 47) % 360) / 360, saturation: 0.55, brightness: 0.62, alpha: 1))
+    }
+
     static func team(_ i: Int, _ league: String) -> Team {
         let c = clubs[i % clubs.count]
         return Team(league: league, teamID: "\(i % clubs.count)", name: "\(c.0) \(c.1)", short: c.1, others: [c.0, c.1],
@@ -111,18 +124,19 @@ enum DemoSports {
             object = ["sports": [["leagues": [["teams": clubs.indices.map { ["team": node($0)] }]]]]]
         } else if path.contains("nfl") || path.contains("nba") || path.contains("nhl") || path.contains("eng.1") {
             let offsets = [-1.5, 1, 3, 26, 50, -26]
-            let shift = path.contains("nba") ? 4 : 0
+            let shift = path.contains("nba") ? 4 : path.contains("nhl") ? 2 : path.contains("eng.1") ? 5 : 0
+            let score = path.contains("nba") ? ("91", "88", "Q4 2:40") : path.contains("nhl") ? ("2", "3", "P3 11:05") : path.contains("eng.1") ? ("1", "1", "78'") : ("17", "24", "4th 6:12")
             object = ["events": offsets.enumerated().map { i, hours -> [String: Any] in
                 let state = i == 0 ? "in" : hours < 0 ? "post" : "pre"
                 let a = (i == 0 ? 0 : i + 1) + shift, b = (i == 0 ? 1 : i + 4) + shift
                 func side(_ n: Int, _ home: Bool) -> [String: Any] {
-                    ["homeAway": home ? "home" : "away", "score": "\(home ? 17 : 24)", "winner": !home, "team": node(n),
+                    ["homeAway": home ? "home" : "away", "score": home ? score.0 : score.1, "winner": !home, "team": node(n),
                      "records": [["summary": "\(11 - n % 8)-\(4 + n % 8)"]], "linescores": state == "pre" ? [] : [["displayValue": home ? "3" : "10"], ["displayValue": home ? "14" : "7"], ["displayValue": home ? "0" : "7"]]]
                 }
                 return ["id": "\(path.count)\(i)", "name": "Game", "date": ISO8601DateFormatter().string(from: Date().addingTimeInterval(hours * 3600)),
                         "competitions": [["competitors": [side(b, true), side(a, false)], "broadcasts": [["names": ["Summit Sports"]]],
                                           "venue": ["fullName": "Foundry Field", "address": ["city": "Ridgeline"]],
-                                          "status": ["type": ["state": state, "shortDetail": state == "in" ? "Q3 4:12" : "Final"]]] as [String: Any]]]
+                                          "status": ["type": ["state": state, "shortDetail": state == "in" ? score.2 : "Final"]]] as [String: Any]]]
             }]
         } else {
             object = ["events": [[String: Any]]()]
@@ -206,10 +220,21 @@ final class DemoProtocol: URLProtocol {
         return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
             let g = context.cgContext
             if kind == "logo" {
-                UIColor(hue: hue, saturation: 0.6, brightness: 1, alpha: 1).setFill()
-                g.fillEllipse(in: CGRect(x: 90, y: 30, width: 120, height: 120))
-                g.setBlendMode(.clear)
-                g.fillEllipse(in: CGRect(x: 135 + CGFloat(seed % 3) * 14, y: 45, width: 74, height: 74))
+                let (text, color) = DemoSports.badge(seed) ?? ("T", UIColor(hue: hue, saturation: 0.6, brightness: 0.7, alpha: 1))
+                let team = seed >= 20
+                // A round badge for a team, a plain plate for a channel.
+                let area = team ? CGRect(x: 65, y: 5, width: 170, height: 170) : CGRect(origin: .zero, size: size)
+                color.setFill()
+                UIBezierPath(roundedRect: area, cornerRadius: team ? 85 : 0).fill()
+                if team {
+                    UIColor.white.withAlphaComponent(0.9).setStroke()
+                    let ring = UIBezierPath(ovalIn: area.insetBy(dx: 11, dy: 11))
+                    ring.lineWidth = 5
+                    ring.stroke()
+                }
+                let look: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: team ? 100 : 96, weight: .heavy), .foregroundColor: UIColor.white]
+                let box = (text as NSString).size(withAttributes: look)
+                (text as NSString).draw(at: CGPoint(x: area.midX - box.width / 2, y: area.midY - box.height / 2), withAttributes: look)
                 return
             }
             let sky = [UIColor(hue: hue, saturation: 0.75, brightness: 0.35, alpha: 1).cgColor,
