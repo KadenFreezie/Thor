@@ -16,6 +16,9 @@ final class ArtLoader: @unchecked Sendable {
     /// Bytes on disk.
     var kept: Int { store.currentDiskUsage }
 
+    /// Memory is short: what is on screen stays there, the rest comes back from disk.
+    func lighten() { memory.removeAllObjects() }
+
     func forget() {
         store.removeAllCachedResponses()
         memory.removeAllObjects()
@@ -476,8 +479,9 @@ struct LiveBadge: View {
 
         var body: some View {
             Circle().fill(Theme.accent).frame(width: 11, height: 11)
-                .opacity(dim ? 0.35 : 1)
-                .onAppear { if moves { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { dim = true } } }
+                // For the dot alone: an endless animation must never reach anything else on the page.
+                .animation(moves ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil) { $0.opacity(dim ? 0.35 : 1) }
+                .onAppear { dim = moves }
         }
     }
 

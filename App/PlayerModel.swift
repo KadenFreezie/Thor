@@ -520,7 +520,7 @@ final class PlayerModel {
         guard !hasPicture else { return }
         hasPicture = true
         took = asked.map { Date().timeIntervalSince($0) }
-        testLog("Player: \(item.title), first picture with \(aether != nil ? "AetherEngine" : cast != nil ? "the HDR player" : "VLC")\(took.map { String(format: " after %.1f s", $0) } ?? "")")
+        testLog("Player: \(item.title), first picture with \(aether != nil ? "AetherEngine" : cast != nil ? "the HDR player" : "VLC")\(took.map { String(format: " after %.1f s", $0) } ?? ""), \(memoryLeft) MB of memory left")
     }
 
     private func begin(at start: Int?, _ handed: Carried? = nil) {

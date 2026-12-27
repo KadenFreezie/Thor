@@ -210,9 +210,13 @@ struct MainView: View {
     var body: some View {
         ZStack(alignment: .leading) {
             NavigationStack(path: $path) {
-                page
-                    .arrive()
-                    .id(model.page)
+                ZStack {
+                    // Stays while pages come and go. Without it the Apple TV's own pale backdrop flashed up between them.
+                    Theme.canvas.ignoresSafeArea()
+                    page
+                        .arrive()
+                        .id(model.page)
+                }
                     .environment(\.pageInset, Theme.railInset)
                     .environment(\.menuOpen, open)
                     .navigationDestination(for: Title.self) { DetailView(title: $0) }

@@ -194,7 +194,8 @@ extension EnvironmentValues {
 /// Slides a page's content clear of the open sidebar, and leaves its background in place.
 private struct BesideMenu: ViewModifier {
     @Environment(\.menuOpen) private var open
-    func body(content: Content) -> some View { content.offset(x: open ? Theme.menuShift : 0) }
+    /// Always at the menu's own pace, so the two move as one.
+    func body(content: Content) -> some View { content.animation(Theme.menu) { $0.offset(x: open ? Theme.menuShift : 0) } }
 }
 
 /// Fades in and rises into place, once, on arrival.
@@ -205,11 +206,12 @@ private struct Arrive: ViewModifier {
     @State private var here = false
 
     func body(content: Content) -> some View {
-        content
-            .opacity(here || !moves ? 1 : 0)
-            .offset(y: here || !moves ? 0 : rise)
-            .scaleEffect(here || !moves ? 1 : 0.985)
-            .onAppear { withAnimation(.spring(response: 0.28, dampingFraction: 0.9).delay(delay)) { here = true } }
+        let there = here || !moves
+        return content
+            .animation(.spring(response: 0.28, dampingFraction: 0.9).delay(delay)) {
+                $0.opacity(there ? 1 : 0).offset(y: there ? 0 : rise).scaleEffect(there ? 1 : 0.985)
+            }
+            .onAppear { here = true }
     }
 }
 
