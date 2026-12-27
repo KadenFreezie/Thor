@@ -316,9 +316,16 @@ struct RowStyle: ButtonStyle {
     }
 }
 
+private struct FieldBase: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.focused($focused).background(Color.white.opacity(0.1), in: Capsule()).rainbow(focused, Capsule())
+    }
+}
+
 extension View {
     /// Lifts a text field off the page: on black, the system's own fill all but disappears.
-    func fieldBase() -> some View { background(Color.white.opacity(0.1), in: Capsule()) }
+    func fieldBase() -> some View { modifier(FieldBase()) }
 
     func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
 
