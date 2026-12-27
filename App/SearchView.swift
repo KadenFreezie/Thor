@@ -6,7 +6,8 @@ struct SearchView: View {
     @State private var guide = GuideSearch.Result()
     @State private var movies: [Title] = []
     @State private var series: [Title] = []
-    @State private var searching = false
+    /// What the results on show are for.
+    @State private var answered = ""
 
     @Environment(\.pageInset) private var inset
 
@@ -51,10 +52,10 @@ struct SearchView: View {
                                message: "A channel, a show or a team. With the keyboard open, hold the Siri button to say it instead.")
                             .padding(.leading, inset - Theme.edge)
                             .padding(.top, 190)
-                    } else if searching {
+                    } else if query.count >= 2, answered != query {
                         HammerWait().frame(maxWidth: .infinity).padding(.leading, inset)
-                    } else if text.count >= 2 && guide.isEmpty && movies.isEmpty && series.isEmpty {
-                        Text("Nothing found for “\(text)”")
+                    } else if query.count >= 2, guide.isEmpty, movies.isEmpty, series.isEmpty {
+                        Text("Nothing found for “\(query)”")
                             .font(.system(size: 30))
                             .foregroundStyle(Theme.faint)
                             .padding(.leading, inset)
@@ -68,6 +69,8 @@ struct SearchView: View {
         .task(id: text) { await search() }
     }
 
+    private var query: String { text.trimmingCharacters(in: .whitespaces) }
+
     private var prompt: String {
         switch (model.shows(.movie), model.shows(.series)) {
         case (true, true): return "Search channels, shows, movies and series"
@@ -78,14 +81,13 @@ struct SearchView: View {
     }
 
     private func search() async {
-        let query = text.trimmingCharacters(in: .whitespaces)
+        let query = self.query
         guard query.count >= 2 else {
-            guide = GuideSearch.Result(); movies = []; series = []; searching = false
+            guide = GuideSearch.Result(); movies = []; series = []; answered = ""
             return
         }
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
-        searching = true
         // The full lists are fetched once, then every later search is instant.
         let found = await model.searchGuide(query)
         guard !Task.isCancelled else { return }
@@ -96,7 +98,7 @@ struct SearchView: View {
         let s = model.shows(.series) ? await Self.match((try? await model.titles(.series, nil)) ?? [], query, \.name) : []
         guard !Task.isCancelled else { return }
         series = s
-        searching = false
+        answered = query
     }
 
     private nonisolated static func match<T: Sendable>(_ all: [T], _ query: String, _ name: KeyPath<T, String>) async -> [T] {
