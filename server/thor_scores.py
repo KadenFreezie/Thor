@@ -357,13 +357,18 @@ def table_rows(rows, path, teams):
 
 # --- Asking TheSportsDB -------------------------------------------------------------------------------------------
 
+class Busy(OSError):
+    """TheSportsDB wants to be left alone for a while. Asking on would only make it longer."""
+
+
 class Source:
     """TheSportsDB, never asked more often than the plan allows."""
 
     def __init__(self, key, per_minute=None, base="https://www.thesportsdb.com"):
         self.key, self.base = key, base
         self.free = key in FREE_KEYS
-        self.per_minute = per_minute or (25 if self.free else 80)
+        self.per_minute = per_minute or (20 if self.free else 80)
+        self.resting, self.pause, self.last = 0, 0, 0
         self.calls, self.lock = deque(), threading.Lock()
         self.stopped = threading.Event()
 
@@ -373,25 +378,36 @@ class Source:
                 now = time.monotonic()
                 while self.calls and now - self.calls[0] > 60:
                     self.calls.popleft()
-                if len(self.calls) < self.per_minute:
+                # Spread over the minute: a burst counts against you too.
+                gap = self.last + 60 / self.per_minute - now
+                if len(self.calls) < self.per_minute and gap <= 0:
                     self.calls.append(now)
+                    self.last = now
                     return
-                pause = 60 - (now - self.calls[0])
+                pause = gap if len(self.calls) < self.per_minute else 60 - (now - self.calls[0])
             if self.stopped.wait(max(pause, 0.05)):
                 raise OSError("stopping")
 
     def rows(self, address, headers=None):
         """The records of an answer. No records at all come in several forms, and a refusal comes as text in their place."""
+        left = self.resting - time.monotonic()
+        if left > 0:
+            raise Busy(f"resting for {int(left)} more seconds")
         self.wait()
         request = urllib.request.Request(self.base + address, headers={"User-Agent": "ThorScores/1.0", "Accept": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(request, timeout=25) as answer:
                 body = answer.read()
         except urllib.error.HTTPError as error:
+            if error.code == 429:
+                self.pause = min(max(self.pause * 2, 90), 900)
+                self.resting = time.monotonic() + self.pause
+                raise Busy(f"TheSportsDB says to slow down, so nothing is asked for {self.pause} seconds") from None
             # The key is part of a v1 address, so an address never goes into a message.
             raise OSError(f"TheSportsDB answered {error.code}") from None
         except urllib.error.URLError as error:
             raise OSError(f"TheSportsDB can't be reached: {error.reason}") from None
+        self.pause = 0
         if not body.strip():
             return []
         try:
@@ -483,6 +499,8 @@ class Store:
         """Asks, and keeps what was there before when it fails."""
         try:
             ask()
+        except Busy:
+            raise
         except OSError as error:
             log.warning("%s: %s", name, error)
             with self.lock:
@@ -494,9 +512,20 @@ class Store:
         return True
 
     def refresh(self, stop=lambda: False):
+        try:
+            return self.round(stop)
+        except Busy as error:
+            # Whatever wasn't asked for is still due, with the live scores first.
+            if "says to slow down" in str(error):
+                log.warning("%s", error)
+            return 1
+
+    def round(self, stop):
         """One round: live scores first, then whatever is due, the nearest days before the rest. Returns how much was asked for."""
         count, misses = 0, 0
-        if self.due("live", 55):
+        # The free key has five requests to make for the live scores and few to spare.
+        live, near = (150, 1200) if self.source.free else (55, 300)
+        if self.due("live", live):
             count += 1
             self.attempt("live", self.ask_live)
         today = datetime.fromtimestamp(self.clock(), timezone.utc).date()
@@ -506,19 +535,19 @@ class Store:
             for sport in SPORTS:
                 if stop():
                     return count
-                if self.due(f"day {day} {sport}", 300 if -1 <= offset <= 1 else 3 * 3600):
+                if self.due(f"day {day} {sport}", near if -1 <= offset <= 1 else 3 * 3600):
                     count += 1
                     misses = 0 if self.attempt(f"day {day} {sport}", lambda: self.ask_day(day, sport)) else misses + 1
                     if misses == 3:
                         return count  # That is not one sport's trouble.
-                if self.due("live", 55):
+                if self.due("live", live):
                     count += 1
                     self.attempt("live", self.ask_live)
             if self.due(f"tv {day}", 2 * 3600):
                 count += 1
                 self.attempt(f"tv {day}", lambda: self.ask_tv(day))
         for path in LEAGUES:
-            if stop() or self.due("live", 55):
+            if stop() or self.due("live", live):
                 return count
             if LEAGUES[path][2] not in EVENT_SPORTS and self.due(f"teams {path}", 7 * 86400):
                 count += 1
@@ -635,7 +664,8 @@ class Store:
     def status(self):
         now = self.clock()
         return {"scores": self.health(), "live_age": int(now - self.live_at) if self.live_at else None, "schedule_age": int(now - self.days_at) if self.days_at else None,
-                "key": "free, 3 games per sport and day" if self.source.free else "paid", "asked_last_minute": len(self.source.calls),
+                "key": "free, 3 games per sport and day" if self.source.free else "paid", "asked_last_minute": sum(1 for c in list(self.source.calls) if time.monotonic() - c < 60),
+                "resting": max(0, int(self.source.resting - time.monotonic())),
                 "games": sum(len(v) for v in self.days.values()), "leagues_with_teams": sum(1 for t in self.teams.values() if t), "notice": self.notice()}
 
 

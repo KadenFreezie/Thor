@@ -94,7 +94,7 @@ class Teams(unittest.TestCase):
 
 class Fake:
     """TheSportsDB, as far as the store can tell."""
-    free, calls = False, []
+    free, calls, resting = False, [], 0
 
     def __init__(self):
         self.broken = False
@@ -196,6 +196,44 @@ class Asking(unittest.TestCase):
         with self.assertRaises(OSError) as caught:
             source.v1("eventsday", d="2026-10-04")
         self.assertNotIn("secret99", str(caught.exception))
+
+
+class SlowDown(unittest.TestCase):
+    def test_a_429_stops_everything_for_a_while(self):
+        asked = []
+
+        class Tired(ts.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_response(429 if len(asked) > 2 else 200)
+                self.end_headers()
+                self.wfile.write(b'{"events":null}')
+
+            def log_message(self, *_): pass
+
+        server = ts.Server(("127.0.0.1", 0), Tired)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        source = ts.Source("paid", 6000, f"http://127.0.0.1:{server.server_address[1]}")
+        with tempfile.TemporaryDirectory() as folder:
+            store = ts.Store(source, folder)
+            for _ in range(5):
+                store.refresh()
+            self.assertEqual(len(asked), 3)
+            self.assertGreater(store.status()["resting"], 60)
+            # Two of them worked, and the rest is still due.
+            self.assertEqual(len(store.asked), 2)
+            source.resting = 0
+            store.refresh()
+            self.assertEqual((len(asked), source.pause), (4, 180))
+
+    def test_no_bursts(self):
+        source = ts.Source("paid", 600)
+        began = ts.time.monotonic()
+        for _ in range(4):
+            source.wait()
+        self.assertGreater(ts.time.monotonic() - began, 0.28)
 
 
 if __name__ == "__main__":

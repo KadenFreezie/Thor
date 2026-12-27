@@ -30,7 +30,7 @@ if [ ! -e /etc/thor-scores.env ]; then
 SPORTSDB_KEY=123
 # Where it answers. Leave it at 127.0.0.1 with Caddy, nginx or a tunnel in front.
 LISTEN=127.0.0.1:8377
-# Requests per minute. Empty is 80 of the paid plan's 100, or 25 of the free key's 30.
+# Requests per minute. Empty is 80 of the paid plan's 100, or 20 of the free key's 30.
 CALLS_PER_MINUTE=
 ENV
 fi
