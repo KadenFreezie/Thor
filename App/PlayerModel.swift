@@ -88,6 +88,11 @@ final class PlayerModel {
     @ObservationIgnored private var engine: EnginePlayer?
     /// It couldn't play this channel, so VLC does.
     @ObservationIgnored private var skipsAether = false
+    /// It gave up on this channel before it had played it for a while. Counts once VLC turns out to play it.
+    @ObservationIgnored private var aetherFailed = false
+    @ObservationIgnored private var aetherWorked = false
+    /// It was opened anew, and starts with the channel's first sound rather than the one the viewer picked.
+    @ObservationIgnored private var soundIsNew = false
     /// When the channel was asked for, and how long its picture took.
     @ObservationIgnored private var asked: Date?
     @ObservationIgnored private var took: Double?
@@ -193,11 +198,14 @@ final class PlayerModel {
 
     // MARK: Commands
 
-    func switchTo(_ newIndex: Int) {
+    func switchTo(_ newIndex: Int) { change(to: newIndex, byViewer: true) }
+
+    private func change(to newIndex: Int, byViewer: Bool) {
         guard queue.indices.contains(newIndex), newIndex != index else { return }
         if !backups { tried = [] }
         save()
-        if item.isLive { previous = (queue, index, backups) }
+        // Nobody wants to go back to a copy that didn't work.
+        if item.isLive, byViewer { previous = (queue, index, backups) }
         index = newIndex
         begin(at: app.library.resumeSeconds(queue[newIndex]))
     }
@@ -516,6 +524,8 @@ final class PlayerModel {
         stalls = []
         stops = 0
         skipsAether = false
+        aetherFailed = false
+        aetherWorked = false
         asked = Date()
         took = nil
         if item.isLive { app.watched(item) }
@@ -693,6 +703,7 @@ final class PlayerModel {
         castShown = false
         screenRate = nil
         dress()
+        soundIsNew = true
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
         player.open(url, EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
                                            alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000))
@@ -741,6 +752,7 @@ final class PlayerModel {
             note(\.buffering, false)
             if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
+            if let steadySince, Date().timeIntervalSince(steadySince) > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(item) }
             pictured()
             note(\.range, status.range)
             if status.height > 0 { app.saw(item, lines: status.height) }
@@ -749,6 +761,10 @@ final class PlayerModel {
             })
             note(\.subtitleTracks, [])
             note(\.audioTrack, status.sound.map(Int32.init) ?? -1)
+            if soundIsNew, !audioTracks.isEmpty {
+                soundIsNew = false
+                if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
+            }
             readFacts(status)
         case .paused:
             // Not by the viewer.
@@ -774,6 +790,9 @@ final class PlayerModel {
     private func lostAether(hung: Bool) {
         if attempt == 0, hasPicture || !hung { reconnect(); return }
         skipsAether = true
+        aetherFailed = !aetherWorked
+        // The two number a channel's sounds differently.
+        chosenSound = nil
         attempt = 0
         dropAim()
         open(at: nil)
@@ -1108,7 +1127,7 @@ final class PlayerModel {
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { pictured() }
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
-            if skipsAether, let steadySince, Date().timeIntervalSince(steadySince) > 5 { EngineMemory.note(item) }
+            if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(item) }
             readTracks()
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
@@ -1173,12 +1192,12 @@ final class PlayerModel {
         let chances = hung && !hasPicture ? 1 : 2
         if backups, attempt > chances {
             tried.insert(item.id)
-            if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }
+            if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { leaveOut(); change(to: next, byViewer: false); return }
         }
         if !backups, item.isLive, attempt > chances {
             // This copy is down. The next one may not be.
             tried.insert(item.id)
-            if let next = app.versions(of: item).first(where: { !tried.contains($0.id) }) { swap(to: next); return }
+            if let next = app.versions(of: item).first(where: { !tried.contains($0.id) }) { leaveOut(); swap(to: next); return }
         }
         guard attempt <= Reconnect.maxAttempts else {
             halt()
@@ -1194,6 +1213,9 @@ final class PlayerModel {
             if !self.paused { self.open(at: resumeAt) }
         }
     }
+
+    /// A channel that never came up doesn't belong among the recent ones.
+    private func leaveOut() { if !hasPicture { app.unwatched(item) } }
 
     private func advance() {
         app.forget(item)
