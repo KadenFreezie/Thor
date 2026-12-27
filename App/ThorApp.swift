@@ -192,7 +192,8 @@ struct MainView: View {
             model.applyHiding()
         }
         .task(id: model.lineup) {
-            await model.refreshInfo()
+            // Nothing on screen waits for this.
+            async let info: Void = model.refreshInfo()
             var again = false
             while !Task.isCancelled {
                 await model.refreshLinks(again: again)
@@ -200,6 +201,7 @@ struct MainView: View {
                 try? await Task.sleep(for: .seconds(4 * 3600))
                 again = true
             }
+            await info
         }
     }
 

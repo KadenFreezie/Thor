@@ -199,6 +199,11 @@ final class AppModel {
         guard !Demo.isOn else { return }
         fence()
         LiveRecorder.tidy()
+        if !UserDefaults.standard.bool(forKey: "artMoved") {
+            // Pictures were kept somewhere else before 3.3.31.
+            UserDefaults.standard.set(true, forKey: "artMoved")
+            URLCache.shared.removeAllCachedResponses()
+        }
         switch Trail.begin() {
         case .lastChannel?: preferences.openLast = false
         case .frameRate?: preferences.matchRate = false
@@ -331,6 +336,7 @@ final class AppModel {
         infos[gone.id] = nil
         Keychain.save(accounts)
         drawer = nil
+        Kept.shelf.clear()
         if wasMain { use(rest.first); return }
         library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
         guideFiles.removeAll { $0.mark == mark }
@@ -347,7 +353,50 @@ final class AppModel {
     /// Fetches everything again. An M3U list is read once and then kept, so that has to go too.
     func reload() async {
         await M3UShelf.shared.forget()
+        // Lists saved before now only count when the provider can't be reached.
+        UserDefaults.standard.set(Date(), forKey: Self.listsKey)
         clearCaches()
+    }
+
+    /// Deletes what is kept to load faster. The pages that are open fetch it again.
+    func delete(_ what: [Kept]) async {
+        await Task.detached { what.forEach { $0.delete() } }.value
+        if what.contains(.lists) { await reload() }
+    }
+
+    // MARK: Lists on disk
+
+    private static let listsKey = "listsFrom"
+
+    /// M3U lists hold addresses that change, so those are always fetched.
+    private var keepsLists: Bool { !Demo.isOn && !([account].compactMap { $0 } + others).contains(where: \.isList) }
+
+    /// A list from disk at once, with a fresh one fetched behind the scenes for the next time it is opened.
+    /// Without one on disk, or with an old one, it is worth waiting for the provider.
+    private func kept<T: Codable & Sendable>(_ key: String, isEmpty: @escaping (T) -> Bool, fetch: @escaping () async throws -> (list: T, whole: Bool),
+                                             remember: @escaping (T) -> Void) async throws -> T {
+        let round = generation, name = "\(lineup)|\(key)", keeps = keepsLists
+        func ask() async throws -> T {
+            let (list, whole) = try await fetch()
+            if whole, round == generation, !isEmpty(list) {
+                remember(list)
+                if keeps { Task.detached(priority: .utility) { Kept.shelf.write(list, name) } }
+            }
+            return list
+        }
+        guard keeps else { return try await ask() }
+        let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: T.self) }.value
+        try Task.checkCancellation()
+        if let old, old.saved > UserDefaults.standard.object(forKey: Self.listsKey) as? Date ?? .distantPast, Date().timeIntervalSince(old.saved) < 7 * 86_400 {
+            if round == generation { remember(old.list) }
+            if Date().timeIntervalSince(old.saved) > 600 { Task { _ = try? await ask() } }
+            return old.list
+        }
+        do { return try await ask() } catch {
+            // The provider is down. What it had last time is better than an empty page.
+            guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, let old else { throw error }
+            return old.list
+        }
     }
 
     /// Channels, titles and the guide, all fresh from the provider.
@@ -419,12 +468,12 @@ final class AppModel {
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if let hit = categoryCache[section] { return hit }
-        let round = generation
-        let parts = try await ask { try await $0.categories(section) }
-        let list = Playlist.merge(parts)
-        // Without the main one it isn't worth remembering.
-        if round == generation, parts.contains(where: { $0.mark == nil }) { categoryCache[section] = list }
-        return list
+        let names: [[String]] = try await kept("groups|\(section)", isEmpty: \.isEmpty) {
+            let parts = try await self.ask { try await $0.categories(section) }
+            // Without the main one it isn't worth remembering.
+            return (Playlist.merge(parts).map { [$0.id, $0.name] }, parts.contains { $0.mark == nil })
+        } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
+        return names.map { Category(id: $0[0], name: $0[1]) }
     }
 
     /// Visible channels of one group, or of all visible groups.
@@ -433,18 +482,15 @@ final class AppModel {
         let key = category ?? "all"
         var list: [Playable]
         if let hit = channelCache[key] { list = hit } else {
-            let round = generation
-            var whole = true
-            if let category {
-                let (mark, id) = Playlist.split(category)
-                list = try await client(mark).channels(category: id)
-                if let mark { list = list.map { $0.from(mark) } }
-            } else {
-                let parts = try await ask { try await $0.channels(category: nil) }
-                whole = parts.contains { $0.mark == nil }
-                list = parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }
-            }
-            if round == generation, whole { channelCache[key] = list }
+            list = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
+                if let category {
+                    let (mark, id) = Playlist.split(category)
+                    let list = try await self.client(mark).channels(category: id)
+                    return (mark == nil ? list : list.map { $0.from(mark) }, true)
+                }
+                let parts = try await self.ask { try await $0.channels(category: nil) }
+                return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
+            } remember: { self.channelCache[key] = $0 }
             if list.contains(where: { $0.link != nil }) { let fresh = list; change { $0.relink(from: fresh) } }
         }
         if !library.guides.isEmpty {
@@ -973,8 +1019,20 @@ final class AppModel {
         guideStatus = "Updating…"
         let now = lineup
         let sources = [(mark: String?.none, provider: provider(account))] + others.map { (mark: String?.some(Playlist.mark($0)), provider: provider($0)) }
-        let result = await GuideLoader.load(sources, extra: preferences.extraGuide, force: force)
+        if !force, guideFiles.isEmpty {
+            // Whatever is on disk first, so the guide isn't empty while a new one downloads.
+            let early = await GuideLoader.load(sources, extra: preferences.extraGuide, .kept)
+            guard lineup == now else { return }
+            if !early.stale || !early.providers.isEmpty || early.extra != nil { show(early) }
+            if !early.stale { return }
+            guideStatus = "Updating…"
+        }
+        let result = await GuideLoader.load(sources, extra: preferences.extraGuide, force ? .fresh : .normal)
         guard lineup == now else { return }
+        show(result)
+    }
+
+    private func show(_ result: GuideLoader.Result) {
         guideFiles = result.providers
         extraFile = result.extra
         guideCache = [:]
