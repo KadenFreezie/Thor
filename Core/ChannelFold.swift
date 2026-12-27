@@ -49,8 +49,10 @@ enum ChannelFold {
             .sorted { ($1.rank, $0.at) < ($0.rank, $1.at) }.map(\.item)
     }
 
-    private static func rank(_ title: String) -> Int {
+    /// Higher is sharper. `lines` is how many the picture had when it was last seen, which counts for more than the name.
+    static func rank(_ title: String, lines: Int? = nil) -> Int {
         let words = Set(words(GuideFile.plain(title)))
+        if let lines { return (lines >= 2000 ? 8 : lines >= 1000 ? 6 : lines >= 700 ? 4 : 0) - (words.contains("backup") ? 1 : 0) }
         let base = Quality.of(title) == "4K" ? 8 : Quality.of(title) == "FHD" ? 6 : Quality.of(title) == "HD" ? 4 : 2
         // Between two of the same sharpness, a spare one comes last.
         return base - (words.isDisjoint(with: ["sd", "lq", "low"]) ? 0 : 2) - (words.contains("backup") ? 1 : 0)

@@ -449,8 +449,8 @@ struct GameFinder {
         self.text = text
     }
 
-    /// `favourites` come first among equals.
-    func channels(for game: Game, favourites: Set<String> = []) -> [ChannelMatch] {
+    /// The sharpest first, with `favourites` ahead among equals. `seen` is how many lines a channel's picture had.
+    func channels(for game: Game, favourites: Set<String> = [], seen: [String: Int] = [:]) -> [ChannelMatch] {
         var found: [Int: ChannelMatch.Certainty] = [:]
         let wanted = Self.wanted(game)
 
@@ -478,14 +478,22 @@ struct GameFinder {
             }
         }
 
-        func quality(_ name: String) -> Int { ["4K": 3, "FHD": 2, "HD": 1][Quality.of(name) ?? ""] ?? 0 }
+        // The guide may know only one copy of a channel. If that one is showing the game, so are the others.
+        let sure = found.filter { $0.value == .showing }.compactMap { ChannelFold.Mark(entries[$0.key].channel) }
+        for (i, certainty) in found where certainty == .maybe {
+            guard let mark = ChannelFold.Mark(entries[i].channel) else { continue }
+            if sure.contains(where: { $0.name == mark.name && ($0.region == mark.region || $0.region == nil || mark.region == nil) }) { found[i] = .showing }
+        }
+
+        var ranks: [String: Int] = [:]
+        for i in found.keys { let one = entries[i].channel; ranks[one.id] = ChannelFold.rank(one.title, lines: seen[one.id]) }
         return found.map { ChannelMatch(channel: entries[$0.key].channel, certainty: $0.value) }
             .sorted {
                 if $0.certainty != $1.certainty { return $0.certainty.rawValue > $1.certainty.rawValue }
+                let q = ranks[$0.id] ?? 0, r = ranks[$1.id] ?? 0
+                if q != r { return q > r }
                 let a = favourites.contains($0.id), b = favourites.contains($1.id)
-                if a != b { return a }
-                let q = quality($0.channel.title), r = quality($1.channel.title)
-                return q != r ? q > r : $0.channel.title < $1.channel.title
+                return a != b ? a : $0.channel.title < $1.channel.title
             }
             .prefix(24).map { $0 }
     }

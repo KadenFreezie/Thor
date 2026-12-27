@@ -179,17 +179,17 @@ final class GuidePreview {
 
     private func watch(_ app: AppModel) {
         watcher?.cancel()
-        look()
+        look(app)
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled, let self else { return }
-                self.look()
+                self.look(app)
             }
         }
     }
 
-    private func look() {
+    private func look(_ app: AppModel) {
         guard let vlc else { return }
         if let recorder, local != nil {
             let status = recorder.buffer.status
@@ -198,6 +198,7 @@ final class GuidePreview {
         let height = Int(vlc.videoSize.height)
         let next = vlc.hasVideoOut && height > 0 ? Self.label(height) : nil
         if next != quality { quality = next }
+        if next != nil, let item { app.saw(item, lines: height) }
     }
 
     private static func label(_ height: Int) -> String {

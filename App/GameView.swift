@@ -79,6 +79,7 @@ struct GameView: View {
                         ChannelLogo(item: match.channel)
                         Text(match.channel.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
+                        if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
                         Text(match.certainty == .showing ? "Showing it" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
                     }
                 }
