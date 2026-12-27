@@ -458,7 +458,7 @@ struct SettingsView: View {
         PanelRow(title: "Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") {}
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
-        PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. With FFmpeg, LGPL 2.1", value: "AetherEngine \(EnginePlayer.version)") {}
+        PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores", value: "ESPN") {}
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
