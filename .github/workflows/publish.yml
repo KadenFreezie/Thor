@@ -1,0 +1,46 @@
+name: Publish
+
+# Turns a build that already passed into a release, without building it again: Macs are what GitHub runs short of.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The ID of the finished Build run
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: Thor-ipa
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          read -r sha number conclusion <<< "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.head_sha, .run_number, .conclusion] | @tsv')"
+          # Only what passed, and only what is part of main.
+          [ "$conclusion" = success ]
+          git merge-base --is-ancestor "$sha" origin/main
+          version="3.3.$number"
+          unzip -tq Thor.ipa
+          inside=$(unzip -p Thor.ipa Payload/Thor.app/Info.plist | python3 -c 'import plistlib, sys; print(plistlib.loads(sys.stdin.buffer.read())["CFBundleShortVersionString"])')
+          [ "$inside" = "$version" ]
+          last=$(git tag --list 'v*' --merged "$sha" --sort=-v:refname | head -1)
+          # Thor shows these lines in Settings > What's New. Commits that start with "Internal" stay out of them.
+          git log --no-merges --format='- %s' ${last:+"$last.."}"$sha" | grep -v '^- Internal' | head -30 > notes.txt || true
+          gh release create "v$version" Thor.ipa --title "Thor $version" --target "$sha" --notes-file notes.txt
