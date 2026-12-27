@@ -5,7 +5,9 @@ import TVVLCKit
 /// The small picture in the guide's corner. It becomes the player's when its channel is opened, and gets the player's back afterwards.
 @MainActor @Observable
 final class GuidePreview {
-    private(set) var surface: UIView
+    private(set) var surface: UIView { didSet { canvas = surface } }
+    /// The same, for when this object goes away.
+    @ObservationIgnored private var canvas: UIView
     /// "1080p" once there is a picture, nil until then.
     private(set) var quality: String?
     /// The channel comes from the player, so its recording is worth holding on to.
@@ -24,11 +26,15 @@ final class GuidePreview {
     @ObservationIgnored private var place = LivePlace()
     @ObservationIgnored private var log = BigPlays()
 
-    init() { surface = Self.stage() }
+    init() {
+        let view = Self.stage()
+        surface = view
+        canvas = view
+    }
 
     deinit {
         watcher?.cancel()
-        if let vlc { VLCDisposal.free(vlc, drawingIn: surface) }
+        if let vlc { VLCDisposal.free(vlc, drawingIn: canvas) }
         local?.stop()
         recorder?.stop()
     }

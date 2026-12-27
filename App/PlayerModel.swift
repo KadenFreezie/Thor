@@ -12,7 +12,9 @@ struct Track: Identifiable, Hashable {
 /// so a stalled stream and a failed one are handled the same way.
 @MainActor @Observable
 final class PlayerModel {
-    private(set) var surface: UIView
+    private(set) var surface: UIView { didSet { canvas = surface } }
+    /// The same, for when this object goes away.
+    @ObservationIgnored private var canvas: UIView
 
     private(set) var queue: [Playable]
     private(set) var index: Int
@@ -132,13 +134,16 @@ final class PlayerModel {
         if let picture = found?.vlc, let view = found?.surface {
             vlc = picture
             surface = view
+            canvas = view
             let sound: VLCAudio? = picture.audio
             sound?.isMuted = false
         } else {
+            let view = UIView()
+            view.backgroundColor = .black
             vlc = VLCMediaPlayer()
-            surface = UIView()
-            surface.backgroundColor = .black
-            vlc.drawable = surface
+            surface = view
+            canvas = view
+            vlc.drawable = view
         }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -158,7 +163,7 @@ final class PlayerModel {
         cast?.stop()
         local?.stop()
         recorder?.stop()
-        VLCDisposal.free(vlc, drawingIn: surface)
+        VLCDisposal.free(vlc, drawingIn: canvas)
     }
 
     // MARK: Commands
