@@ -7,6 +7,7 @@ struct GameView: View {
     @Environment(SportsModel.self) private var sports
     @State private var matches: [ChannelMatch] = []
     @State private var searched = false
+    @State private var feed: String?
 
     private var game: Game { sports.latest(opened) }
 
@@ -35,6 +36,7 @@ struct GameView: View {
         }
         .task(id: model.guideVersion) {
             matches = await model.channels(for: opened)
+            feed = model.feed(for: opened)
             searched = true
         }
         .task {
@@ -72,12 +74,20 @@ struct GameView: View {
         .focusSection()
     }
 
+    /// In place of the channels, when there are none.
+    private var nothing: String {
+        if !searched { return "Looking through your channels…" }
+        if let feed { return "It's on \(feed), which you have. The channel shows up here once your provider puts the teams in its name, mostly on the day itself." }
+        if opened.networks.isEmpty { return "No channel announced yet, and none of yours lists this game." }
+        let names = opened.networks.prefix(3).map(GameFinder.fullName).formatted(.list(type: .or))
+        return "It's on \(names), which isn't in your playlist."
+    }
+
     private var channels: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20).padding(.bottom, 10)
             if matches.isEmpty {
-                Text(!searched ? "Looking through your channels…" : opened.networks.isEmpty ? "No channel announced yet, and none of yours lists this game."
-                     : "It's on \(opened.networks.prefix(3).map(GameFinder.fullName).formatted(.list(type: .or))), which isn't in your playlist.")
+                Text(nothing)
                     .font(.system(size: 26))
                     .foregroundStyle(Theme.secondary)
                     .padding(20)

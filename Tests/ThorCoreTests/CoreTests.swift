@@ -279,6 +279,23 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(["US: ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"].map(GameFinder.short), ["ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"])
     }
 
+    func testServicesByAnyName() {
+        func game(_ network: String) -> Game {
+            Game(league: League.all[0], eventID: "1", title: "", start: Date().addingTimeInterval(4 * 86400), state: .upcoming, status: "", away: nil, home: nil, networks: [network], venue: nil, note: nil)
+        }
+        func feed(_ network: String, _ title: String) -> String? {
+            GameFinder(channels: [Playable(kind: .live, streamID: 1, title: title, fileExtension: "ts")], guide: nil).feed(for: game(network))
+        }
+        for title in ["US (SEC+ 012) | No event", "SECN+ 04", "US: SEC Network Plus 3 HD", "SEC NETWORK+ 01: Kentucky at Florida", "USA | SEC PLUS 12", "US (ESPN+ 045) | Hockey", "ESPN Plus 7", "SEC Network Extra"] {
+            XCTAssertEqual(feed("SECN+", title), "SEC Network+", title)
+        }
+        for title in ["US: SEC Network HD", "US: ESPN 2", "CA (TSN+ 045) | Hockey", "ESPN"] { XCTAssertNil(feed("SEC Network+", title), title) }
+        XCTAssertEqual(feed("Prime Video", "US (Prime 03) | NFL"), "Prime Video")
+        XCTAssertEqual(feed("ACCNX", "ACC Extra 2"), "ACC Network Extra")
+        XCTAssertNil(feed("ESPN", "ESPN+ 02"))
+        XCTAssertEqual(WhereToWatch.of(game("SECN+"), matches: [], searched: true, feed: "SEC Network+"), WhereToWatch(text: "SEC Network+", have: true))
+    }
+
     func testNetworksInTheOrderOfATV() throws {
         func networks(_ parts: String) throws -> [String] {
             let event = #"{"events":[{"id":"1","date":"2026-12-27T20:30Z","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"1","displayName":"A"}},{"homeAway":"away","team":{"id":"2","displayName":"B"}}],"# + parts + "}]}]}"

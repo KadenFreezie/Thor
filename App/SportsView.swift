@@ -276,6 +276,7 @@ struct GameCard: View {
     @Environment(\.cardFocused) private var focused
     @State private var matches: [ChannelMatch] = []
     @State private var searched = false
+    @State private var feed: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -294,7 +295,7 @@ struct GameCard: View {
                 line(game.home).padding(.top, 8)
             }
             Spacer(minLength: 10)
-            let place = WhereToWatch.of(game, matches: matches, searched: searched)
+            let place = WhereToWatch.of(game, matches: matches, searched: searched, feed: feed)
             HStack(spacing: 9) {
                 if place?.have == true { Image(systemName: "tv.fill").font(.system(size: 17)) }
                 Text(place?.text ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -311,6 +312,7 @@ struct GameCard: View {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
             matches = await model.channels(for: game)
+            feed = model.feed(for: game)
             searched = model.knowsChannels
         }
     }
@@ -397,11 +399,12 @@ struct FeaturedGame: View {
     @Environment(AppModel.self) private var model
     @State private var matches: [ChannelMatch] = []
     @State private var searched = false
+    @State private var feed: String?
 
     var body: some View {
         VStack(spacing: 30) {
             Matchup(game: game)
-            if matches.isEmpty, let place = WhereToWatch.of(game, matches: [], searched: searched) {
+            if matches.isEmpty, let place = WhereToWatch.of(game, matches: [], searched: searched, feed: feed) {
                 Text(place.text).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
             }
             HStack(spacing: 20) {
@@ -417,6 +420,7 @@ struct FeaturedGame: View {
         .focusSection()
         .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
             matches = await model.channels(for: game)
+            feed = model.feed(for: game)
             searched = model.knowsChannels
         }
     }

@@ -170,6 +170,102 @@ def colour(team):
     return found[0] if found else None
 
 
+def schools(text):
+    return {name.strip(): line.split()[0] for line in text.strip().splitlines() for name in line.strip()[7:].split(",")}
+
+
+# TheSportsDB has the colours of few colleges. These are what they wear, by any name it knows them.
+SCHOOLS = schools("""
+00263a charleston southern
+002664 kent state
+00274c michigan
+002855 west virginia
+002d72 dayton, duquesne, eastern illinois, georgia state, middle tennessee, murray state, rhode island, saint louis
+003087 air force, north carolina a&t
+003366 cal state-fullerton, maine, marquette, new hampshire, north florida, old dominion, quinnipiac, toledo
+0033a0 boise state, creighton, drake, florida, hampton, kansas, memphis, seton hall, tennessee state
+00356b yale
+003594 duke
+00386b chattanooga, georgia southern, indiana state, rice
+003b7f drexel, jackson state, louisiana tech, montana state, morehead state, nevada, northern arizona, northern colorado, san jose state, south alabama, south dakota state, southern, tulsa, uc davis, uc irvine, uc riverside, utah state
+005035 charlotte, george mason, north texas, ohio, tulane, utah valley
+005a3c loyola-maryland
+005bbb buffalo, delaware, hofstra, pittsburgh
+005eb8 depaul, kentucky, uc santa barbara, uc-santa barbara
+00693e dartmouth, eastern michigan, marshall
+006f71 coastal carolina
+00843d north dakota, southeastern louisiana
+00853e san francisco
+041e42 akron, butler, byu, california, georgetown, georgetown university, navy, penn state
+046a38 cal poly, cleveland state, florida a&m, green bay, hawaii, manhattan, michigan state, mississippi valley state, norfolk state, portland state, sacramento state, south florida, stetson, uab, wagner, wisconsin-green bay, wright state
+081e3f fiu, florida international
+0c2340 auburn, connecticut, george washington, howard, liberty, monmouth, notre dame, richmond, saint mary's, saint marys-california, uconn, utsa, villanova, xavier
+14213d mississippi, ole miss
+154733 oregon
+154734 baylor, usf, vermont
+1e4d2b colorado state, north dakota state, siena, william and mary
+232d4b virginia
+2d68c4 ucla
+492f91 northwestern state
+4b9cd3 north carolina
+4f2984 tennessee tech
+501214 texas state
+592a8a albany, east carolina, evansville, furman, grand canyon, high point, holy cross, james madison, kansas state, lsu, northern iowa, northwestern, stephen f austin, stephen f. austin, tcu, ualbany, washington, weber state, western illinois
+592c88 western carolina
+653819 lehigh, st bonaventure, valparaiso, western michigan, wyoming
+660000 alabama a&m, east texas a&m, elon, mississippi state, texas a&m, texas a&m commerce
+6a0032 central michigan, loyola marymount, montana, southern illinois, virginia tech
+73000a eastern kentucky, south carolina, south carolina state
+75aadb columbia
+782f40 florida state
+7a0019 college of charleston, fordham, minnesota, umass
+841617 oklahoma
+872434 winthrop
+886e4c wofford
+8a1538 north carolina central
+8a2432 troy
+8a8d8f providence
+8c0b42 texas southern
+8c1d40 arizona state, boston college, loyola-chicago
+981e32 washington state
+990000 penn, saint joseph's, saint josephs, temple, usc
+9d2235 arkansas
+9e1b32 alabama
+9e7e38 wake forest
+a51c30 harvard
+aa0000 seattle
+b31b1b cornell, lafayette
+b3a369 georgia tech, prairie view a&m, ucf, ucf knights
+ba0c2f ball state, cincinnati, davidson, denver, georgia, houston, illinois state, louisville, new mexico
+bf5700 texas
+c8102e iowa state, marist
+cc0000 boston university, florida atlantic, illinois-chicago, incarnate word, louisiana, louisiana-lafayette, sacred heart, southern utah, stanford, texas tech, uic, unlv, utah, wisconsin
+cc0033 arizona, rutgers
+cc0035 smu, southern methodist
+cc092f arkansas state, austin peay, sam houston
+ceb888 purdue
+cf0a2c bradley, eastern washington, fairfield, fresno state, gonzaga, indiana, jacksonville state, lamar, maryland, miami (oh), miami university, miami-ohio, nc state, nebraska, new mexico state, nicholls, nicholls state, north carolina state, ohio state, san diego state, south dakota, southeast missouri state, st johns, st. john's, stony brook, western kentucky, youngstown state
+cfae70 vanderbilt
+cfb87c colorado
+d4bf91 army
+e84a27 illinois, morgan state, princeton, sam houston state, tennessee-martin, ut martin, utep
+ecaa00 long beach state
+f1b300 idaho
+f1b82d missouri
+f47321 bethune-cookman, miami, miami (fl)
+f47920 idaho state, pacific
+f56600 clemson
+f58025 texas-arlington, ut arlington
+f8b800 vcu
+fe5000 bowling green, bucknell, campbell, mercer, oklahoma state, oregon state, pepperdine, syracuse
+ff8200 tennessee
+ffbb00 towson
+ffc20e umbc
+ffcc00 appalachian state
+ffcd00 alcorn state, arkansas-pine bluff, grambling state, iowa, kennesaw state, southern miss, southern mississippi, wichita state
+""")
+
+
 def letters(name):
     """Three letters for a team that comes without: "Cal Poly" is CP, "Hawaii" HAW."""
     words = re.findall(r"[^\W\d_]+|\d+", name)
@@ -188,7 +284,9 @@ def split_name(path, name):
 
 def team_record(path, number, name, more=None):
     more = more or {}
-    name = name.replace(" A and M", " A&M")
+    name = re.sub(r"\b([A-Z]) and ([A-Z])\b", r"\1&\2", name)
+    if "womens-" in path:
+        name = name.removesuffix(" Women")  # The league says so already, and guides leave it out.
     city, nick = split_name(path, name)
     code = text(more.get("strTeamShort"))
     others = [city, nick] if nick else []
@@ -198,8 +296,9 @@ def team_record(path, number, name, more=None):
     record = {"id": f"t{number}", "name": name, "short": nick or name, "code": code[:4].upper() if code else letters(name)}
     if others:
         record["others"] = others
-    if colour(more):
-        record["color"] = colour(more)
+    own = colour(more) or (SCHOOLS.get(name.lower()) if "college" in path else None)
+    if own:
+        record["color"] = own
     if text(more.get("idESPN")) not in (None, "0"):
         # What Thor called it before, so that nobody has to pick their teams again.
         record["was"] = text(more["idESPN"])
@@ -435,8 +534,9 @@ class Source:
     def day(self, day, sport):
         return self.v1("eventsday", d=day.isoformat(), s=sport.replace(" ", "_"))
 
-    def tv(self, day):
-        return self.v1("eventstv", d=day.isoformat())
+    def tv(self, day, sport):
+        # Everything of a day in one answer ends after some 300 lines, which is before the evening games in America begin.
+        return [row for country in COUNTRIES for row in self.v1("eventstv", d=day.isoformat(), a=country, s=sport)]
 
     def live(self):
         if not self.free:
@@ -483,7 +583,9 @@ class Store:
         try:
             saved = json.loads((self.folder / "kept.json").read_text())
             self.days = {tuple(k.split("|")): v for k, v in saved["days"].items()}
-            self.listings, self.teams, self.tables = saved["listings"], saved["teams"], saved["tables"]
+            # An older version kept them by day alone, and cut off.
+            self.listings = {k: v for k, v in saved["listings"].items() if " " in k}
+            self.teams, self.tables = saved["teams"], saved["tables"]
             self.asked, self.days_at = saved["asked"], saved["days_at"]
             if not self.source.free and saved.get("free", True):
                 # The free key gave a few of everything. With the paid one all of it is worth asking for again, right away.
@@ -551,12 +653,12 @@ class Store:
                     misses = 0 if self.attempt(f"day {day} {sport}", lambda: self.ask_day(day, sport)) else misses + 1
                     if misses == 3:
                         return count  # That is not one sport's trouble.
+                if self.due(f"tv {day} {sport}", 3 * 3600):
+                    count += 1
+                    self.attempt(f"tv {day} {sport}", lambda: self.ask_tv(day, sport))
                 if self.due("live", live):
                     count += 1
                     self.attempt("live", self.ask_live)
-            if self.due(f"tv {day}", 2 * 3600):
-                count += 1
-                self.attempt(f"tv {day}", lambda: self.ask_tv(day))
         for path in LEAGUES:
             if stop() or self.due("live", live):
                 return count
@@ -591,13 +693,13 @@ class Store:
             self.days[(day.isoformat(), sport)] = rows
             self.days_at = self.clock()
 
-    def ask_tv(self, day):
+    def ask_tv(self, day, sport):
         found = {}
-        for row in self.source.tv(day):
+        for row in self.source.tv(day, sport):
             if row.get("strCountry") in COUNTRIES:
                 found.setdefault(text(row.get("idEvent")), []).append({k: row.get(k) for k in ("strCountry", "strChannel")})
         with self.lock:
-            self.listings[day.isoformat()] = found
+            self.listings[f"{day.isoformat()} {sport}"] = found
 
     def ask_teams(self, path):
         found = {}

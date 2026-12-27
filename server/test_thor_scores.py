@@ -107,7 +107,7 @@ class Fake:
     def day(self, day, sport):
         return self.answer([event()] if (day.isoformat(), sport) == ("2026-10-04", "American Football") else [])
 
-    def tv(self, day): return self.answer([{"idEvent": "1", "strCountry": "United States", "strChannel": "CBS"}] if day.isoformat() == "2026-10-04" else [])
+    def tv(self, day, sport): return self.answer([{"idEvent": "1", "strCountry": "United States", "strChannel": "CBS"}] if (day.isoformat(), sport) == ("2026-10-04", "American Football") else [])
     def live(self): return self.answer([{**event(), "strStatus": "Q2", "strProgress": "", "intHomeScore": "7", "intAwayScore": "3"}])
     def teams(self, path): return self.answer([{"idTeam": "134926", "strTeam": "Houston Texans", "strTeamShort": "HOU", "strColour1": "#03202F"}] if path == "football/nfl" else [])
     def table(self, path): return self.answer([{"idTeam": "9", "strTeam": "Arsenal", "intRank": "1", "intGoalDifference": "4", "intPoints": "12"}] if path == "soccer/eng.1" else [])
@@ -167,6 +167,16 @@ class Keeping(unittest.TestCase):
         self.assertEqual((found["1"]["strColour1"], found["1"]["strTeamAlternate"]), ("#990000", "Golden Tigers"))
         self.assertEqual(ts.team_record("football/college-football", "2", found["2"]["strTeam"])["name"], "Texas A&M")
 
+    def test_colleges(self):
+        made = lambda path, name, more=None: ts.team_record(path, "1", name, more)
+        self.assertEqual(made("football/college-football", "Tennessee")["color"], "ff8200")
+        self.assertEqual(made("football/college-football", "Clemson", {"strColour1": "#F56601"})["color"], "f56601")
+        women = made("basketball/womens-college-basketball", "Texas A and M Women")
+        self.assertEqual((women["name"], women["color"]), ("Texas A&M", "660000"))
+        self.assertEqual(made("basketball/mens-college-basketball", "North Carolina A and T")["name"], "North Carolina A&T")
+        self.assertNotIn("color", made("soccer/usa.1", "Tennessee"))
+        self.assertTrue(all(re.fullmatch("[0-9a-f]{6}", c) for c in ts.SCHOOLS.values()))
+
     def test_paid_key_asks_again(self):
         self.store.refresh()
         self.store.save()
@@ -182,9 +192,9 @@ class Keeping(unittest.TestCase):
             self.assertTrue(again.days)
 
     def test_one_odd_answer(self):
-        self.source.tv = lambda day: ["not a record"]
+        self.source.tv = lambda day, sport: ["not a record"]
         self.store.refresh()
-        self.assertIn("tv 2026-10-04", self.store.failed)
+        self.assertIn("tv 2026-10-04 Basketball", self.store.failed)
         self.assertTrue(self.store.teams)
 
     def test_answers(self):

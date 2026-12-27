@@ -580,15 +580,16 @@ struct WhereToWatch: Equatable {
     /// Whether it is in the user's own list.
     let have: Bool
 
-    /// `searched` once the user's channels have been looked through.
-    static func of(_ game: Game, matches: [ChannelMatch], searched: Bool, now: Date = Date()) -> WhereToWatch? {
+    /// `searched` once the user's channels have been looked through. `feed` is a service such as ESPN+ whose channels are in
+    /// the list, without one of them naming this game yet.
+    static func of(_ game: Game, matches: [ChannelMatch], searched: Bool, feed: String? = nil, now: Date = Date()) -> WhereToWatch? {
         let sure = matches.filter { $0.certainty == .showing }, announced = game.networks.first.map(GameFinder.fullName)
         if game.state != .final {
             if let network = sure.lazy.compactMap(\.network).first { return WhereToWatch(text: network, have: true) }
             let own = matches.lazy.compactMap(\.network).first, named = sure.first.map { GameFinder.short($0.channel.title) }
             // Days ahead the guide has nothing yet, so the network says more than a channel from abroad that names the game.
             let soon = game.start < now.addingTimeInterval(24 * 3600)
-            if let best = soon ? named ?? own : own ?? named { return WhereToWatch(text: best, have: true) }
+            if let best = soon ? named ?? own ?? feed : own ?? feed ?? named { return WhereToWatch(text: best, have: true) }
             if searched, let announced { return WhereToWatch(text: "\(announced) · not in your playlist", have: false) }
             if searched, game.state == .upcoming { return WhereToWatch(text: "No channel announced yet", have: false) }
         }
@@ -624,15 +625,19 @@ struct GameFinder {
     private let listings: [Listing]
     /// The text of every listing, end to end.
     private let text: [UInt8]
+    /// The services with channels for single games, such as "espn+", by their key.
+    private let feeds: Set<String>
 
     init(channels: [Playable], guide: GuideFile?) {
         var entries: [Entry] = []
         var byGuideID: [String: [Int]] = [:]
         entries.reserveCapacity(channels.count)
+        var feeds = Set<String>()
         for channel in channels {
             let simple = GuideFile.simplify(channel.title)
             // Groups are often marked by lines such as "##### USA #####".
             guard !simple.isEmpty, !channel.title.hasPrefix("#") else { continue }
+            feeds.formUnion(Self.services(in: channel.title))
             if let guide {
                 let own = channel.guideID?.lowercased()
                 if let id = own.flatMap({ guide.channels[$0] == nil ? nil : $0 }) ?? guide.names[simple] {
@@ -660,6 +665,44 @@ struct GameFinder {
         self.owners = owners
         self.listings = listings
         self.text = text
+        self.feeds = feeds
+    }
+
+    /// The network of a game that the user has as a service with a channel for each game. Which of those it will be on
+    /// shows only once the provider puts the teams in its name, mostly on the day itself.
+    func feed(for game: Game) -> String? {
+        game.networks.map(Self.fullName).first { network in Self.services(of: network).contains { feeds.contains($0) } }
+    }
+
+    /// Everyone writes these differently: "SEC Network+", "SECN+ 012", "SEC Plus 3" and "US (SEC+ 04) | Kentucky at Florida" are one service.
+    static func services(in title: String) -> Set<String> {
+        let plain = GuideFile.plain(title)
+        guard ["+", "plus", "extra", "accnx", "peacock", "prime", "flo", "espn3", "espn 3"].contains(where: { plain.contains($0) }) else { return [] }
+        return Set(plain.split { "|:()[]".contains($0) }.map { key(String($0)) }.filter { !$0.isEmpty })
+    }
+
+    /// A name with its spelling evened out, and without a number at the end.
+    private static func key(_ name: String) -> String {
+        let short = ["network": "n", "net": "n", "network+": "n+", "net+": "n+", "plus": "+", "extra": "x", "extra+": "x", "amazon": "", "premium": "", "live": "", "event": "", "events": "", "ppv": ""]
+        let noise: Set<String> = ["us", "usa", "hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "raw", "vip", "1080p", "720p", "60fps", "backup"]
+        var text = GuideFile.plain(name).split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init).filter { !noise.contains($0) }.map { short[$0] ?? $0 }.joined()
+        while let last = text.last, last.isNumber { text.removeLast() }
+        return text
+    }
+
+    /// What to look for when a game is on `network`. ESPN+ also carries the college networks' extra games.
+    private static func services(of network: String) -> [String] {
+        switch key(network) {
+        case "secn+", "sec+": return ["secn+", "sec+", "secnx", "secx", "espn+"]
+        case "accnx", "accx", "accn+", "acc+": return ["accnx", "accx", "accn+", "acc+", "espn+"]
+        case "espn+", "espnunlmtd", "espnunlimited": return ["espn+"]
+        case "b1g+", "bigten+", "btn+": return ["b1g+", "bigten+", "btn+", "big+"]
+        case "peacock": return ["peacock", "peacocktv", "peacocksports"]
+        case "paramount+": return ["paramount+"]
+        case "primevideo", "prime": return ["primevideo", "prime", "primesports", "primevideosports"]
+        case "flohoops", "flosports", "flofootball", "flocollege": return ["flohoops", "flosports", "flofootball", "flocollege", "flo"]
+        default: return []
+        }
     }
 
     /// The sharpest first, with `favourites` ahead among equals. `seen` is how many lines a channel's picture had.
@@ -791,8 +834,9 @@ struct GameFinder {
 
     /// Guides like to write "Man Utd".
     private static func spellings(_ name: String) -> [String] {
-        let short = name.replacingOccurrences(of: "United", with: "Utd")
-        return short == name ? [name] : [name, short]
+        var all = [name]
+        for (long, short) in [("United", "Utd"), (" State", " St")] where name.contains(long) { all.append(name.replacingOccurrences(of: long, with: short)) }
+        return all
     }
 
     private struct Wanted {

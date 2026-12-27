@@ -901,6 +901,8 @@ final class AppModel {
 
     /// Whether there are channels to look through. Without, finding nothing means nothing.
     var knowsChannels: Bool { finder != nil }
+    /// See GameFinder. For after `channels(for:)`.
+    func feed(for game: Game) -> String? { finder?.finder.feed(for: game) }
 
     /// The user's channels that carry a game, best first.
     func channels(for game: Game) async -> [ChannelMatch] {
