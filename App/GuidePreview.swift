@@ -56,6 +56,7 @@ final class GuidePreview {
         if Demo.isOn { quality = "1080p"; return }
         let sound = app.preferences.previewSound
         if sound {
+            LaunchSound.stop()
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
         }

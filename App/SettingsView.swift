@@ -268,6 +268,7 @@ struct SettingsView: View {
         toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: "The hammer, when Thor starts or the profile changes", \.intro)
+        if model.preferences.intro { toggle("Launch sound", note: "In 5.1, when Thor starts", \.introSound) }
         toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
     }
 

@@ -995,6 +995,7 @@ final class CoreTests: XCTestCase {
         }
         XCTAssertEqual(Accent.named("Something old").name, "White")
         XCTAssertEqual(Preferences().accent, "White")
+        XCTAssertTrue(Preferences().introSound)
         XCTAssertFalse(Preferences().accentOutline)
     }
 
