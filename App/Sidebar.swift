@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Open while it has the highlight, folded to icons the rest of the time.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), profile, exit }
+    enum Item: Hashable { case page(Page), playlist(String), update, profile, exit }
 
     var focus: FocusState<Item?>.Binding
     let compact: Bool
@@ -50,6 +50,7 @@ struct Sidebar: View {
                         }
                     }
                     separator
+                    updateRow
                     row(.page(.settings), "Settings", "gearshape") { model.guarded { open(.settings) } }
                     // While the menu is folded, the picture is at the top instead.
                     if !compact {
@@ -115,6 +116,25 @@ struct Sidebar: View {
         }
         .buttonStyle(SideStyle(selected: item == .page(model.page), space: space))
         .focused(focus, equals: item)
+        .accessibilityLabel(name)
+    }
+
+    /// Fetches channels and guide again. Says how it is going in its own place, and its arrow turns meanwhile.
+    private var updateRow: some View {
+        let state = model.update
+        let name = state == .working ? "Updating…" : state == .done ? "Up to date" : state == .failed ? "Couldn't update" : "Update"
+        let icon = state == .done ? "checkmark" : state == .failed ? "exclamationmark.triangle" : "arrow.clockwise"
+        return Button { Task { await model.updateAll() } } label: {
+            HStack(spacing: 20) {
+                Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
+                    .contentTransition(moves ? .symbolEffect(.replace) : .identity)
+                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: moves && state == .working)
+                if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(7)) }
+            }
+        }
+        .buttonStyle(SideStyle(selected: false, space: space))
+        .focused(focus, equals: .update)
+        .animation(Theme.spring, value: state)
         .accessibilityLabel(name)
     }
 
