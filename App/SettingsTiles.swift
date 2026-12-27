@@ -12,15 +12,17 @@ struct SettingsTiles: View {
     private let all = SettingsView.Section.tiles.filter { $0 != .community || Community.isShown }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 34) {
-            HStack {
-                Text("Settings").font(.system(size: 60, weight: .heavy)).belowPill()
-                Spacer()
-                TextField("Search settings", text: $query).autocorrectionDisabled().fieldBase().frame(width: 700)
+        VStack(spacing: asked ? 40 : 34) {
+            ZStack {
+                if !asked {
+                    Text("Settings").font(.system(size: 60, weight: .heavy)).belowPill().frame(maxWidth: .infinity, alignment: .leading)
+                }
+                SettingsSearch(query: $query, large: asked).frame(width: asked ? 1240 : 900)
             }
-            .frame(height: 72)
+            .frame(maxWidth: .infinity)
+            .frame(height: asked ? 116 : 88)
             .focusSection()
-            if asked { results } else { grid }
+            if asked { results.frame(width: 1240) } else { grid }
         }
     }
 
@@ -28,21 +30,68 @@ struct SettingsTiles: View {
 
     @ViewBuilder private var results: some View {
         let hits = SettingsIndex.find(query).filter { $0.section != "community" || Community.isShown }
-        if hits.isEmpty {
-            Text("No setting found for “\(query)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.top, 40)
-        } else {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 12) {
-                    ForEach(hits) { hit in PanelRow(title: hit.title, note: hit.place, icon: "chevron.right") { find(hit) } }
+        VStack(alignment: .leading, spacing: 22) {
+            Text(hits.isEmpty ? "No setting found" : hits.count == 1 ? "1 setting" : "\(hits.count) settings")
+                .font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary)
+            if hits.isEmpty { Spacer() } else {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        ForEach(hits) { hit in PanelRow(title: hit.title, note: hit.place, value: value(hit.title)) { find(hit) } }
+                    }
+                    // Room for the highlight, which reaches past the rows.
+                    .padding(.horizontal, 30)
+                    .padding(.top, 10)
+                    .padding(.bottom, 60)
                 }
-                // Room for the highlight, which reaches past the rows.
-                .padding(.horizontal, 30)
-                .padding(.top, 10)
-                .padding(.bottom, 60)
+                .padding(.horizontal, -30)
+                .environment(\.rowRadius, 42)
+                .focusSection()
             }
-            .padding(.horizontal, -30)
-            .environment(\.rowRadius, 42)
-            .focusSection()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What a setting that was found is set to right now. Nil for those that aren't set to anything.
+    private func value(_ title: String) -> String? {
+        let p = model.preferences
+        func on(_ yes: Bool) -> String { yes ? "On" : "Off" }
+        switch title {
+        case "Open on the last channel": return on(p.openLast)
+        case "Pause and rewind live TV": return on(p.rewind)
+        case "Big plays on the timeline": return on(p.rewind && p.bigPlays)
+        case "Match the frame rate": return on(p.matchRate)
+        case "True HDR and Dolby Vision": return on(p.hdr)
+        case "Preferred language": return p.player.language.name
+        case "Engine for live channels": return p.engine.name
+        case "Buffer": return p.buffer.name
+        case "Live stream format": return p.format.name
+        case "Controls stay up for": return "\(p.controlsTime) seconds"
+        case "Leaving a channel goes to": return p.toGuide ? "The guide" : "Where you were"
+        case "Subtitles": return on(p.captions)
+        case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
+        case "Play channels as you highlight them": return on(p.preview)
+        case "Preview sound": return on(p.preview && p.previewSound)
+        case "Guide times are off": return p.guideShift == 0 ? "On time" : String(format: "%+d h", p.guideShift)
+        case "Live scores in the player": return p.scores.title
+        case "When reminders come": return now(.reminders)
+        case "Show movies": return on(p.movies)
+        case "Show series": return on(p.series)
+        case "Always ask who's watching": return on(p.askProfile)
+        case "Start with": return p.startPage.name
+        case "Accent color": return Accent.named(p.accent).name
+        case "Accent outline": return on(p.accentOutline)
+        case "Animations": return on(p.animations)
+        case "Rainbow outline": return on(p.rainbow)
+        case "Launch animation": return on(p.intro)
+        case "Launch sound": return on(p.intro && p.introSound)
+        case "Leagues in Sports": return p.leagueLook.name
+        case "Compact guide": return on(p.compactGuide)
+        case "How the left menu opens and closes": return p.menuStyle.name
+        case "What Home shows": return now(.homePage)
+        case "Apple TV home screen row": return on(p.homeRow)
+        case "Profiles": return model.profile.name
+        case "Version": return AppModel.version
+        default: return nil
         }
     }
 
