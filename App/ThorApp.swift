@@ -80,7 +80,7 @@ struct RootView: View {
         .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } else { LaunchSound.stop() } }
         // The Apple TV keeps Thor in memory, so most of the time opening it only brings it back. It gets ready for that on the
         // way out: the first thing on screen is then the animation, and not the page from last time.
-        .onChange(of: phase) { _, now in if now == .background { open() } }
+        .onChange(of: phase) { _, now in if now == .background { model.askAgain(); open() } }
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {

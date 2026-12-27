@@ -108,6 +108,8 @@ struct Preferences: Codable, Equatable {
     var together = true
     /// Start with the channel watched last.
     var openLast = false
+    /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
+    var askProfile = false
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
 
@@ -150,6 +152,7 @@ struct Preferences: Codable, Equatable {
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
+        askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }

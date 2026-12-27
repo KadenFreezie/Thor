@@ -259,6 +259,8 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var look: some View {
+        PanelHeading(text: "Every time Thor opens")
+        toggle("Always ask who's watching", note: "Goes to the profiles after the launch animation, even with only one", \.askProfile)
         PanelHeading(text: "Start with")
         pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
         PanelHeading(text: "Look")

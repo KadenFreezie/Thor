@@ -3,6 +3,7 @@ import SwiftUI
 /// "Who's watching?"
 struct ProfilePicker: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
     @FocusState private var focus: String?
 
     var body: some View {
@@ -26,6 +27,8 @@ struct ProfilePicker: View {
             }
         }
         .onAppear { focus = model.household.activeID }
+        // It can have come up while Thor was in the background or behind the launch animation, where nothing can be highlighted.
+        .onChange(of: phase == .active && !model.opening) { _, seen in if seen { focus = model.household.activeID } }
         // Opened from the sidebar, Back returns to where you were.
         .onExitCommand(perform: model.launching ? nil : { model.choosingProfile = false })
     }
