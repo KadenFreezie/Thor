@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: swift test
 
   ipa:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get ready
         id: tools
         run: |
@@ -46,7 +46,7 @@ jobs:
       # What a build on dev saves, later builds on dev can use.
       - name: Look for the compiled engine
         id: engine
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/engine
           key: engine-${{ steps.tools.outputs.xcode }}${{ hashFiles('Engine/**', 'Packages/**', 'tools/engine.sh') }}
@@ -55,7 +55,7 @@ jobs:
         run: bash tools/engine.sh
       - name: Keep the compiled engine
         if: steps.engine.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/engine
           key: ${{ steps.engine.outputs.cache-primary-key }}
@@ -96,7 +96,7 @@ jobs:
           mkdir Payload && cp -R "$app" Payload/
           zip -qry Thor.ipa Payload
           ls -lh Thor.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Thor-ipa
           path: Thor.ipa
@@ -107,10 +107,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # The release notes are made from the commits since the last one.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Thor-ipa
       - name: Publish a dev version
