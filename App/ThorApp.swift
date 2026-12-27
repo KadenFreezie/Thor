@@ -33,7 +33,7 @@ struct RootView: View {
         return "launch animation \(p.intro), animations \(p.animations), launch sound \(p.introSound), Reduce Motion \(still), playing \(model.playing != nil), signing in \(model.addingPlaylist), phone setup \(model.settingUp), always ask \(p.askProfile)"
     }
 
-    private var introduces: Bool { model.preferences.intro && model.preferences.animations && !still }
+    private var introduces: Bool { model.preferences.introduces(still: still) }
 
     var body: some View {
         @Bindable var model = model
@@ -51,7 +51,7 @@ struct RootView: View {
         }
         .onAppear {
             testLog("Thor \(AppModel.version) started, tvOS \(UIDevice.current.systemVersion), \(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height)) at \(UIScreen.main.scale)")
-            testLog("At the start: \(facts), to be shown \(model.opening)")
+            testLog("At the start: \(facts), to be shown \(model.opening && introduces)")
         }
         .onChange(of: introduces, initial: true) { _, on in if !on { model.opening = false } }
         // Switching one of them on in Settings shows what it is.

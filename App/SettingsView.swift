@@ -8,6 +8,8 @@ struct SettingsView: View {
     @State private var testing = false
     @Environment(\.menuOpen) private var menuOpen
     @Environment(\.moves) private var moves
+    @Environment(\.accessibilityReduceMotion) private var still
+    private let held = "Held back by Reduce Motion in the Apple TV's own settings"
     @State private var section = Demo.showsAbout ? Section.about : nil
     @State private var removing = false
     /// Which playlist the question is about. Nil for the only one.
@@ -275,9 +277,9 @@ struct SettingsView: View {
         PanelRow(title: "Accent color", note: "The highlight and the timeline", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
             .focused($focus, equals: .accent)
         toggle("Accent outline", note: "A thin line around whatever is selected, instead of filling it", \.accentOutline)
-        toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
+        toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
-        toggle("Launch animation", note: "The hammer, every time you open Thor", \.intro)
+        toggle("Launch animation", note: still ? held : "The hammer, every time you open Thor", \.intro)
         if model.preferences.intro { toggle("Launch sound", note: "In 5.1, with the animation", \.introSound) }
         if model.preferences.intro {
             // Also says how the last one went, for finding out why nothing is heard.

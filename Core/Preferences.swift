@@ -144,6 +144,10 @@ struct Preferences: Codable, Equatable {
 
     init() {}
 
+    /// Whether the launch animation plays. It has a switch of its own: Animations is only about moving around inside the app.
+    /// `still` is the Apple TV's Reduce Motion.
+    func introduces(still: Bool) -> Bool { intro && !still }
+
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
