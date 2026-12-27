@@ -33,7 +33,7 @@ struct RootView: View {
             }
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
-            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation { opening = false }.transition(.identity).zIndex(1) }
+            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation(sound: model.preferences.introSound) { opening = false }.transition(.identity).zIndex(1) }
             if model.entering { LaunchAnimation(brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
@@ -72,7 +72,7 @@ struct RootView: View {
             model.awake = now == .active
             if now == .active { Trail.resume() } else if now == .background { Trail.pause(); model.carried = nil }
         }
-        .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } }
+        .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } else { LaunchSound.stop() } }
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {

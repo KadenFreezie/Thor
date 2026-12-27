@@ -5,6 +5,7 @@ import SwiftUI
 /// The brief one, with the hammer already upright, is for coming in another way: a first sign-in, another profile.
 struct LaunchAnimation: View {
     var brief = false
+    var sound = false
     let done: () -> Void
     @State private var start: Date?
 
@@ -27,7 +28,10 @@ struct LaunchAnimation: View {
         .task {
             // The first frames after a start are often late.
             if !brief { try? await Task.sleep(for: .milliseconds(120)) }
-            start = Date()
+            let now = Date()
+            start = now
+            // On its own, because it goes on after the picture is done.
+            if sound { Task { await LaunchSound.play(from: now) } }
             try? await Task.sleep(for: .seconds(length))
             done()
         }

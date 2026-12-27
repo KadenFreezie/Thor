@@ -77,6 +77,8 @@ struct Preferences: Codable, Equatable {
     var accentOutline = false
     /// The launch animation, at every start.
     var intro = true
+    /// The sound that goes with it.
+    var introSound = true
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
@@ -130,6 +132,7 @@ struct Preferences: Codable, Equatable {
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
         accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
+        introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
