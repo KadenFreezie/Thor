@@ -15,7 +15,14 @@ python3 -c 'import sys, zoneinfo; zoneinfo.ZoneInfo("America/New_York"); sys.exi
 install -d -m 755 /opt/thor-scores
 install -m 644 thor_scores.py /opt/thor-scores/thor_scores.py
 install -m 755 thor-scores-notice /usr/local/bin/thor-scores-notice
-install -m 644 thor-scores.service /etc/systemd/system/thor-scores.service
+install -m 755 thor-scores-update /usr/local/bin/thor-scores-update
+install -m 644 thor-scores.service thor-scores-update.service thor-scores-update.timer /etc/systemd/system/
+rm -f /opt/thor-scores/thor_scores.py.refused
+# The service is kept off the home network. Its DNS server may be there, though.
+dns=$(awk '$1 == "nameserver" && $2 !~ /^127\./ && $2 != "::1" { sub(/%.*/, "", $2); print $2 }' /etc/resolv.conf | xargs)
+install -d /etc/systemd/system/thor-scores.service.d
+if [ -n "$dns" ]; then printf '[Service]\nIPAddressAllow=%s\n' "$dns" > /etc/systemd/system/thor-scores.service.d/dns.conf
+else rm -f /etc/systemd/system/thor-scores.service.d/dns.conf; fi
 if [ ! -e /etc/thor-scores.env ]; then
   install -m 600 /dev/null /etc/thor-scores.env
   cat > /etc/thor-scores.env <<'ENV'
@@ -30,6 +37,7 @@ fi
 systemctl daemon-reload
 systemctl enable -q thor-scores
 systemctl restart thor-scores
+systemctl enable -q --now thor-scores-update.timer
 
 port=$(sed -n 's/^LISTEN=.*:\([0-9]*\)$/\1/p' /etc/thor-scores.env); port=${port:-8377}
 for _ in $(seq 20); do

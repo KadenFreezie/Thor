@@ -12,7 +12,11 @@ cd Thor/server
 sudo ./install.sh
 ```
 
-The service starts with the machine and comes back by itself. It answers `127.0.0.1:8377` only, so nothing on the internet or the home network reaches it yet. To update, run `git pull` and the same script again. The settings stay.
+The service starts with the machine and comes back by itself. It answers `127.0.0.1:8377` only, so nothing on the internet or the home network reaches it yet. 
+Every hour it looks at the `stable` branch of this repository and updates itself, so a new version arrives with a release of Thor. If the new one doesn't answer, the one before comes back. Only `thor_scores.py` is replaced that way. It runs as a user without rights, sees no files of yours, and can't reach your home network. For the rest, run `git pull` and the same script again. The settings stay.
+
+- `sudo thor-scores-update` looks right now.
+- `sudo systemctl disable --now thor-scores-update.timer` turns it off.
 
 ## Let Apple TVs reach it
 
