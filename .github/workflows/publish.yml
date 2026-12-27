@@ -40,7 +40,8 @@ jobs:
           unzip -tq Thor.ipa
           inside=$(unzip -p Thor.ipa Payload/Thor.app/Info.plist | python3 -c 'import plistlib, sys; print(plistlib.loads(sys.stdin.buffer.read())["CFBundleShortVersionString"])')
           [ "$inside" = "$version" ]
-          last=$(git tag --list 'v*' --merged "$sha" --sort=-v:refname | head -1)
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          since=$([ -n "$last" ] && git log -1 --format=%ct "$last" || echo 0)
           # Thor shows these lines in Settings > What's New. Commits that start with "Internal" stay out of them.
-          git log --no-merges --format='- %s' ${last:+"$last.."}"$sha" | grep -v '^- Internal' | head -30 > notes.txt || true
+          git log --no-merges --format='%ct - %s' "$sha" | awk -v s="$since" '$1 > s' | cut -d' ' -f2- | grep -v '^- Internal' | head -30 > notes.txt || true
           gh release create "v$version" Thor.ipa --title "Thor $version" --target "$sha" --notes-file notes.txt
