@@ -237,6 +237,8 @@ struct TeamBadge: View {
 struct GameStatus: View {
     let game: Game
     let hideScores: Bool
+    /// On a card there is room for the day, or for the time of a game today or tomorrow. The game's page has both.
+    var short = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -262,7 +264,8 @@ struct GameStatus: View {
             }
             if calendar.isDateInToday(game.start) { return time }
             if calendar.isDateInTomorrow(game.start) { return "Tomorrow \(time)" }
-            return "\(game.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())), \(time)"
+            let day = game.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            return short ? day : "\(day), \(time)"
         }
     }
 }
@@ -285,9 +288,10 @@ struct GameCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                GameStatus(game: game, hideScores: sports.choices.hideScores)
+                // Whole at any length. The league makes room.
+                GameStatus(game: game, hideScores: sports.choices.hideScores, short: true).layoutPriority(1)
                 Spacer()
-                Text(game.league.name).font(.system(size: 19, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Text(game.league.name).font(.system(size: 19, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 10)
             if game.sides.isEmpty {
