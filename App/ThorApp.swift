@@ -33,7 +33,8 @@ struct RootView: View {
             }
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
-            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation { opening = false }.zIndex(1) }
+            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation { opening = false }.transition(.identity).zIndex(1) }
+            if model.entering { LaunchAnimation(brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)

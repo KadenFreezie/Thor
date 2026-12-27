@@ -145,7 +145,7 @@ struct SportsView: View {
     @ViewBuilder private func placeholder(_ text: String) -> some View {
         Group {
             if sports.loading {
-                ProgressView()
+                HammerWait()
             } else {
                 Text(sports.unreachable ? "Scores can't be reached right now. Trying again shortly." : text)
                     .font(.system(size: 30))
@@ -466,7 +466,7 @@ struct LeagueTable: View {
             } else if failed {
                 Text("The table can't be reached right now.").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 400)
+                HammerWait().frame(maxWidth: .infinity, minHeight: 400)
             }
         }
         .task {

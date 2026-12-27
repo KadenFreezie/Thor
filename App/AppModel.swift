@@ -126,6 +126,8 @@ final class AppModel {
     var choosingProfile = false
     /// That screen came up by itself, at the start.
     private(set) var launching = false
+    /// The short launch animation is playing, over the way into the app.
+    var entering = false
     /// The screen with the code for the phone.
     var settingUp = false
     var pinAsk: PinAsk?
@@ -295,6 +297,7 @@ final class AppModel {
 
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
+        if account == nil, !fromPhone { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -664,6 +667,8 @@ final class AppModel {
     private func enter(_ next: Profile) {
         if next.kids { unlocked = false }
         if next.id != household.activeID {
+            // Right after a start the long one has just played.
+            if !launching { comeIn() }
             household.activate(next.id)
             saveHousehold()
             library = Self.stored(Self.libraryKey(account, next.id)) ?? Library()
@@ -672,6 +677,10 @@ final class AppModel {
         }
         choosingProfile = false
         launching = false
+    }
+
+    private func comeIn() {
+        entering = preferences.intro && preferences.animations && !UIAccessibility.isReduceMotionEnabled
     }
 
     private func startOver() {

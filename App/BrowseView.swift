@@ -43,7 +43,7 @@ struct BrowseView: View {
 
     @ViewBuilder private var grid: some View {
         if loading {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 500)
+            HammerWait().frame(maxWidth: .infinity, minHeight: 500)
         } else if titles.isEmpty {
             Text("Nothing in this category").font(.system(size: 28)).foregroundStyle(Theme.faint)
                 .frame(maxWidth: .infinity, minHeight: 500)
