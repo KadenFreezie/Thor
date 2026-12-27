@@ -99,6 +99,32 @@ public final class EnginePlayer {
     public func shift(sound seconds: Double) { core.engine.setAudioDelay(seconds) }
     public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
     public var status: Status { core.status }
+    /// The last things the engine said about itself, for finding out why a channel didn't play. Without addresses and logins.
+    public var notes: [String] { Notes.shared.last }
+}
+
+/// Listens to the engine's own log and keeps the end of it.
+private final class Notes: @unchecked Sendable {
+    static let shared = Notes()
+    private let lock = NSLock()
+    private var lines: [String] = []
+
+    private init() { EngineLog.handler = { [weak self] in self?.add($0) } }
+
+    var last: [String] { lock.withLock { lines } }
+    func clear() { lock.withLock { lines = [] } }
+
+    private func add(_ line: String) {
+        lock.withLock {
+            lines.append(String(line.prefix(240)))
+            if lines.count > 60 { lines.removeFirst(lines.count - 40) }
+        }
+    }
+
+    /// The login is part of a channel's address. The engine leaves out what it is told to.
+    func hide(_ url: URL) {
+        for part in url.deletingLastPathComponent().pathComponents where part.count > 3 && part != "live" { EngineLog.registerSecret(part) }
+    }
 }
 
 @MainActor
@@ -136,6 +162,8 @@ private final class Core {
         failure = nil
         asked = true
         held = false
+        Notes.shared.clear()
+        Notes.shared.hide(url)
         let options = LoadOptions(
             httpHeaders: ["User-Agent": "Thor/1.0"],
             matchContentEnabled: plan.matching,
