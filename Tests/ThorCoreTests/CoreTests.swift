@@ -520,8 +520,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(even.frames).count, 10)
         XCTAssertEqual(even.frames, even.frames.sorted())
         let long = MovingPhoto.plan(delays: Array(repeating: 0.04, count: 900))
-        XCTAssertEqual(long.frames.count, 48)
-        XCTAssertEqual(long.step * 48, 8, accuracy: 0.001)
+        XCTAssertEqual(long.frames.count, 96)
+        XCTAssertEqual(long.step * 96, 8, accuracy: 0.001)
         XCTAssertLessThan(long.frames.max()!, 201)
         // Zero delays play at a tenth of a second.
         XCTAssertEqual(MovingPhoto.plan(delays: [0, 0, 0]).step * Double(MovingPhoto.plan(delays: [0, 0, 0]).frames.count), 0.3, accuracy: 0.001)
@@ -915,6 +915,11 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(TestLog.page([]).contains(TestLog.report))
         log.clear()
         XCTAssertTrue(log.lines.isEmpty)
+        // Old lines go by themselves, those from versions that wrote no year too.
+        let kept = "2999-01-01 10:00:00.000  later"
+        try? Data("12-27 10:00:00.000  before\n2020-01-01 10:00:00.000  old\n\(kept)".utf8).write(to: file)
+        XCTAssertEqual(TestLog(file: file).lines, [kept])
+        try? FileManager.default.removeItem(at: file)
     }
 
     func testNewSettings() throws {

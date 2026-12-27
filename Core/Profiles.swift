@@ -130,7 +130,7 @@ struct Household: Codable, Equatable {
 
 /// Chooses which pictures of an animation to keep: evenly spaced in time, short, and few enough to hold in memory.
 enum MovingPhoto {
-    static func plan(delays: [Double], most: Int = 48, longest: Double = 8) -> (frames: [Int], step: Double) {
+    static func plan(delays: [Double], most: Int = 96, longest: Double = 8) -> (frames: [Int], step: Double) {
         // Browsers play very short delays at a tenth of a second, and animations are made with that in mind.
         let delays = delays.map { $0 < 0.011 ? 0.1 : min($0, 5) }
         let total = min(longest, delays.reduce(0, +))

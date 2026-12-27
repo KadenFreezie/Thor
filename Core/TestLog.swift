@@ -2,23 +2,28 @@ import Foundation
 
 /// What Thor did and when, for finding out why something doesn't work. It stays on the Apple TV: it is only read by a phone
 /// that scans the code under Settings > Test Log. Addresses, logins and links never get into it.
+/// It deletes itself: only the newest lines stay, and none for longer than a few days.
 final class TestLog: @unchecked Sendable {
     static let shared = TestLog(file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("testlog.txt"))
 
+    static let most = 600, days = 3
     private let most: Int
+    private let age: TimeInterval
     private let file: URL?
     private let queue = DispatchQueue(label: "testlog", qos: .utility)
     private let stamp: DateFormatter
     private var kept: [String] = []
 
-    init(file: URL?, most: Int = 600) {
+    init(file: URL?, most: Int = TestLog.most, days: Int = TestLog.days) {
         self.file = file
         self.most = most
+        age = Double(days) * 86400
         stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.dateFormat = "MM-dd HH:mm:ss.SSS"
+        stamp.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         if let file, let old = try? String(contentsOf: file, encoding: .utf8) {
-            kept = old.split(separator: "\n").suffix(most).map(String.init)
+            kept = old.split(separator: "\n").map(String.init)
+            tidy(Date())
         }
     }
 
@@ -27,9 +32,16 @@ final class TestLog: @unchecked Sendable {
         let now = Date()
         queue.async { [self] in
             kept.append(stamp.string(from: now) + "  " + Self.clean(text))
-            if kept.count > most { kept.removeFirst(kept.count - most) }
+            tidy(now)
             if let file { try? Data(kept.joined(separator: "\n").utf8).write(to: file, options: .atomic) }
         }
+    }
+
+    /// Lines start with their time, so the oldest ones come first and compare as text.
+    private func tidy(_ now: Date) {
+        let oldest = stamp.string(from: now.addingTimeInterval(-age))
+        let gone = max(kept.count - most, kept.firstIndex { $0 >= oldest } ?? kept.count)
+        if gone > 0 { kept.removeFirst(gone) }
     }
 
     var lines: [String] { queue.sync { kept } }
