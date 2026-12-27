@@ -1,0 +1,44 @@
+name: Back in line
+
+# When GitHub is short of Macs, it drops a job that found none after 15 minutes. This puts that job back in line.
+# A build that really failed, was stopped by hand or was replaced by a newer one is left alone.
+on:
+  workflow_run:
+    workflows: [Build, Pictures]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # Twenty times is about five hours in line.
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOME_URL: repos/${{ github.repository }}/actions
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Put it back in line if no Mac was free
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "$HOME_URL/runs/$RUN/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          [ -n "$jobs" ] || { echo "Nothing to repeat"; exit 0; }
+          for job in $jobs; do
+            said=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message')
+            case "$said" in
+              *"not acquired by Runner"*) ;;
+              *) echo "Job $job stopped for another reason: $said"; exit 0 ;;
+            esac
+          done
+          # Starting an older run again would end the newer one.
+          newest=$(gh api -X GET "$HOME_URL/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -F per_page=1 --jq '.workflow_runs[0].id')
+          [ "$newest" = "$RUN" ] || { echo "Run $newest has taken its place"; exit 0; }
+          gh api -X POST "$HOME_URL/runs/$RUN/rerun-failed-jobs"
+          echo "No Mac was free on try $ATTEMPT, so it is back in line"
