@@ -14,7 +14,7 @@ struct SettingsTiles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
             HStack {
-                Text("Settings").font(.system(size: 60, weight: .heavy))
+                Text("Settings").font(.system(size: 60, weight: .heavy)).belowPill()
                 Spacer()
                 TextField("Search settings", text: $query).autocorrectionDisabled().fieldBase().frame(width: 700)
             }

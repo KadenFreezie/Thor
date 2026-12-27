@@ -175,6 +175,8 @@ final class AppModel {
 
     /// A newer Thor than this one, and what changed in this one.
     var newVersion: NewVersion?
+    /// The menu has just closed to a pill with the page's name.
+    var named = false
     var versionNotes: [String] = []
     /// A live channel between two screens.
     @ObservationIgnored var carried: Carried?

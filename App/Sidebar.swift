@@ -174,10 +174,13 @@ struct Sidebar: View {
         .animation(style.pace, value: compact)
         .task(id: "\(compact)|\(style)") {
             named = true
-            guard compact, style == .pill else { return }
-            // Only where the page doesn't say its own name: elsewhere the pill would lie right over it, and fades on the way.
-            if model.page == .home || model.page == .live { try? await Task.sleep(for: .seconds(1.4)) }
-            if !Task.isCancelled { named = false }
+            guard compact, style == .pill else { model.named = false; return }
+            // It stays at the top for a moment on every page. A page that says its own name there holds it back for as long.
+            model.named = true
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled else { return }
+            named = false
+            model.named = false
         }
     }
 
