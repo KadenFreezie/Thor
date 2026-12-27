@@ -207,7 +207,7 @@ final class AppModel {
         household = home
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
         preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
-        choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1
+        choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1 || preferences.askProfile
         launching = choosingProfile
         if !Demo.isOn { page = startPage }
         settingUp = Demo.showsPhone
@@ -691,6 +691,26 @@ final class AppModel {
 
     func choose(_ next: Profile) {
         if next.kids { enter(next) } else { withPin { self.unlocked = true; self.enter(next) } }
+    }
+
+    /// Thor is being left. If it always asks who's watching, the profiles are up already when it comes back.
+    func askAgain() {
+        guard preferences.askProfile, account != nil, !Demo.isOn, !addingPlaylist, !settingUp else { return }
+        // At once: a player still sliding away would be the first thing on screen next time.
+        var quick = Transaction()
+        quick.disablesAnimations = true
+        withTransaction(quick) {
+            playing = nil
+            drawer = nil
+            pinAsk = nil
+            reminding = false
+            entering = false
+            choosingProfile = true
+        }
+        // As after a fresh start: Back leaves Thor, the PIN is needed again, and the last channel may open again.
+        launching = true
+        unlocked = false
+        started = false
     }
 
     private func enter(_ next: Profile) {
