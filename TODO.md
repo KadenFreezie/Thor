@@ -1,6 +1,10 @@
 # To do
 
-Nothing right now.
+- Once the scores server runs with a paid key and `SCORES_URL` is set (see `server/README.md`): check it on the TV for a few days,
+  then take ESPN and theScore out for good. That is `Core/BackupScores.swift`, the ESPN parsers in `Core/Sports.swift`
+  (`Scoreboard`, `Standings.parse`, `TeamList`), what uses them in `App/SportsModel.swift`, their tests, and the leagues in
+  `ScoresFeed.missing`. The App Store version can't have them.
+- A league added to `Core/Sports.swift` also goes in the list in `server/thor_scores.py`, or in `ScoresFeed.missing`.
 
 ## On hold
 

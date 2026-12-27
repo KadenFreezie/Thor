@@ -82,12 +82,8 @@ enum DemoSports {
                                 ("Northfield", "Owls", "22714a"), ("Red Mesa", "Hawks", "a8232f"), ("Lakeshore", "Pilots", "1b3f73"),
                                 ("Stonebridge", "Rams", "5a6470"), ("Palm Point", "Rays", "0f7f86")]
 
-    /// The letter and colour for a badge, by the number its picture is asked for with.
+    /// The letters and colour of a channel's plate, by the number its picture is asked for with.
     static func badge(_ seed: Int) -> (text: String, color: UIColor)? {
-        if seed >= 20, seed < 20 + clubs.count {
-            let club = clubs[seed - 20], hex = Int(club.2, radix: 16) ?? 0
-            return (String(club.1.prefix(1)), UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1))
-        }
         guard seed >= 1, seed <= Demo.channels.count else { return nil }
         let words = Demo.channels[seed - 1].split(separator: " ").filter { $0.first?.isLetter == true && !["HD", "FHD"].contains($0) }
         return (words.prefix(2).compactMap(\.first).map(String.init).joined(), UIColor(hue: CGFloat((seed * 47) % 360) / 360, saturation: 0.55, brightness: 0.62, alpha: 1))
@@ -95,51 +91,57 @@ enum DemoSports {
 
     static func team(_ i: Int, _ league: String) -> Team {
         let c = clubs[i % clubs.count]
-        return Team(league: league, teamID: "\(i % clubs.count)", name: "\(c.0) \(c.1)", short: c.1, others: [c.0, c.1],
-                    logo: "http://demo.invalid/logo/\(20 + i % clubs.count)", color: c.2)
+        return Team(league: league, teamID: "t\(i % clubs.count)", name: "\(c.0) \(c.1)", short: c.1, others: [c.0, c.1], code: code(c), color: c.2)
     }
 
     private static func node(_ i: Int) -> [String: Any] {
         let c = clubs[i % clubs.count]
-        return ["id": "\(i % clubs.count)", "displayName": "\(c.0) \(c.1)", "shortDisplayName": c.1, "location": c.0, "name": c.1,
-                "color": c.2, "logo": "http://demo.invalid/logo/\(20 + i % clubs.count)"]
+        return ["id": "t\(i % clubs.count)", "name": "\(c.0) \(c.1)", "short": c.1, "others": [c.0, c.1], "code": code(c), "color": c.2]
     }
 
+    private static func code(_ club: (String, String, String)) -> String { String(club.0.replacingOccurrences(of: " ", with: "").prefix(3)).uppercased() }
+
+    /// What Thor's scores server would say. See Core/ScoresFeed.swift.
     static func reply(_ url: URL) -> Data {
         let path = url.path
-        let object: Any
-        if path.hasSuffix("/standings") {
-            let names = ["wins", "losses", "ties", "winPercent", "gamesBehind", "pointsFor", "pointsAgainst", "streak", "gamesPlayed", "points", "pointDifferential", "otLosses"]
-            object = ["children": ["East", "West"].enumerated().map { group -> [String: Any] in
-                let entries = (0..<4).map { i -> [String: Any] in
+        let object: [String: Any]
+        if path.hasPrefix("/v1/table/") {
+            let names = ["wins", "losses", "ties", "winpercent", "gamesbehind", "pointsfor", "pointsagainst", "streak", "gamesplayed", "points", "pointdifferential", "otlosses"]
+            object = ["groups": ["East", "West"].enumerated().map { group -> [String: Any] in
+                ["name": group.element, "rows": (0..<4).map { i -> [String: Any] in
                     let values = ["\(12 - i * 2)", "\(3 + i * 2)", "0", String(format: ".%03d", 800 - i * 130), i == 0 ? "-" : "\(i * 2)", "\(410 - i * 31)",
                                   "\(290 + i * 22)", i % 2 == 0 ? "W3" : "L1", "15", "\(36 - i * 5)", "+\(24 - i * 9)", "2"]
-                    return ["team": node(group.offset * 4 + i), "stats": zip(names, values).map { ["name": $0, "displayValue": $1] }]
-                }
-                return ["name": group.element, "standings": ["entries": entries]]
+                    return ["team": node(group.offset * 4 + i), "stats": Dictionary(uniqueKeysWithValues: zip(names, values))]
+                }]
             }]
-        } else if path.hasSuffix("/teams") {
-            object = ["sports": [["leagues": [["teams": clubs.indices.map { ["team": node($0)] }]]]]]
-        } else if path.contains("nfl") || path.contains("nba") || path.contains("nhl") || path.contains("eng.1") {
-            let offsets = [-1.5, 1, 3, 26, 50, -26]
-            let shift = path.contains("nba") ? 4 : path.contains("nhl") ? 2 : path.contains("eng.1") ? 5 : 0
-            let score = path.contains("nba") ? ("91", "88", "Q4 2:40") : path.contains("nhl") ? ("2", "3", "P3 11:05") : path.contains("eng.1") ? ("1", "1", "78'") : ("17", "24", "4th 6:12")
-            object = ["events": offsets.enumerated().map { i, hours -> [String: Any] in
-                let state = i == 0 ? "in" : hours < 0 ? "post" : "pre"
-                let a = (i == 0 ? 0 : i + 1) + shift, b = (i == 0 ? 1 : i + 4) + shift
-                func side(_ n: Int, _ home: Bool) -> [String: Any] {
-                    ["homeAway": home ? "home" : "away", "score": home ? score.0 : score.1, "winner": !home, "team": node(n),
-                     "records": [["summary": "\(11 - n % 8)-\(4 + n % 8)"]], "linescores": state == "pre" ? [] : [["displayValue": home ? "3" : "10"], ["displayValue": home ? "14" : "7"], ["displayValue": home ? "0" : "7"]]]
-                }
-                return ["id": "\(path.count)\(i)", "name": "Game", "date": ISO8601DateFormatter().string(from: Date().addingTimeInterval(hours * 3600)),
-                        "competitions": [["competitors": [side(b, true), side(a, false)], "broadcasts": [["names": ["Summit Sports"]]],
-                                          "venue": ["fullName": "Foundry Field", "address": ["city": "Ridgeline"]],
-                                          "status": ["type": ["state": state, "shortDetail": state == "in" ? score.2 : "Final"]]] as [String: Any]]]
-            }]
+        } else if path.hasPrefix("/v1/teams/") {
+            object = ["teams": clubs.indices.map(node)]
         } else {
-            object = ["events": [[String: Any]]()]
+            let day = path.split(separator: "/").last.map { String($0.prefix(8)) } ?? ""
+            let leagues = ["football/nfl", "basketball/nba", "hockey/nhl", "soccer/eng.1"]
+            object = ["v": 1, "scores": "ok", "leagues": Dictionary(uniqueKeysWithValues: leagues.map { ($0, games($0, day)) })]
         }
         return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+    }
+
+    private static func games(_ league: String, _ day: String) -> [[String: Any]] {
+        let shift = league.contains("nba") ? 4 : league.contains("nhl") ? 2 : league.contains("eng.1") ? 5 : 0
+        let score = league.contains("nba") ? ("91", "88", "Q4 2:40") : league.contains("nhl") ? ("2", "3", "P3") : league.contains("eng.1") ? ("1", "1", "78'") : ("17", "24", "Q4 6:12")
+        return [-1.5, 1, 3, 26, 50, -26].enumerated().compactMap { i, hours in
+            let start = Date().addingTimeInterval(hours * 3600), parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: start)
+            guard day == String(format: "%04d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0) else { return nil }
+            let state = i == 0 ? "in" : hours < 0 ? "post" : "pre"
+            func side(_ n: Int, _ home: Bool) -> [String: Any] {
+                var one = node(n)
+                guard state != "pre" else { return one }
+                one["score"] = home ? score.0 : score.1
+                one["win"] = !home && state == "post"
+                one["line"] = home ? ["3", "14", "0"] : ["10", "7", "7"]
+                return one
+            }
+            return ["id": "t\(league.count)\(i)", "name": "Game", "start": start.timeIntervalSince1970, "state": state, "status": state == "in" ? score.2 : state == "post" ? "Final" : "",
+                    "away": side((i == 0 ? 0 : i + 1) + shift, false), "home": side((i == 0 ? 1 : i + 4) + shift, true), "tv": ["Summit Sports"], "venue": "Foundry Field, Ridgeline"]
+        }
     }
 }
 
@@ -152,7 +154,7 @@ final class DemoProtocol: URLProtocol {
         guard let url = request.url else { return }
         let parts = url.pathComponents
         let body: Data
-        if url.host == "site.api.espn.com" {
+        if url.host == "scores.invalid" {
             body = DemoSports.reply(url)
         } else if parts.count == 3, let seed = Int(parts[2]) {
             body = Self.picture(parts[1], seed)
@@ -219,18 +221,10 @@ final class DemoProtocol: URLProtocol {
             let g = context.cgContext
             if kind == "logo" {
                 let (text, color) = DemoSports.badge(seed) ?? ("T", UIColor(hue: hue, saturation: 0.6, brightness: 0.7, alpha: 1))
-                let team = seed >= 20
-                // A round badge for a team, a plain plate for a channel.
-                let area = team ? CGRect(x: 65, y: 5, width: 170, height: 170) : CGRect(origin: .zero, size: size)
+                let area = CGRect(origin: .zero, size: size)
                 color.setFill()
-                UIBezierPath(roundedRect: area, cornerRadius: team ? 85 : 0).fill()
-                if team {
-                    UIColor.white.withAlphaComponent(0.9).setStroke()
-                    let ring = UIBezierPath(ovalIn: area.insetBy(dx: 11, dy: 11))
-                    ring.lineWidth = 5
-                    ring.stroke()
-                }
-                let look: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: team ? 100 : 96, weight: .heavy), .foregroundColor: UIColor.white]
+                UIBezierPath(rect: area).fill()
+                let look: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 96, weight: .heavy), .foregroundColor: UIColor.white]
                 let box = (text as NSString).size(withAttributes: look)
                 (text as NSString).draw(at: CGPoint(x: area.midX - box.width / 2, y: area.midY - box.height / 2), withAttributes: look)
                 return

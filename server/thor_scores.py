@@ -1,0 +1,759 @@
+#!/usr/bin/env python3
+"""The scores server for Thor.
+
+It alone talks to TheSportsDB, holds the key, and keeps the answers. Every Apple TV reads those saved answers, so
+TheSportsDB is asked just as often for one viewer as for ten thousand. Needs Python 3.9 or later and nothing else.
+
+    GET /v1/day/20261227.json                 every league's games on that day, on the American east coast
+    GET /v1/teams/football/nfl.json           the teams of a league
+    GET /v1/table/soccer/eng.1.json           its table
+    GET /status                               how it is doing, for the server itself only
+
+Settings come from the environment, which on Ubuntu is /etc/thor-scores.env. See README.md.
+"""
+import gzip
+import hashlib
+import json
+import logging
+import os
+import re
+import signal
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import deque
+from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+log = logging.getLogger("thor-scores")
+EAST = ZoneInfo("America/New_York")
+FREE_KEYS = {"123", "3"}
+
+# Thor's name for a league, and TheSportsDB's number, name and sport for it.
+LEAGUES = {
+    "football/nfl": (4391, "NFL", "American Football"),
+    "football/college-football": (4479, "NCAA Division 1 Football", "American Football"),
+    "football/ufl": (5434, "UFL", "American Football"),
+    "football/cfl": (4405, "CFL", "American Football"),
+    "basketball/nba": (4387, "NBA", "Basketball"),
+    "basketball/wnba": (4516, "WNBA", "Basketball"),
+    "basketball/mens-college-basketball": (4607, "NCAA Division I Basketball Mens", "Basketball"),
+    "basketball/womens-college-basketball": (5789, "NCAA Division I Basketball Women", "Basketball"),
+    "basketball/nba-development": (4388, "NBA G League", "Basketball"),
+    "basketball/nbl": (4434, "Australian NBL", "Basketball"),
+    "basketball/fiba": (4549, "FIBA Basketball World Cup", "Basketball"),
+    "hockey/nhl": (4380, "NHL", "Ice Hockey"),
+    "hockey/pwhl": (5928, "American PWHL", "Ice Hockey"),
+    "hockey/mens-college-hockey": (5346, "NCAA Division 1 Ice Hockey", "Ice Hockey"),
+    "baseball/mlb": (4424, "MLB", "Baseball"),
+    "baseball/world-baseball-classic": (5755, "World Baseball Classic", "Baseball"),
+    "baseball/caribbean-series": (5833, "Caribbean Series", "Baseball"),
+    "soccer/usa.1": (4346, "American Major League Soccer", "Soccer"),
+    "soccer/eng.1": (4328, "English Premier League", "Soccer"),
+    "soccer/uefa.champions": (4480, "UEFA Champions League", "Soccer"),
+    "soccer/uefa.europa": (4481, "UEFA Europa League", "Soccer"),
+    "soccer/esp.1": (4335, "Spanish La Liga", "Soccer"),
+    "soccer/ita.1": (4332, "Italian Serie A", "Soccer"),
+    "soccer/ger.1": (4331, "German Bundesliga", "Soccer"),
+    "soccer/fra.1": (4334, "French Ligue 1", "Soccer"),
+    "soccer/mex.1": (4350, "Mexican Liga MX", "Soccer"),
+    "soccer/usa.nwsl": (4521, "American NWSL", "Soccer"),
+    "soccer/concacaf.leagues.cup": (5281, "Leagues Cup", "Soccer"),
+    "soccer/concacaf.champions": (4721, "CONCACAF Champions Cup", "Soccer"),
+    "soccer/concacaf.gold": (4873, "CONCACAF Gold Cup", "Soccer"),
+    "soccer/concacaf.nations.league": (5280, "CONCACAF Nations League", "Soccer"),
+    "soccer/fifa.world": (4429, "FIFA World Cup", "Soccer"),
+    "soccer/fifa.wwc": (4565, "FIFA Womens World Cup", "Soccer"),
+    "soccer/fifa.friendly": (4562, "International Friendlies", "Soccer"),
+    "soccer/uefa.euro": (4502, "UEFA European Championships", "Soccer"),
+    "soccer/conmebol.america": (4499, "Copa America", "Soccer"),
+    "soccer/uefa.europa.conf": (5071, "UEFA Conference League", "Soccer"),
+    "soccer/uefa.wchampions": (4889, "UEFA Womens Champions League", "Soccer"),
+    "soccer/eng.2": (4329, "English League Championship", "Soccer"),
+    "soccer/eng.3": (4396, "English League 1", "Soccer"),
+    "soccer/eng.4": (4397, "English League 2", "Soccer"),
+    "soccer/eng.fa": (4482, "FA Cup", "Soccer"),
+    "soccer/eng.league_cup": (4570, "EFL Cup", "Soccer"),
+    "soccer/esp.copa_del_rey": (4483, "Copa del Rey", "Soccer"),
+    "soccer/ita.coppa_italia": (4506, "Coppa Italia", "Soccer"),
+    "soccer/ger.2": (4399, "German 2. Bundesliga", "Soccer"),
+    "soccer/ger.dfb_pokal": (4485, "DFB-Pokal", "Soccer"),
+    "soccer/fra.coupe_de_france": (4484, "Coupe de France", "Soccer"),
+    "soccer/sco.1": (4330, "Scottish Premier League", "Soccer"),
+    "soccer/ned.1": (4337, "Dutch Eredivisie", "Soccer"),
+    "soccer/por.1": (4344, "Portuguese Primeira Liga", "Soccer"),
+    "soccer/bel.1": (4338, "Belgian Pro League", "Soccer"),
+    "soccer/sui.1": (4675, "Swiss Super League", "Soccer"),
+    "soccer/tur.1": (4339, "Turkish Super Lig", "Soccer"),
+    "soccer/gre.1": (4336, "Greek Super League 1", "Soccer"),
+    "soccer/ksa.1": (4668, "Saudi-Arabian Pro League", "Soccer"),
+    "soccer/bra.1": (4351, "Brazilian Serie A", "Soccer"),
+    "soccer/arg.1": (4406, "Argentinian Primera Division", "Soccer"),
+    "soccer/col.1": (4497, "Colombian Liga DIMAYOR", "Soccer"),
+    "soccer/conmebol.libertadores": (4501, "Copa Libertadores", "Soccer"),
+    "soccer/conmebol.sudamericana": (4724, "Copa Sudamericana", "Soccer"),
+    "soccer/jpn.1": (4633, "Japanese J1 League", "Soccer"),
+    "soccer/aus.1": (4356, "Australian A-League", "Soccer"),
+    "mma/ufc": (4443, "UFC", "Fighting"),
+    "mma/pfl": (5430, "Professional Fighters League", "Fighting"),
+    "racing/f1": (4370, "Formula 1", "Motorsport"),
+    "racing/nascar-premier": (4393, "NASCAR Cup Series", "Motorsport"),
+    "racing/irl": (4373, "IndyCar Series", "Motorsport"),
+    "racing/nascar-secondary": (4573, "NASCAR O'Reilly Auto Parts Series", "Motorsport"),
+    "racing/nascar-truck": (5093, "NASCAR Truck Series", "Motorsport"),
+    "golf/pga": (4425, "PGA Tour", "Golf"),
+    "golf/lpga": (4553, "LPGA Tour", "Golf"),
+    "golf/liv": (5329, "LIV Golf", "Golf"),
+    "golf/eur": (4426, "European Tour", "Golf"),
+    "golf/champions-tour": (4864, "PGA Tour Champions", "Golf"),
+    "golf/ntw": (4763, "Korn Ferry Tour", "Golf"),
+    "tennis/atp": (4464, "ATP World Tour", "Tennis"),
+    "tennis/wta": (4517, "WTA Tour", "Tennis"),
+    "lacrosse/pll": (5337, "Premier Lacrosse League", "Lacrosse"),
+    "lacrosse/nll": (5338, "National Lacrosse League", "Lacrosse"),
+    "rugby/164205": (4574, "Rugby World Cup", "Rugby"),
+    "rugby/180659": (4714, "Six Nations Championship", "Rugby"),
+    "rugby/244293": (4986, "Rugby Championship", "Rugby"),
+    "rugby/289234": (5479, "Rugby Union International Friendlies", "Rugby"),
+    "rugby/289262": (5070, "Major League Rugby", "Rugby"),
+    "rugby/242041": (4551, "Super Rugby", "Rugby"),
+    "rugby/267979": (4414, "English Prem Rugby", "Rugby"),
+    "rugby/270557": (4446, "United Rugby Championship", "Rugby"),
+    "rugby/270559": (4430, "French Top 14", "Rugby"),
+    "rugby/271937": (4550, "European Rugby Champions Cup", "Rugby"),
+    "rugby-league/3": (4416, "Australian National Rugby League", "Rugby"),
+    "cricket/8048": (4460, "Indian Premier League", "Cricket"),
+    "cricket/8044": (4461, "Australian Big Bash League", "Cricket"),
+    "cricket/21266": (5401, "Major League Cricket", "Cricket"),
+    "cricket/21275": (5532, "SA20", "Cricket"),
+    "cricket/8623": (5176, "Caribbean Premier League", "Cricket"),
+    "australian-football/afl": (4456, "Australian AFL", "Australian Football"),
+}
+PATHS = {str(number): path for path, (number, _, _) in LEAGUES.items()}
+SPORTS = sorted({sport for _, _, sport in LEAGUES.values()})
+EVENT_SPORTS = {"Fighting", "Motorsport", "Golf", "Tennis"}
+LIVE_SPORTS = ["American Football", "Basketball", "Ice Hockey", "Baseball", "Soccer"]
+# Here a team's last word is its nickname, except for these.
+NICKNAMED = {"football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"}
+TWO_WORDS = ("Red Sox", "White Sox", "Blue Jays", "Trail Blazers", "Maple Leafs", "Golden Knights", "Red Wings", "Blue Jackets")
+
+
+# --- Reading TheSportsDB's records --------------------------------------------------------------------------------
+
+def text(value):
+    """Blank strings mean "nothing" there, and numbers come as text or not."""
+    value = str(value).strip() if value is not None else ""
+    return value or None
+
+
+def when(stamp):
+    """ "2026-10-04T17:00:00", which is UTC, as seconds."""
+    try:
+        moment = datetime.fromisoformat((stamp or "").replace(" ", "T").replace("Z", "")[:19])
+        return int(moment.replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return None
+
+
+def colour(team):
+    """Its first colour that isn't about white or black, which make no badge."""
+    found = [c for c in ((text(team.get(f"strColour{i}")) or "").lstrip("#").lower() for i in (1, 2, 3)) if re.fullmatch(r"[0-9a-f]{6}", c)]
+    for c in found:
+        r, g, b = (int(c[i:i + 2], 16) for i in (0, 2, 4))
+        if 20 < 0.3 * r + 0.59 * g + 0.11 * b < 225:
+            return c
+    return found[0] if found else None
+
+
+def letters(name):
+    """Three letters for a team that comes without: "Cal Poly" is CP, "Hawaii" HAW."""
+    words = re.findall(r"[^\W\d_]+|\d+", name)
+    return ("".join(w[0] for w in words)[:3] if len(words) > 1 else name[:3]).upper()
+
+
+def split_name(path, name):
+    """("Boston", "Red Sox") where nicknames count, otherwise (None, None)."""
+    if path not in NICKNAMED or " " not in name:
+        return None, None
+    for nick in TWO_WORDS:
+        if name.endswith(" " + nick):
+            return name[:-len(nick) - 1], nick
+    return tuple(name.rsplit(" ", 1))
+
+
+def team_record(path, number, name, more=None):
+    more = more or {}
+    city, nick = split_name(path, name)
+    code = text(more.get("strTeamShort"))
+    others = [city, nick] if nick else []
+    if path.startswith("soccer/"):
+        # "Arsenal FC" helps to find a game in a guide. "AFC" would find the wrong one.
+        others = [o for o in (o.strip() for o in (text(more.get("strTeamAlternate")) or "").split(",")) if len(o) > 4 and not o.isupper()][:4]
+    record = {"id": f"t{number}", "name": name, "short": nick or name, "code": code[:4].upper() if code else letters(name)}
+    if others:
+        record["others"] = others
+    if colour(more):
+        record["color"] = colour(more)
+    if text(more.get("idESPN")) not in (None, "0"):
+        # What Thor called it before, so that nobody has to pick their teams again.
+        record["was"] = text(more["idESPN"])
+    return record
+
+
+ENDED = {"FT": "Final", "AOT": "Final/OT", "AET": "After extra time", "PEN": "Final, penalties", "AP": "Final/SO", "AWD": "Awarded", "AW": "Awarded", "WO": "Walkover",
+         "PST": "Postponed", "POST": "Postponed", "CANC": "Canceled", "ABD": "Abandoned"}
+PLAYING = {"HT": "Halftime", "BT": "Break", "ET": "Extra time", "P": "Penalties", "PT": "Penalties", "SO": "Shootout", "OT": "Overtime",
+           "SUSP": "Suspended", "INT": "Interrupted", "INTR": "Interrupted", "LIVE": ""}
+NO_SCORE = {"PST", "POST", "CANC"}
+
+
+def progress(sport, status, clock):
+    """What stands on a game's card, or None for a code that says nothing about play."""
+    if status in PLAYING:
+        return PLAYING[status]
+    if status in ("1H", "2H"):
+        return f"{clock}'" if clock and clock[0].isdigit() else {"1H": "1st half", "2H": "2nd half"}[status]
+    part = re.fullmatch(r"(Q|P|IN|S)(\d+)", status)
+    if not part:
+        return None
+    kind, number = part[1], int(part[2])
+    label = {"Q": f"Q{number}", "P": f"P{number}", "IN": f"Inning {number}", "S": f"Set {number}"}[kind]
+    # A bare number may count up or down, depending on the sport. Only a real clock is clear.
+    return f"{label} {clock}" if clock and ":" in clock else label
+
+
+def state(event, sport, start, now):
+    """(state, words, whether its score counts). Many leagues have no live scores: there the clock says whether a game is on."""
+    status, clock = (text(event.get("strStatus")) or "").upper(), text(event.get("strProgress")) or ""
+    if (text(event.get("strPostponed")) or "").lower() == "yes":
+        return "post", "Postponed", False
+    if clock.lower() == "final" and status not in ENDED:
+        status = "FT"
+    if status in ENDED:
+        return "post", ENDED[status], status not in NO_SCORE
+    length = {"Cricket": 5, "Fighting": 6, "Baseball": 5}.get(sport, 4) * 3600
+    words = progress(sport, status, clock)
+    if words is not None and now < start + 2 * length:
+        return "in", words, True
+    if now < start:
+        return "pre", "", False
+    # It began, and nobody says how it stands.
+    return ("in" if now < start + length else "post"), "", now >= start + length
+
+
+def periods(result, home, away):
+    """Points per quarter or inning out of a text such as "Texans Quarter 1:<br>10 3 <br>Quarter 2<br>6 3". Only when they add up."""
+    result = result or ""
+    pairs = re.findall(r"(?:Quarter|Period|Half) ?\d:?\s*<br>\s*(\d+)\s+(\d+)", result) + re.findall(r"Overtime:?\s*<br>\s*(\d+)\s+(\d+)", result)
+    if pairs:
+        one, two = [a for a, _ in pairs], [b for _, b in pairs]
+    else:
+        rows = re.findall(r"(?:Quarters|Periods|Innings|Halves):?\s*<br>\s*((?:\d+\s+)*\d+)", result)
+        if len(rows) != 2:
+            return [], []
+        one, two = rows[0].split(), rows[1].split()
+    try:
+        if sum(map(int, one)) == int(home) and sum(map(int, two)) == int(away):
+            return one, two
+    except (TypeError, ValueError):
+        pass
+    return [], []
+
+
+SHORT_NETWORKS = {"fox sports 1": "FS1", "fox sports 2": "FS2", "espn +": "ESPN+", "mlb.tv": "MLB.TV", "nfl network": "NFL Net", "nba tv": "NBA TV", "abc tv": "ABC"}
+PASSES = ("mlb.tv", "sunday ticket", "league pass", "center ice", "espn+", "peacock", "prime", "paramount", "apple tv", "fubo", "dazn", "youtube", "max")
+COUNTRIES = ["United States", "Canada", "United Kingdom"]
+
+
+def networks(listings):
+    """What a TV has first: the whole country's channels, then local stations, and apps and season passes last."""
+    ranked, seen = [], set()
+    for at, one in enumerate(listings):
+        country, name = text(one.get("strCountry")), text(one.get("strChannel"))
+        if country not in COUNTRIES or not name:
+            continue
+        name = re.sub(r"\s*\([^)]*\bonly\)$", "", name)
+        name = re.sub(r"\s+(?:US|USA|UK|CA)$", "", name).strip()
+        name = SHORT_NETWORKS.get(name.lower(), name)
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        low = name.lower()
+        rank = 2 if any(p in low for p in PASSES) else 1 if re.match(r"[WK][A-Z]{2,3}\b", name) else 0
+        ranked.append((COUNTRIES.index(country), rank, at, name))
+    # Somebody else's channels only help when there are none at home.
+    best = min((r[0] for r in ranked), default=0)
+    return [name for country, _, _, name in sorted(ranked) if country == best][:8]
+
+
+def game(event, live, teams, listings, now):
+    """One of TheSportsDB's events the way Thor reads it, and the day it belongs to."""
+    path = PATHS.get(text(event.get("idLeague")) or "")
+    start = when(event.get("strTimestamp")) or when(f"{event.get('dateEvent')}T{event.get('strTime') or '00:00:00'}")
+    if not path or start is None:
+        return None
+    sport, whole_day = LEAGUES[path][2], None
+    if live and (text(event.get("strStatus")) or "").upper() not in ENDED:
+        event = {**event, **{k: v for k, v in live.items() if k in ("strStatus", "strProgress", "intHomeScore", "intAwayScore")}}
+    if sport in ("Golf", "Tennis", "Motorsport") and (event.get("strTimestamp") or "").endswith("00:00:00"):
+        # Known by its day only. Midnight in London would be the evening before in America.
+        whole_day = event.get("dateEventLocal") or event["dateEvent"]
+        start = int(datetime.fromisoformat(whole_day).replace(tzinfo=EAST).timestamp())
+    kind, words, counts = state(event, sport, start, now)
+    if whole_day and words not in ENDED.values():
+        kind = "pre" if now < start else "in" if now < start + 86400 else "post"
+    out = {"id": f"t{event['idEvent']}", "name": text(event.get("strEvent")) or LEAGUES[path][1], "start": start, "state": kind, "status": words}
+    if whole_day:
+        out["on"] = whole_day
+    home, away = text(event.get("strHomeTeam")), text(event.get("strAwayTeam"))
+    if home and away and sport not in EVENT_SPORTS:
+        hs, as_ = text(event.get("intHomeScore")), text(event.get("intAwayScore"))
+        if not counts or hs is None or as_ is None:
+            hs = as_ = None
+        hp, ap = periods(event.get("strResult"), hs, as_)
+
+        def side(number, name, score, other, line):
+            known = teams.get(path, {}).get(f"t{number}") or team_record(path, number, name)
+            one = {k: v for k, v in known.items() if k != "was"}
+            if score is not None:
+                one["score"] = score
+                if kind == "post" and score.isdigit() and other.isdigit() and int(score) > int(other):
+                    one["win"] = True
+            if line:
+                one["line"] = line
+            return one
+        out["home"] = side(text(event.get("idHomeTeam")) or home, home, hs, as_, hp)
+        out["away"] = side(text(event.get("idAwayTeam")) or away, away, as_, hs, ap)
+    elif sport not in EVENT_SPORTS:
+        return None
+    channels = networks(listings)
+    if channels:
+        out["tv"] = channels
+    place, city = text(event.get("strVenue")), text(event.get("strCity"))
+    if place:
+        out["venue"] = f"{place}, {city}" if city and city not in place else place
+    return path, datetime.fromtimestamp(start, EAST).strftime("%Y%m%d"), out
+
+
+def table_rows(rows, path, teams):
+    groups = {}
+    for row in sorted(rows, key=lambda r: int(text(r.get("intRank")) or 999)):
+        name, number = text(row.get("strTeam")), text(row.get("idTeam"))
+        if not name or not number:
+            continue
+        gap = int(text(row.get("intGoalDifference")) or 0)
+        known = teams.get(path, {}).get(f"t{number}") or team_record(path, number, name)
+        groups.setdefault(text(row.get("strGroup")) or LEAGUES[path][1], []).append({
+            "team": {k: v for k, v in known.items() if k != "was"},
+            "stats": {"gamesplayed": text(row.get("intPlayed")), "wins": text(row.get("intWin")), "ties": text(row.get("intDraw")),
+                      "losses": text(row.get("intLoss")), "pointdifferential": f"{gap:+d}" if gap else "0", "points": text(row.get("intPoints"))}})
+    return [{"name": name, "rows": rows} for name, rows in groups.items()]
+
+
+# --- Asking TheSportsDB -------------------------------------------------------------------------------------------
+
+class Busy(OSError):
+    """TheSportsDB wants to be left alone for a while. Asking on would only make it longer."""
+
+
+class Source:
+    """TheSportsDB, never asked more often than the plan allows."""
+
+    def __init__(self, key, per_minute=None, base="https://www.thesportsdb.com"):
+        self.key, self.base = key, base
+        self.free = key in FREE_KEYS
+        self.per_minute = per_minute or (20 if self.free else 80)
+        self.resting, self.pause, self.last = 0, 0, 0
+        self.calls, self.lock = deque(), threading.Lock()
+        self.stopped = threading.Event()
+
+    def wait(self):
+        while True:
+            with self.lock:
+                now = time.monotonic()
+                while self.calls and now - self.calls[0] > 60:
+                    self.calls.popleft()
+                # Spread over the minute: a burst counts against you too.
+                gap = self.last + 60 / self.per_minute - now
+                if len(self.calls) < self.per_minute and gap <= 0:
+                    self.calls.append(now)
+                    self.last = now
+                    return
+                pause = gap if len(self.calls) < self.per_minute else 60 - (now - self.calls[0])
+            if self.stopped.wait(max(pause, 0.05)):
+                raise OSError("stopping")
+
+    def rows(self, address, headers=None):
+        """The records of an answer. No records at all come in several forms, and a refusal comes as text in their place."""
+        left = self.resting - time.monotonic()
+        if left > 0:
+            raise Busy(f"resting for {int(left)} more seconds")
+        self.wait()
+        request = urllib.request.Request(self.base + address, headers={"User-Agent": "ThorScores/1.0", "Accept": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(request, timeout=25) as answer:
+                body = answer.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 429:
+                self.pause = min(max(self.pause * 2, 90), 900)
+                self.resting = time.monotonic() + self.pause
+                raise Busy(f"TheSportsDB says to slow down, so nothing is asked for {self.pause} seconds") from None
+            # The key is part of a v1 address, so an address never goes into a message.
+            raise OSError(f"TheSportsDB answered {error.code}") from None
+        except urllib.error.URLError as error:
+            raise OSError(f"TheSportsDB can't be reached: {error.reason}") from None
+        self.pause = 0
+        if not body.strip():
+            return []
+        try:
+            found = json.loads(body)
+        except ValueError:
+            raise OSError("TheSportsDB sent something that isn't data") from None
+        if not isinstance(found, dict):
+            raise OSError("TheSportsDB sent something else")
+        if "Message" in found:
+            if "no data" in str(found["Message"]).lower():
+                return []
+            raise OSError("TheSportsDB refused: " + str(found["Message"])[:80])
+        value = next(iter(found.values()), None)
+        if isinstance(value, str):
+            raise OSError("TheSportsDB refused: " + value[:80])
+        return [row for row in value or [] if isinstance(row, dict)]
+
+    def v1(self, name, **query):
+        return self.rows(f"/api/v1/json/{urllib.parse.quote(self.key, safe='')}/{name}.php?" + urllib.parse.urlencode(query))
+
+    def v2(self, path):
+        return self.rows(f"/api/v2/json/{path}", {"X-API-KEY": self.key})
+
+    def day(self, day, sport):
+        return self.v1("eventsday", d=day.isoformat(), s=sport.replace(" ", "_"))
+
+    def tv(self, day):
+        return self.v1("eventstv", d=day.isoformat())
+
+    def live(self):
+        if not self.free:
+            return self.v2("livescore/all")
+        return [row for sport in LIVE_SPORTS for row in self.v1("livescore", s=sport)]
+
+    def teams(self, path):
+        number, name, _ = LEAGUES[path]
+        found = [t for t in self.v1("search_all_teams", l=name) if str(number) in {text(t.get("idLeague" + n)) for n in ("", "2", "3", "4", "5", "6", "7")}]
+        return found if found or self.free else self.v2(f"list/teams/{number}")
+
+    def table(self, path):
+        return self.v1("lookuptable", l=LEAGUES[path][0])
+
+
+# --- Keeping the answers ------------------------------------------------------------------------------------------
+
+class Store:
+    def __init__(self, source, folder, clock=time.time):
+        self.source, self.folder, self.clock = source, Path(folder), clock
+        self.lock = threading.RLock()
+        self.days = {}      # (UTC day, sport) -> events
+        self.listings = {}  # UTC day -> TV listings
+        self.live = {}      # event number -> its live entry
+        self.teams = {}     # path -> {number: team}
+        self.tables = {}    # path -> groups
+        self.asked = {}     # what was asked for, and when it last worked
+        self.failed = {}    # and when it last didn't
+        self.live_at = 0
+        self.days_at = 0
+        self.pages = {}     # address -> (tag, plain, gzipped)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.load()
+
+    # What a restart shouldn't lose.
+    def load(self):
+        try:
+            saved = json.loads((self.folder / "kept.json").read_text())
+            self.days = {tuple(k.split("|")): v for k, v in saved["days"].items()}
+            self.listings, self.teams, self.tables = saved["listings"], saved["teams"], saved["tables"]
+            self.asked, self.days_at = saved["asked"], saved["days_at"]
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+
+    def save(self):
+        with self.lock:
+            kept = json.dumps({"days": {"|".join(k): v for k, v in self.days.items()}, "listings": self.listings, "teams": self.teams, "tables": self.tables,
+                               "asked": self.asked, "days_at": self.days_at})
+        new = self.folder / "kept.new"
+        new.write_text(kept)
+        os.replace(new, self.folder / "kept.json")
+
+    KEEP = ("idEvent", "idLeague", "strEvent", "strTimestamp", "dateEvent", "dateEventLocal", "strTime", "strHomeTeam", "strAwayTeam", "idHomeTeam", "idAwayTeam",
+            "intHomeScore", "intAwayScore", "strStatus", "strPostponed", "strVenue", "strCity", "strResult")
+
+    def due(self, name, every):
+        now = self.clock()
+        return now - self.asked.get(name, 0) >= every and now - self.failed.get(name, 0) >= 60
+
+    def attempt(self, name, ask):
+        """Asks, and keeps what was there before when it fails."""
+        try:
+            ask()
+        except Busy:
+            raise
+        except OSError as error:
+            log.warning("%s: %s", name, error)
+            with self.lock:
+                self.failed[name] = self.clock()
+            return False
+        with self.lock:
+            self.asked[name] = self.clock()
+            self.failed.pop(name, None)
+        return True
+
+    def refresh(self, stop=lambda: False):
+        try:
+            return self.round(stop)
+        except Busy as error:
+            # Whatever wasn't asked for is still due, with the live scores first.
+            if "says to slow down" in str(error):
+                log.warning("%s", error)
+            return 1
+
+    def round(self, stop):
+        """One round: live scores first, then whatever is due, the nearest days before the rest. Returns how much was asked for."""
+        count, misses = 0, 0
+        # The free key has five requests to make for the live scores and few to spare.
+        live, near = (150, 1200) if self.source.free else (55, 300)
+        if self.due("live", live):
+            count += 1
+            self.attempt("live", self.ask_live)
+        today = datetime.fromtimestamp(self.clock(), timezone.utc).date()
+        # A day in America reaches into the next one in UTC.
+        for offset in (0, 1, -1, 2, 3, 4, 5, 6, 7):
+            day = today + timedelta(days=offset)
+            for sport in SPORTS:
+                if stop():
+                    return count
+                if self.due(f"day {day} {sport}", near if -1 <= offset <= 1 else 3 * 3600):
+                    count += 1
+                    misses = 0 if self.attempt(f"day {day} {sport}", lambda: self.ask_day(day, sport)) else misses + 1
+                    if misses == 3:
+                        return count  # That is not one sport's trouble.
+                if self.due("live", live):
+                    count += 1
+                    self.attempt("live", self.ask_live)
+            if self.due(f"tv {day}", 2 * 3600):
+                count += 1
+                self.attempt(f"tv {day}", lambda: self.ask_tv(day))
+        for path in LEAGUES:
+            if stop() or self.due("live", live):
+                return count
+            if LEAGUES[path][2] not in EVENT_SPORTS and self.due(f"teams {path}", 7 * 86400):
+                count += 1
+                self.attempt(f"teams {path}", lambda: self.ask_teams(path))
+            if path.startswith("soccer/") and self.due(f"table {path}", 6 * 3600):
+                count += 1
+                self.attempt(f"table {path}", lambda: self.ask_table(path))
+        self.forget(today)
+        return count
+
+    def forget(self, today):
+        old = (today - timedelta(days=3)).isoformat()
+        with self.lock:
+            self.days = {k: v for k, v in self.days.items() if k[0] >= old}
+            self.listings = {k: v for k, v in self.listings.items() if k >= old}
+            self.asked = {k: v for k, v in self.asked.items() if not re.match(r"(day|tv) (\S+)", k) or k.split(" ")[1] >= old}
+
+    def ask_live(self):
+        rows = self.source.live()
+        now = self.clock()
+        with self.lock:
+            # The feed keeps games around for a day after they ended.
+            self.live = {text(r.get("idEvent")): r for r in rows if now - (when(r.get("strTimestamp")) or 0) < 14 * 3600}
+            self.live_at = now
+        self.write()
+
+    def ask_day(self, day, sport):
+        rows = [{k: r.get(k) for k in self.KEEP} for r in self.source.day(day, sport) if text(r.get("idLeague")) in PATHS]
+        with self.lock:
+            self.days[(day.isoformat(), sport)] = rows
+            self.days_at = self.clock()
+
+    def ask_tv(self, day):
+        found = {}
+        for row in self.source.tv(day):
+            if row.get("strCountry") in COUNTRIES:
+                found.setdefault(text(row.get("idEvent")), []).append({k: row.get(k) for k in ("strCountry", "strChannel")})
+        with self.lock:
+            self.listings[day.isoformat()] = found
+
+    def ask_teams(self, path):
+        found = {}
+        for t in self.source.teams(path):
+            if text(t.get("idTeam")) and text(t.get("strTeam")):
+                record = team_record(path, text(t["idTeam"]), text(t["strTeam"]), t)
+                found[record["id"]] = record
+        with self.lock:
+            # The free key hands out a few teams only. Better those than none.
+            if found or path not in self.teams:
+                self.teams[path] = found
+
+    def ask_table(self, path):
+        rows = self.source.table(path)
+        with self.lock:
+            self.tables[path] = table_rows(rows, path, self.teams)
+
+    # What the Apple TVs are given.
+
+    def health(self):
+        """ "ok", or "down" when what is here is too old to be called a score."""
+        now = self.clock()
+        return "ok" if now - self.live_at < 600 and now - self.days_at < 1800 else "down"
+
+    def notice(self):
+        """A line of your own for everyone's Sports page: see `thor-scores-notice`."""
+        try:
+            return text((self.folder / "notice.txt").read_text()[:200].replace("\n", " "))
+        except OSError:
+            return None
+
+    def write(self):
+        now, days = self.clock(), {}
+        with self.lock:
+            channels = {}
+            for day in self.listings.values():
+                for number, found in day.items():
+                    channels.setdefault(number, []).extend(found)
+            seen = set()
+            for rows in self.days.values():
+                for event in rows:
+                    number = text(event.get("idEvent"))
+                    if number in seen:
+                        continue
+                    seen.add(number)
+                    try:
+                        made = game(event, self.live.get(number), self.teams, channels.get(number, []), now)
+                    except (KeyError, TypeError, ValueError) as error:
+                        log.warning("event %s left out: %r", number, error)
+                        continue
+                    if made:
+                        path, day, one = made
+                        days.setdefault(day, {}).setdefault(path, []).append(one)
+            today = datetime.fromtimestamp(now, EAST).date()
+            health, notice, pages = self.health(), self.notice(), {}
+            for offset in range(-2, 9):
+                day = (today + timedelta(days=offset)).strftime("%Y%m%d")
+                leagues = {path: sorted(games, key=lambda g: (g["start"], g["id"])) for path, games in sorted(days.get(day, {}).items())}
+                page = {"v": 1, "scores": health, "leagues": leagues}
+                if notice:
+                    page["notice"] = notice
+                pages[f"/v1/day/{day}.json"] = page
+            for path, teams in self.teams.items():
+                pages[f"/v1/teams/{path}.json"] = {"v": 1, "teams": sorted(teams.values(), key=lambda t: t["name"])}
+            for path, groups in self.tables.items():
+                pages[f"/v1/table/{path}.json"] = {"v": 1, "groups": groups}
+            self.pages = {address: self.packed(address, page) for address, page in pages.items()}
+
+    def packed(self, address, page):
+        plain, before = json.dumps(page, ensure_ascii=False, separators=(",", ":")).encode(), self.pages.get(address)
+        if before and before[1] == plain:
+            return before
+        return '"' + hashlib.sha256(plain).hexdigest()[:20] + '"', plain, gzip.compress(plain, 6, mtime=0)
+
+    def status(self):
+        now = self.clock()
+        return {"scores": self.health(), "live_age": int(now - self.live_at) if self.live_at else None, "schedule_age": int(now - self.days_at) if self.days_at else None,
+                "key": "free, 3 games per sport and day" if self.source.free else "paid", "asked_last_minute": sum(1 for c in list(self.source.calls) if time.monotonic() - c < 60),
+                "resting": max(0, int(self.source.resting - time.monotonic())),
+                "games": sum(len(v) for v in self.days.values()), "leagues_with_teams": sum(1 for t in self.teams.values() if t), "notice": self.notice()}
+
+
+# --- Answering the Apple TVs --------------------------------------------------------------------------------------
+
+def handler(store):
+    class Answer(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version, sys_version = "ThorScores", ""
+        timeout = 20
+
+        def do_GET(self, body=True):
+            path = self.path.split("?")[0]
+            # Only for whoever sits at the server itself. Whatever comes through a tunnel or a proxy says so.
+            forwarded = any(self.headers.get(h) for h in ("Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For", "X-Real-Ip", "Forwarded"))
+            if path == "/status" and not forwarded and self.client_address[0] in ("127.0.0.1", "::1"):
+                return self.reply(200, json.dumps(store.status()).encode(), {"Cache-Control": "no-store"}, body)
+            page = store.pages.get(urllib.parse.unquote(path))
+            if not page:
+                return self.reply(404 if store.pages else 503, b"{}", {}, body)
+            tag, plain, small = page
+            headers = {"ETag": tag, "Cache-Control": "public, max-age=20", "Vary": "Accept-Encoding"}
+            if tag in (self.headers.get("If-None-Match") or "").replace("W/", ""):
+                return self.reply(304, b"", headers, False)
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                return self.reply(200, small, {**headers, "Content-Encoding": "gzip"}, body)
+            self.reply(200, plain, headers, body)
+
+        def do_HEAD(self):
+            self.do_GET(False)
+
+        def reply(self, code, data, headers, body):
+            self.send_response(code)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            if code != 304:
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if body:
+                self.wfile.write(data)
+
+        def log_message(self, *_):
+            """Who watches what is nobody's business."""
+
+    return Answer
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 256
+
+    def handle_error(self, request, client_address):
+        """An Apple TV that hangs up halfway is no news."""
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    key = os.environ.get("SPORTSDB_KEY", "").strip() or "123"
+    host, _, port = os.environ.get("LISTEN", "127.0.0.1:8377").rpartition(":")
+    folder = os.environ.get("STATE_DIRECTORY") or os.environ.get("DATA") or "./data"
+    source = Source(key, int(os.environ.get("CALLS_PER_MINUTE") or 0) or None)
+    store = Store(source, folder)
+    store.write()
+    server = Server((host or "127.0.0.1", int(port)), handler(store))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    log.info("Answering on %s, with the %s key", server.server_address, "free" if source.free else "paid")
+    if source.free:
+        log.info("The free key gives 3 games per sport and day. It is for trying things out, not for an app in the store.")
+
+    ended = source.stopped
+    for name in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(name, lambda *_: ended.set())
+    saved = time.time()
+    while not ended.is_set():
+        try:
+            asked = store.refresh(ended.is_set)
+            # Also without news: a game that begins, and a server that lost its source, are both news to Thor.
+            store.write()
+            if asked and time.time() - saved > 120:
+                store.save()
+                saved = time.time()
+        except Exception:  # Whatever it is, the next round may work, and the pages from before are still there.
+            log.exception("This round failed")
+        ended.wait(10)
+    store.save()
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

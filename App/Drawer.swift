@@ -47,6 +47,8 @@ struct PanelRow: View {
     var value: String?
     var icon: String?
     let action: () -> Void
+    @Environment(\.sought) private var sought
+    @FocusState private var here: Bool
 
     var body: some View {
         Button(action: action) {
@@ -61,6 +63,13 @@ struct PanelRow: View {
             }
         }
         .buttonStyle(RowStyle(selected: true))
+        .focused($here)
+        .task(id: sought) {
+            guard sought == title else { return }
+            // Once the list is on screen. It scrolls to the row by itself.
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { here = true }
+        }
     }
 }
 
@@ -403,7 +412,7 @@ private struct FollowPanel: View {
         var body: some View {
             Button(action: action) {
                 HStack(spacing: 20) {
-                    TeamLogo(team: team, size: 50)
+                    TeamBadge(team: team, size: 50)
                     Text(team.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: on ? "star.fill" : "star").font(.system(size: 26))

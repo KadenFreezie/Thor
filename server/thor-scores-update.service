@@ -1,0 +1,13 @@
+[Unit]
+Description=Looks for a newer scores server for Thor
+Wants=network-online.target
+After=network-online.target thor-scores.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/thor-scores-update
+ProtectSystem=strict
+ReadWritePaths=/opt/thor-scores
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

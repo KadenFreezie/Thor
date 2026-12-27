@@ -1,0 +1,178 @@
+import SwiftUI
+
+/// The first page of Settings: a tile for each section, with what it is set to, and a search over all of them.
+struct SettingsTiles: View {
+    let focus: FocusState<SettingsView.Section?>.Binding
+    @Binding var query: String
+    let open: (SettingsView.Section) -> Void
+    let find: (SettingsIndex.Entry) -> Void
+    @Environment(AppModel.self) private var model
+
+    private static let across = 4
+    private let all = SettingsView.Section.tiles
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 34) {
+            HStack {
+                Text("Settings").font(.system(size: 60, weight: .heavy))
+                Spacer()
+                TextField("Search settings", text: $query).autocorrectionDisabled().fieldBase().frame(width: 700)
+            }
+            .frame(height: 72)
+            .focusSection()
+            if asked { results } else { grid }
+        }
+    }
+
+    private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    @ViewBuilder private var results: some View {
+        let hits = SettingsIndex.find(query)
+        if hits.isEmpty {
+            Text("No setting found for “\(query)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.top, 40)
+        } else {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    ForEach(hits) { hit in PanelRow(title: hit.title, note: hit.place, icon: "chevron.right") { find(hit) } }
+                }
+                // Room for the highlight, which reaches past the rows.
+                .padding(.horizontal, 30)
+                .padding(.top, 10)
+                .padding(.bottom, 60)
+            }
+            .padding(.horizontal, -30)
+            .environment(\.rowRadius, 42)
+            .focusSection()
+        }
+    }
+
+    private var grid: some View {
+        VStack(spacing: 24) {
+            ForEach(Array(stride(from: 0, to: all.count, by: Self.across)), id: \.self) { first in
+                HStack(spacing: 24) {
+                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { tile($0) }
+                }
+            }
+        }
+        .focusSection()
+    }
+
+    private func tile(_ section: SettingsView.Section) -> some View {
+        Button { open(section) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: section.icon).font(.system(size: 38, weight: .semibold)).frame(height: 46)
+                Spacer(minLength: 0)
+                Text(section.name).font(.system(size: 30, weight: .bold))
+                Text(now(section)).font(.system(size: 22, weight: .medium)).opacity(0.68).padding(.top, 4)
+            }
+            .lineLimit(1)
+        }
+        .buttonStyle(TileStyle())
+        .focused(focus, equals: section)
+        .accessibilityLabel("\(section.name), \(now(section))")
+    }
+
+    /// What a section is set to, in a few words.
+    private func now(_ section: SettingsView.Section) -> String {
+        let p = model.preferences
+        switch section {
+        case .playback: return "\(p.engine.name), \(p.buffer.name.lowercased()) buffer"
+        case .player: return "Controls stay \(p.controlsTime) seconds"
+        case .guide: return p.preview ? "Plays as you highlight" : "Plays when you click"
+        case .scores: return p.scores.title
+        case .reminders: return p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
+        case .channels: return "Order, groups and hiding"
+        case .titles: return p.movies && p.series ? "Both on" : p.movies ? "Movies on" : p.series ? "Series on" : "Off"
+        case .look: return "\(Accent.named(p.accent).name), starts on \(p.startPage.name)"
+        case .menu: return p.menuStyle.name
+        case .homePage:
+            let on = [(p.homeGames, "games"), (p.homeFavorites, "favorites"), (p.homeRecent, "recent")].filter { $0.0 }.map { $0.1 }.joined(separator: ", ")
+            return on.isEmpty ? "Nothing picked" : on.prefix(1).uppercased() + on.dropFirst()
+        case .people: return model.profile.name
+        case .playlist: return model.info?.status ?? model.account?.name ?? "–"
+        case .storage: return "What Thor keeps"
+        case .community: return Community.isOpen ? "Join us on Discord" : "Discord, opening soon"
+        case .log: return "Test log, report a problem"
+        case .about: return model.newVersion.map { "\($0.name) is out" } ?? "Version \(AppModel.version)"
+        default: return ""
+        }
+    }
+}
+
+private struct TileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration) }
+
+    private struct Tile: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+            configuration.label
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
+                .padding(.horizontal, 30)
+                .padding(.vertical, 26)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 196)
+                .background(Theme.filled(focused) ? Theme.accent : Color(white: 0.086), in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(Theme.filled(focused) ? 0 : 1))
+                .rainbow(focused, shape)
+                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
+                .shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 22, y: 14)
+                .zIndex(focused ? 1 : 0)
+                .animation(Theme.lift, value: focused)
+        }
+    }
+}
+
+/// Thor's Discord.
+enum Community {
+    /// The invite goes here once the server is there. Until then the code only says that it isn't.
+    static let invite = ""
+    static var isOpen: Bool { !invite.isEmpty }
+    static var code: String { isOpen ? invite : "Thor's Discord isn't open yet." }
+}
+
+/// Settings > Community: a card over the tiles.
+struct CommunityCard: View {
+    let close: () -> Void
+    @Environment(AppModel.self) private var model
+    @FocusState private var done: Bool
+
+    var body: some View {
+        HStack(spacing: 80) {
+            VStack(alignment: .leading, spacing: 24) {
+                // Discord's own logo goes here together with the invite.
+                Image(systemName: "ellipsis.bubble").font(.system(size: 80, weight: .semibold))
+                Text("Community").font(.system(size: 60, weight: .heavy))
+                Text(Community.isOpen ? "Thor is on Discord. Get help, hear about new versions and say what Thor should do next."
+                                      : "Thor is getting a Discord, for help, new versions and saying what Thor should do next.")
+                    .font(.system(size: 29, weight: .medium)).foregroundStyle(.white.opacity(0.74))
+                Text(Community.isOpen ? "Point your phone's camera at the code to join." : "This code will take you there once it's open.")
+                    .font(.system(size: 29, weight: .semibold))
+                Button("Done", action: close).buttonStyle(PillStyle(primary: true)).focused($done).padding(.top, 14)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let code = PhoneCode.draw(Community.code) {
+                Image(uiImage: code).interpolation(.none).resizable().aspectRatio(contentMode: .fit)
+                    .padding(36)
+                    .frame(width: 540, height: 540)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+                    .accessibilityLabel("Code for Thor's Discord")
+            }
+        }
+        .padding(.horizontal, 80)
+        .frame(width: 1320, height: 780)
+        .background(Color(white: 0.09).opacity(0.85), in: RoundedRectangle(cornerRadius: 56, style: .continuous))
+        .glassPanel(radius: 56)
+        .focusSection()
+        .onAppear { done = true }
+        .onChange(of: model.entries) { _, _ in done = true }
+        .task {
+            // The tiles have to give up the highlight first.
+            try? await Task.sleep(for: .milliseconds(60))
+            done = true
+        }
+    }
+}

@@ -23,7 +23,15 @@ struct League: Identifiable, Hashable {
     private static let ice = cols([("GP", "gamesplayed"), ("W", "wins"), ("L", "losses"), ("OTL", "otlosses"), ("PTS", "points"), ("STRK", "streak")])
     private static let soccer = cols([("GP", "gamesplayed"), ("W", "wins"), ("D", "ties"), ("L", "losses"), ("GD", "pointdifferential"), ("PTS", "points")])
 
-    static let all = usual + more
+    static let all: [League] = {
+        guard ScoresFeed.isOn else { return usual + more }
+        return (usual + more).filter { !ScoresFeed.missing.contains($0.path) }.map { league in
+            // Only soccer has tables there.
+            var league = league
+            if !league.path.hasPrefix("soccer/") { league.columns = [] }
+            return league
+        }
+    }()
 
     /// On from the start. The others wait to be switched on, under Sports > Leagues.
     static let usual: [League] = [
@@ -200,19 +208,20 @@ struct Team: Codable, Hashable, Identifiable {
     let short: String
     /// Other ways a guide may write it: the city and the nickname.
     var others: [String] = []
-    var logo: String?
+    /// "CIN", for its badge. Teams saved by an older version have none.
+    var code: String?
     /// Six hex digits.
     var color: String?
 
     var id: String { "\(league)|\(teamID)" }
 
-    init(league: String, teamID: String, name: String, short: String, others: [String] = [], logo: String? = nil, color: String? = nil) {
+    init(league: String, teamID: String, name: String, short: String, others: [String] = [], code: String? = nil, color: String? = nil) {
         self.league = league
         self.teamID = teamID
         self.name = name
         self.short = short
         self.others = others
-        self.logo = logo
+        self.code = code
         self.color = color
     }
 
@@ -223,11 +232,16 @@ struct Team: Codable, Hashable, Identifiable {
         self.name = name
         short = c.string("shortDisplayName") ?? name
         others = [c.string("location"), c.string("name"), c.string("nickname")].compactMap { $0 }
-        logo = c.string("logo") ?? ((try? c.decode(LossyList<Logo>.self, forKey: AnyKey("logos")))?.items.first?.href)
+        code = c.string("abbreviation")
         color = c.string("color")?.replacingOccurrences(of: "#", with: "")
     }
 
-    private struct Logo: Decodable { let href: String }
+    /// What its badge says. Thor shows no logos: those belong to the teams.
+    var letters: String {
+        if let code, !code.isEmpty { return String(code.prefix(4)).uppercased() }
+        let words = short.split { !$0.isLetter && !$0.isNumber }
+        return (words.count > 1 ? String(words.prefix(3).compactMap(\.first)) : String(short.prefix(3))).uppercased()
+    }
 }
 
 struct Side: Hashable {

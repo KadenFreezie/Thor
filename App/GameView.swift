@@ -107,7 +107,7 @@ struct GameView: View {
                 Text("Scoring").font(.system(size: 32, weight: .bold))
                 ForEach(game.sides, id: \.team.id) { side in
                     HStack(spacing: 0) {
-                        TeamLogo(team: side.team, size: 44)
+                        TeamBadge(team: side.team, size: 44)
                         Spacer(minLength: 14)
                         ForEach(0..<columns, id: \.self) { i in
                             Text(i < side.periods.count ? side.periods[i] : "-").frame(width: min(64, 420 / CGFloat(columns)))

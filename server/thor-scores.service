@@ -1,0 +1,36 @@
+[Unit]
+Description=Scores for Thor
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -u /opt/thor-scores/thor_scores.py
+EnvironmentFile=/etc/thor-scores.env
+Restart=always
+RestartSec=5
+TimeoutStopSec=40
+MemoryMax=400M
+
+DynamicUser=yes
+StateDirectory=thor-scores
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+# It has no business with anything else in the house. install.sh adds the DNS server when that is in the way.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

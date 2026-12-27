@@ -76,6 +76,32 @@ enum LeagueLook: String, Codable, CaseIterable {
     var name: String { self == .columns ? "Two columns" : "Sport tiles" }
 }
 
+/// How the left menu comes and goes. All but the strip leave nothing behind when it closes.
+enum MenuStyle: String, Codable, CaseIterable {
+    case drop, slide, pill, step, plain, strip
+    var name: String {
+        switch self {
+        case .drop: return "Liquid drop"
+        case .slide: return "Slide away"
+        case .pill: return "Page pill"
+        case .step: return "Slide"
+        case .plain: return "No panel"
+        case .strip: return "Icon strip"
+        }
+    }
+    var note: String {
+        switch self {
+        case .drop: return "A drop of glass that stretches out of the edge"
+        case .slide: return "Leaves past the edge of the TV"
+        case .pill: return "Shrinks to the page's name, which then fades"
+        case .step: return "The whole page slides over beside the menu"
+        case .plain: return "Rows over the darkened page, without a box"
+        case .strip: return "The icons always stay on screen"
+        }
+    }
+    var hides: Bool { self != .strip }
+}
+
 struct Preferences: Codable, Equatable {
     /// Copies of a channel as one entry.
     var fold = true
@@ -90,6 +116,7 @@ struct Preferences: Codable, Equatable {
     var idleHours = 0
     /// Pages left out of the menu.
     var menuOff: [String] = []
+    var menuStyle = MenuStyle.drop
     var homeGames = true
     var homeFavorites = true
     var homeRecent = true
@@ -158,6 +185,7 @@ struct Preferences: Codable, Equatable {
         captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
         menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
+        menuStyle = (try? c.decode(MenuStyle.self, forKey: .menuStyle)) ?? .drop
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
         homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true

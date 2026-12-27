@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import Security
 
 /// Turns whatever the phone sent into what the TV shows: a small square, or a short run of them for a moving photo.
 /// A moving photo is one tall JPEG with its pictures below each other, which stays far smaller than a GIF and looks better.
@@ -76,21 +77,79 @@ enum ProfilePhoto {
     }
 
     static func keep(_ strip: Data?, for profile: Profile, replacing old: Profile) {
-        if let gone = file(old) { try? FileManager.default.removeItem(at: gone) }
-        if let strip, let place = file(profile) { try? strip.write(to: place) }
+        if let gone = file(old) {
+            try? FileManager.default.removeItem(at: gone)
+            Spare.remove(gone.lastPathComponent)
+        }
+        guard let strip, let place = file(profile) else { return }
+        try? strip.write(to: place)
+        let spare = Spare.add(strip, place.lastPathComponent)
+        testLog("Moving photo: \(strip.count / 1024) KB kept, \(spare == errSecSuccess ? "with" : "without") a spare copy (\(spare))")
     }
 
-    /// Nil when the photo doesn't move, or when tvOS has cleared the file. The still one is always there.
-    static func frames(of profile: Profile) -> [UIImage]? {
-        guard profile.step != nil, let place = file(profile), let data = try? Data(contentsOf: place) else { return nil }
-        return frames(data)
+    /// The pictures of a moving photo. tvOS may empty the folder they are in at any time, and then they come from the spare copy.
+    private static func stored(_ place: URL) -> Data? {
+        let name = place.lastPathComponent
+        if let data = try? Data(contentsOf: place) {
+            // From before there were spare copies.
+            if !Spare.has(name) { _ = Spare.add(data, name) }
+            return data
+        }
+        guard let data = Spare.read(name) else { return nil }
+        testLog("Moving photo: tvOS cleared it, so it comes from the spare copy")
+        try? data.write(to: place)
+        return data
     }
+
+    /// A second copy in the keychain, the one place with enough room that tvOS never clears.
+    private enum Spare {
+        private static func item(_ name: String) -> [String: Any] {
+            [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "ThorFaces", kSecAttrAccount as String: name]
+        }
+
+        static func add(_ data: Data, _ name: String) -> OSStatus {
+            remove(name)
+            return SecItemAdd(item(name).merging([kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]) { $1 } as CFDictionary, nil)
+        }
+
+        static func has(_ name: String) -> Bool { SecItemCopyMatching(item(name) as CFDictionary, nil) == errSecSuccess }
+
+        static func read(_ name: String) -> Data? {
+            var out: CFTypeRef?
+            return SecItemCopyMatching(item(name).merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        }
+
+        static func remove(_ name: String) { SecItemDelete(item(name) as CFDictionary) }
+    }
+
+    /// Nil when the photo doesn't move, or when both copies are gone. The still one is always there.
+    static func frames(of profile: Profile) -> [UIImage]? {
+        guard profile.step != nil, let place = file(profile) else { return nil }
+        // The menu and the list of profiles show the same picture in several places.
+        let name = place.lastPathComponent as NSString
+        if let known = opened.object(forKey: name) as? [UIImage] { return known }
+        guard let data = stored(place), let all = frames(data) else {
+            testLog("Moving photo: it is gone, so it stands still. Sending it again from the phone brings it back")
+            return nil
+        }
+        opened.setObject(all as NSArray, forKey: name, cost: all.count * side * side * 4)
+        return all
+    }
+
+    /// Moving photos that were opened already.
+    private static let opened: NSCache<NSString, NSArray> = {
+        let cache = NSCache<NSString, NSArray>()
+        cache.totalCostLimit = 80_000_000
+        return cache
+    }()
 
     /// The file of a moving photo, for a backup.
-    static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap { try? Data(contentsOf: $0) } }
+    static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap(stored) }
 
     static func frames(_ strip: Data) -> [UIImage]? {
-        guard let source = CGImageSourceCreateWithData(strip as CFData, nil), let all = CGImageSourceCreateImageAtIndex(source, 0, nil),
+        // Opened as a whole and once. Otherwise each picture would open the whole strip again when its turn comes.
+        let now = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(strip as CFData, nil), let all = CGImageSourceCreateImageAtIndex(source, 0, now),
               all.width > 0, all.height >= all.width * 2 else { return nil }
         return (0..<(all.height / all.width)).compactMap {
             all.cropping(to: CGRect(x: 0, y: $0 * all.width, width: all.width, height: all.width)).map { UIImage(cgImage: $0) }
@@ -103,8 +162,29 @@ struct MovingImage: UIViewRepresentable {
     let frames: [UIImage]
     let step: Double
 
-    func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView()
+    /// Starts again whenever it comes back on screen: tvOS stops it when Thor goes to the background, or when the player lies over it.
+    final class Player: UIImageView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            NotificationCenter.default.addObserver(self, selector: #selector(again), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        required init?(coder: NSCoder) { fatalError("Not from a file") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            again()
+        }
+
+        @objc private func again() {
+            guard window != nil, animationImages != nil else { return }
+            stopAnimating()
+            startAnimating()
+        }
+    }
+
+    func makeUIView(context: Context) -> Player {
+        let view = Player(frame: .zero)
         view.contentMode = .scaleAspectFill
         view.clipsToBounds = true
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -115,7 +195,7 @@ struct MovingImage: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: UIImageView, context: Context) { if view.animationImages?.first !== frames.first { show(in: view) } }
+    func updateUIView(_ view: Player, context: Context) { if view.animationImages?.first !== frames.first { show(in: view) } }
 
     private func show(in view: UIImageView) {
         view.image = frames.first

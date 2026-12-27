@@ -6,3 +6,4 @@ Podfile.lock
 *.xcworkspace
 *.ipa
 .DS_Store
+__pycache__/

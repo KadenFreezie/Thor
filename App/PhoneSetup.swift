@@ -166,6 +166,7 @@ final class PhoneSetup {
                 note = "That picture couldn't be read (\(what))"
                 return .problem("The TV can't read that picture (\(what)). Try another one.")
             }
+            testLog("Profile picture from the phone: \(request.type.isEmpty ? "unknown type" : request.type), \(body.count / 1024) KB, \(ready.strip == nil ? "stands still" : "moves")")
             model.setPhoto(ready, for: id)
             note = ready.strip == nil ? "Photo saved" : "Moving photo saved"
             changes += 1

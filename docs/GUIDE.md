@@ -32,9 +32,9 @@ If a channel shows no guide or the wrong one, hold the click on it in the guide 
 
 ## Sports
 
-**Sports** shows live scores, schedules and tables for 110 leagues, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Start**.
+**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Start**.
 
-Scores come from ESPN's free public feed, with theScore's as a backup when it doesn't answer. Neither is an official service, and both could change. Team names and logos belong to their owners.
+Scores come from TheSportsDB, or in some versions from ESPN's free public feed: **Settings > About** says which. When live scores are down, a line on the Sports page says so. Games, channels and reminders go on without them. Team names belong to their owners.
 
 ## Movies and series
 
@@ -44,9 +44,13 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 **Settings > Look and Start** has 28 accent colors for the highlight and the timeline, an option to outline the selection instead of filling it, and a rainbow outline.
 
+**Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
+
+The left menu opens when you press left at the edge of a page, or Back. **Settings > Menu** has six ways for it to open and close. All but the icon strip leave the whole screen to the page.
+
 **Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
 
-Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **What's New** says what changed.
+Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > About > What's New** says what changed.
 
 ## Hiding what you don't use
 
@@ -54,17 +58,17 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 ## Profiles and your phone
 
-**Settings > Profiles, Phone Setup and Backup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
+**Settings > Profiles and Phone** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
 **Settings > Look and Start > Always ask who's watching** starts Thor at the profiles every time.
 
-Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared. tvOS may clear an app's files when space runs low: a moving photo then stands still until you send it again.
+Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
 ## Test log
 
-**Settings > Test Log** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. Addresses, links and logins are left out, channel names are not.
+**Settings > Help** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
 
 ## Home screen row
 

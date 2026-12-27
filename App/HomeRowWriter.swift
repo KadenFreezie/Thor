@@ -76,13 +76,10 @@ enum HomeRowWriter {
         }
     }
 
-    private static func card(_ game: Game) async -> Data {
-        var logos: [UIImage?] = []
-        for side in game.sides { logos.append(side.team.logo == nil ? nil : await ArtLoader.shared.load(side.team.logo ?? "", 240)) }
-        return draw(game.sides.map { Optional($0.team).tone }) { area in
-            for (i, logo) in logos.enumerated() {
-                let half = CGRect(x: CGFloat(i) * area.width / 2, y: 0, width: area.width / 2, height: area.height)
-                if let logo { place(logo, in: half.insetBy(dx: 50, dy: 65)) } else { write(game.sides[i].team.short, in: half) }
+    private static func card(_ game: Game) -> Data {
+        draw(game.sides.map { Optional($0.team).tone }) { area in
+            for (i, side) in game.sides.enumerated() {
+                write(side.team.short, in: CGRect(x: CGFloat(i) * area.width / 2, y: 0, width: area.width / 2, height: area.height))
             }
         }
     }

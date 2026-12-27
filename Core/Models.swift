@@ -274,6 +274,8 @@ struct Programme: Decodable, Identifiable, Hashable {
 
     /// "LIVE" or "NEW", which some guides write behind the title in tiny raised letters.
     let tag: String?
+    /// The part of it worth showing: that something is live goes without saying here.
+    var badge: String? { tag == "LIVE" ? nil : tag }
 
     init(title: String, summary: String?, start: Date, end: Date, tag: String? = nil) {
         let parts = tag == nil ? Self.untag(title) : (title, tag)

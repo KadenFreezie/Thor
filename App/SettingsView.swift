@@ -1,12 +1,13 @@
 import SwiftUI
 import ThorEngine
 
-/// Settings as a screen of its own: a large mark on the left, and short lists of what can be changed on the right.
+/// Settings as a screen of its own: tiles first, then for each a large mark on the left and what can be changed on the right.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @State private var testing = false
     @Environment(\.menuOpen) private var menuOpen
+    @Environment(\.pageInset) private var inset
     @Environment(\.moves) private var moves
     @Environment(\.accessibilityReduceMotion) private var still
     private let held = "Held back by Reduce Motion in the Apple TV's own settings"
@@ -15,6 +16,9 @@ struct SettingsView: View {
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
     @State private var link = ""
+    @State private var query = ""
+    /// What was opened from the search.
+    @State private var found: SettingsIndex.Entry?
     @FocusState private var focus: Section?
 
     enum Section: String, Hashable {
@@ -22,6 +26,11 @@ struct SettingsView: View {
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
         case home, playlist, storage, news, log, about, licenses
+        case channels, people, community
+
+        /// The first page, row by row.
+        static let tiles: [Section] = [.playback, .player, .guide, .scores, .reminders, .channels, .titles, .look,
+                                       .menu, .homePage, .people, .playlist, .storage, .community, .log, .about]
 
         var name: String {
             switch self {
@@ -43,7 +52,10 @@ struct SettingsView: View {
             case .playlist: return "Playlist"
             case .storage: return "Storage"
             case .news: return "What's New"
-            case .log: return "Test Log"
+            case .log: return "Help"
+            case .channels: return "Channels"
+            case .people: return "Profiles and Phone"
+            case .community: return "Community"
             case .about: return "About"
             case .licenses: return "Licenses"
             }
@@ -67,35 +79,65 @@ struct SettingsView: View {
             case .playlist: return "list.bullet"
             case .storage: return "internaldrive"
             case .news: return "gift.fill"
-            case .log: return "stethoscope"
+            case .log: return "questionmark"
+            case .channels: return "list.star"
+            case .people: return "iphone"
+            case .community: return "ellipsis.bubble"
             case .about: return "info"
             case .licenses: return "doc.text"
             }
         }
 
         /// Where Back leads.
-        var parent: Section? { self == .movies || self == .series ? .titles : self == .accent ? .look : self == .licenses ? .about : nil }
+        var parent: Section? {
+            switch self {
+            case .movies, .series: return .titles
+            case .accent: return .look
+            case .order, .groups: return .channels
+            case .home: return .homePage
+            case .licenses, .news: return .about
+            default: return nil
+            }
+        }
     }
 
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            HStack(spacing: 0) {
-                emblem
-                    .frame(maxWidth: .infinity)
-                    .opacity(menuOpen ? 0 : 1)
-                list
-                    .environment(\.rowRadius, 42)
-                    .frame(width: 900)
-                    .padding(.trailing, 70)
+            if section == nil || section == .community {
+                SettingsTiles(focus: $focus, query: $query, open: { found = nil; enter($0) }, find: find)
+                    .environment(\.sought, found?.title)
+                    .padding(.top, 52)
+                    .padding(.leading, inset)
+                    .padding(.trailing, Theme.edge)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .ignoresSafeArea()
+                    .besideMenu()
+                    .disabled(section == .community)
+                    .opacity(section == .community ? 0.28 : 1)
+                    .onChange(of: model.entries) { _, _ in if section == nil, query.isEmpty { focus = .playback } }
+            } else {
+                HStack(spacing: 0) {
+                    emblem
+                        .frame(maxWidth: .infinity)
+                        .opacity(menuOpen ? 0 : 1)
+                    list
+                        .environment(\.rowRadius, 42)
+                        .environment(\.sought, found?.target)
+                        .frame(width: 900)
+                        .padding(.trailing, 70)
+                }
+                .padding(.leading, inset)
+                .ignoresSafeArea()
             }
-            .padding(.leading, Theme.railInset)
-            .ignoresSafeArea()
+            if section == .community { CommunityCard(close: back).transition(.scale(scale: 0.94).combined(with: .opacity)) }
         }
         .animation(.easeInOut(duration: 0.25), value: section)
         .animation(Theme.menu, value: menuOpen)
-        .onChange(of: section, initial: true) { _, now in if now != nil { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
-        .onChange(of: model.steps) { _, _ in if section != nil { back() } }
+        .onChange(of: section != nil || !query.isEmpty, initial: true) { _, inside in if inside { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
+        // What was found takes the highlight only right after it was opened or left.
+        .onChange(of: query) { _, _ in found = nil }
+        .onChange(of: model.steps) { _, _ in if section != nil { back() } else if !query.isEmpty { clear() } }
         .onAppear { link = model.preferences.extraGuide }
         .onDisappear {
             if model.stepPage == .settings { model.stepPage = nil }
@@ -109,12 +151,36 @@ struct SettingsView: View {
         }
     }
 
-    private func open(_ next: Section) { section = next }
+    private func enter(_ next: Section) { if next == .people { model.settingUp = true } else { open(next) } }
+
+    private func find(_ entry: SettingsIndex.Entry) {
+        guard let next = Section(rawValue: entry.section) else { return }
+        found = entry
+        enter(next)
+    }
+
+    /// Back from the results to the tiles.
+    private func clear() {
+        model.rearrange()
+        query = ""
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            focus = .playback
+        }
+    }
+
+    private func open(_ next: Section) {
+        model.rearrange()
+        section = next
+    }
 
     private func back() {
         let from = section
+        model.rearrange()
         section = section?.parent
         apply()
+        // The results highlight what was opened from them by themselves.
+        if section == nil, !query.isEmpty { return }
         Task {
             // The list has to be back on screen before a row in it can be highlighted.
             for wait in [30, 150] {
@@ -141,17 +207,13 @@ struct SettingsView: View {
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let section {
-                        Image(systemName: section.icon).font(.system(size: 150, weight: .semibold))
-                    } else {
-                        Image("Mark").resizable().aspectRatio(contentMode: .fit).padding(44)
-                    }
+                    if let section { Image(systemName: section.icon).font(.system(size: 150, weight: .semibold)) }
                 }
                 .frame(width: 440, height: 440)
                 .clipShape(RoundedRectangle(cornerRadius: 104, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 104, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
             }
-            Text(section == .about ? "Kaden Ward" : section?.name ?? "Thor")
+            Text(section == .about ? "Kaden Ward" : section?.name ?? "")
                 .font(.system(size: 42, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -193,7 +255,8 @@ struct SettingsView: View {
                     case .log: TestLogRows()
                     case .about: about
                     case .licenses: LicenseRows()
-                    default: top
+                    case .channels: channels
+                    default: EmptyView()
                     }
                 }
                 .padding(.horizontal, 30)
@@ -214,39 +277,10 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var top: some View {
-        PanelHeading(text: "Watching")
-        link(.playback)
-        link(.player)
-        link(.scores)
-        link(.guide)
-        link(.reminders)
-        PanelHeading(text: "Channels")
+    @ViewBuilder private var channels: some View {
+        PanelHeading(text: "Live TV")
         link(.order)
         link(.groups)
-        link(.titles)
-        PanelHeading(text: "Screens")
-        link(.look)
-        link(.menu)
-        link(.homePage)
-        PanelHeading(text: "People")
-        PanelRow(title: "Profiles, Phone Setup and Backup", icon: "iphone") { model.settingUp = true }
-        link(.home)
-        PanelHeading(text: "Thor")
-        link(.playlist)
-        link(.storage)
-        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
-        link(.log)
-        Button { open(.about) } label: {
-            HStack(spacing: 20) {
-                Text("About").font(.system(size: 28, weight: .semibold))
-                Spacer()
-                MakerFace(size: 46)
-                Image(systemName: "chevron.right").font(.system(size: 28))
-            }
-        }
-        .buttonStyle(RowStyle(selected: true))
-        .focused($focus, equals: .about)
     }
 
     private func pick<T: Equatable>(_ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>) -> some View {
@@ -292,6 +326,12 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var menuRows: some View {
+        PanelHeading(text: "Opening and closing")
+        ForEach(MenuStyle.allCases, id: \.self) { style in
+            PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
+                model.setPreferences { $0.menuStyle = style }
+            }
+        }
         PanelHeading(text: "Show in the menu")
         ForEach([(Page.sports, "Sports"), (.favorites, "Favorites"), (.search, "Search")], id: \.0) { page, name in
             let off = model.preferences.menuOff.contains(page.rawValue)
@@ -309,6 +349,8 @@ struct SettingsView: View {
         toggle("Games", \.homeGames)
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
+        PanelHeading(text: "Outside Thor")
+        link(.home)
     }
 
     @ViewBuilder private var playback: some View {
@@ -343,7 +385,9 @@ struct SettingsView: View {
         ForEach(ScoresBar.allCases, id: \.self) { choice in
             PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
         }
-        if sports.onBackup {
+        if let news = sports.news {
+            Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
+        } else if sports.onBackup {
             Text("ESPN isn't answering right now, so scores come from theScore.")
                 .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
@@ -460,11 +504,12 @@ struct SettingsView: View {
 
     @ViewBuilder private var about: some View {
         PanelHeading(text: "Thor")
+        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
         PanelRow(title: "Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") {}
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
-        PanelRow(title: "Scores", value: "ESPN") {}
+        PanelRow(title: "Scores and schedules", value: ScoresFeed.isOn ? "TheSportsDB" : "ESPN") {}
         link(.licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")

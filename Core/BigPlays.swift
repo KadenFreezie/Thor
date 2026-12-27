@@ -30,7 +30,11 @@ struct BigPlays {
 
     /// `now` is how far the recording is.
     mutating func take(_ next: Game, now: Double) {
-        guard let away = next.away, let home = next.home, let a = away.score.flatMap({ Int($0) }), let h = home.score.flatMap({ Int($0) }) else { return }
+        guard let away = next.away, let home = next.home, let a = away.score.flatMap({ Int($0) }), let h = home.score.flatMap({ Int($0) }) else {
+            // Scores that went missing for a while: what changed meanwhile isn't something that just happened.
+            if next.state == .live { points = nil }
+            return
+        }
         let sport = next.league.path.split(separator: "/").first.map(String.init) ?? ""
         defer { points = (a, h) }
         guard game == next.id, let before = points else {

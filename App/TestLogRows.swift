@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Test Log: what Thor did lately, and a code that opens it on a phone to copy.
+/// Settings > Help: what Thor did lately, and a code that opens it on a phone to copy.
 struct TestLogRows: View {
     @Environment(PhoneSetup.self) private var phone
     @State private var lines: [String] = []
@@ -19,7 +19,7 @@ struct TestLogRows: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 14)
             PanelRow(title: "Refresh", icon: "arrow.clockwise") { load() }
-            PanelRow(title: "Clear the log", icon: "trash") { TestLog.shared.clear(); load() }
+            PanelRow(title: "Clear the log", note: "It also clears itself: the newest \(TestLog.most) lines stay, for \(TestLog.days) days at most", icon: "trash") { TestLog.shared.clear(); load() }
             PanelHeading(text: "Newest first")
             // Rows rather than one text, so the remote can scroll through them.
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in

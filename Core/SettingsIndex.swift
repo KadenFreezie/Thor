@@ -1,0 +1,104 @@
+import Foundation
+
+/// Every setting by name, and other words people use for it, for the search in Settings.
+enum SettingsIndex {
+    struct Entry: Identifiable, Equatable {
+        let title: String
+        /// The section's name in the app's code, and what the viewer calls it.
+        let section: String
+        let place: String
+        /// The row to highlight there, if it isn't called the same.
+        let row: String?
+        fileprivate let named: [String]
+        fileprivate let all: [String]
+        var id: String { section + "|" + title }
+        var target: String { row ?? title }
+
+        fileprivate init(_ title: String, _ section: String, _ place: String, _ also: String = "", row: String? = nil) {
+            self.title = title
+            self.section = section
+            self.place = place
+            self.row = row
+            named = SettingsIndex.words(title)
+            all = named + SettingsIndex.words(place + " " + also)
+        }
+    }
+
+    static let all: [Entry] = [
+        Entry("Open on the last channel", "playback", "Playback", "start startup resume autoplay"),
+        Entry("Pause and rewind live TV", "playback", "Playback", "recording record dvr timeshift buffer back"),
+        Entry("Big plays on the timeline", "playback", "Playback", "scores goals touchdowns marks highlights"),
+        Entry("Match the frame rate", "playback", "Playback", "fps hz refresh judder stutter smooth motion"),
+        Entry("True HDR and Dolby Vision", "playback", "Playback", "hdr10 hlg dynamic range picture colors"),
+        Entry("Preferred language", "playback", "Playback", "audio sound track subtitles english spanish"),
+        Entry("Engine for live channels", "playback", "Playback", "player vlc aether aetherengine atmos", row: "AetherEngine"),
+        Entry("Buffer", "playback", "Playback", "buffering loading stutter slow internet lag", row: Buffer.short.name),
+        Entry("Live stream format", "playback", "Playback", "hls ts mpeg m3u8", row: "MPEG-TS"),
+
+        Entry("Controls stay up for", "player", "Player", "hide seconds time buttons bar overlay", row: "3 seconds"),
+        Entry("Leaving a channel goes to", "player", "Player", "back exit guide page", row: "The guide, at that channel"),
+        Entry("Subtitles", "player", "Player", "captions cc closed text", row: "Switch on by themselves"),
+        Entry("Stop when nobody presses anything", "player", "Player", "sleep timer idle hours asleep off", row: "Never stop"),
+
+        Entry("Play channels as you highlight them", "guide", "TV Guide", "preview autoplay video picture epg"),
+        Entry("Preview sound", "guide", "TV Guide", "audio mute volume epg", row: "With their sound"),
+        Entry("Refresh the guide", "guide", "TV Guide", "epg update reload schedule", row: "Refresh now"),
+        Entry("Guide times are off", "guide", "TV Guide", "epg shift hours earlier later wrong time zone offset", row: "Earlier"),
+        Entry("Extra guide link", "guide", "TV Guide", "xmltv epg url source", row: "Refresh now"),
+
+        Entry("Live scores in the player", "scores", "Live Scores", "sports game overlay show hide", row: ScoresBar.off.title),
+        Entry("When reminders come", "reminders", "Reminders", "notify notification alert minutes before", row: "When it starts"),
+        Entry("Test a game reminder", "reminders", "Reminders", "notification alert try"),
+
+        Entry("Order of the groups", "order", "Channels", "sort move rearrange reorder categories"),
+        Entry("Hide groups and channels", "groups", "Channels", "remove show categories filter"),
+        Entry("Show movies", "titles", "Movies and Series", "films vod"),
+        Entry("Show series", "titles", "Movies and Series", "shows tv vod"),
+
+        Entry("Always ask who's watching", "look", "Look and Start", "profiles account choose picker start"),
+        Entry("Start with", "look", "Look and Start", "first page home opens startup launch", row: StartPage.home.name),
+        Entry("Accent color", "accent", "Look and Start", "color colour theme highlight red blue green purple"),
+        Entry("Accent outline", "look", "Look and Start", "color colour border theme highlight selection"),
+        Entry("Animations", "look", "Look and Start", "motion moving effects"),
+        Entry("Rainbow outline", "look", "Look and Start", "rgb border color colour highlight selection"),
+        Entry("Launch animation", "look", "Look and Start", "intro hammer start opening splash"),
+        Entry("Launch sound", "look", "Look and Start", "intro audio start opening"),
+        Entry("Leagues in Sports", "look", "Look and Start", "columns tiles layout", row: LeagueLook.columns.name),
+        Entry("Compact guide", "look", "Look and Start", "epg rows smaller size more channels"),
+
+        Entry("How the left menu opens and closes", "menu", "Menu", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
+        Entry("Pages in the left menu", "menu", "Menu", "sidebar show hide sports favorites search movies series", row: "Sports"),
+        Entry("What Home shows", "homePage", "Home Page", "games favorites favourites recent channels rows", row: "Games"),
+        Entry("Apple TV home screen row", "home", "Home Page", "top shelf above apps channels", row: "Channels and games above your apps"),
+
+        Entry("Profiles", "people", "Profiles and Phone", "people users accounts kids family pin photo picture gif avatar name"),
+        Entry("Phone setup", "people", "Profiles and Phone", "qr code scan iphone web"),
+        Entry("Backup and restore", "people", "Profiles and Phone", "save export import copy"),
+
+        Entry("Reload channels and titles", "playlist", "Playlist", "refresh update xtream m3u provider"),
+        Entry("Add another playlist", "playlist", "Playlist", "xtream m3u login provider account server"),
+        Entry("Remove a playlist", "playlist", "Playlist", "delete logout sign out login account provider", row: "Remove this playlist"),
+        Entry("When the subscription ends", "playlist", "Playlist", "expires expiry status connections streams username", row: "Reload channels and titles"),
+        Entry("Storage", "storage", "Storage", "cache delete clear space size logos", row: "Delete all of it"),
+
+        Entry("Community", "community", "Community", "discord chat help support join"),
+        Entry("Report a problem", "log", "Help", "bug crash issue support broken", row: "Refresh"),
+        Entry("Test log", "log", "Help", "logs debug clear delete", row: "Clear the log"),
+        Entry("What's New", "news", "About", "update version changes release notes"),
+        Entry("Version", "about", "About", "update number thor"),
+        Entry("Licenses", "licenses", "About", "legal open source software credits"),
+    ]
+
+    fileprivate static func words(_ text: String) -> [String] {
+        GuideFile.plain(text.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\u{2019}", with: "")).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    /// Everything that has a word starting with each of those asked for. Names that match come before other words that do.
+    static func find(_ query: String) -> [Entry] {
+        let asked = words(query)
+        guard !asked.isEmpty else { return [] }
+        func has(_ words: [String]) -> Bool { asked.allSatisfy { one in words.contains { $0.hasPrefix(one) } } }
+        let first = all.filter { has($0.named) }
+        return first + all.filter { !has($0.named) && has($0.all) }
+    }
+}

@@ -126,6 +126,8 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
 const $ = s => document.querySelector(s);
 const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
 let state = null, editing = null, photo = null, color = 0;
+/** Moving pictures sent from this phone, by profile: the TV only hands back a still one. */
+const sentMoving = {};
 
 async function ask(path, body, progress) {
   return new Promise((done, fail) => {
@@ -153,7 +155,7 @@ function say(card, text, bad) {
 function paint(face, person, source) {
   face.replaceChildren();
   face.style.background = COLORS[(person.color || 0) % COLORS.length];
-  const src = source || (person.photo ? "./photo/" + encodeURIComponent(person.id) + "?" + person.stamp : null);
+  const src = source || (sentMoving[person.id]?.stamp === person.stamp && sentMoving[person.id].preview) || (person.photo ? "./photo/" + encodeURIComponent(person.id) + "?" + person.stamp : null);
   if (src) {
     const img = new Image();
     img.alt = "";
@@ -287,6 +289,7 @@ async function sendPhoto(id) {
       bar.firstElementChild.style.width = part * 100 + "%";
       say($("#edit"), part < 1 ? "Sending… " + Math.round(part * 100) + "%" : sent.moving ? "Converting it for the TV…" : "Saving…");
     });
+    if (sent.moving) sentMoving[id] = { preview: sent.preview, stamp: state.profiles.find(p => p.id === id)?.stamp };
     photo = null;
   } finally { bar.hidden = true; bar.firstElementChild.style.width = 0; }
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Looks for a newer scores server for Thor every hour
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -44,6 +44,7 @@ struct GuideView: View {
     /// Another category was picked: go straight to its first channel.
     @State private var switched = false
     @Environment(\.scenePhase) private var phase
+    @Environment(\.pageInset) private var inset
     @FocusState private var focus: Spot?
 
     init(_ memory: GuideMemory?) {
@@ -82,7 +83,8 @@ struct GuideView: View {
     private static let halves = 5
     private static let furthest = 56
     private let nameWidth: CGFloat = 320
-    private let timeWidth: CGFloat = 1370
+    /// Takes what the menu leaves free.
+    private var timeWidth: CGFloat { 1370 + Theme.railInset - inset }
     private var rowHeight: CGFloat { model.preferences.compactGuide ? 84 : 106 }
 
     var body: some View {
@@ -99,7 +101,7 @@ struct GuideView: View {
                     }
                     .onChange(of: focus) { _, spot in moved(to: spot, from: from) }
                 }
-                .padding(.leading, Theme.railInset)
+                .padding(.leading, inset)
                 .padding(.trailing, 50)
                 .padding(.top, 34)
                 .ignoresSafeArea()
@@ -277,17 +279,6 @@ struct GuideView: View {
             } else {
                 VideoSurface(view: preview.surface).opacity(preview.quality == nil ? 0 : 1)
             }
-            if let quality = preview.quality {
-                HStack(spacing: 12) {
-                    LiveBadge()
-                    Text(quality)
-                        .font(.system(size: 20, weight: .heavy))
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 7)
-                        .background(Color.black.opacity(0.5), in: Capsule())
-                }
-                .padding(20)
-            }
         }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 2))
@@ -299,7 +290,8 @@ struct GuideView: View {
             if let shown {
                 HStack(spacing: 14) {
                     Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
-                    if let tag = cell?.programme?.tag { Text(tag).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule()) }
+                    if let quality = preview.measured(for: shown) { chip(quality).transition(.opacity) }
+                    if let badge = cell?.programme?.badge { chip(badge) }
                     if model.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
                 if let programme = cell?.programme {
@@ -328,6 +320,11 @@ struct GuideView: View {
         .padding(34)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassPanel(radius: 34)
+        .animation(.easeOut(duration: 0.2), value: preview.quality)
+    }
+
+    private func chip(_ words: String) -> some View {
+        Text(words).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule())
     }
 
     private func when(_ p: Programme, _ now: Date) -> String {
@@ -374,7 +371,7 @@ struct GuideView: View {
         if missing { return "The channels didn't load. Trying again shortly." }
         if groupID == AppModel.favoritesGroup.id { return "Hold the click on a channel to add it here" }
         guard groups.isEmpty else { return "No channels in this group" }
-        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles, Phone Setup and Backup" : "Every group is hidden. Settings > Groups and Channels"
+        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles and Phone" : "Every group is hidden. Settings > Channels"
     }
 
     /// Rows pass beneath this strip, so its glass has something to bend.
@@ -600,15 +597,15 @@ struct GuideView: View {
         await model.findCopies()
     }
 
-    /// Steps into the guide when the page opens, which also folds the sidebar away.
-    /// After a slow load the highlight stays put, since the viewer may be elsewhere by then.
+    /// Highlights the first channel once there is one, for a viewer who has already left the menu or picked another category.
+    /// As long as the menu is open it stays open, as on every other page. Moving right then steps in, see model.entries.
     private func enter() async {
         guard !entered || switched, let first = channels.first else { return }
-        guard switched || focus == nil && Date().timeIntervalSince(opened) < 5 else { entered = true; return }
+        guard switched || !model.menuOpen && focus == nil && Date().timeIntervalSince(opened) < 5 else { entered = true; return }
         entered = true
         switched = false
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled, model.drawer == nil else { return }
+        guard !Task.isCancelled, model.drawer == nil, !model.menuOpen else { return }
         focus = .cell(first.id, windowStart(Date(), ahead))
     }
 
@@ -627,7 +624,7 @@ private struct CellLabel: View {
             if let programme = cell.programme {
                 HStack(spacing: 8) {
                     if reminds { Image(systemName: "bell.fill").accessibilityLabel("Reminder set") }
-                    Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.tag.map { " · \($0)" } ?? ""))
+                    Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.badge.map { " · \($0)" } ?? ""))
                 }
                 .font(.system(size: 19, weight: .medium)).opacity(0.6)
                 Text(programme.title).font(.system(size: 26, weight: .semibold))

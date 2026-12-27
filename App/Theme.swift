@@ -38,10 +38,8 @@ enum Theme {
     static let hairline = Color.white.opacity(0.12)
 
     static let edge: CGFloat = 80
-    /// Where page content starts beside the folded sidebar.
+    /// Where page content starts beside the strip of icons.
     static let railInset: CGFloat = 160
-    /// How far the page slides over while the sidebar is open.
-    static let menuShift: CGFloat = 306
     static let cardRadius: CGFloat = 22
     static let panelRadius: CGFloat = 40
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.78)
@@ -164,6 +162,9 @@ private struct MovesKey: EnvironmentKey { static let defaultValue = true }
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
 private struct RowRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 20 }
 private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
+private struct SoughtKey: EnvironmentKey { static let defaultValue: String? = nil }
+private struct MenuShiftKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct MenuPaceKey: EnvironmentKey { static let defaultValue = Theme.menu }
 
 extension EnvironmentValues {
     /// Off in Settings, or with Reduce Motion on the Apple TV: things appear without moving.
@@ -180,7 +181,22 @@ extension EnvironmentValues {
         get { self[MenuOpenKey.self] }
         set { self[MenuOpenKey.self] = newValue }
     }
-    /// Distance from the screen's left edge to the page content: wider on pages with the sidebar.
+    /// The name of the row that was searched for, which takes the highlight when it appears.
+    var sought: String? {
+        get { self[SoughtKey.self] }
+        set { self[SoughtKey.self] = newValue }
+    }
+    /// How far the page has to move over for the menu right now.
+    var menuShift: CGFloat {
+        get { self[MenuShiftKey.self] }
+        set { self[MenuShiftKey.self] = newValue }
+    }
+    /// The menu's own speed, for whatever moves along with it.
+    var menuPace: Animation {
+        get { self[MenuPaceKey.self] }
+        set { self[MenuPaceKey.self] = newValue }
+    }
+    /// Distance from the screen's left edge to the page content: wider on pages beside the strip of icons.
     var pageInset: CGFloat {
         get { self[PageInsetKey.self] }
         set { self[PageInsetKey.self] = newValue }
@@ -193,9 +209,10 @@ extension EnvironmentValues {
 
 /// Slides a page's content clear of the open sidebar, and leaves its background in place.
 private struct BesideMenu: ViewModifier {
-    @Environment(\.menuOpen) private var open
+    @Environment(\.menuShift) private var shift
+    @Environment(\.menuPace) private var pace
     /// Always at the menu's own pace, so the two move as one.
-    func body(content: Content) -> some View { content.animation(Theme.menu) { $0.offset(x: open ? Theme.menuShift : 0) } }
+    func body(content: Content) -> some View { content.animation(pace) { $0.offset(x: shift) } }
 }
 
 /// Fades in and rises into place, once, on arrival.

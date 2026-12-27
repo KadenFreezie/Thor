@@ -19,7 +19,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - `swift test` runs the Core/ tests, on Linux too.
 - The repo is public: no logins, certificates or provider addresses.
 - Commit subjects become the release notes, which Thor shows in
-  Settings > What's New. Write them for the viewer. Ones that start with
+  Settings > About > What's New. Write them for the viewer. Ones that start with
   "Internal" are left out.
 - VLCKit is pinned in the Podfile. Update it in a release of its own.
 
@@ -41,10 +41,14 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
   withAnimation also takes along everything else that changes in that moment.
 - Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
+- The left menu has six styles (MenuStyle in Core/Preferences.swift, Sidebar.swift). Closed, all but the
+  strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
+- No LIVE label in the guide. The preview's quality stands after the channel's name.
+- Settings opens on tiles (SettingsTiles.swift). A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
-- App/AppModel.swift: app state
+- App/AppModel.swift: app state. Call rearrange() before a page swaps what holds the highlight.
 - App/PhoneSetup.swift and Resources/setup.html: phone page
 - Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
   One download goes to disk, and both players read it from a local address.
@@ -65,4 +69,4 @@ and back; My Sports day by day; sharpest channel for games; saved channel lists;
 Storage; What's New; HDR; frame rate matching since its crash fix; iPhone photo
 upload; backup and restore; Back inside Settings.
 Home screen row: never showed up to v3.3.37. v3.3.39 added the extension's missing
-package type. Settings > Apple TV Home Screen says what stands in its way.
+package type. Settings > Home Page > Apple TV Home Screen says what stands in its way.

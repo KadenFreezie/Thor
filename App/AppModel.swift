@@ -144,6 +144,10 @@ final class AppModel {
     @ObservationIgnored private var unlocked = false
     /// The page that has a step of its own to go back to before the sidebar, and a count of such steps.
     var stepPage: Page?
+    /// The left menu has the highlight. A page that finishes loading meanwhile leaves it there.
+    var menuOpen = false
+    /// A page is putting other things on screen, and the highlight has to stay out of the left menu meanwhile.
+    private(set) var rearranging = false
     var steps = 0
     /// What the reminder on screen is about, and whether it is showing.
     private(set) var due: Reminder?
@@ -802,6 +806,16 @@ final class AppModel {
         edit(library: saved) { $0.allowOnly(live: limited ? groups ?? [] : nil) }
         if saved == home.activeID { startOver() }
         return saved
+    }
+
+    /// Called right before a page swaps what holds the highlight. The menu's edge could catch it otherwise, and open the menu.
+    func rearrange() {
+        guard !rearranging else { return }
+        rearranging = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            rearranging = false
+        }
     }
 
     func setPhoto(_ photo: ProfilePhoto.Ready, for id: String) {

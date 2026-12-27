@@ -1,0 +1,86 @@
+#!/usr/bin/python3
+"""Fetches a newer scores server from Thor's repository, and goes back to the one before if the new one doesn't answer.
+
+It replaces only thor_scores.py, which runs shut off from the rest of the machine. What runs as root, such as this file
+and the service itself, changes only when you run install.sh.
+"""
+import ast
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+SOURCE = os.environ.get("SOURCE", "https://raw.githubusercontent.com/KadenFreezie/Thor/stable/server/thor_scores.py")
+HERE = os.environ.get("HERE", "/opt/thor-scores/thor_scores.py")
+
+
+def port():
+    try:
+        with open("/etc/thor-scores.env") as settings:
+            for line in settings:
+                if line.startswith("LISTEN="):
+                    return int(line.strip().rpartition(":")[2])
+    except (OSError, ValueError):
+        pass
+    return 8377
+
+
+def answers():
+    for _ in range(20):
+        time.sleep(1)
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port()}/status", timeout=3) as answer:
+                return "scores" in json.load(answer)
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+def put(data):
+    with open(HERE + ".new", "wb") as file:
+        file.write(data)
+    os.chmod(HERE + ".new", 0o644)
+    os.replace(HERE + ".new", HERE)
+    subprocess.run(["systemctl", "restart", "thor-scores"], check=True)
+
+
+def main():
+    with open(HERE, "rb") as file:
+        old = file.read()
+    try:
+        with urllib.request.urlopen(SOURCE, timeout=30) as answer:
+            new = answer.read(2_000_000)
+    except OSError as error:
+        print(f"No update: {error}")
+        return 0
+    if new == old:
+        print("Up to date")
+        return 0
+    refused = HERE + ".refused"
+    if os.path.exists(refused):
+        with open(refused, "rb") as file:
+            if file.read() == new:
+                print("The newest version didn't work here. Waiting for the next one")
+                return 0
+    try:
+        names = {node.name for node in ast.parse(new).body if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    except (SyntaxError, ValueError):
+        names = set()
+    if not {"main", "Store", "Source"} <= names:
+        print("That isn't the scores server. Nothing changed")
+        return 1
+    put(new)
+    if answers():
+        print("Updated")
+        return 0
+    put(old)
+    with open(refused, "wb") as file:
+        file.write(new)
+    print("The new version didn't answer, so the one before is back" if answers() else "Neither version answers. See: journalctl -u thor-scores -n 50")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
