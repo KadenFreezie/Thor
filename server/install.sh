@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installs or updates Thor's scores server on Ubuntu 22.04 or later:
 #   sudo ./install.sh                       the server by itself, on 127.0.0.1:8377
-#   sudo ./install.sh scores.example.com    and Caddy in front of it, for HTTPS, when nothing else has port 443
+#                                           Use this one at home, with a Cloudflare Tunnel: see README.md.
+#   sudo ./install.sh scores.example.com    and Caddy in front of it, for HTTPS. For a rented server only, because
+#                                           the domain then shows everyone the server's address.
 set -euo pipefail
 cd "$(dirname "$0")"
 domain=${1:-}
@@ -37,7 +39,7 @@ done
 [ -n "${status:-}" ] || { echo "It doesn't answer. See: journalctl -u thor-scores -n 50"; exit 1; }
 echo "Running: $status"
 
-[ -n "$domain" ] || { echo "Next: HTTPS in front of 127.0.0.1:$port. See README.md."; exit 0; }
+[ -n "$domain" ] || { echo "Installed. It answers this machine only. Next: a Cloudflare Tunnel to http://127.0.0.1:$port, see README.md."; exit 0; }
 site="$domain {
     reverse_proxy 127.0.0.1:$port
 }"
@@ -62,4 +64,4 @@ else
   systemctl enable -q caddy
   systemctl restart caddy
 fi
-echo "Ready at https://$domain once its DNS points here and ports 80 and 443 are open. Try https://$domain/status"
+echo "Ready at https://$domain once its DNS points here and ports 80 and 443 are open."

@@ -676,6 +676,9 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try ScoresFeed.day(Data("<html>".utf8)))
         XCTAssertNil(ScoresFeed.parse(""))
         XCTAssertNil(ScoresFeed.parse("$(SCORES_URL)"))
+        for home in ["http://scores.example.com", "https://10.0.0.5:8377", "https://203.0.113.9", "https://[2001:db8::1]", "https://server.local", "https://server"] {
+            XCTAssertNil(ScoresFeed.parse(home), home)
+        }
         XCTAssertEqual(ScoresFeed.parse(" https://scores.example.com ")?.host, "scores.example.com")
         XCTAssertTrue(ScoresFeed.missing.isSubset(of: League.all.map(\.path)))
     }

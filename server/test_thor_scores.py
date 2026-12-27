@@ -170,7 +170,8 @@ class Keeping(unittest.TestCase):
         with urllib.request.urlopen(base + "/v1/day/20261004.json") as answer:
             tag = answer.headers["ETag"]
             self.assertIn("leagues", json.load(answer))
-        for path, headers, code in [("/v1/day/20261004.json", {"If-None-Match": tag}, 304), ("/v1/../etc/passwd", {}, 404), ("/v1/day/20200101.json", {}, 404)]:
+        for path, headers, code in [("/status", {"Cf-Connecting-Ip": "203.0.113.9"}, 404), ("/status", {"X-Forwarded-For": "203.0.113.9"}, 404),
+                                    ("/v1/day/20261004.json", {"If-None-Match": tag}, 304), ("/v1/../etc/passwd", {}, 404), ("/v1/day/20200101.json", {}, 404)]:
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 urllib.request.urlopen(urllib.request.Request(base + path, headers=headers))
             self.assertEqual(caught.exception.code, code)

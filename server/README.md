@@ -6,23 +6,26 @@ It is one Python file without dependencies, for Ubuntu 22.04 or later.
 
 ## Install
 
-Point a domain such as `scores.example.com` to the server, then:
-
 ```
 git clone --depth 1 -b dev https://github.com/KadenFreezie/Thor
 cd Thor/server
-sudo ./install.sh scores.example.com
+sudo ./install.sh
 ```
 
-That sets up the service and Caddy with a certificate. If something else already has port 443, the script leaves it alone. Pass the domain on to `http://127.0.0.1:8377` there, in nginx for example:
+The service starts with the machine and comes back by itself. It answers `127.0.0.1:8377` only, so nothing on the internet or the home network reaches it yet. To update, run `git pull` and the same script again. The settings stay.
 
-```
-location / { proxy_pass http://127.0.0.1:8377; }
-```
+## Let Apple TVs reach it
 
-On a home network, leave the domain off: `sudo ./install.sh`. Apple TVs elsewhere then reach it through a Cloudflare Tunnel whose public hostname leads to `http://127.0.0.1:8377`. That needs no open ports and doesn't show your home's address.
+**On a home server, always through a Cloudflare Tunnel.** The address in the app is one that everyone who has the app can read. With a tunnel it leads to Cloudflare, and the home address appears nowhere. No port is opened in the router either.
 
-To update, run `git pull` and the same script again. The settings stay.
+1. Have a domain on Cloudflare.
+2. In Cloudflare's Zero Trust dashboard, create a tunnel and run the command it gives you on this server.
+3. Give the tunnel one public hostname, such as `scores.example.com`, that leads to `http://127.0.0.1:8377`. Nothing else.
+4. In DNS, no record of that domain may point to the home address.
+
+Thor ignores an address that is a bare number, a home name or not HTTPS, and the build stops when the hostname isn't behind Cloudflare.
+
+A rented server can go without: `sudo ./install.sh scores.example.com` sets up Caddy, and the domain then shows that server's address. The check in `build.yml` has to go for that.
 
 ## The key
 
@@ -49,6 +52,6 @@ Finding channels, the guide and playback never depend on this server. A restart 
 
 ## Look inside
 
-- `https://scores.example.com/status` says how old everything is and which kind of key is in use.
+- `curl http://127.0.0.1:8377/status` on the server says how old everything is and which kind of key is in use. Nobody else gets to see it.
 - `journalctl -u thor-scores -f` shows what went wrong. Keys and viewers are never logged.
 - `python3 -m unittest` in this folder runs the tests.

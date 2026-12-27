@@ -7,7 +7,7 @@ TheSportsDB is asked just as often for one viewer as for ten thousand. Needs Pyt
     GET /v1/day/20261227.json                 every league's games on that day, on the American east coast
     GET /v1/teams/football/nfl.json           the teams of a league
     GET /v1/table/soccer/eng.1.json           its table
-    GET /status                               how it is doing
+    GET /status                               how it is doing, for the server itself only
 
 Settings come from the environment, which on Ubuntu is /etc/thor-scores.env. See README.md.
 """
@@ -649,7 +649,9 @@ def handler(store):
 
         def do_GET(self, body=True):
             path = self.path.split("?")[0]
-            if path == "/status":
+            # Only for whoever sits at the server itself. Whatever comes through a tunnel or a proxy says so.
+            forwarded = any(self.headers.get(h) for h in ("Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For", "X-Real-Ip", "Forwarded"))
+            if path == "/status" and not forwarded and self.client_address[0] in ("127.0.0.1", "::1"):
                 return self.reply(200, json.dumps(store.status()).encode(), {"Cache-Control": "no-store"}, body)
             page = store.pages.get(urllib.parse.unquote(path))
             if not page:

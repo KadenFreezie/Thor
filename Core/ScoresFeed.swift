@@ -7,8 +7,11 @@ enum ScoresFeed {
     static let address: URL? = (Bundle.main.object(forInfoDictionaryKey: "ThorScores") as? String).flatMap(parse)
     static var isOn: Bool { address != nil }
 
+    /// Only a name behind HTTPS. A bare number would tell everyone who has the app where the server stands.
     static func parse(_ text: String) -> URL? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), ["http", "https"].contains(url.scheme), url.host != nil else { return nil }
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https", let host = url.host?.lowercased(),
+              host.contains("."), !host.contains(":"), host.split(separator: ".").last?.contains(where: \.isLetter) == true,
+              !["local", "lan", "home", "internal"].contains(where: { host.hasSuffix("." + $0) }) else { return nil }
         return url
     }
 
