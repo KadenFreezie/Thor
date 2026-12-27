@@ -395,9 +395,21 @@ struct Notice: View {
 }
 
 struct LiveBadge: View {
+    /// Breathes slowly, as the light on a camera does.
+    private struct Dot: View {
+        @Environment(\.moves) private var moves
+        @State private var dim = false
+
+        var body: some View {
+            Circle().fill(Theme.accent).frame(width: 11, height: 11)
+                .opacity(dim ? 0.35 : 1)
+                .onAppear { if moves { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { dim = true } } }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 9) {
-            Circle().fill(Theme.accent).frame(width: 11, height: 11)
+            Dot()
             Text("LIVE").font(.system(size: 20, weight: .heavy))
         }
         .padding(.horizontal, 15)
@@ -429,6 +441,7 @@ struct ChannelButton: View {
     var body: some View {
         Button { model.play(channels, at: index) } label: { ChannelCard(item: channels[index]) }
             .buttonStyle(CardStyle())
+            .arrive(after: index < 8 ? 0.04 * Double(index) : 0, rise: 26)
             .contextMenu { FavouriteButton(item: channels[index]) }
     }
 }

@@ -32,6 +32,7 @@ private struct PlayerControls: View {
     @Environment(AppModel.self) private var app
     @Environment(SportsModel.self) private var sports
     @Environment(\.scenePhase) private var phase
+    @Environment(\.moves) private var moves
     @State private var listing = false
     @State private var options = false
     @State private var menu: Menu?
@@ -91,7 +92,7 @@ private struct PlayerControls: View {
                     .transition(.opacity)
             }
             if overlay, !busy, player.failure == nil {
-                controls.transition(.opacity)
+                controls.transition(moves ? .opacity.combined(with: .offset(y: 36)) : .opacity)
             }
             if !games.isEmpty, player.failure == nil {
                 VStack {
@@ -158,7 +159,7 @@ private struct PlayerControls: View {
         .onChange(of: phase) { _, now in if now == .background { player.suspend() } }
         .task(id: touched) {
             guard !Demo.isOn else { return }
-            try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? 12 : 5))
+            try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
             guard !Task.isCancelled else { return }
             menu = nil
             listing = false
@@ -210,7 +211,7 @@ private struct PlayerControls: View {
 
     // MARK: Remote
 
-    private func wake() { overlay = true; touched = Date() }
+    private func wake() { overlay = true; touched = Date(); player.touch() }
 
     private func back() {
         if menu != nil { menu = nil; wake(); return }

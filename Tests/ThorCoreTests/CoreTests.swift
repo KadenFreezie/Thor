@@ -682,6 +682,23 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(read(Data((0..<20_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), step: 500).pictures.isEmpty)
     }
 
+    func testNewSettings() throws {
+        // Saved by an older version: everything new starts at its usual value.
+        let old: Preferences = try decode(#"{"movies":true,"buffer":"long"}"#)
+        XCTAssertTrue(old.movies)
+        XCTAssertEqual(old.startPage, .home)
+        XCTAssertTrue(old.toGuide && old.homeGames && old.homeFavorites && old.homeRecent && old.animations)
+        XCTAssertEqual([old.controlsTime, old.idleHours], [5, 0])
+        var new = old
+        new.startPage = .sports
+        new.menuOff = ["search"]
+        new.controlsTime = 10
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(new), as: UTF8.self)) as Preferences, new)
+        let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
+        XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
+        XCTAssertEqual(odd.startPage, .home)
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

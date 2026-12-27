@@ -63,6 +63,10 @@ final class PlayerModel {
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var backups: Bool
     @ObservationIgnored private var sleepAt: Date?
+    @ObservationIgnored private var touched = Date()
+    /// Subtitles were switched on by themselves for this stream, or the viewer has decided.
+    @ObservationIgnored private var captioned = false
+    @ObservationIgnored private var choseText = false
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var dressed = false
     @ObservationIgnored private var smoothingChanged = false
@@ -103,7 +107,10 @@ final class PlayerModel {
         }
     }
 
-    deinit { VLCDisposal.free(vlc, drawingIn: surface) }
+    deinit {
+        cast?.stop()
+        VLCDisposal.free(vlc, drawingIn: surface)
+    }
 
     // MARK: Commands
 
@@ -189,7 +196,10 @@ final class PlayerModel {
         audioTrack = track.id
         if let cast { cast.choose(sound: Int(track.id)) } else { vlc.currentAudioTrackIndex = track.id }
     }
-    func choose(subtitle track: Track) { vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
+    /// Somebody is there.
+    func touch() { touched = Date() }
+
+    func choose(subtitle track: Track) { choseText = true; vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
 
     func choose(speed value: Float) {
         guard !item.isLive else { return }
@@ -244,6 +254,7 @@ final class PlayerModel {
         speed = 1
         soundDelay = 0
         textDelay = 0
+        choseText = false
         facts = []
         lastCount = nil
         rateKnown = false
@@ -297,6 +308,7 @@ final class PlayerModel {
         vlc.media = media
         vlc.play()
         dressed = false
+        captioned = false
     }
 
     // MARK: HDR
@@ -531,6 +543,8 @@ final class PlayerModel {
         // One more tick can come after closing. It must not bring the stream back.
         guard !closed else { return }
         if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
+        let idle = app.preferences.idleHours
+        if idle > 0, !paused, Date().timeIntervalSince(touched) > Double(idle) * 3600 { app.dozing = true; finished = true; return }
         guard !Demo.isOn, !paused, failure == nil, retry == nil else { return }
         if let cast { tick(cast); return }
         // VLC can still report the previous stream's ending just after a new one is opened.
@@ -611,6 +625,10 @@ final class PlayerModel {
         subtitleTracks = tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames)
         audioTrack = vlc.currentAudioTrackIndex
         subtitleTrack = vlc.currentVideoSubTitleIndex
+        if app.preferences.captions, !captioned, !choseText, let first = subtitleTracks.first(where: { $0.id >= 0 }) {
+            captioned = true
+            if subtitleTrack < 0 { vlc.currentVideoSubTitleIndex = first.id; subtitleTrack = first.id }
+        }
         readChapters()
     }
 

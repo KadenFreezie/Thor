@@ -9,6 +9,8 @@ struct Sidebar: View {
     /// Called when the viewer moves right, from any row.
     let leave: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.moves) private var moves
+    @Namespace private var space
 
     var body: some View {
         HStack(spacing: -20) { // The strip sits in the menu's own margin.
@@ -33,9 +35,9 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 6) {
                     row(.page(.home), "Home", "house.fill") { open(.home) }
                     row(.page(.live), "Live TV", "tv") { open(.live) }
-                    row(.page(.sports), "Sports", "trophy.fill") { open(.sports) }
-                    row(.page(.favorites), "Favorites", "heart.fill") { open(.favorites) }
-                    row(.page(.search), "Search", "magnifyingglass") { open(.search) }
+                    if model.inMenu(.sports) { row(.page(.sports), "Sports", "trophy.fill") { open(.sports) } }
+                    if model.inMenu(.favorites) { row(.page(.favorites), "Favorites", "heart.fill") { open(.favorites) } }
+                    if model.inMenu(.search) { row(.page(.search), "Search", "magnifyingglass") { open(.search) } }
                     if model.shows(.movie) { row(.page(.movies), "Movies", "film") { open(.movies) } }
                     if model.shows(.series) { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
@@ -49,18 +51,21 @@ struct Sidebar: View {
                     }
                     separator
                     row(.page(.settings), "Settings", "gearshape") { model.guarded { open(.settings) } }
-                    Button { model.choosingProfile = true } label: {
-                        HStack(spacing: 20) {
-                            Face(profile: model.profile, size: 40)
-                            if !compact { Text(model.profile.name).font(.system(size: 28, weight: .semibold)).lineLimit(1) }
+                    // While the menu is folded, the picture is at the top instead.
+                    if !compact {
+                        Button { model.choosingProfile = true } label: {
+                            HStack(spacing: 20) {
+                                face(40)
+                                Text(model.profile.name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(8))
+                            }
                         }
+                        .buttonStyle(SideStyle(selected: false, space: space))
+                        .focused(focus, equals: .profile)
+                        .accessibilityLabel("Profile: \(model.profile.name)")
                     }
-                    .buttonStyle(SideStyle(selected: false, compact: compact))
-                    .focused(focus, equals: .profile)
-                    .accessibilityLabel("Profile: \(model.profile.name)")
                 }
             }
-            if !compact { Credit().padding(.leading, 18).padding(.vertical, 12) }
+            if !compact { Credit(text: "Made by Kaden").padding(.leading, 18).padding(.vertical, 12) }
         }
         .padding(compact ? 14 : 22)
         .padding(.top, 16)
@@ -80,9 +85,9 @@ struct Sidebar: View {
     private var header: some View {
         HStack {
             if compact {
-                Image("Mark").resizable().aspectRatio(contentMode: .fit).frame(width: 76, height: 48)
+                face(56).frame(maxWidth: .infinity)
             } else {
-                Text("Thor").font(.system(size: 38, weight: .heavy))
+                Text("Thor").font(.system(size: 38, weight: .heavy)).transition(label(0))
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text(context.date.formatted(date: .omitted, time: .shortened))
@@ -92,7 +97,7 @@ struct Sidebar: View {
                 }
             }
         }
-        .frame(height: 48)
+        .frame(height: 56)
         .padding(.horizontal, compact ? 0 : 18)
     }
 
@@ -104,25 +109,43 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1) }
+                    .symbolEffect(.bounce, options: .speed(1.4), value: moves && item == .page(model.page))
+                if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(order(item))) }
             }
         }
-        .buttonStyle(SideStyle(selected: item == .page(model.page), compact: compact))
+        .buttonStyle(SideStyle(selected: item == .page(model.page), space: space))
         .focused(focus, equals: item)
         .accessibilityLabel(name)
+    }
+
+    /// The same picture in both places, so it glides from one to the other.
+    private func face(_ size: CGFloat) -> some View {
+        Face(profile: model.profile, size: size).matchedGeometryEffect(id: "face", in: space, properties: moves ? .frame : [])
+    }
+
+    /// Names come in one after the other as the menu opens, and all leave at once.
+    private func label(_ place: Int) -> AnyTransition {
+        guard moves else { return .opacity }
+        return .asymmetric(insertion: .opacity.combined(with: .offset(x: -16)).animation(Theme.spring.delay(0.04 + 0.025 * Double(place))),
+                           removal: .opacity.animation(.easeOut(duration: 0.1)))
+    }
+
+    private func order(_ item: Item) -> Int {
+        guard case .page(let page) = item else { return 6 }
+        return [Page.home, .live, .sports, .favorites, .search, .movies, .series].firstIndex(of: page) ?? 7
     }
 }
 
 private struct SideStyle: ButtonStyle {
     let selected: Bool
-    let compact: Bool
+    let space: Namespace.ID
 
-    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected, compact: compact) }
+    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected, space: space) }
 
     private struct Row: View {
         let configuration: Configuration
         let selected: Bool
-        let compact: Bool
+        let space: Namespace.ID
         @Environment(\.isFocused) private var focused
 
         var body: some View {
@@ -130,8 +153,15 @@ private struct SideStyle: ButtonStyle {
                 .foregroundStyle(focused ? Color.black : selected ? Color.white : Theme.secondary)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                .background(focused ? Color.white : selected ? Color.white.opacity(0.15) : Color.clear, in: Capsule())
+                .background {
+                    // One mark for the page that is open. It slides to the next one.
+                    if selected { Capsule().fill(Color.white.opacity(focused ? 0 : 0.15)).matchedGeometryEffect(id: "here", in: space) }
+                }
+                .background(focused ? Color.white : Color.clear, in: Capsule())
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.03 : 1)
                 .animation(Theme.spring, value: focused)
+                .animation(Theme.spring, value: configuration.isPressed)
+                .animation(Theme.spring, value: selected)
         }
     }
 }
@@ -142,7 +172,9 @@ struct UnseenStyle: ButtonStyle {
 
 /// Who made this.
 struct Credit: View {
+    var text = "Built by Kaden Ward"
+
     var body: some View {
-        Text("Built by Kaden Ward").font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.faint).lineLimit(1)
+        Text(text).font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.faint).lineLimit(1)
     }
 }

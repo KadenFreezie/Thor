@@ -47,6 +47,16 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 **Settings > Playback** can start Thor on the last channel, and can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
+**Settings > Playback > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. Subtitles and picture looks aren't available on those channels.
+
+## Playlists
+
+Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names.
+
+With more than one playlist, **Settings > Playlist > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
+
+If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
+
 ## Sports
 
 **Sports** shows live scores, schedules and tables for 20 leagues, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores.

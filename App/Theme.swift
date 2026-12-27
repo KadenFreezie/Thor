@@ -125,12 +125,18 @@ struct CardStyle: ButtonStyle {
 }
 
 private struct CardFocusedKey: EnvironmentKey { static let defaultValue = false }
+private struct MovesKey: EnvironmentKey { static let defaultValue = true }
 
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
 private struct RowRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 20 }
 private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    /// Off in Settings, or with Reduce Motion on the Apple TV: things appear without moving.
+    var moves: Bool {
+        get { self[MovesKey.self] }
+        set { self[MovesKey.self] = newValue }
+    }
     /// How round the rows of a list are.
     var rowRadius: CGFloat {
         get { self[RowRadiusKey.self] }
@@ -155,6 +161,21 @@ extension EnvironmentValues {
 private struct BesideMenu: ViewModifier {
     @Environment(\.menuOpen) private var open
     func body(content: Content) -> some View { content.offset(x: open ? Theme.menuShift : 0) }
+}
+
+/// Fades in and rises into place, once, on arrival.
+private struct Arrive: ViewModifier {
+    let delay: Double
+    let rise: CGFloat
+    @Environment(\.moves) private var moves
+    @State private var here = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(here || !moves ? 1 : 0)
+            .offset(y: here || !moves ? 0 : rise)
+            .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.85).delay(delay)) { here = true } }
+    }
 }
 
 struct CardFrame: ViewModifier {
@@ -200,6 +221,8 @@ struct RowStyle: ButtonStyle {
 extension View {
     /// Lifts a text field off the page: on black, the system's own fill all but disappears.
     func fieldBase() -> some View { background(Color.white.opacity(0.1), in: Capsule()) }
+
+    func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
 
     func besideMenu() -> some View { modifier(BesideMenu()) }
 

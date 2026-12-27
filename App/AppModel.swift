@@ -183,6 +183,7 @@ final class AppModel {
         preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1
         launching = choosingProfile
+        if !Demo.isOn { page = startPage }
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
         fence()
@@ -291,7 +292,7 @@ final class AppModel {
         category = [:]
         guideFiles = []
         extraFile = nil
-        page = .home
+        page = startPage
         UserDefaults.standard.set(next?.id, forKey: "activePlaylist")
         clearCaches()
     }
@@ -353,6 +354,11 @@ final class AppModel {
         if page == .movies && !preferences.movies || page == .series && !preferences.series { page = .home }
         Self.store(preferences, "preferences")
     }
+
+    private var startPage: Page { Page(rawValue: preferences.startPage.rawValue).flatMap { preferences.menuOff.contains($0.rawValue) ? nil : $0 } ?? .home }
+
+    /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
+    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) }
 
     /// Whether this kind of thing is part of the app at all right now.
     func shows(_ kind: Playable.Kind) -> Bool {
@@ -505,7 +511,7 @@ final class AppModel {
         category = [:]
         drawer = nil
         guideTarget = nil
-        page = .home
+        page = startPage
         finder = nil
         generation += 1
     }
@@ -854,10 +860,10 @@ final class AppModel {
         playing = PlayRequest(queue: queue, index: index, multi: true)
     }
 
-    /// Closes the player. Live TV goes back to the guide, at the channel that was on.
+    /// Closes the player. Live TV goes back to the guide, at the channel that was on, unless Settings says otherwise.
     func leave(_ item: Playable?) {
         playing = nil
-        if let item, item.isLive, !dozing { showInGuide(item) }
+        if let item, item.isLive, !dozing, preferences.toGuide { showInGuide(item) }
     }
 
     func setPlayer(_ edit: (inout PlayerSettings) -> Void) { setPreferences { edit(&$0.player) } }

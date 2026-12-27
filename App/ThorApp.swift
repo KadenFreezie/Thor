@@ -21,6 +21,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         @Bindable var model = model
@@ -31,6 +32,7 @@ struct RootView: View {
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
         }
+        .environment(\.moves, model.preferences.animations && !still)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
@@ -64,6 +66,7 @@ struct RootView: View {
             Group {
                 if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
             }
+            .environment(\.moves, model.preferences.animations && !still)
             .id(request.token)
             .modifier(ReminderAlert(active: true))
         }
@@ -140,6 +143,8 @@ struct MainView: View {
         ZStack(alignment: .leading) {
             NavigationStack(path: $path) {
                 page
+                    .arrive()
+                    .id(model.page)
                     .environment(\.pageInset, Theme.railInset)
                     .environment(\.menuOpen, open)
                     .navigationDestination(for: Title.self) { DetailView(title: $0) }
