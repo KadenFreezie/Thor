@@ -53,6 +53,14 @@ struct GameView: View {
                 Button { model.toggle(Reminder(game)) } label: { Label(on ? "Reminder set" : "Remind me", systemImage: on ? "bell.fill" : "bell") }
                     .buttonStyle(PillStyle())
             }
+            if game.sides.isEmpty {
+                // Races, fights and tournaments have no teams to follow.
+                let on = sports.choices.leagues.contains(game.league.path)
+                Button { sports.edit { $0.toggle(league: game.league.path) } } label: {
+                    Label(on ? "Following \(game.league.name)" : "Follow \(game.league.name)", systemImage: on ? "star.fill" : "star")
+                }
+                .buttonStyle(PillStyle())
+            }
             ForEach(game.sides, id: \.team.id) { side in
                 let on = sports.choices.follows(side.team)
                 Button { sports.edit { $0.toggle(side.team) } } label: {
