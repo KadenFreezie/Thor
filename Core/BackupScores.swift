@@ -32,8 +32,7 @@ enum BackupScores {
             events = try JSONDecoder().decode(LossyList<Event>.self, from: data).items
         }
         let known = teams.map { (team: $0, words: words($0.name), short: words($0.short)) }
-        // In these a nickname belongs to one team only. Elsewhere there are several Tigers and more than one United.
-        let unique = ["football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"].contains(league.path)
+        let unique = league.hasOwnNicknames
 
         func team(_ from: Event.Club) -> Team {
             let name = words(from.name)

@@ -283,7 +283,7 @@ struct GameCard: View {
             Spacer(minLength: 10)
             HStack(spacing: 9) {
                 if channel != nil { Image(systemName: "tv.fill").font(.system(size: 17)) }
-                Text(channel ?? game.networks.first ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                Text(channel ?? game.networks.first.map(GameFinder.fullName) ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1)
             }
             .foregroundStyle(.white.opacity(channel == nil ? 0.55 : 0.9))
         }
