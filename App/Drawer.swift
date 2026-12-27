@@ -11,7 +11,7 @@ struct DrawerView: View {
                 switch drawer {
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
-                case .arrange(let section, let group): ArrangePanel(section: section, group: group)
+                case .arrange(let section, let group, let start): ArrangePanel(section: section, group: group, start: start)
                 case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
@@ -80,6 +80,13 @@ private struct CategoryPanel: View {
                     if section == .live {
                         PanelRow(title: "Search the guide", icon: "magnifyingglass") { model.drawer = nil; model.page = .search }
                     }
+                    if !model.profile.kids {
+                        HStack(spacing: 10) {
+                            PanelRow(title: "Reorder", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
+                            PanelRow(title: section == .live ? "Hide groups" : "Hide", icon: "eye.slash") { model.drawer = .manage(section) }
+                        }
+                        .padding(.bottom, 16)
+                    }
                     ForEach(categories) { category in
                         PanelRow(title: category.name, icon: radio(category.id == chosen)) {
                             model.category[section] = category.id
@@ -88,20 +95,15 @@ private struct CategoryPanel: View {
                         .focused($focus, equals: category.id)
                         .id(category.id)
                         .contextMenu {
-                            Button { model.drawer = .arrange(section, nil) } label: { Label("Change the order", systemImage: "arrow.up.arrow.down") }
+                            if category.id != AppModel.favoritesGroup.id {
+                                Button { model.drawer = .arrange(section, nil, at: category.id) } label: { Label("Move this group", systemImage: "arrow.up.arrow.down") }
+                            }
                             if section == .live {
                                 Button { model.drawer = .arrange(section, category) } label: { Label("Arrange its channels", systemImage: "list.number") }
                             }
                             if category.id != AppModel.favoritesGroup.id, !model.profile.kids {
                                 Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
                             }
-                        }
-                    }
-                    if !model.profile.kids {
-                        PanelRow(title: "Change the order", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
-                            .padding(.top, 16)
-                        PanelRow(title: section == .live ? "Hide groups and channels" : "Hide categories", icon: "eye.slash") {
-                            model.drawer = .manage(section)
                         }
                     }
                 }
@@ -122,76 +124,102 @@ private struct CategoryPanel: View {
     }
 }
 
-/// Click a row to pick it up, move it with up and down, click again to drop it.
+/// Click a row to pick it up, and it follows the highlight until the next click.
+/// The rows stand for places in the list, not for what is in them. So the highlight moves as in any other list, fast swipes
+/// and scrolling included, and only the names change places.
 struct ArrangePanel: View {
     let section: Catalogue
     /// Nil to arrange the categories themselves.
     let group: Category?
+    /// Opens with this one picked up.
+    var start: String?
     @Environment(AppModel.self) private var model
-    @State private var rows: [Row] = []
-    @State private var held: String?
-    @State private var changed = false
+    @State private var list = Arranging<Row>()
+    @FocusState private var slot: Int?
 
-    struct Row: Identifiable, Equatable { let id: String; let title: String }
+    struct Row { let id: String; let title: String }
 
     var body: some View {
         ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
                     PanelHeading(text: group?.name ?? "Change the order")
-                    Text("Click to pick up, move up or down, click to drop. Hold for top or bottom.")
-                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 22).padding(.bottom, 8)
-                    ForEach(rows) { row in
-                        PanelRow(title: row.title, icon: held == row.id ? "arrow.up.and.down" : "line.3.horizontal") {
-                            held = held == row.id ? nil : row.id
-                            if held == nil { save() }
-                        }
-                        .scaleEffect(held == row.id ? 1.03 : 1)
-                        .opacity(held == nil || held == row.id ? 1 : 0.45)
-                        // With the others switched off, up and down have nowhere to go and move the row instead.
-                        .disabled(held != nil && held != row.id)
-                        .onMoveCommand { move(row.id, $0) { scroll.scrollTo(row.id, anchor: .center) } }
-                        .contextMenu {
-                            Button { place(row.id, at: 0) } label: { Label("Move to the top", systemImage: "arrow.up.to.line") }
-                            Button { place(row.id, at: rows.count - 1) } label: { Label("Move to the bottom", systemImage: "arrow.down.to.line") }
-                        }
-                        .id(row.id)
-                    }
+                    Text(list.held == nil ? "Click picks a row up. Play/Pause sends it to the top." : "Up and down move it. Click drops it, Back cancels.")
+                        .font(.system(size: 22)).foregroundStyle(Theme.faint).lineLimit(1).padding(.leading, 22)
                 }
-                .padding(36)
+                .padding(.horizontal, 36)
+                .padding(.top, 20)
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(list.rows.indices, id: \.self) { i in
+                            let held = list.held == i
+                            PanelRow(title: list.rows[i].title, value: held ? "\(i + 1) of \(list.rows.count)" : nil,
+                                     icon: held ? "arrow.up.and.down" : "line.3.horizontal") { click(i) }
+                                .focused($slot, equals: i)
+                                .scaleEffect(held ? 1.02 : 1)
+                                .opacity(list.held == nil || held ? 1 : 0.55)
+                                .contextMenu {
+                                    Button { place(i, at: 0) } label: { Label("Move to the top", systemImage: "arrow.up.to.line") }
+                                    Button { place(i, at: list.rows.count - 1) } label: { Label("Move to the bottom", systemImage: "arrow.down.to.line") }
+                                }
+                                .id(i)
+                        }
+                    }
+                    .padding(36)
+                }
             }
-        }
-        .animation(Theme.spring, value: rows)
-        .task {
-            if let group {
-                rows = ((try? await model.channels(group.id)) ?? []).map { Row(id: $0.id, title: $0.title) }
-            } else {
-                rows = ((try? await model.groups(section)) ?? []).filter { $0.id != AppModel.favoritesGroup.id }.map { Row(id: $0.id, title: $0.name) }
+            .onChange(of: slot) { _, now in if let now { list.carry(to: now) } }
+            .onPlayPauseCommand {
+                guard let slot else { return }
+                list.drop()
+                list.send(slot)
+                save()
+            }
+            // Only while a row is picked up. Otherwise Back closes the panel, as everywhere.
+            .onExitCommand(perform: list.held == nil ? nil : {
+                guard let origin = list.putBack() else { return }
+                save()
+                Task { await highlight(origin, scroll) }
+            })
+            .task {
+                if let group {
+                    list = Arranging(((try? await model.channels(group.id)) ?? []).map { Row(id: $0.id, title: $0.title) })
+                } else {
+                    list = Arranging(((try? await model.groups(section)) ?? []).filter { $0.id != AppModel.favoritesGroup.id }.map { Row(id: $0.id, title: $0.name) })
+                }
+                guard let start, let at = list.rows.firstIndex(where: { $0.id == start }) else { return }
+                await highlight(at, scroll)
+                if slot == at, list.held == nil { list.pick(at) }
             }
         }
         .onDisappear(perform: save)
     }
 
-    private func move(_ id: String, _ direction: MoveCommandDirection, follow: () -> Void) {
-        guard held == id, let at = rows.firstIndex(where: { $0.id == id }) else { return }
-        let to = direction == .up ? at - 1 : direction == .down ? at + 1 : at
-        guard to != at, rows.indices.contains(to) else { return }
-        rows.swapAt(at, to)
-        changed = true
-        follow()
+    /// The menu this may have been opened from takes a moment to let go of the highlight.
+    private func highlight(_ at: Int, _ scroll: ScrollViewProxy) async {
+        scroll.scrollTo(at, anchor: .center)
+        for wait in [60, 200, 300, 300] {
+            slot = at
+            try? await Task.sleep(for: .milliseconds(wait))
+            if Task.isCancelled || slot == at && wait > 60 { return }
+        }
     }
 
-    private func place(_ id: String, at to: Int) {
-        guard let at = rows.firstIndex(where: { $0.id == id }) else { return }
-        rows.insert(rows.remove(at: at), at: to)
-        changed = true
+    private func click(_ i: Int) {
+        if list.held == nil { list.pick(i) } else { list.drop(); save() }
+    }
+
+    private func place(_ i: Int, at to: Int) {
+        list.drop()
+        list.move(i, to: to)
         save()
     }
 
     private func save() {
-        guard changed else { return }
-        changed = false
-        if let group { model.arrange(channels: rows.map(\.id), in: group.id) } else { model.arrange(section, groups: rows.map(\.id)) }
+        guard list.changed else { return }
+        list.saved()
+        let ids = list.rows.map(\.id)
+        if let group { model.arrange(channels: ids, in: group.id) } else { model.arrange(section, groups: ids) }
     }
 }
 

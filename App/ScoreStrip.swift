@@ -18,6 +18,8 @@ struct ScoreStrip: View {
                     .accessibilityLabel(game.title)
             }
         }
+        // As wide as the screen, so that going up finds it from every button.
+        .frame(maxWidth: .infinity)
         .focusSection()
     }
 
