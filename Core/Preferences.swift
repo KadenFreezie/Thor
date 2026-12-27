@@ -67,6 +67,8 @@ struct Preferences: Codable, Equatable {
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     var animations = true
+    /// The spear, at every start.
+    var intro = true
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
@@ -111,6 +113,7 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
+        intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true

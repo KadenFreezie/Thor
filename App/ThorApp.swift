@@ -22,6 +22,8 @@ struct RootView: View {
     @Environment(SportsModel.self) private var sports
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var still
+    /// The launch animation is still to come or playing.
+    @State private var opening = !Demo.isOn
 
     var body: some View {
         @Bindable var model = model
@@ -31,17 +33,19 @@ struct RootView: View {
             }
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
+            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation { opening = false }.zIndex(1) }
         }
+        .onAppear { if !model.preferences.intro || !model.preferences.animations || still { opening = false } }
         .environment(\.moves, model.preferences.animations && !still)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
-        .onOpenURL { model.link = $0 }
+        .onOpenURL { opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
             // Long enough for something picked on the home screen to come first.
             // The first screen has to be up and settled too before the player goes over it.
-            repeat { try? await Task.sleep(for: .seconds(1.2)) } while !model.awake && !Task.isCancelled
+            repeat { try? await Task.sleep(for: .seconds(1.2)) } while (!model.awake || opening) && !Task.isCancelled
             if !Task.isCancelled { model.openLastChannel() }
         }
         .task {
