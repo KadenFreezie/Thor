@@ -67,6 +67,7 @@ struct Sidebar: View {
                     }
                     .buttonStyle(SideStyle(selected: false, width: inner))
                     .focused(focus, equals: .profile)
+                    .disabled(closed(.profile))
                     .accessibilityLabel("Profile: \(model.profile.name)")
                 }
                 // The highlight and its outline reach past the rows. Without this room the list cuts them off.
@@ -89,6 +90,17 @@ struct Sidebar: View {
         .focusSection()
         .animation(Theme.menu, value: compact)
     }
+
+    /// Where the highlight arrives, from any height on the page: the row of the page that is showing. While the menu is
+    /// folded that is the only row it can land on. Otherwise it lands on whatever happens to be level with where it was.
+    private var landing: Item {
+        switch model.page {
+        case .movies where !model.shows(.movie), .series where !model.shows(.series): return .page(.home)
+        default: return .page(model.page)
+        }
+    }
+
+    private func closed(_ item: Item) -> Bool { compact && item != landing }
 
     /// Choosing the page that is already showing steps into it.
     private func open(_ page: Page) {
@@ -141,6 +153,7 @@ struct Sidebar: View {
         }
         .buttonStyle(SideStyle(selected: item == .page(model.page), width: inner))
         .focused(focus, equals: item)
+        .disabled(closed(item))
         .accessibilityLabel(name)
     }
 
@@ -159,6 +172,7 @@ struct Sidebar: View {
         }
         .buttonStyle(SideStyle(selected: false, width: inner))
         .focused(focus, equals: .update)
+        .disabled(closed(.update))
         .animation(Theme.menu, value: state)
         .accessibilityLabel(name)
     }
