@@ -36,7 +36,7 @@ jobs:
           # Only what passed, and only what is part of main.
           [ "$conclusion" = success ]
           git merge-base --is-ancestor "$sha" origin/main
-          version="3.3.$number"
+          version="4.0.$number"
           unzip -tq Thor.ipa
           inside=$(unzip -p Thor.ipa Payload/Thor.app/Info.plist | python3 -c 'import plistlib, sys; print(plistlib.loads(sys.stdin.buffer.read())["CFBundleShortVersionString"])')
           [ "$inside" = "$version" ]
