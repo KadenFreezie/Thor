@@ -472,6 +472,8 @@ final class CoreTests: XCTestCase {
         let p = Programme(title: "Game \u{1D38}\u{2071}\u{1D5B}\u{1D49}", summary: nil, start: Date(), end: Date().addingTimeInterval(60))
         XCTAssertEqual(p.shifted(hours: 1).tag, "LIVE")
         XCTAssertEqual(Programme.tidy([p]).first?.tag, "LIVE")
+        XCTAssertNil(p.badge)
+        XCTAssertEqual(Programme(title: "Chicago Fire", summary: nil, start: p.start, end: p.end, tag: "NEW").badge, "NEW")
     }
 
     func testHousehold() throws {
@@ -924,7 +926,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual([old.controlsTime, old.idleHours], [5, 0])
         XCTAssertFalse(old.askProfile)
         XCTAssertEqual(old.leagueLook, .columns)
+        XCTAssertEqual(old.menuStyle, .drop)
+        XCTAssertEqual(MenuStyle.allCases.filter { !$0.hides }, [.strip])
         var new = old
+        new.menuStyle = .pill
         new.askProfile = true
         new.leagueLook = .tiles
         new.startPage = .sports

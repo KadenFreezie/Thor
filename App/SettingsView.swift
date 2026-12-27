@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(SportsModel.self) private var sports
     @State private var testing = false
     @Environment(\.menuOpen) private var menuOpen
+    @Environment(\.pageInset) private var inset
     @Environment(\.moves) private var moves
     @Environment(\.accessibilityReduceMotion) private var still
     private let held = "Held back by Reduce Motion in the Apple TV's own settings"
@@ -89,7 +90,7 @@ struct SettingsView: View {
                     .frame(width: 900)
                     .padding(.trailing, 70)
             }
-            .padding(.leading, Theme.railInset)
+            .padding(.leading, inset)
             .ignoresSafeArea()
         }
         .animation(.easeInOut(duration: 0.25), value: section)
@@ -292,6 +293,12 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var menuRows: some View {
+        PanelHeading(text: "Opening and closing")
+        ForEach(MenuStyle.allCases, id: \.self) { style in
+            PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
+                model.setPreferences { $0.menuStyle = style }
+            }
+        }
         PanelHeading(text: "Show in the menu")
         ForEach([(Page.sports, "Sports"), (.favorites, "Favorites"), (.search, "Search")], id: \.0) { page, name in
             let off = model.preferences.menuOff.contains(page.rawValue)

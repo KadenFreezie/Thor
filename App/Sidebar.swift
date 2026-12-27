@@ -1,17 +1,96 @@
 import SwiftUI
 
-/// Open while it has the highlight, folded to icons the rest of the time.
+extension MenuStyle {
+    /// Where the pages start, from the left edge of the screen.
+    var inset: CGFloat { hides ? Theme.edge : Theme.railInset }
+    /// How far they move over while the menu is open.
+    var shift: CGFloat {
+        switch self {
+        case .strip: return 306
+        case .slide, .drop, .pill: return 386
+        case .step, .plain: return 0
+        }
+    }
+    var pace: Animation {
+        switch self {
+        case .strip, .slide: return Theme.menu
+        case .drop: return .spring(response: 0.3, dampingFraction: 0.84)
+        case .pill, .step: return .smooth(duration: 0.24)
+        case .plain: return .easeOut(duration: 0.16)
+        }
+    }
+}
+
+/// What heights in the menu are measured in.
+private let menuSpace = "menu"
+
+private extension Page {
+    var label: (name: String, icon: String) {
+        switch self {
+        case .home: return ("Home", "house.fill")
+        case .live: return ("Live TV", "tv")
+        case .sports: return ("Sports", "trophy.fill")
+        case .favorites: return ("Favorites", "heart.fill")
+        case .search: return ("Search", "magnifyingglass")
+        case .movies: return ("Movies", "film")
+        case .series: return ("Series", "rectangle.stack")
+        case .settings: return ("Settings", "gearshape")
+        }
+    }
+}
+
+/// Open while it has the highlight. The rest of the time it is gone, or folded to icons, whichever is picked in Settings.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), update, profile, exit }
+    enum Item: Hashable { case page(Page), playlist(String), update, profile, exit, door }
 
     var focus: FocusState<Item?>.Binding
+    let style: MenuStyle
     let compact: Bool
     /// Called when the viewer moves right, from any row.
     let leave: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.moves) private var moves
+    /// The height of the row that a drop comes out of.
+    @State private var level: CGFloat = 240
+    @State private var pillWidth: CGFloat = 220
+    /// The pill still shows, a moment after closing.
+    @State private var named = true
+
+    /// Folded to icons, as opposed to gone.
+    private var folded: Bool { compact && !style.hides }
 
     var body: some View {
+        ZStack(alignment: .leading) {
+            content
+            if style.hides { door }
+        }
+        .ignoresSafeArea()
+        .onMoveCommand { if $0 == .right { leave() } }
+        .onChange(of: focus.wrappedValue, initial: true) { _, now in if now == .door { enter() } }
+    }
+
+    /// An unseen strip along the screen's edge, as high as the screen. Moving left from anywhere on a page lands on it, and
+    /// that opens the menu: a menu that is out of sight can't take the highlight itself.
+    private var door: some View {
+        Button {} label: { Color.white.opacity(0.001).frame(width: 24).frame(maxHeight: .infinity) }
+            .buttonStyle(UnseenStyle())
+            .focused(focus, equals: .door)
+            .disabled(!compact && focus.wrappedValue != .door)
+            .accessibilityLabel("Menu")
+    }
+
+    /// Passes the highlight on, once the rows are there to take it.
+    private func enter() {
+        Task {
+            for wait in [20, 60, 120, 250] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard focus.wrappedValue == .door else { return }
+                focus.wrappedValue = landing
+            }
+        }
+    }
+
+    private var content: some View {
         HStack(spacing: -20) { // The strip sits in the menu's own margin.
             menu
             // An unseen strip along the open menu's edge. Every row has it directly to its right, so moving right
@@ -23,14 +102,12 @@ struct Sidebar: View {
                     .accessibilityHidden(true)
             }
         }
-        .ignoresSafeArea()
-        .onMoveCommand { if $0 == .right { leave() } }
     }
 
     /// Everything in the menu stays in place while it opens and folds: only the panel, the rows' width and the names'
     /// opacity change. Taking names and icons out and putting them back made them flicker and arrive late.
     private static let margin: CGFloat = 14
-    private var width: CGFloat { compact ? 104 : 410 }
+    private var width: CGFloat { folded ? 104 : 410 }
     private var inner: CGFloat { width - Self.margin * 2 }
 
     private var menu: some View {
@@ -38,13 +115,13 @@ struct Sidebar: View {
             header.padding(.bottom, 30)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    row(.page(.home), "Home", "house.fill") { open(.home) }
-                    row(.page(.live), "Live TV", "tv") { open(.live) }
-                    if model.inMenu(.sports) { row(.page(.sports), "Sports", "trophy.fill") { open(.sports) } }
-                    if model.inMenu(.favorites) { row(.page(.favorites), "Favorites", "heart.fill") { open(.favorites) } }
-                    if model.inMenu(.search) { row(.page(.search), "Search", "magnifyingglass") { open(.search) } }
-                    if model.shows(.movie) { row(.page(.movies), "Movies", "film") { open(.movies) } }
-                    if model.shows(.series) { row(.page(.series), "Series", "rectangle.stack") { open(.series) } }
+                    row(.home)
+                    row(.live)
+                    if model.inMenu(.sports) { row(.sports) }
+                    if model.inMenu(.favorites) { row(.favorites) }
+                    if model.inMenu(.search) { row(.search) }
+                    if model.shows(.movie) { row(.movies) }
+                    if model.shows(.series) { row(.series) }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
                         separator
                         ForEach(model.accounts) { account in
@@ -56,18 +133,19 @@ struct Sidebar: View {
                     }
                     separator
                     updateRow
-                    row(.page(.settings), "Settings", "gearshape") { model.guarded { open(.settings) } }
+                    row(.settings)
                     // While the menu is folded, the picture is at the top instead.
                     Button { model.choosingProfile = true } label: {
                         HStack(spacing: 20) {
                             Face(profile: model.profile, size: 40)
                             label(model.profile.name)
                         }
-                        .modifier(Shown(when: !compact))
+                        .modifier(Shown(when: !folded))
                     }
                     .buttonStyle(SideStyle(selected: false, width: inner))
                     .focused(focus, equals: .profile)
                     .disabled(closed(.profile))
+                    .modifier(inTurn(10))
                     .accessibilityLabel("Profile: \(model.profile.name)")
                 }
                 // The highlight and its outline reach past the rows. Without this room the list cuts them off.
@@ -80,15 +158,91 @@ struct Sidebar: View {
             .padding(.horizontal, -Self.margin)
             .padding(.vertical, -24)
         }
+        // A drop and a pill change shape around the rows, which come once there is room for them.
+        .modifier(Shown(when: !compact || style != .drop && style != .pill, after: 0.06))
         .padding(Self.margin)
         .padding(.top, 24)
         .frame(width: width, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
         // Behind the menu rather than around it: glass redraws what it holds, and the icons went missing with it.
-        .background { Color.clear.glassPanel(radius: 44) }
+        .background { backdrop }
+        .overlay(alignment: .topLeading) { if style == .pill { pill } }
+        .coordinateSpace(.named(menuSpace))
         .padding(24)
+        .offset(x: compact && (style == .slide || style == .step) ? -480 : 0)
         .focusSection()
-        .animation(Theme.menu, value: compact)
+        .animation(style.pace, value: compact)
+        .task(id: "\(compact)|\(style)") {
+            named = true
+            guard compact, style == .pill else { return }
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { named = false }
+        }
+    }
+
+    /// The menu's glass. Closed, a drop is a small round one just past the screen's edge, and a pill sits at the top of the page.
+    @ViewBuilder private var backdrop: some View {
+        switch style {
+        case .plain: EmptyView()
+        case .strip, .slide, .step: Color.clear.glassPanel(radius: 44)
+        case .drop:
+            GeometryReader { box in
+                // The two melt together while they are close, which is what ties the drop to the edge.
+                GlassEffectContainer(spacing: 60) {
+                    ZStack(alignment: .topLeading) {
+                        glass(CGRect(x: compact ? -84 : -320, y: level - 100, width: 40, height: 200), radius: 20)
+                        glass(compact ? CGRect(x: -150, y: level - 50, width: 100, height: 100) : CGRect(origin: .zero, size: box.size), radius: compact ? 200 : 44)
+                    }
+                    .frame(width: box.size.width, height: box.size.height, alignment: .topLeading)
+                }
+            }
+        case .pill:
+            GeometryReader { box in
+                glass(compact ? CGRect(x: 56, y: 16, width: pillWidth, height: 72) : CGRect(origin: .zero, size: box.size), radius: compact ? 36 : 44)
+            }
+            .opacity(compact && !named ? 0 : 1)
+            .animation(.easeOut(duration: 0.3), value: named)
+        }
+    }
+
+    private func glass(_ place: CGRect, radius: CGFloat) -> some View {
+        Color.clear.frame(width: place.width, height: place.height).glassPanel(radius: radius).offset(x: place.minX, y: place.minY)
+    }
+
+    /// The name of the page, on its way between the row in the menu and the pill.
+    private var pill: some View {
+        let label = model.page.label
+        return HStack(spacing: 16) {
+            Image(systemName: label.icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
+            Text(label.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 28)
+        .frame(height: 72)
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self) { box in box.size.width } action: { pillWidth = $0 }
+        .offset(x: compact ? 56 : 12, y: compact ? 16 : level - 36)
+        .opacity(compact && named ? 1 : 0)
+        .animation(.easeOut(duration: compact ? 0.3 : 0.1), value: named)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Without a panel the rows arrive one after another.
+    private func inTurn(_ place: Int) -> InTurn { InTurn(on: style == .plain, here: !compact, place: place, moves: moves) }
+
+    private static func place(_ item: Item) -> Int {
+        switch item {
+        case .page(.home): return 1
+        case .page(.live): return 2
+        case .page(.sports): return 3
+        case .page(.favorites): return 4
+        case .page(.search): return 5
+        case .page(.movies): return 6
+        case .page(.series): return 7
+        case .page(.settings): return 9
+        default: return 8
+        }
     }
 
     /// Where the highlight arrives, from any height on the page: the row of the page that is showing. While the menu is
@@ -100,7 +254,7 @@ struct Sidebar: View {
         }
     }
 
-    private func closed(_ item: Item) -> Bool { compact && item != landing }
+    private func closed(_ item: Item) -> Bool { compact && (style.hides || item != landing) }
 
     /// Choosing the page that is already showing steps into it.
     private func open(_ page: Page) {
@@ -109,7 +263,7 @@ struct Sidebar: View {
 
     private var header: some View {
         ZStack(alignment: .leading) {
-            Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: compact))
+            Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: folded))
             HStack {
                 Text("Thor").font(.system(size: 38, weight: .heavy))
                 Spacer()
@@ -123,20 +277,27 @@ struct Sidebar: View {
             .lineLimit(1)
             .padding(.horizontal, 18)
             .frame(width: 410 - Self.margin * 2)
-            .modifier(Shown(when: !compact))
+            .modifier(Shown(when: !folded))
         }
         .frame(width: inner, height: 56, alignment: .leading)
+        .modifier(inTurn(0))
     }
 
     private var separator: some View {
-        Theme.hairline.frame(width: inner - 36, height: 1).padding(.horizontal, 18).padding(.vertical, 14)
+        Theme.hairline.frame(width: inner - 36, height: 1).padding(.horizontal, 18).padding(.vertical, 14).modifier(inTurn(7))
     }
 
     /// A row's name. Always as wide as in the open menu, so that it never wraps or shortens on the way.
     private func label(_ name: String) -> some View {
         Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
             .frame(width: 286, alignment: .leading)
-            .modifier(Shown(when: !compact))
+            .modifier(Shown(when: !folded))
+    }
+
+    private func row(_ page: Page) -> some View {
+        let lands = landing == .page(page)
+        return row(.page(page), page.label.name, page.label.icon) { if page == .settings { model.guarded { open(.settings) } } else { open(page) } }
+            .onGeometryChange(for: CGFloat.self) { box in lands ? box.frame(in: .named(menuSpace)).midY : -1 } action: { if $0 >= 0 { level = $0 } }
     }
 
     private func row(_ item: Item, _ name: String, _ icon: String, action: @escaping () -> Void) -> some View {
@@ -154,6 +315,7 @@ struct Sidebar: View {
         .buttonStyle(SideStyle(selected: item == .page(model.page), width: inner))
         .focused(focus, equals: item)
         .disabled(closed(item))
+        .modifier(inTurn(Self.place(item)))
         .accessibilityLabel(name)
     }
 
@@ -173,6 +335,7 @@ struct Sidebar: View {
         .buttonStyle(SideStyle(selected: false, width: inner))
         .focused(focus, equals: .update)
         .disabled(closed(.update))
+        .modifier(inTurn(8))
         .animation(Theme.menu, value: state)
         .accessibilityLabel(name)
     }
@@ -181,12 +344,28 @@ struct Sidebar: View {
 /// Comes and goes without leaving its place: quickly in, and out even quicker.
 private struct Shown: ViewModifier {
     let when: Bool
+    var after = 0.0
 
     func body(content: Content) -> some View {
         content
             .opacity(when ? 1 : 0)
-            .animation(when ? .easeOut(duration: 0.14) : .easeOut(duration: 0.07), value: when)
+            .animation(when ? .easeOut(duration: 0.14).delay(after) : .easeOut(duration: 0.07), value: when)
             .accessibilityHidden(!when)
+    }
+}
+
+/// Comes in from the left when it is its turn. All of them leave together.
+private struct InTurn: ViewModifier {
+    let on: Bool
+    let here: Bool
+    let place: Int
+    let moves: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: on && !here && moves ? -60 : 0)
+            .opacity(on && !here ? 0 : 1)
+            .animation(here ? .easeOut(duration: 0.16).delay(moves ? Double(place) * 0.017 : 0) : .easeOut(duration: 0.1), value: here)
     }
 }
 

@@ -209,6 +209,36 @@ private struct Following: Transition {
     }
 }
 
+/// Around a page that has stepped back: round corners, and nothing of the page past them. Drawn over it, because cutting
+/// the page itself to shape would cost a drawing pass at all times.
+private struct PageFrame: View {
+    var body: some View {
+        GeometryReader { box in
+            let page = CGRect(origin: .zero, size: box.size)
+            Path { path in
+                path.addRect(page.insetBy(dx: -900, dy: -900))
+                path.addRoundedRect(in: page, cornerSize: CGSize(width: 56, height: 56), style: .continuous)
+            }
+            .fill(Theme.canvas, style: FillStyle(eoFill: true))
+            RoundedRectangle(cornerRadius: 56, style: .continuous).strokeBorder(Color.white.opacity(0.2), lineWidth: 2)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Darkens the page behind a menu that has no panel.
+private struct MenuShade: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: Theme.canvas.opacity(0.98), location: 0), .init(color: Theme.canvas.opacity(0.95), location: 0.25),
+                               .init(color: Theme.canvas.opacity(0.35), location: 0.65)], startPoint: .leading, endPoint: .trailing)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Sidebar on the left, the current page beside it, and one glass panel that can slide in from the right.
 struct MainView: View {
     @Environment(AppModel.self) private var model
@@ -220,9 +250,13 @@ struct MainView: View {
 
     /// The sidebar is open only while it is in use, on every page.
     private var open: Bool { side != nil && side != .exit }
+    private var style: MenuStyle { model.preferences.menuStyle }
+    /// The page as a whole makes room, rather than what is on it.
+    private var stepped: Bool { style == .step && open && path.isEmpty }
 
     var body: some View {
         ZStack(alignment: .leading) {
+            if style == .step { Theme.canvas.ignoresSafeArea() }
             NavigationStack(path: $path) {
                 ZStack {
                     // Stays while pages come and go. Without it the Apple TV's own pale backdrop flashed up between them.
@@ -232,15 +266,21 @@ struct MainView: View {
                         .transition(Following(model: model))
                 }
                 .animation(moves ? Animation.easeOut(duration: 0.2) : nil, value: model.page)
-                .environment(\.pageInset, Theme.railInset)
-                .environment(\.menuOpen, open)
+                .environment(\.pageInset, style.inset)
+                .environment(\.menuOpen, open && style != .step)
+                .environment(\.menuShift, open ? style.shift : 0)
+                .environment(\.menuPace, style.pace)
                 .navigationDestination(for: Title.self) { DetailView(title: $0) }
                 .navigationDestination(for: Game.self) { GameView(opened: $0) }
             }
             .focusSection()
             .disabled(model.drawer != nil)
+            .overlay { if style == .step { PageFrame().opacity(stepped ? 1 : 0) } }
+            .scaleEffect(stepped ? 0.735 : 1)
+            .offset(x: stepped ? 214 : 0)
+            if style == .plain { MenuShade().opacity(open && path.isEmpty ? 1 : 0) }
             if path.isEmpty {
-                Sidebar(focus: $side, compact: !open, leave: leave)
+                Sidebar(focus: $side, style: style, compact: !open, leave: leave)
                     .disabled(model.drawer != nil || leaving)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -250,7 +290,7 @@ struct MainView: View {
         }
         .animation(Theme.spring, value: path.isEmpty)
         .animation(Theme.spring, value: model.drawer)
-        .animation(Theme.menu, value: open)
+        .animation(style.pace, value: open)
         .onExitCommand(perform: back)
         .onChange(of: side) { old, now in
             model.stir()
@@ -258,7 +298,7 @@ struct MainView: View {
             if now == .exit { leave() }
         }
         .onAppear {
-            side = .page(model.page)
+            side = entrance
             model.drawer = Demo.drawer
             if Demo.showsGame {
                 Task {
@@ -316,8 +356,11 @@ struct MainView: View {
         }
         if !path.isEmpty || side != nil { return nil }
         if model.stepPage == model.page { return { hold(); model.steps += 1 } }
-        return { side = .page(model.page) }
+        return { side = entrance }
     }
+
+    /// Where the highlight goes to open the menu. Rows that are out of sight can't take it, so the menu's door does and passes it on.
+    private var entrance: Sidebar.Item { style.hides && !open ? .door : .page(model.page) }
 
     @ViewBuilder private var page: some View {
         switch model.page {

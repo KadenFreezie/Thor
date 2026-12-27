@@ -42,6 +42,10 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
   withAnimation also takes along everything else that changes in that moment.
 - Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
 
+- The left menu has six styles (MenuStyle in Core/Preferences.swift, Sidebar.swift). Closed, all but the
+  strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
+- No LIVE label in the guide. The preview's quality stands after the channel's name.
+
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
 - App/AppModel.swift: app state

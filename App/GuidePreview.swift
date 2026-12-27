@@ -47,6 +47,9 @@ final class GuidePreview {
         return view
     }
 
+    /// The picture's quality, if it is this channel's: right after moving on, the last one still plays.
+    func measured(for entry: Playable) -> String? { channel == entry.id ? quality : nil }
+
     // MARK: Commands
 
     func play(_ entry: Playable, app: AppModel) {
