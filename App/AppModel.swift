@@ -179,6 +179,10 @@ final class AppModel {
     private(set) var guideVersion = 0
     private(set) var guideStatus = "Not loaded yet"
 
+    enum Update { case idle, working, done, failed }
+    /// How the menu's Update button is getting on.
+    private(set) var update = Update.idle
+
     init() {
         let saved = Demo.isOn ? [Demo.account] : Keychain.load()
         let active = saved.first { $0.id == UserDefaults.standard.string(forKey: "activePlaylist") } ?? saved.first
@@ -344,6 +348,21 @@ final class AppModel {
     func reload() async {
         await M3UShelf.shared.forget()
         clearCaches()
+    }
+
+    /// Channels, titles and the guide, all fresh from the provider.
+    func updateAll() async {
+        guard update != .working, account != nil else { return }
+        update = .working
+        await reload()
+        let worked = Demo.isOn || (try? await channels(nil)) != nil
+        if worked {
+            await loadGuide(force: true)
+            await refreshInfo()
+        }
+        update = worked ? .done : .failed
+        try? await Task.sleep(for: .seconds(5))
+        if update != .working { update = .idle }
     }
 
     /// M3U addresses can change from day to day: gives everything the current ones.
