@@ -82,7 +82,7 @@ struct DetailView: View {
                 }
             }
             let saved = model.library.isFavourite(title.playable)
-            Button { model.toggleFavourite(title.playable) } label: { Image(systemName: saved ? "heart.fill" : "heart") }
+            Button { model.toggleFavourite(title.playable) } label: { Image(systemName: saved ? "heart.fill" : "heart").contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce, value: saved) }
                 .buttonStyle(PillStyle())
                 .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
         }

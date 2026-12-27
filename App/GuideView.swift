@@ -35,7 +35,7 @@ struct GuideView: View {
     private static let furthest = 56
     private let nameWidth: CGFloat = 320
     private let timeWidth: CGFloat = 1370
-    private let rowHeight: CGFloat = 106
+    private var rowHeight: CGFloat { model.preferences.compactGuide ? 84 : 106 }
 
     var body: some View {
         ZStack {
@@ -293,7 +293,7 @@ struct GuideView: View {
             HStack(spacing: 16) {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(2)
+                    Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(model.preferences.compactGuide ? 1 : 2)
                     if let quality = Quality.of(channel.title) {
                         Text(quality).font(.system(size: 16, weight: .heavy)).foregroundStyle(Theme.secondary)
                     }

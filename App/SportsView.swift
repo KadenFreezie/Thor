@@ -318,6 +318,7 @@ struct GameCard: View {
             Spacer(minLength: 6)
             if game.state != .upcoming {
                 Text(sports.choices.hideScores ? "–" : side?.score ?? "–")
+                    .contentTransition(.numericText()).animation(Theme.spring, value: side?.score)
                     .font(.system(size: 34, weight: .heavy))
                     .monospacedDigit()
                     .opacity(game.state == .final && side?.winner == false && !sports.choices.hideScores ? 0.55 : 1)

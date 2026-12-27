@@ -40,7 +40,7 @@ struct ScoreStrip: View {
     private func side(_ side: Side?) -> some View {
         HStack(spacing: 9) {
             TeamLogo(team: side?.team, size: 34)
-            if !sports.choices.hideScores { Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)) }
+            if !sports.choices.hideScores { Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)).contentTransition(.numericText()).animation(Theme.spring, value: side?.score) }
         }
     }
 

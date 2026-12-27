@@ -36,7 +36,37 @@ enum Buffer: String, Codable, CaseIterable {
     }
 }
 
+/// The page Thor opens with.
+enum StartPage: String, Codable, CaseIterable {
+    case home, live, sports, favorites
+    var name: String {
+        switch self {
+        case .home: return "Home"
+        case .live: return "Live TV"
+        case .sports: return "Sports"
+        case .favorites: return "Favorites"
+        }
+    }
+}
+
 struct Preferences: Codable, Equatable {
+    var startPage = StartPage.home
+    /// Leaving a channel opens the guide there. Otherwise it goes back to the page it was started from.
+    var toGuide = true
+    /// Seconds the player's controls stay up.
+    var controlsTime = 5
+    /// Switch subtitles on by themselves when a stream has them.
+    var captions = false
+    /// Stop after this many hours without a press on the remote. 0 never does.
+    var idleHours = 0
+    /// Pages left out of the menu.
+    var menuOff: [String] = []
+    var homeGames = true
+    var homeFavorites = true
+    var homeRecent = true
+    /// Lower rows in the guide, so more channels fit.
+    var compactGuide = false
+    var animations = true
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
@@ -70,6 +100,17 @@ struct Preferences: Codable, Equatable {
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        startPage = (try? c.decode(StartPage.self, forKey: .startPage)) ?? .home
+        toGuide = (try? c.decode(Bool.self, forKey: .toGuide)) ?? true
+        controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))
+        captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
+        idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
+        menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
+        homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
+        homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
+        homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
+        compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
+        animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true

@@ -25,16 +25,16 @@ struct HomeView: View {
             SportsGlow(game: games.first)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
-                    if let lead = games.first {
+                    if model.preferences.homeGames, let lead = games.first {
                         FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge)
                     }
-                    if !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites } }
-                    if !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil) }
+                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites } }
+                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil) }
                     // Something live to start with, until there is a history to show.
-                    if channels.isEmpty && recent.isEmpty && !liveNow.isEmpty {
+                    if (channels.isEmpty || !model.preferences.homeFavorites) && (recent.isEmpty || !model.preferences.homeRecent) && !liveNow.isEmpty {
                         channelRail("Live TV", liveNow) { model.page = .live }
                     }
-                    if games.count > 1 {
+                    if model.preferences.homeGames, games.count > 1 {
                         Rail(title: "More games", viewAll: { model.page = .sports }) {
                             ForEach(games.dropFirst().prefix(24)) { GameLink(game: $0) }
                         }

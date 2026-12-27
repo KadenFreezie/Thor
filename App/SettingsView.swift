@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.menuOpen) private var menuOpen
+    @Environment(\.moves) private var moves
     @State private var section = Demo.showsAbout ? Section.about : nil
     @State private var removing = false
     /// Which playlist the question is about. Nil for the only one.
@@ -12,13 +13,18 @@ struct SettingsView: View {
     @FocusState private var focus: Section?
 
     enum Section: String, Hashable {
-        case playback, scores, guide, reminders
+        case playback, player, scores, guide, reminders
+        case look, menu, homePage
         case order, groups, titles, movies, series
         case home, playlist, about
 
         var name: String {
             switch self {
             case .playback: return "Playback"
+            case .player: return "Player"
+            case .look: return "Look and Start"
+            case .menu: return "Menu"
+            case .homePage: return "Home Page"
             case .scores: return "Live Scores"
             case .guide: return "TV Guide"
             case .reminders: return "Reminders"
@@ -36,6 +42,10 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .playback: return "play.fill"
+            case .player: return "slider.horizontal.3"
+            case .look: return "sparkles"
+            case .menu: return "sidebar.left"
+            case .homePage: return "house.fill"
             case .scores: return "trophy.fill"
             case .guide: return "tv"
             case .reminders: return "bell.fill"
@@ -135,7 +145,7 @@ struct SettingsView: View {
             }
         }
         .id(section)
-        .transition(.opacity)
+        .transition(moves ? .opacity.combined(with: .scale(scale: 0.93)) : .opacity)
     }
 
     // MARK: Right
@@ -152,6 +162,10 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     switch section {
                     case .playback: playback
+                    case .player: playerRows
+                    case .look: look
+                    case .menu: menuRows
+                    case .homePage: homePage
                     case .scores: scores
                     case .guide: guide
                     case .reminders: reminders
@@ -183,6 +197,7 @@ struct SettingsView: View {
     @ViewBuilder private var top: some View {
         PanelHeading(text: "Watching")
         link(.playback)
+        link(.player)
         link(.scores)
         link(.guide)
         link(.reminders)
@@ -190,6 +205,10 @@ struct SettingsView: View {
         link(.order)
         link(.groups)
         link(.titles)
+        PanelHeading(text: "Screens")
+        link(.look)
+        link(.menu)
+        link(.homePage)
         PanelHeading(text: "People")
         PanelRow(title: "Profiles, Phone Setup and Backup", icon: "iphone") { model.settingUp = true }
         link(.home)
@@ -205,6 +224,53 @@ struct SettingsView: View {
         }
         .buttonStyle(RowStyle(selected: true))
         .focused($focus, equals: .about)
+    }
+
+    private func pick<T: Equatable>(_ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>) -> some View {
+        ForEach(choices.indices, id: \.self) { i in
+            PanelRow(title: choices[i].name, icon: radio(model.preferences[keyPath: path] == choices[i].value)) {
+                model.setPreferences { $0[keyPath: path] = choices[i].value }
+            }
+        }
+    }
+
+    @ViewBuilder private var playerRows: some View {
+        PanelHeading(text: "Controls stay up for")
+        pick([("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
+        PanelHeading(text: "Leaving a channel goes to")
+        pick([("The guide, at that channel", true), ("The page you came from", false)], \.toGuide)
+        PanelHeading(text: "Subtitles")
+        toggle("Switch on by themselves", note: "When a stream has them", \.captions)
+        PanelHeading(text: "Stop when nobody presses anything for")
+        pick([("Never stop", 0), ("2 hours", 2), ("4 hours", 4), ("6 hours", 6)], \.idleHours)
+    }
+
+    @ViewBuilder private var look: some View {
+        PanelHeading(text: "Start with")
+        pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
+        PanelHeading(text: "Look")
+        toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
+        toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
+    }
+
+    @ViewBuilder private var menuRows: some View {
+        PanelHeading(text: "Show in the menu")
+        ForEach([(Page.sports, "Sports"), (.favorites, "Favorites"), (.search, "Search")], id: \.0) { page, name in
+            let off = model.preferences.menuOff.contains(page.rawValue)
+            PanelRow(title: name, value: off ? "Off" : "On") {
+                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
+            }
+        }
+        toggle("Movies", \.movies)
+        toggle("Series", \.series)
+        Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
+
+    @ViewBuilder private var homePage: some View {
+        PanelHeading(text: "Show on Home")
+        toggle("Games", \.homeGames)
+        toggle("Favorite channels", \.homeFavorites)
+        toggle("Recent channels", \.homeRecent)
     }
 
     @ViewBuilder private var playback: some View {
