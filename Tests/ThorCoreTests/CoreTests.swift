@@ -321,6 +321,39 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lib.favourites.map(\.id), ["live-3", "movie-8", "live-1", "live-2"])
     }
 
+    func testArranging() {
+        var list = Arranging(["a", "b", "c", "d", "e"])
+        // Nothing moves until something is picked up.
+        list.carry(to: 3)
+        XCTAssertFalse(list.changed)
+        list.pick(1)
+        list.carry(to: 2)
+        list.carry(to: 4)
+        XCTAssertEqual(list.rows, ["a", "c", "d", "e", "b"])
+        XCTAssertEqual(list.held, 4)
+        XCTAssertEqual(list.putBack(), 1)
+        XCTAssertEqual(list.rows, ["a", "b", "c", "d", "e"])
+        XCTAssertNil(list.held)
+        XCTAssertNil(list.putBack())
+        // The highlight moves on alone after a drop.
+        list.pick(4)
+        list.carry(to: 0)
+        list.drop()
+        list.carry(to: 3)
+        XCTAssertEqual(list.rows, ["e", "a", "b", "c", "d"])
+        XCTAssertTrue(list.changed)
+
+        // Sent to the top one after another, they stay in that order.
+        var quick = Arranging(["a", "b", "c", "d", "e"])
+        quick.send(3)
+        quick.send(4)
+        quick.send(2)
+        XCTAssertEqual(quick.rows, ["d", "e", "a", "b", "c"])
+        quick.move(0, to: 9)
+        quick.pick(7)
+        XCTAssertNil(quick.held)
+    }
+
     func testGuideSearch() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func stamp(_ minutes: Double) -> String {

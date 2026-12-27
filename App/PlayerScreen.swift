@@ -16,10 +16,11 @@ struct PlayerScreen: View {
 }
 
 /// Where the highlight can be in the player.
-enum PlayerTarget: Hashable { case video, button(String), choice(Int), row(String), game(String) }
+enum PlayerTarget: Hashable { case bar, button(String), choice(Int), row(String), game(String) }
 
-/// Title and timeline over a dark fade, with a few round buttons. Everything else lives in the options panel.
-/// Down goes to the buttons, up to the scores, and click pauses. Live: left opens the channel list. Films: left/right skips.
+/// Title, round buttons and the time bar over a dark fade. Everything else lives in the options panel.
+/// The first click brings them up with the time bar highlighted. There, click pauses and left/right goes through time.
+/// Up leads to the buttons, and from them to the scores. With nothing on the picture, left opens the channel list on live TV.
 /// Back clears the picture first, then leaves.
 private struct PlayerControls: View {
     let player: PlayerModel
@@ -34,6 +35,8 @@ private struct PlayerControls: View {
     @State private var touched = Date()
     @State private var guide: [Programme] = []
     @State private var remote = RemoteTouch()
+    /// A finger is going through time.
+    @State private var swiping = false
     @FocusState private var focus: PlayerTarget?
 
     enum Menu: String { case subtitles, audio }
@@ -41,6 +44,7 @@ private struct PlayerControls: View {
     private var live: Bool { player.item.isLive }
     /// A panel is open over the picture.
     private var busy: Bool { listing || options }
+    private var showing: Bool { overlay && !busy && player.failure == nil }
     private var games: [Game] {
         guard live, !busy, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
         return Array(sports.ahead.filter { $0.state == .live && $0.sides.count == 2 }.prefix(4))
@@ -68,21 +72,6 @@ private struct PlayerControls: View {
 
             if live { RemoteTouchArea(touch: remote).frame(width: 1, height: 1) }
 
-            // An invisible button holds focus while nothing else does, so the remote reaches the player.
-            // It covers the middle of the picture, with the scores directly above it and the round buttons below.
-            VStack(spacing: 0) {
-                Color.clear.frame(height: 130)
-                Button(action: click) { Color.white.opacity(0.001) }
-                    .buttonStyle(UnseenStyle())
-                    .frame(height: 500)
-                    .focused($focus, equals: .video)
-                    .disabled(busy || menu != nil || player.failure != nil)
-                    .onMoveCommand(perform: move)
-                    .accessibilityLabel(player.paused ? "Play" : "Pause")
-                Spacer(minLength: 0)
-            }
-            .ignoresSafeArea()
-
             if player.buffering, player.hasPicture, player.failure == nil {
                 HammerWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
@@ -94,15 +83,15 @@ private struct PlayerControls: View {
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
-            if overlay, !busy, player.failure == nil {
-                controls.transition(moves ? .opacity.combined(with: .offset(y: 36)) : .opacity)
-            }
+            controls
             if !games.isEmpty, player.failure == nil {
                 VStack {
                     ScoreStrip(games: games, focus: $focus) { matches in
-                        focus = .video
+                        focus = .bar
                         player.load(matches.map(\.channel), backups: true)
                     }
+                    // With nothing on the picture, the first press only brings the controls up.
+                    .disabled(!overlay)
                     Spacer(minLength: 0)
                 }
                 .padding(.top, 30)
@@ -132,15 +121,17 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: menu)
         .onPlayPauseCommand { player.togglePause(); wake() }
         .onExitCommand(perform: options ? nil : back)
+        .defaultFocus($focus, .bar)
         .onAppear {
-            focus = .video
+            focus = .bar
             if Demo.showsOptions { options = true }
-            remote.wants = { player.rewindable && focus == .video && !busy && menu == nil }
+            remote.wants = { player.rewindable && focus == .bar && !busy && menu == nil }
             remote.moved = { way, speed in
+                if !swiping { swiping = true }
                 player.scrub(by: Scrub.seconds(moved: way, speed: speed))
                 if !overlay || Date().timeIntervalSince(touched) > 1 { wake() }
             }
-            remote.ended = { player.settle(after: 0.45); wake() }
+            remote.ended = { swiping = false; player.settle(after: 0.45); wake() }
         }
         .onDisappear { remote.rest() }
         .onChange(of: options) { _, now in
@@ -152,20 +143,29 @@ private struct PlayerControls: View {
                 if !busy { focus = .button("options") }
             }
         }
-        .onChange(of: listing) { _, now in focus = now ? .row(player.item.id) : .video }
+        .onChange(of: listing) { _, now in focus = now ? .row(player.item.id) : .bar }
         .onChange(of: menu) { closed, now in
             // Closing a menu returns to its button, unless the highlight has already moved on.
             if now == nil, let closed, case .choice? = focus { focus = .button(closed.rawValue) }
         }
         .onChange(of: focus) { old, now in
-            if case .choice? = old, case .button? = now { menu = nil }
-            wake()
+            if let open = menu {
+                // An open menu belongs to its button. Leaving either of them closes it.
+                switch now {
+                case .bar?, .game?: menu = nil
+                case .button(let id)?:
+                    if case .choice? = old { menu = nil } else if id != open.rawValue { menu = nil }
+                default: break
+                }
+            }
+            // While the controls are leaving, the highlight falls back to the time bar. That is nobody using the remote.
+            if overlay { wake() }
         }
         .onChange(of: player.failure) { _, now in
             menu = nil
             listing = false
             options = false
-            if now == nil { focus = .video }
+            if now == nil { focus = .bar }
         }
         .onChange(of: player.finished) { _, done in if done { leave() } }
         .onChange(of: phase) { _, now in if now == .background { player.suspend() } }
@@ -173,11 +173,7 @@ private struct PlayerControls: View {
             guard !Demo.isOn else { return }
             try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
             guard !Task.isCancelled, player.aim == nil else { return }
-            menu = nil
-            listing = false
-            if options { options = false; return }
-            // Back to the picture first. That counts as a move, so the controls leave on the next round.
-            if focus == .video || focus == nil { overlay = false } else { focus = .video }
+            if busy { listing = false; options = false } else { clear() }
         }
         .task(id: "\(live)|\(app.preferences.scores.rawValue)") {
             guard live, app.preferences.scores != .off else { return }
@@ -254,13 +250,9 @@ private struct PlayerControls: View {
 
     /// Nothing but the picture.
     private func clear() {
-        focus = .video
-        Task {
-            // Moving the highlight counts as using the remote, which would bring the controls straight back.
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(60))
-            overlay = false
-        }
+        overlay = false
+        menu = nil
+        focus = .bar
     }
 
     private func leave() {
@@ -271,68 +263,102 @@ private struct PlayerControls: View {
 
     private func click() {
         if player.aim != nil { player.settle(); wake(); return }
-        // Without a recording the first click only shows the controls: pausing drops the broadcast.
-        if !live || player.rewindable || overlay || player.paused { player.togglePause() }
+        // The first click only shows the time bar. A paused picture plays on, since that is what the click is for then.
+        if player.paused || overlay && player.hasPicture { player.togglePause() }
         wake()
     }
 
     private func move(_ direction: MoveCommandDirection) {
+        let hidden = !overlay
         wake()
         switch direction {
-        case .down: reach(.button("options"))
-        case .up: if let first = games.first { reach(.game(first.id)) }
-        case .left: if live { side(.leftArrow) } else { player.seek(-10) }
-        case .right: if live { side(.rightArrow) } else { player.seek(30) }
+        // The highlight finds its own way up. This is for when it doesn't.
+        case .up: if !hidden { reach(.button(live ? "channels" : player.hasNext ? "next" : "subtitles")) }
+        case .left: if live { side(.leftArrow, hidden) } else { player.seek(-10) }
+        case .right: if live { side(.rightArrow, hidden) } else { player.seek(30) }
         default: break
         }
     }
 
-    /// Live TV: a press on the ring opens the channels or goes to the buttons, a swipe goes back and forth in time.
-    private func side(_ arrow: UIPress.PressType) {
-        let open = { if arrow == .leftArrow { listing = true } else { reach(.button("options")) } }
-        guard player.rewindable else { open(); return }
+    /// Live TV: a swipe goes back and forth in time, and so does a press on the ring once the time bar is up.
+    /// Before that, or where there is no going back, a press to the left opens the channels.
+    private func side(_ arrow: UIPress.PressType, _ hidden: Bool) {
+        let left = arrow == .leftArrow
+        guard player.rewindable else { if left { listing = true }; return }
         Task {
             for _ in 0..<4 {
-                if remote.pressedJustNow(arrow) { open(); return }
+                if remote.pressedJustNow(arrow) {
+                    if !hidden { skip(left ? -10 : 10) } else if left { listing = true }
+                    return
+                }
                 if remote.swipedJustNow { return }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             // Remotes that tell neither.
-            guard focus == .video, !busy else { return }
-            player.scrub(by: arrow == .leftArrow ? -15 : 15)
-            player.settle(after: 0.7)
+            if focus == .bar, !busy { skip(left ? -10 : 10) }
         }
     }
 
-    /// The highlight finds its own way down while the controls are showing. This covers the times they weren't yet.
+    private func skip(_ seconds: Double) {
+        // Nothing lies ahead of live.
+        if seconds > 0, player.behind == nil { return }
+        player.scrub(by: seconds)
+        player.settle(after: 0.6)
+    }
+
     private func reach(_ target: PlayerTarget) {
         Task {
             try? await Task.sleep(for: .milliseconds(150))
-            if focus == .video, !busy, player.aim == nil { focus = target }
+            if focus == .bar, showing, !swiping { focus = target }
         }
     }
 
     // MARK: Controls
 
+    /// The time bar stays where it is, seen or unseen, and holds the highlight whenever nothing else does.
+    /// So the remote always reaches the player, and showing the controls never has to move the highlight.
     private var controls: some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.55), location: 0.72),
-                                   .init(color: .black.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            VStack(spacing: 0) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    VStack(spacing: 30) {
-                        HStack(alignment: .bottom, spacing: 40) {
-                            heading(at: context.date)
-                            Spacer(minLength: 0)
-                            buttons
-                        }
-                        timeline(at: context.date)
+        let arrival: AnyTransition = moves ? .opacity.combined(with: .offset(y: 36)) : .opacity
+        return ZStack(alignment: .bottom) {
+            if showing {
+                LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.55), location: 0.72),
+                                       .init(color: .black.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+            VStack(spacing: 14) {
+                if showing {
+                    HStack(alignment: .bottom, spacing: 40) {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
+                        Spacer(minLength: 0)
+                        buttons
                     }
+                    // As wide as the time bar, so that going up from it always ends up on a button.
+                    .focusSection()
+                    .transition(arrival)
                 }
+                Button(action: click) {
+                    ZStack(alignment: .bottom) {
+                        Color.white.opacity(0.001)
+                        if showing {
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                VStack(spacing: 12) { timeline(at: context.date) }
+                            }
+                            .foregroundStyle(Color.white)
+                            .transition(arrival)
+                        }
+                    }
+                    .frame(height: 92)
+                }
+                .buttonStyle(UnseenStyle())
+                .focused($focus, equals: .bar)
+                .disabled(busy || player.failure != nil)
+                .onMoveCommand(perform: move)
+                .accessibilityLabel(player.paused ? "Play" : "Pause")
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
     @ViewBuilder private func heading(at now: Date) -> some View {
@@ -361,27 +387,28 @@ private struct PlayerControls: View {
     }
 
     @ViewBuilder private func timeline(at now: Date) -> some View {
+        let lit = focus == .bar
         if live {
             let seen = moment(now)
             if let on = guide.first(where: { $0.isOn(at: seen) }) {
                 let length = max(1, on.end.timeIntervalSince(on.start))
                 let place = { (date: Date) in min(1, max(0, date.timeIntervalSince(on.start) / length)) }
-                Scrubber(fraction: place(seen), kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil,
+                Scrubber(fraction: place(seen), lit: lit, kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil,
                          dots: player.plays.map { now.addingTimeInterval($0.at - player.edge) }.filter { $0 >= on.start && $0 < on.end }.map(place))
                 times(left: clock(on.start), right: guide.first { $0.start >= on.end }.map { "Next at \(clock($0.start)): \($0.title)" },
                       remaining: Int(on.end.timeIntervalSince(seen)))
             } else if player.rewindable, player.reach > 10 {
-                Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, kept: 0...1,
+                Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, lit: lit, kept: 0...1,
                          dots: player.plays.map { ($0.at - player.oldest) / player.reach })
                 times(left: "-" + Clock.text(Int(player.reach)), right: "Live", remaining: nil)
             } else {
-                Scrubber(fraction: 1)
+                Scrubber(fraction: 1, lit: lit)
                 times(left: "Live", right: nil, remaining: nil)
             }
         } else {
             let total = max(1, player.duration)
             let rest = max(0, player.duration - player.seconds)
-            Scrubber(fraction: Double(player.seconds) / Double(total), marks: player.chapters.map { Double($0) / Double(total) })
+            Scrubber(fraction: Double(player.seconds) / Double(total), lit: lit, marks: player.chapters.map { Double($0) / Double(total) })
             times(left: Clock.text(player.seconds),
                   right: player.duration > 0 ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
                   remaining: player.duration > 0 ? rest : nil)
@@ -410,14 +437,14 @@ private struct PlayerControls: View {
         HStack(spacing: 20) {
             if live { round("channels", "list.bullet", "Channels") { menu = nil; listing = true } }
             if player.hasNext {
-                round("next", "forward.end.fill", "Next episode") { focus = .video; player.switchTo(player.index + 1) }
+                round("next", "forward.end.fill", "Next episode") { focus = .bar; player.switchTo(player.index + 1) }
             }
             round("subtitles", "captions.bubble", "Subtitles") { toggle(.subtitles) }
             round("audio", "waveform", "Audio") { toggle(.audio) }
             round("options", "slider.horizontal.3", "Options") { menu = nil; options = true }
         }
-        .disabled(busy || player.aim != nil)
-        .focusSection()
+        // A long swipe through time shouldn't slip off the time bar.
+        .disabled(swiping)
         .overlay(alignment: .bottomTrailing) {
             if let menu { popover(menu).offset(y: -112).transition(.opacity) }
         }
@@ -559,9 +586,10 @@ struct ChannelLine: View {
     }
 }
 
-/// Thin timeline, cut at each chapter, with a small marker at the current position.
+/// Thin timeline, cut at each chapter, with a small marker at the current position. Both grow under the highlight.
 private struct Scrubber: View {
     let fraction: Double
+    let lit: Bool
     var marks: [Double] = []
     /// The part of live TV that can be gone back to.
     var kept: ClosedRange<Double>?
@@ -572,6 +600,8 @@ private struct Scrubber: View {
         GeometryReader { box in
             let width = box.size.width
             let position = width * min(1, max(0, fraction))
+            let thick: CGFloat = lit ? 17 : 9
+            let knob = CGSize(width: lit ? 12 : 6, height: lit ? 36 : 15)
             let cuts = [0] + marks.filter { $0 > 0.004 && $0 < 0.996 } + [1]
             ZStack(alignment: .leading) {
                 ForEach(0..<(cuts.count - 1), id: \.self) { i in
@@ -590,20 +620,24 @@ private struct Scrubber: View {
                             Rectangle().fill(Theme.accent).frame(width: min(length, max(0, position - start)))
                         }
                         .clipShape(Capsule())
-                        .frame(width: length, height: 11)
+                        .frame(width: length, height: thick)
                         .offset(x: start)
                 }
+                Color.clear.frame(width: width, height: thick).rainbow(lit, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
                     Circle().fill(Theme.accent).frame(width: 11, height: 11)
                         .overlay(Circle().stroke(Color.black, lineWidth: 3).padding(-3))
                         .offset(x: min(width - 11, max(0, width * dot - 5.5)))
                         .transition(.scale.combined(with: .opacity))
                 }
-                Capsule().fill(Theme.accent).frame(width: 6, height: 17).offset(x: min(width - 6, max(0, position - 3)))
+                Capsule().fill(Theme.accent).frame(width: knob.width, height: knob.height)
+                    .shadow(color: .black.opacity(lit ? 0.6 : 0), radius: 6)
+                    .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
             }
-            .frame(height: 17)
+            .frame(height: 36)
+            .animation(Theme.spring, value: lit)
         }
-        .frame(height: 17)
+        .frame(height: 36)
     }
 }
 

@@ -28,8 +28,8 @@ enum Drawer: Equatable {
     case categories(Catalogue)
     /// Choosing which categories, and which channels, are shown at all.
     case manage(Catalogue)
-    /// Putting categories in order or, with a category, its channels.
-    case arrange(Catalogue, Category?)
+    /// Putting categories in order or, with a category, its channels. `at` is picked up right away.
+    case arrange(Catalogue, Category?, at: String? = nil)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
     /// Choosing the right guide for a channel by hand.

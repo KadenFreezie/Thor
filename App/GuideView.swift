@@ -92,6 +92,14 @@ struct GuideView: View {
             let channel: Playable
             switch closed {
             case .guide(let one)?, .versions(let one)?: channel = entry(for: one) ?? one
+            case .arrange(_, _, let id?)?:
+                guard let moved = channels.first(where: { $0.id == id }) else { return }
+                Task {
+                    // By now the list is on its way in its new order, if that changed.
+                    try? await Task.sleep(for: .milliseconds(120))
+                    if model.drawer == nil { model.guideTarget = GuideTarget(channel: moved) }
+                }
+                return
             default: return
             }
             Task {
@@ -383,7 +391,7 @@ struct GuideView: View {
                                 Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
                             }
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
-                            Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }) } label: { Label("Arrange channels", systemImage: "arrow.up.arrow.down") }
+                            Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
                             if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
                             if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
                         }

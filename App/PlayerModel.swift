@@ -294,8 +294,10 @@ final class PlayerModel {
         aiming = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled, let self, let aim = self.aim else { return }
+            // Already there: starting over would only interrupt the picture.
+            let watchingLive = self.place.atLive && !self.paused
             self.paused = false
-            if self.edge - aim < 5 { self.goLive() } else { self.play(from: aim) }
+            if self.edge - aim >= 5 { self.play(from: aim) } else if !watchingLive { self.goLive() }
             self.aim = nil
             self.freeAim = nil
         }
