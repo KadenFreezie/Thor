@@ -22,8 +22,10 @@ struct RootView: View {
     @Environment(SportsModel.self) private var sports
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var still
-    /// The launch animation is still to come or playing.
-    @State private var opening = !Demo.isOn
+    /// How many times Thor was opened. Each gets an animation of its own.
+    @State private var openings = 0
+
+    private var introduces: Bool { model.preferences.intro && model.preferences.animations && !still }
 
     var body: some View {
         @Bindable var model = model
@@ -33,24 +35,27 @@ struct RootView: View {
             }
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
-            if opening, model.preferences.intro, model.preferences.animations, !still { LaunchAnimation(sound: model.preferences.introSound) { opening = false }.transition(.identity).zIndex(1) }
+            if model.playing == nil { introduction }
             if model.entering { LaunchAnimation(brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
         }
-        .onAppear { if !model.preferences.intro || !model.preferences.animations || still { opening = false } }
+        .onChange(of: introduces, initial: true) { _, on in if !on { model.opening = false } }
+        // Switching one of them on in Settings shows what it is.
+        .onChange(of: model.preferences.intro) { _, on in if on { open() } }
+        .onChange(of: model.preferences.introSound) { _, on in if on { open() } }
         .environment(\.moves, model.preferences.animations && !still)
         .environment(\.rainbow, model.preferences.rainbow)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
-        .onOpenURL { opening = false; model.link = $0 }
+        .onOpenURL { model.opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
             // Long enough for something picked on the home screen to come first.
             // The first screen has to be up and settled too before the player goes over it.
-            repeat { try? await Task.sleep(for: .seconds(1.2)) } while (!model.awake || opening) && !Task.isCancelled
+            repeat { try? await Task.sleep(for: .seconds(1.2)) } while (!model.awake || model.opening) && !Task.isCancelled
             if !Task.isCancelled { model.openLastChannel() }
         }
         .task {
@@ -73,6 +78,9 @@ struct RootView: View {
             if now == .active { Trail.resume() } else if now == .background { Trail.pause(); model.carried = nil }
         }
         .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } else { LaunchSound.stop() } }
+        // The Apple TV keeps Thor in memory, so most of the time opening it only brings it back. It gets ready for that on the
+        // way out: the first thing on screen is then the animation, and not the page from last time.
+        .onChange(of: phase) { _, now in if now == .background { open() } }
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {
@@ -80,8 +88,10 @@ struct RootView: View {
             if !Task.isCancelled { await HomeRowWriter.update(model, sports) }
         }
         .fullScreenCover(item: $model.playing) { request in
-            Group {
+            ZStack {
                 if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
+                // Coming back to a channel: the player lies over everything else, so it is needed here too.
+                introduction
             }
             .environment(\.moves, model.preferences.animations && !still)
             .environment(\.rainbow, model.preferences.rainbow)
@@ -90,6 +100,21 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
+    }
+
+    @ViewBuilder private var introduction: some View {
+        if model.opening, introduces {
+            LaunchAnimation(sound: model.preferences.introSound, run: phase == .active) { model.opening = false }
+                .id(openings).transition(.identity).zIndex(1)
+        }
+    }
+
+    /// The launch animation, as soon as Thor is in front. Not while signing in or setting up, which lie over it.
+    private func open() {
+        guard introduces, !Demo.isOn, !model.addingPlaylist, !model.settingUp else { return }
+        LaunchSound.stop()
+        openings += 1
+        model.opening = true
     }
 
     /// Opens what was picked on the home screen, once someone is signed in and has said who they are.
