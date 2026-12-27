@@ -573,6 +573,8 @@ private struct CellStyle: ButtonStyle {
                 .background(focused ? Color.white : Color.white.opacity(live ? 0.06 : 0.05))
                 .clipShape(shape)
                 .glassEffect(live && !focused ? .regular : .identity, in: shape)
+                .rainbow(focused, shape)
+                .zIndex(focused ? 1 : 0)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 16, y: 8)
                 .animation(.easeOut(duration: 0.16), value: focused)

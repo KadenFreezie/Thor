@@ -76,6 +76,7 @@ struct PillStyle: ButtonStyle {
                 .frame(height: 74)
                 .background(focused ? Color.white : Color.clear, in: Capsule())
                 .glassEffect(glass, in: Capsule())
+                .rainbow(focused, Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
                 .animation(Theme.spring, value: focused)
@@ -104,6 +105,7 @@ struct LinkStyle: ButtonStyle {
                 .padding(.horizontal, 24)
                 .frame(height: 50)
                 .background(focused ? Color.white : Color.clear, in: Capsule())
+                .rainbow(focused, Capsule())
                 .animation(Theme.spring, value: focused)
         }
     }
@@ -225,12 +227,14 @@ private struct Pop: ViewModifier {
 
 struct CardFrame: ViewModifier {
     @Environment(\.cardFocused) private var focused
+    @Environment(\.rainbow) private var rainbow
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         content
             .clipShape(shape)
-            .overlay(shape.strokeBorder(focused ? Theme.accent : Theme.hairline, lineWidth: focused ? 4 : 1))
+            .overlay(shape.strokeBorder(focused && !rainbow ? Theme.accent : Theme.hairline, lineWidth: focused && !rainbow ? 4 : 1))
+            .rainbow(focused, shape)
             .shadow(color: .black.opacity(focused ? 0.6 : 0.25), radius: focused ? 34 : 10, y: focused ? 22 : 6)
     }
 }
@@ -256,6 +260,7 @@ struct RowStyle: ButtonStyle {
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                 .background(focused ? Color.white : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
+                .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.985 : focused ? 1.025 : 1)
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 10)
                 .animation(Theme.spring, value: focused)

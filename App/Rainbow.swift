@@ -1,0 +1,61 @@
+import SwiftUI
+
+/// A thin line of slowly turning colour around whatever is highlighted. Off unless switched on in Settings.
+private struct RainbowRing<S: InsettableShape>: View {
+    let shape: S
+    @Environment(\.moves) private var moves
+    @State private var turned = false
+
+    /// Softer than a pure rainbow, so it sits well on black and graphite.
+    private static var colours: [Color] {
+        [(1, 0.40, 0.48), (1, 0.65, 0.36), (0.97, 0.87, 0.45), (0.45, 0.85, 0.55), (0.40, 0.82, 0.90), (0.46, 0.58, 1), (0.74, 0.50, 0.97), (1, 0.40, 0.48)]
+            .map { Color(red: $0.0, green: $0.1, blue: $0.2) }
+    }
+
+    var body: some View {
+        ZStack {
+            wheel.mask(shape.inset(by: -5).stroke(lineWidth: 5)).blur(radius: 9).opacity(0.3)
+            wheel.mask(shape.inset(by: -5).stroke(lineWidth: 2.5))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { if moves { withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { turned = true } } }
+    }
+
+    /// One wheel of colours that covers the shape from every angle, so only its turn has to be drawn anew.
+    private var wheel: some View {
+        GeometryReader { box in
+            let across = hypot(box.size.width, box.size.height) + 60
+            AngularGradient(colors: Self.colours, center: .center)
+                .frame(width: across, height: across)
+                .rotationEffect(.degrees(turned ? 360 : 0))
+                .position(x: box.size.width / 2, y: box.size.height / 2)
+        }
+        // Room for the line and its glow, which lie outside the shape.
+        .padding(-30)
+    }
+}
+
+private struct Rainbow<S: InsettableShape>: ViewModifier {
+    let on: Bool
+    let shape: S
+    @Environment(\.rainbow) private var wanted
+
+    func body(content: Content) -> some View {
+        content.overlay { if wanted, on { RainbowRing(shape: shape).transition(.opacity) } }
+    }
+}
+
+private struct RainbowKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// A rainbow outline around the highlight.
+    var rainbow: Bool {
+        get { self[RainbowKey.self] }
+        set { self[RainbowKey.self] = newValue }
+    }
+}
+
+extension View {
+    func rainbow(_ on: Bool, _ shape: some InsettableShape) -> some View { modifier(Rainbow(on: on, shape: shape)) }
+}

@@ -69,6 +69,8 @@ struct Preferences: Codable, Equatable {
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     var animations = true
+    /// A thin rainbow line around the highlight.
+    var rainbow = false
     /// The launch animation, at every start.
     var intro = true
     var format = StreamFormat.automatic
@@ -120,6 +122,7 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
+        rainbow = (try? c.decode(Bool.self, forKey: .rainbow)) ?? false
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal

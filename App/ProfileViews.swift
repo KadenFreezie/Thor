@@ -34,11 +34,13 @@ struct ProfilePicker: View {
 private struct FaceLabel: View {
     let profile: Profile
     @Environment(\.isFocused) private var focused
+    @Environment(\.rainbow) private var rainbow
 
     var body: some View {
         VStack(spacing: 26) {
             Face(profile: profile, size: 210)
-                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(focused ? Color.white : Theme.hairline, lineWidth: focused ? 6 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(focused && !rainbow ? Color.white : Theme.hairline, lineWidth: focused && !rainbow ? 6 : 1))
+                .rainbow(focused, Circle())
                 .scaleEffect(focused ? 1.1 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 28, y: 18)
             Text(profile.name)

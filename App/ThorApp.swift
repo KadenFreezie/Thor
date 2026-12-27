@@ -37,6 +37,7 @@ struct RootView: View {
         }
         .onAppear { if !model.preferences.intro || !model.preferences.animations || still { opening = false } }
         .environment(\.moves, model.preferences.animations && !still)
+        .environment(\.rainbow, model.preferences.rainbow)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
@@ -71,6 +72,7 @@ struct RootView: View {
                 if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
             }
             .environment(\.moves, model.preferences.animations && !still)
+            .environment(\.rainbow, model.preferences.rainbow)
             .id(request.token)
             .modifier(ReminderAlert(active: true))
         }

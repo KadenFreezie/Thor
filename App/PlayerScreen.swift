@@ -623,6 +623,7 @@ struct RoundStyle: ButtonStyle {
                 .frame(width: 78, height: 78)
                 .background(focused ? Color.white : Color.white.opacity(0.10), in: Circle())
                 .glassEffect(focused ? .identity : .regular, in: Circle())
+                .rainbow(focused, Circle())
                 .scaleEffect(configuration.isPressed ? 0.95 : focused ? 1.12 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 18, y: 10)
                 .animation(Theme.spring, value: focused)

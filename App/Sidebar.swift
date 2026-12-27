@@ -178,6 +178,7 @@ private struct SideStyle: ButtonStyle {
                     if selected { Capsule().fill(Color.white.opacity(focused ? 0 : 0.15)).matchedGeometryEffect(id: "here", in: space) }
                 }
                 .background(focused ? Color.white : Color.clear, in: Capsule())
+                .rainbow(focused, Capsule())
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.03 : 1)
                 .animation(Theme.spring, value: focused)
                 .animation(Theme.spring, value: configuration.isPressed)
