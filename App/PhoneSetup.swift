@@ -224,7 +224,7 @@ struct PhoneCode: View {
         .onDisappear { phone.disappear() }
     }
 
-    private static func draw(_ text: String) -> UIImage? {
+    static func draw(_ text: String) -> UIImage? {
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
         filter.setValue(Data(text.utf8), forKey: "inputMessage")
         filter.setValue("M", forKey: "inputCorrectionLevel")
