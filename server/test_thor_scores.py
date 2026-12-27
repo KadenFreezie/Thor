@@ -159,6 +159,34 @@ class Keeping(unittest.TestCase):
         self.assertEqual((day["scores"], day["notice"], len(day["leagues"])), ("down", "Back at 5", 1))
         self.assertLess(again.refresh(), 5)
 
+    def test_every_team_of_a_league(self):
+        source = ts.Source("a-paid-key")
+        source.v1 = lambda name, **query: [{"idTeam": "1", "strTeam": "Tuskegee", "idLeague": "4479", "strColour1": "", "strTeamAlternate": "Golden Tigers"}]
+        source.v2 = lambda path: [{"idTeam": "1", "strTeam": "Tuskegee", "strColour1": "#990000"}, {"idTeam": "2", "strTeam": "Texas A and M"}] if path == "list/teams/4479" else []
+        found = {t["idTeam"]: t for t in source.teams("football/college-football")}
+        self.assertEqual((found["1"]["strColour1"], found["1"]["strTeamAlternate"]), ("#990000", "Golden Tigers"))
+        self.assertEqual(ts.team_record("football/college-football", "2", found["2"]["strTeam"])["name"], "Texas A&M")
+
+    def test_paid_key_asks_again(self):
+        self.store.refresh()
+        self.store.save()
+        kept = Path(self.folder.name) / "kept.json"
+        saved = json.loads(kept.read_text())
+        self.assertFalse(saved["free"])
+        self.assertTrue(ts.Store(self.source, self.folder.name, lambda: self.now).asked)
+        # What was saved with the free key, or by a version that didn't note which, is asked for again. The games stay meanwhile.
+        for before in ({**saved, "free": True}, {k: v for k, v in saved.items() if k != "free"}):
+            kept.write_text(json.dumps(before))
+            again = ts.Store(self.source, self.folder.name, lambda: self.now)
+            self.assertEqual(again.asked, {})
+            self.assertTrue(again.days)
+
+    def test_one_odd_answer(self):
+        self.source.tv = lambda day: ["not a record"]
+        self.store.refresh()
+        self.assertIn("tv 2026-10-04", self.store.failed)
+        self.assertTrue(self.store.teams)
+
     def test_answers(self):
         self.store.refresh()
         self.store.write()

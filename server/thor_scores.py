@@ -188,6 +188,7 @@ def split_name(path, name):
 
 def team_record(path, number, name, more=None):
     more = more or {}
+    name = name.replace(" A and M", " A&M")
     city, nick = split_name(path, name)
     code = text(more.get("strTeamShort"))
     others = [city, nick] if nick else []
@@ -445,7 +446,14 @@ class Source:
     def teams(self, path):
         number, name, _ = LEAGUES[path]
         found = [t for t in self.v1("search_all_teams", l=name) if str(number) in {text(t.get("idLeague" + n)) for n in ("", "2", "3", "4", "5", "6", "7")}]
-        return found if found or self.free else self.v2(f"list/teams/{number}")
+        if self.free:
+            return found
+        # Asking by name misses every team that is still filed under a league's former name, such as most of college football.
+        # The list by number has them all, with fewer details.
+        every = {text(t.get("idTeam")): t for t in self.v2(f"list/teams/{number}")}
+        for t in found:
+            every[text(t.get("idTeam"))] = {**every.get(text(t.get("idTeam")), {}), **{k: v for k, v in t.items() if v not in (None, "")}}
+        return list(every.values())
 
     def table(self, path):
         return self.v1("lookuptable", l=LEAGUES[path][0])
@@ -477,13 +485,16 @@ class Store:
             self.days = {tuple(k.split("|")): v for k, v in saved["days"].items()}
             self.listings, self.teams, self.tables = saved["listings"], saved["teams"], saved["tables"]
             self.asked, self.days_at = saved["asked"], saved["days_at"]
+            if not self.source.free and saved.get("free", True):
+                # The free key gave a few of everything. With the paid one all of it is worth asking for again, right away.
+                self.asked = {}
         except (OSError, ValueError, KeyError, AttributeError):
             pass
 
     def save(self):
         with self.lock:
             kept = json.dumps({"days": {"|".join(k): v for k, v in self.days.items()}, "listings": self.listings, "teams": self.teams, "tables": self.tables,
-                               "asked": self.asked, "days_at": self.days_at})
+                               "asked": self.asked, "days_at": self.days_at, "free": self.source.free})
         new = self.folder / "kept.new"
         new.write_text(kept)
         os.replace(new, self.folder / "kept.json")
@@ -501,8 +512,8 @@ class Store:
             ask()
         except Busy:
             raise
-        except OSError as error:
-            log.warning("%s: %s", name, error)
+        except Exception as error:  # One odd record must not hold up everything that comes after it.
+            log.warning("%s: %s", name, error if isinstance(error, OSError) else repr(error))
             with self.lock:
                 self.failed[name] = self.clock()
             return False
