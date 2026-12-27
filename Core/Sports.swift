@@ -490,6 +490,26 @@ struct GameFinder {
             .prefix(24).map { $0 }
     }
 
+    /// The game a channel is showing right now. Nil when that can't be told for sure.
+    static func game(on channel: Playable, showing programme: Programme?, of games: [Game]) -> Game? {
+        let live = games.filter { $0.state == .live && $0.sides.count == 2 }
+        guard !live.isEmpty else { return nil }
+        func names(_ text: String, _ wanted: [[[UInt8]]]) -> Bool { words(text).withUnsafeBytes { mentions($0, wanted) } }
+        let text = [programme?.title, programme?.summary, channel.title].compactMap { $0 }.joined(separator: " ")
+        let named = live.filter { names(text, wanted($0)) }
+        if let first = named.first { return first }
+
+        // Otherwise its network may have only one, as long as the guide doesn't say something else is on.
+        let simple = GuideFile.simplify(channel.title), bare = words(GuideFile.withoutRegion(channel.title))
+        let carried = live.filter { game in
+            guard game.networks.flatMap(aliases).contains(where: { simple == $0.simple || $0.broadcast && isLocal(bare, of: $0.words) }) else { return false }
+            guard let programme else { return true }
+            let sport = game.league.path.split(separator: "/").first.map(String.init) ?? ""
+            return names(programme.title, [(game.league.words + [sport]).map(words)])
+        }
+        return carried.count == 1 ? carried[0] : nil
+    }
+
     /// "FOX 5 New York" is a FOX station; "FOX News" is another channel altogether.
     private static func isLocal(_ channel: [UInt8], of network: String) -> Bool {
         let head = Array(" \(network) ".utf8)

@@ -46,6 +46,10 @@ final class PlayerModel {
     private(set) var oldest = 0.0
     /// Where a swipe is heading.
     private(set) var aim: Double?
+    /// Scores in the game on screen that the viewer has already seen.
+    private(set) var plays: [BigPlay] = []
+    /// The one a swipe is resting on.
+    var aimedPlay: BigPlay? { aim.flatMap { aim in plays.first { $0.at == aim } } }
     /// Seconds behind the broadcast. Nil when live.
     var behind: Int? {
         guard rewindable else { return nil }
@@ -81,6 +85,10 @@ final class PlayerModel {
     /// How far the player always runs behind what has arrived.
     @ObservationIgnored private var lag = 0.0
     @ObservationIgnored private var lastClock: Double?
+    @ObservationIgnored private var log = BigPlays()
+    @ObservationIgnored private var watched = 0.0
+    /// Where a swipe would be if nothing caught it.
+    @ObservationIgnored private var freeAim: Double?
     @ObservationIgnored private var chosenSound: Int32?
     @ObservationIgnored private var chosenText: Int32?
     /// Channels that come in parts, which can't be kept.
@@ -255,7 +263,16 @@ final class PlayerModel {
     func scrub(by seconds: Double) {
         guard rewindable else { return }
         aiming?.cancel()
-        aim = min(edge, max(oldest, (aim ?? position) + seconds))
+        let free = min(edge, max(oldest, (freeAim ?? position) + seconds))
+        freeAim = free
+        // Scores catch the aim when it comes near.
+        aim = plays.filter { abs($0.at - free) < 20 }.min { abs($0.at - free) < abs($1.at - free) }?.at ?? free
+    }
+
+    /// The latest on the game this channel is showing.
+    func note(_ game: Game) {
+        guard recorder != nil, local != nil else { return }
+        log.take(game, now: edge)
     }
 
     /// Goes to where the aim is, at once or after a moment in which another swipe can follow.
@@ -268,6 +285,7 @@ final class PlayerModel {
             self.paused = false
             if self.edge - aim < 5 { self.goLive() } else { self.play(from: aim) }
             self.aim = nil
+            self.freeAim = nil
         }
     }
 
@@ -280,6 +298,7 @@ final class PlayerModel {
     private func dropAim() {
         aiming?.cancel()
         aim = nil
+        freeAim = nil
     }
 
     private func play(from time: Double, live: Bool = false) {
@@ -319,6 +338,9 @@ final class PlayerModel {
         lag = 0
         lastClock = nil
         atLive = true
+        log = BigPlays()
+        plays = []
+        watched = 0
     }
 
     /// Keeps track of where the viewer is. Steps are added up, because a broadcast's own clock jumps now and then.
@@ -335,7 +357,10 @@ final class PlayerModel {
         if atLive { lag = max(0, kept.end - position) }
         edge = max(0, kept.end - lag)
         oldest = min(kept.start, edge)
-        if let aim, aim < oldest { self.aim = oldest }
+        if let aim, aim < oldest { self.aim = oldest; freeAim = oldest }
+        watched = max(watched, position)
+        let shown = app.preferences.bigPlays ? log.shown(watched: watched, oldest: oldest) : []
+        if shown != plays { plays = shown }
     }
 
     func seek(_ delta: Int) {
@@ -807,7 +832,7 @@ final class PlayerModel {
         attempt += 1
         buffering = true
         // There is more to play, so only the player has to start again.
-        if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position); return }
+        if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: atLive); return }
         if backups, attempt > 2 {
             tried.insert(item.id)
             if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }

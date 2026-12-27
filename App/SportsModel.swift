@@ -98,6 +98,25 @@ final class SportsModel {
         await load(League.all.map { ($0, "\($0.path)|\(stamp)", "dates=\(stamp)") })
     }
 
+    /// One game as it is this moment.
+    func fresh(_ game: Game) async -> Game? {
+        let league = game.league, stamp = Self.stamp(game.start), key = "\(league.path)|\(stamp)"
+        let extra = league.query.isEmpty ? "limit=200" : league.query
+        guard let data = try? await Self.fetch("apis/site/v2/sports/\(league.path)/scoreboard?dates=\(stamp)&\(extra)") else { return nil }
+        let games = await Task.detached { try? Scoreboard.parse(data, league: league).games }.value
+        guard let games, !Task.isCancelled else { return nil }
+        fetched[key] = Date()
+        if boards[key] != games { boards[key] = games }
+        return games.first { $0.id == game.id }
+    }
+
+    /// Games that may be on now, including those that began before midnight.
+    func onNow() async -> [Game] {
+        let day = Date().addingTimeInterval(-5 * 3600)
+        await load(day: day)
+        return self.day(day).flatMap(\.games)
+    }
+
     func loadMine() async {
         let calendar = Calendar.current, now = Date()
         let from = calendar.date(byAdding: .day, value: -1, to: now) ?? now
