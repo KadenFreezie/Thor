@@ -699,6 +699,22 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(odd.startPage, .home)
     }
 
+    func testTrialReminder() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        for early in [0, 15] {
+            let trial = Reminder(testing: nil, at: now, early: early)
+            XCTAssertEqual(trial.gameID, "")
+            var lib = Library()
+            lib.toggle(trial)
+            XCTAssertNil(lib.takeDue(at: now, early: early), "Time to go to another screen first")
+            XCTAssertEqual(lib.takeDue(at: now + 11, early: early), trial)
+            XCTAssertTrue(lib.reminders.isEmpty)
+        }
+        let abc = Playable(kind: .live, streamID: 7, title: "ABC", fileExtension: "ts")
+        let real = Reminder(Programme(title: "x", summary: nil, start: now, end: now + 60), on: abc)
+        XCTAssertEqual(real.gameID, real.id)
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

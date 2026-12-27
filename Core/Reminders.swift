@@ -31,6 +31,21 @@ struct Reminder: Codable, Identifiable, Hashable {
         end = game.end
     }
 
+    private static let trial = "test|"
+
+    /// For trying out how a game's reminder looks and works. Comes up after `wait` seconds, whatever `early` is set to.
+    init(testing game: Game?, at now: Date, early: Int, wait: Double = 10) {
+        // An ID of its own, so that a real reminder for the same game stays.
+        id = Self.trial + (game?.id ?? "")
+        let teams = game.map { $0.sides.count == 2 ? $0.sides.map(\.team.short).joined(separator: " at ") : $0.title }
+        title = "Test: \(teams ?? "your next game")"
+        start = now.addingTimeInterval(wait + Double(early) * 60)
+        end = start.addingTimeInterval(300)
+    }
+
+    /// The game to look for, for a reminder about one.
+    var gameID: String { id.hasPrefix(Self.trial) ? String(id.dropFirst(Self.trial.count)) : id }
+
     /// `early` in minutes. Missing the start, because the app was closed, still counts while the thing is on.
     func isDue(at now: Date, early: Int) -> Bool { now >= start.addingTimeInterval(Double(early) * -60) && now < end }
 

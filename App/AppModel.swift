@@ -671,6 +671,15 @@ final class AppModel {
 
     func toggle(_ reminder: Reminder) { change { $0.toggle(reminder) } }
 
+    /// Goes the same way as a real one, a few seconds from now.
+    func testReminder(_ game: Game?) {
+        let trial = Reminder(testing: game, at: Date(), early: preferences.remindEarly)
+        change {
+            $0.dropReminder(trial.id)
+            $0.toggle(trial)
+        }
+    }
+
     /// Asked every few seconds. Anything that came due while nobody could see it waits here until it is over.
     func checkReminders() {
         let now = Date()

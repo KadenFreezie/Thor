@@ -3,6 +3,8 @@ import SwiftUI
 /// Settings as a screen of its own: a large mark on the left, and short lists of what can be changed on the right.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
+    @State private var testing = false
     @Environment(\.menuOpen) private var menuOpen
     @Environment(\.moves) private var moves
     @State private var section = Demo.showsAbout ? Section.about : nil
@@ -327,6 +329,17 @@ struct SettingsView: View {
         ForEach([0, 5, 15], id: \.self) { minutes in
             PanelRow(title: minutes == 0 ? "When it starts" : "\(minutes) minutes before", icon: radio(minutes == model.preferences.remindEarly)) {
                 model.setPreferences { $0.remindEarly = minutes }
+            }
+        }
+        PanelHeading(text: "Try it").task { await sports.loadAhead() }
+        PanelRow(title: "Test a game reminder", note: testing ? "On its way. Go to any screen, or start a channel" : "Comes up in about 10 seconds, on whatever screen you're on",
+                 value: testing ? "Sent" : nil, icon: "bell.badge") {
+            // One that is on right now, if there is one, so that Watch can be tried as well.
+            model.testReminder(sports.ahead.first)
+            testing = true
+            Task {
+                try? await Task.sleep(for: .seconds(15))
+                testing = false
             }
         }
         PanelHeading(text: "Coming up")
