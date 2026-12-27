@@ -68,7 +68,23 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.tv-top-shelf
           NSExtensionPrincipalClass: ContentProvider
+  # Only for the Pictures job: presses the remote on the simulator.
+  Tour:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [UITests]
+    dependencies:
+      - target: Thor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.tour
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Thor:
     build:
       targets: { Thor: all }
+  Tour:
+    build:
+      targets: { Thor: [test], Tour: [test] }
+    test:
+      targets: [Tour]

@@ -21,8 +21,6 @@ enum Demo {
     }
     static var showsAbout: Bool { isOn && requested == "about" }
     static var showsMulti: Bool { isOn && requested == "multi" }
-    /// Every picture but "menu" shows the page with the sidebar folded.
-    static var foldsMenu: Bool { isOn && !["menu", "game", "detail", "arrange", "player", "options", "multi", "film", "remote", "profiles", "phone"].contains(requested) }
     static var preferences: Preferences {
         var p = Preferences()
         p.movies = ["movies", "series", "detail", "film"].contains(requested)

@@ -230,7 +230,10 @@ struct MainView: View {
         .animation(Theme.spring, value: model.drawer)
         .animation(Theme.menu, value: open)
         .onExitCommand(perform: back)
-        .onChange(of: side) { _, now in if now == .exit { leave() } }
+        .onChange(of: side) { old, now in
+            if (old == nil) != (now == nil) { testLog("Menu: \(now == nil ? "left" : "highlighted")") }
+            if now == .exit { leave() }
+        }
         .onAppear {
             side = .page(model.page)
             model.drawer = Demo.drawer
@@ -243,7 +246,6 @@ struct MainView: View {
             if Demo.showsDetail, let title = Demo.library.favourites.compactMap(Title.init).first { path.append(title) }
             if Demo.showsPlayer, let item = Demo.playerItem { model.play(item) }
             if Demo.showsMulti { model.playing = PlayRequest(queue: Array(Demo.library.favourites.filter(\.isLive)), index: 0, multi: true) }
-            if Demo.foldsMenu { Task { try? await Task.sleep(for: .seconds(4)); leave() } }
         }
         .onChange(of: model.page) { _, _ in path = NavigationPath() }
         .onChange(of: model.drawer) { _, now in

@@ -19,47 +19,52 @@ jobs:
           brew install xcodegen
           xcodegen generate
           pod install
-      - name: Build for the simulator
+      - name: Walk through the app
         run: |
-          mkdir -p build
           set -o pipefail
-          xcodebuild build -workspace Thor.xcworkspace -scheme Thor -configuration Debug \
-            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/sim ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO | tee build/sim.log | grep -E 'error:|BUILD'
-      - name: Take the pictures
-        run: |
-          set -euo pipefail
+          mkdir -p build /tmp/tour
           id=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           tvs = [d for r, l in json.load(sys.stdin)["devices"].items() if "tvOS" in r for d in l if "4K" in d["name"]]
           tvs.sort(key=lambda d: "1080p" in d["name"])
           print(tvs[0]["udid"])')
+          echo "TV=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" build/sim/Build/Products/Debug-appletvsimulator/Thor.app
-          mkdir shots
-          shoot() {
-            xcrun simctl launch --terminate-running-process "$id" com.kadenfreezie.odintv -demo YES -page "$1"
-            sleep "${3:-15}"
-            xcrun simctl io "$id" screenshot "shots/$2.png"
-          }
-          # The first start is a slow one.
-          shoot home warmup 30
-          shoot home home
-          shoot live guide
-          shoot sports sports
-          shoot leagues leagues-columns
-          shoot tiles leagues-tiles
-          shoot profiles profiles
-          shoot settings settings
-          rm shots/warmup.png
-          for f in shots/*.png; do sips -Z 1920 -s format jpeg -s formatOptions 88 "$f" --out "${f%.png}.jpg"; done
-      - name: Save them
+          xcodebuild test -workspace Thor.xcworkspace -scheme Tour -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO > build/tour.log 2>&1 && ok=yes || ok=no
+          grep -E 'error:|TOUR|Test Case|\*\* ' build/tour.log || tail -40 build/tour.log
+          echo "Passed: $ok"
+      - name: What went on
+        if: always()
         run: |
+          home=$(xcrun simctl get_app_container "$TV" com.kadenfreezie.odintv data)
+          sed 's/^/LOG /' "$home/Library/Caches/testlog.txt" || true
+          cat > /tmp/crash.py <<'PY'
+          import glob, json, os
+          for path in sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/Thor*.ips"))):
+              head, body = open(path).read().split("\n", 1)
+              c = json.loads(body); images = c["usedImages"]
+              print("CRASH", path.split("/")[-1], c.get("exception"), c.get("termination"), c.get("asi"))
+              for f in (c.get("lastExceptionBacktrace") or c["threads"][c.get("faultingThread", 0)]["frames"])[:45]:
+                  print("CRASH  ", images[f["imageIndex"]].get("name"), f.get("symbol", ""), f.get("sourceFile", ""), f.get("sourceLine", ""))
+          PY
+          python3 /tmp/crash.py
+          for f in /tmp/tour/*.png; do
+            sips -Z 640 -s format jpeg -s formatOptions 55 "$f" --out /tmp/small.jpg > /dev/null
+            echo "PIC $(basename "$f" .png) $(base64 -i /tmp/small.jpg | tr -d '\n')"
+          done
+      - name: Save the pictures
+        run: |
+          mkdir -p docs/tv
+          for f in /tmp/tour/*.png; do
+            name=$(basename "$f" .png)
+            [[ $name == x-* ]] || sips -Z 1920 -s format jpeg -s formatOptions 88 "$f" --out "docs/tv/$name.jpg"
+          done
           git config user.name "Kaden Freezie"
           git config user.email "kadenfreezie@gmail.com"
-          mkdir -p docs/tv && cp shots/*.jpg docs/tv/
           git add docs/tv
+          git diff --cached --quiet && exit 0
           git commit -m "Internal: new pictures of the app [skip ci]"
           git pull --rebase origin main
           git push origin HEAD:main
