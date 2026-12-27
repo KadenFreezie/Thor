@@ -34,4 +34,13 @@ struct LivePlace {
         oldest = min(start, edge)
         watched = max(watched, position)
     }
+
+    /// For a player that keeps track of all this by itself.
+    mutating func put(_ position: Double, oldest: Double, edge: Double, atLive: Bool) {
+        self.position = position
+        self.edge = max(edge, position)
+        self.oldest = min(oldest, position)
+        self.atLive = atLive
+        watched = max(watched, position)
+    }
 }

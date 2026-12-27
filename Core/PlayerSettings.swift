@@ -129,17 +129,22 @@ enum StreamFacts {
     /// VLC names codecs with four letters packed into a number, first letter lowest.
     static func codec(_ code: UInt32) -> String {
         let letters = (0..<4).map { UInt8(truncatingIfNeeded: code >> ($0 * 8)) }
-        let name = String(decoding: letters, as: UTF8.self).trimmingCharacters(in: .whitespaces.union(.controlCharacters)).lowercased()
+        return codec(named: String(decoding: letters, as: UTF8.self))
+    }
+
+    /// Players differ in what they call these.
+    static func codec(named text: String) -> String {
+        let name = text.trimmingCharacters(in: .whitespaces.union(.controlCharacters)).lowercased()
         switch name {
         case "h264", "avc1": return "H.264"
         case "hevc", "hvc1", "h265": return "HEVC"
-        case "mpgv", "mp2v": return "MPEG-2"
-        case "av01": return "AV1"
+        case "mpgv", "mp2v", "mpeg2video": return "MPEG-2"
+        case "av01", "av1": return "AV1"
         case "vp90", "vp9": return "VP9"
         case "mp4a", "aac": return "AAC"
-        case "a52", "ac-3": return "Dolby Digital"
+        case "a52", "ac-3", "ac3": return "Dolby Digital"
         case "eac3", "ec-3": return "Dolby Digital Plus"
-        case "mpga", "mp2a", "mp3": return "MPEG audio"
+        case "mpga", "mp2a", "mp3", "mp2": return "MPEG audio"
         case "dts": return "DTS"
         default: return name.uppercased()
         }

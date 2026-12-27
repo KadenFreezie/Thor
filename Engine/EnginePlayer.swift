@@ -1,0 +1,218 @@
+import AVFoundation
+import Combine
+import UIKit
+// Internal, so that Thor itself never has to know the engine or the libraries behind it.
+internal import AetherEngine
+
+/// Plays live channels with AetherEngine: Apple's own player for what it can take, the engine's decoders for the rest.
+///
+/// This lives in a framework of its own. VLC and AetherEngine each bring their own FFmpeg, and linked into the app
+/// side by side one would end up calling the other's.
+@MainActor
+public final class EnginePlayer {
+    @frozen public enum State: Equatable, Sendable {
+        case opening, playing, waiting, paused
+        /// It stopped, or never came. The text is for the log, not for the viewer.
+        case failed(String)
+    }
+
+    /// How to play a channel.
+    public struct Plan: Sendable {
+        /// Seconds that can be gone back in. Nil keeps nothing.
+        public var rewind: Double?
+        /// Collect more before starting, for a slow connection.
+        public var steady: Bool
+        /// The plan allows a single stream at a time.
+        public var alone: Bool
+        /// The TV may be switched to the channel's own frame rate and range.
+        public var matching: Bool
+        public var languages: [String]
+        /// Seconds. More is later.
+        public var soundDelay: Double
+
+        public init(rewind: Double?, steady: Bool, alone: Bool, matching: Bool, languages: [String], soundDelay: Double) {
+            self.rewind = rewind
+            self.steady = steady
+            self.alone = alone
+            self.matching = matching
+            self.languages = languages
+            self.soundDelay = soundDelay
+        }
+    }
+
+    public struct Sound: Equatable, Sendable {
+        public let id: Int
+        public let language: String?
+        public let codec: String
+        public let channels: Int
+        public let isAtmos: Bool
+    }
+
+    public struct Status: Sendable {
+        public var state = State.opening
+        public var hasPicture = false
+        /// All on the same clock, in seconds. It only means something compared with itself.
+        public var position = 0.0
+        public var edge = 0.0
+        public var oldest = 0.0
+        public var atEdge = true
+        public var canRewind = false
+        /// "HDR10", "HLG" or "Dolby Vision". Nil for an ordinary picture.
+        public var range: String?
+        public var width = 0
+        public var height = 0
+        public var codec: String?
+        public var interlaced = false
+        public var frames: Double?
+        public var sounds: [Sound] = []
+        public var sound: Int?
+        public var dropped: Int?
+        /// Megabits per second.
+        public var rate: Double?
+        /// Seconds of broadcast that are ready.
+        public var ahead: Double?
+        /// Apple's player is showing it, rather than the engine's own decoders.
+        public var native = false
+    }
+
+    private let core: Core
+
+    /// Nil if the engine can't be set up on this Apple TV.
+    public init?() {
+        guard let core = try? Core() else { return nil }
+        self.core = core
+    }
+
+    public static var version: String { AetherEngine.version }
+
+    public var view: UIView { core.view }
+
+    /// Also moves on from another channel, without the TV changing its mode in between.
+    public func open(_ url: URL, _ plan: Plan) { core.open(url, plan) }
+    /// Has to be called: until then the engine holds on to the connection.
+    public func stop() { core.stop() }
+    public func play() { core.engine.play() }
+    public func pause() { core.engine.pause() }
+    public func go(to seconds: Double) { core.go(to: seconds) }
+    public func goLive() { core.go(to: nil) }
+    public func choose(sound id: Int) { core.engine.selectAudioTrack(index: id) }
+    public func shift(sound seconds: Double) { core.engine.setAudioDelay(seconds) }
+    public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
+    public var status: Status { core.status }
+}
+
+@MainActor
+private final class Core {
+    let engine: AetherEngine
+    let view = AetherPlayerView(frame: .zero)
+    private var listening: Set<AnyCancellable> = []
+    private var loading: Task<Void, Never>?
+    private var going: Task<Void, Never>?
+    private var failure: String?
+
+    init() throws {
+        engine = try AetherEngine()
+        engine.logTag = "thor"
+        // Without Apple's player screen nobody else does this, and only the engine knows when the TV is done switching.
+        engine.nativeAudioSessionActivationEnabled = true
+        engine.bind(view: view)
+        // The engine gave up on the connection and asks for a new one.
+        engine.liveSourceReset
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in MainActor.assumeIsolated { self?.failure = "The channel's connection ended" } }
+            .store(in: &listening)
+    }
+
+    func open(_ url: URL, _ plan: EnginePlayer.Plan) {
+        loading?.cancel()
+        going?.cancel()
+        failure = nil
+        let options = LoadOptions(
+            httpHeaders: ["User-Agent": "Thor/1.0"],
+            matchContentEnabled: plan.matching,
+            isLive: true,
+            dvrWindowSeconds: plan.rewind,
+            liveJoinProfile: plan.steady ? .standard : .fastZap,
+            maxConcurrentSourceRequests: plan.alone ? 1 : nil,
+            preferredAudioLanguages: plan.languages,
+            audioDelaySeconds: plan.soundDelay
+        )
+        loading = Task { [weak self, engine] in
+            do {
+                _ = try await engine.load(url: url, options: options)
+            } catch is CancellationError {
+                // Another channel took over, which is no failure.
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.failure = error.localizedDescription
+            }
+        }
+    }
+
+    func stop() {
+        loading?.cancel()
+        going?.cancel()
+        engine.stop()
+        failure = nil
+    }
+
+    /// Nil is live.
+    func go(to seconds: Double?) {
+        going?.cancel()
+        going = Task { [engine] in
+            if let seconds { await engine.seek(to: seconds) } else { await engine.seekToLiveEdge() }
+            guard !Task.isCancelled else { return }
+            engine.play()
+        }
+    }
+
+    private var state: EnginePlayer.State {
+        if let failure { return .failed(failure) }
+        switch engine.playbackPhase {
+        case .error(let message): return .failed(message)
+        // A broadcast doesn't end. If it does, the connection did.
+        case .ended: return .failed("The channel's stream ended")
+        case .idle, .loading: return .opening
+        case .paused: return .paused
+        case .seeking, .rebuffering, .stalled: return .waiting
+        case .playing: return hasPicture ? .playing : .opening
+        }
+    }
+
+    /// Radio never has a picture.
+    private var hasPicture: Bool { engine.hasFirstFrameReadyForDisplay || engine.videoRoute == .audio }
+
+    var status: EnginePlayer.Status {
+        var now = EnginePlayer.Status()
+        now.state = state
+        now.hasPicture = hasPicture
+        let clock = engine.clock
+        now.position = clock.currentTime
+        now.atEdge = clock.isAtLiveEdge
+        now.edge = clock.isAtLiveEdge ? clock.currentTime : max(clock.currentTime, clock.liveEdgeTime)
+        now.oldest = min(clock.seekableLiveRange?.lowerBound ?? clock.currentTime, clock.currentTime)
+        now.canRewind = clock.seekableLiveRange != nil
+        switch engine.videoFormat {
+        case .sdr: now.range = nil
+        case .hdr10: now.range = "HDR10"
+        case .hdr10Plus: now.range = "HDR10+"
+        case .dolbyVision: now.range = "Dolby Vision"
+        case .hlg: now.range = "HLG"
+        }
+        now.width = Int(engine.sourceVideoWidth)
+        now.height = Int(engine.sourceVideoHeight)
+        now.codec = engine.sourceVideoCodecName
+        now.interlaced = engine.sourceVideoScan.isInterlaced
+        now.sounds = engine.audioTracks.map {
+            EnginePlayer.Sound(id: $0.id, language: $0.language, codec: $0.codec, channels: $0.channels, isAtmos: $0.isAtmos)
+        }
+        now.sound = engine.activeAudioTrackIndex
+        now.native = engine.videoRoute == .loopback || engine.videoRoute == .remoteBypass
+        let facts = engine.diagnostics.liveTelemetry
+        now.frames = facts?.observedFps ?? engine.sourceVideoFrameRate
+        now.dropped = facts?.droppedFrameCount
+        now.rate = facts?.averageBitrateMbps ?? facts?.instantBitrateMbps
+        now.ahead = facts?.forwardBufferSeconds
+        return now
+    }
+}

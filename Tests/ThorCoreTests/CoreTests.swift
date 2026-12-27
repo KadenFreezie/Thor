@@ -1204,6 +1204,32 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(place.position, 4.5, accuracy: 0.001)
     }
 
+    func testPlaceFromAPlayer() {
+        var place = LivePlace()
+        place.put(100, oldest: 40, edge: 100, atLive: true)
+        XCTAssertEqual([place.position, place.oldest, place.edge, place.watched], [100, 40, 100, 100])
+        // Gone back: live moves on, and what was watched stays watched.
+        place.put(60, oldest: 41, edge: 130, atLive: false)
+        XCTAssertEqual([place.position, place.oldest, place.edge, place.watched], [60, 41, 130, 100])
+        XCTAssertFalse(place.atLive)
+        // The viewer is never outside of what there is.
+        place.put(30, oldest: 41, edge: 20, atLive: false)
+        XCTAssertEqual([place.oldest, place.edge], [30, 30])
+    }
+
+    func testEngine() throws {
+        XCTAssertEqual(Preferences().engine, .automatic)
+        XCTAssertFalse(PlayEngine.automatic.usesAether)
+        var chosen = Preferences()
+        chosen.engine = .aether
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .aether)
+        // Settings from before there was a choice, and from a version with more to choose from.
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .automatic)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"other"}"#.utf8)).engine, .automatic)
+        XCTAssertEqual(["h264", "hevc", "mpeg2video", "ac3", "eac3", "mp2"].map(StreamFacts.codec(named:)),
+                       ["H.264", "HEVC", "MPEG-2", "Dolby Digital", "Dolby Digital Plus", "MPEG audio"])
+    }
+
     func testNewVersion() {
         XCTAssertTrue(NewVersion.isNewer("3.3.10", than: "3.3.9"))
         XCTAssertFalse(NewVersion.isNewer("3.3.9", than: "3.3.9"))

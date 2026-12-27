@@ -2,6 +2,10 @@ name: Thor
 options:
   deploymentTarget:
     tvOS: '26.0'
+packages:
+  AetherEngine:
+    url: https://github.com/superuser404notfound/AetherEngine
+    exactVersion: 7.87.0 # It changes every few days. Move up on purpose, in a release of its own.
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -20,6 +24,7 @@ targets:
       - Resources
     dependencies:
       - target: HomeRow
+      - target: ThorEngine
       # Named here because nothing else makes the linker keep it, and matching the frame rate crashes without it.
       - sdk: AVKit.framework
     settings:
@@ -46,6 +51,26 @@ targets:
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  # AetherEngine sits in a framework of its own, so that it finds its own FFmpeg and not the one inside VLC.
+  ThorEngine:
+    type: framework
+    platform: tvOS
+    sources: [Engine]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.engine
+        TARGETED_DEVICE_FAMILY: '3'
+        # Lets the app use this framework without knowing the libraries behind it.
+        BUILD_LIBRARY_FOR_DISTRIBUTION: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: AetherEngine
+      - sdk: AVKit.framework
+    info:
+      path: build/ThorEngine-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
   HomeRow:
     type: tv-app-extension
     platform: tvOS
