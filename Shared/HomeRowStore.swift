@@ -114,12 +114,35 @@ enum HomeRowStore {
         return nil
     }()
 
-    static func groups(inProfile data: Data) -> [String] {
+    static func groups(inProfile data: Data) -> [String] { (rights(inProfile: data)?["com.apple.security.application-groups"] as? [String] ?? []).sorted() }
+
+    private static func rights(inProfile data: Data) -> [String: Any]? {
         guard let from = data.range(of: Data("<?xml".utf8)), let to = data.range(of: Data("</plist>".utf8), in: from.lowerBound..<data.endIndex),
               let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: from.lowerBound..<to.upperBound), options: [], format: nil),
-              let rights = (plist as? [String: Any])?["Entitlements"] as? [String: Any] else { return [] }
-        return (rights["com.apple.security.application-groups"] as? [String] ?? []).sorted()
+              let rights = (plist as? [String: Any])?["Entitlements"] as? [String: Any] else { return nil }
+        return rights
     }
+
+    /// What stands in the way of the extension, as far as the installed app can tell. Nil when nothing does.
+    static func obstacle() -> String? {
+        guard let place = Bundle.main.builtInPlugInsURL?.appendingPathComponent("HomeRow.appex", isDirectory: true),
+              let id = Bundle(url: place)?.bundleIdentifier else {
+            return "The extension isn't in this app. Turn off \"Remove extensions (Plug-ins)\" in atvloadly and install Thor again."
+        }
+        guard let data = try? Data(contentsOf: place.appendingPathComponent("embedded.mobileprovision")) else {
+            return "The extension wasn't signed with a certificate of its own, so the Apple TV won't start it."
+        }
+        guard let allowed = appID(inProfile: data), !covers(allowed, id) else { return nil }
+        return "The certificate is for \(allowed) and doesn't cover \(id), so the Apple TV won't start it."
+    }
+
+    /// "com.example.app" or "com.example.*", without the team in front.
+    private static func appID(inProfile data: Data) -> String? {
+        guard let whole = rights(inProfile: data)?["application-identifier"] as? String, let dot = whole.firstIndex(of: ".") else { return nil }
+        return String(whole[whole.index(after: dot)...])
+    }
+
+    private static func covers(_ allowed: String, _ id: String) -> Bool { allowed.hasSuffix("*") ? id.hasPrefix(allowed.dropLast()) : allowed == id }
 
     private static func clean(_ folder: URL, keeping row: HomeRow) {
         let used = Set(row.sections.flatMap { $0.items.compactMap(\.file) })

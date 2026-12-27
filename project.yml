@@ -63,6 +63,8 @@ targets:
         CFBundleDisplayName: Thor
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # XcodeGen leaves this out for Apple TV extensions, and tvOS passes over one without it.
+        CFBundlePackageType: XPC!
         NSExtension:
           NSExtensionPointIdentifier: com.apple.tv-top-shelf
           NSExtensionPrincipalClass: ContentProvider
