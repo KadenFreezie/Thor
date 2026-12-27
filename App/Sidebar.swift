@@ -78,12 +78,6 @@ struct Sidebar: View {
             .mask(alignment: .leading) { Rectangle().frame(width: 480).offset(x: -30) }
             .padding(.horizontal, -Self.margin)
             .padding(.vertical, -24)
-            Credit(text: "Made by Kaden")
-                .fixedSize()
-                .modifier(Shown(when: !compact))
-                .padding(.leading, 18)
-                .padding(.vertical, 12)
-                .frame(width: inner, alignment: .leading)
         }
         .padding(Self.margin)
         .padding(.top, 24)
@@ -213,13 +207,4 @@ private struct SideStyle: ButtonStyle {
 
 struct UnseenStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
-/// Who made this.
-struct Credit: View {
-    var text = "Built by Kaden Ward"
-
-    var body: some View {
-        Text(text).font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.faint).lineLimit(1)
-    }
 }
