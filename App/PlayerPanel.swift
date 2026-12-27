@@ -109,7 +109,7 @@ struct PlayerPanel: View {
         PanelHeading(text: "Picture")
         row("first", "Shape", value: settings.shape.name) { app.setPlayer { $0.shape = $0.shape.next } }
         row("look", "Look", value: settings.look.name) { app.setPlayer { $0.look = $0.look.next } }
-        row("smoothing", "Smooth old broadcasts", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }
+        row("smoothing", "Smooth motion", note: "For channels sent in 1080i", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }
     }
 
     @ViewBuilder private var sound: some View {

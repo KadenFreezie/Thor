@@ -105,7 +105,17 @@ final class PlayerModel {
     @ObservationIgnored private var choseText = false
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var dressed = false
-    @ObservationIgnored private var smoothingChanged = false
+    /// How VLC was last told to put 1080i together.
+    @ObservationIgnored private var motion: String?
+    /// This Apple TV can't keep up with the finest way of doing that, so it gets the next best until Thor is closed.
+    private static var plainMotion = false
+    @ObservationIgnored private var paceAt: (at: Date, shown: Int32, lost: Int32)?
+    @ObservationIgnored private var slips = 0
+    /// Extra seconds collected before the picture goes on, for a channel that keeps stopping.
+    @ObservationIgnored private var cushion = 0.0
+    @ObservationIgnored private var stalls: [Date] = []
+    @ObservationIgnored private var stops = 0
+    @ObservationIgnored private var nudged = Date.distantPast
     /// The TV's own picture mode, and what was asked of it.
     @ObservationIgnored private var screen: AVDisplayManager?
     @ObservationIgnored private var screenRate: Float?
@@ -306,8 +316,11 @@ final class PlayerModel {
     func goLive() {
         guard let recorder else { return }
         // Enough to start with, and no more.
-        play(from: recorder.buffer.status.end - Double(app.preferences.buffer.milliseconds) / 1000 - 1, live: true)
+        play(from: recorder.buffer.status.end - Double(lead) / 1000 - 1, live: true)
     }
+
+    /// Milliseconds to collect before a live picture starts.
+    private var lead: Int { app.preferences.buffer.milliseconds + Int(cushion * 1000) }
 
     private func dropAim() {
         aiming?.cancel()
@@ -333,7 +346,7 @@ final class PlayerModel {
         vlc.stop()
         endCast()
         // What was kept is already here, so little has to be collected before it starts.
-        run(next.url, at: nil, cache: live ? app.preferences.buffer.milliseconds : 600)
+        run(next.url, at: nil, cache: live ? lead : 600)
     }
 
     private func endRecording() {
@@ -469,6 +482,10 @@ final class PlayerModel {
         lastCount = nil
         rateKnown = false
         count = nil
+        paceAt = nil
+        cushion = 0
+        stalls = []
+        stops = 0
         if item.isLive { app.watched(item) }
         if let found = handed ?? (item.isLive ? app.collect(item) : nil) { goOn(with: found) } else { open(at: start) }
     }
@@ -605,7 +622,9 @@ final class PlayerModel {
             media.addOption(":sub-language=\(codes)")
         }
         vlc.media = media
+        setMotion()
         vlc.play()
+        paceAt = nil
         dressed = false
         captioned = false
     }
@@ -664,7 +683,8 @@ final class PlayerModel {
         case .opening, .stalled:
             let still = Date().timeIntervalSince(lastMove)
             if still > 1.5 { note(\.buffering, true); steadySince = nil }
-            if still > 12 { endCast(); reconnect() }
+            nudge(still)
+            if still > patience { endCast(); reconnect(hung: true) }
         }
     }
 
@@ -783,11 +803,7 @@ final class PlayerModel {
             filter.gamma.value = NSNumber(value: v.gamma)
             filter.isEnabled = s.look != .standard
         }
-        switch s.smoothing {
-        case .automatic: if smoothingChanged { vlc.setDeinterlace(.auto, withFilter: "blend") } // Automatic is where VLC starts.
-        case .on: vlc.setDeinterlaceFilter("blend"); smoothingChanged = true
-        case .off: vlc.setDeinterlaceFilter(nil); smoothingChanged = true
-        }
+        setMotion()
 
         if let bands = s.tone.bands {
             let equalizer = VLCAudioEqualizer()
@@ -803,6 +819,36 @@ final class PlayerModel {
         // Not in VLCKit's public header; VLC's own iPhone app sets it the same way.
         let size = Selector(("setTextRendererFontSize:"))
         if vlc.responds(to: size) { vlc.perform(size, with: NSNumber(value: s.textSize.lines)) }
+    }
+
+    /// Left alone, VLC makes one picture out of the two halves that 1080i sends, which halves the movement: 30 pictures a second
+    /// where the broadcast has 60. Fast sports show it most. Both filters here make a whole picture of every half. The first one
+    /// looks at the pictures around it and stays sharp, the second is far less work.
+    private func setMotion() {
+        let filter = Self.plainMotion || ProcessInfo.processInfo.activeProcessorCount < 5 ? "linear" : "yadif2x"
+        let smoothing = app.preferences.player.smoothing, wanted = "\(smoothing.rawValue) \(filter)"
+        // Telling it again would start the filter anew.
+        guard motion != wanted else { return }
+        motion = wanted
+        switch smoothing {
+        case .automatic: vlc.setDeinterlace(.auto, withFilter: filter)
+        case .on: vlc.setDeinterlace(.on, withFilter: filter)
+        case .off: vlc.setDeinterlaceFilter(nil)
+        }
+    }
+
+    /// Steps down to the lighter filter when pictures are being left out, three times five seconds in a row.
+    private func keepPace() {
+        guard !Self.plainMotion, app.preferences.player.smoothing != .off, let stats = vlc.media?.statistics else { return }
+        let now = Date()
+        guard let before = paceAt, !buffering else { paceAt = (now, stats.displayedPictures, stats.lostPictures); slips = 0; return }
+        guard now.timeIntervalSince(before.at) >= 5 else { return }
+        let shown = Double(stats.displayedPictures - before.shown), lost = Double(stats.lostPictures - before.lost)
+        paceAt = (now, stats.displayedPictures, stats.lostPictures)
+        slips = shown >= 0 && lost > max(10, (shown + lost) * 0.06) ? slips + 1 : 0
+        guard slips >= 3 else { return }
+        Self.plainMotion = true
+        setMotion()
     }
 
     private static func with(_ text: String?, _ use: (UnsafeMutablePointer<CChar>?) -> Void) {
@@ -836,6 +882,8 @@ final class PlayerModel {
             if let rate = StreamFacts.rate(bytes: Int(stats.readBytes &- last.bytes), over: gone) { found.append(("Speed", rate)) }
         }
         if let screenRate { found.append(("Screen", "\(String(format: "%g", Double(screenRate))) Hz")) }
+        if let recorder, local != nil, place.atLive { found.append(("Buffer", String(format: "%.1f s", max(0, recorder.buffer.status.end - place.position)))) }
+        if item.isLive { found.append(("Stalls", "\(stops)")) }
         found.append(("Dropped", "\(stats.lostPictures) frames"))
         facts = found
         lastCount = (now, stats.readBytes, stats.displayedPictures)
@@ -854,7 +902,7 @@ final class PlayerModel {
         guard !paused, retry == nil else { return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
-            if Date().timeIntervalSince(openedAt) > 12 { reconnect() }
+            if Date().timeIntervalSince(openedAt) > patience { reconnect(hung: true) }
             return
         }
         if let cast { tick(cast); return }
@@ -892,26 +940,64 @@ final class PlayerModel {
             }
             if item.isLive, let steadySince, Date().timeIntervalSince(steadySince) > 3 { app.saw(item, lines: Int(vlc.videoSize.height)) }
             matchScreen()
+            keepPace()
             readFacts()
             if vlc.rate != speed { vlc.rate = speed }
         } else {
             let still = Date().timeIntervalSince(lastMove)
-            if still > 1.5 { note(\.buffering, true); steadySince = nil }
-            if still > (item.isLive ? 12 : 30) { reconnect() }
+            if still > 1.5 {
+                let playing = steadySince.map { lastMove.timeIntervalSince($0) > 3 } ?? false
+                note(\.buffering, true)
+                steadySince = nil
+                if playing, stalled() { return }
+            }
+            nudge(still)
+            if still > (item.isLive ? patience : 30) { reconnect(hung: true) }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
     }
 
-    private func reconnect() {
+    /// Seconds without a picture before something is done about it. A channel that never came up is given less when a copy is waiting.
+    private var patience: Double { !hasPicture && hasSpare ? 8 : 12 + cushion }
+
+    private var hasSpare: Bool {
+        guard item.isLive else { return false }
+        return (backups ? queue : app.versions(of: item)).contains { $0.id != item.id && !tried.contains($0.id) }
+    }
+
+    /// The provider stopped sending without hanging up. Calling again takes a second, waiting for it to notice can take fifteen.
+    private func nudge(_ still: Double) {
+        guard still > 3, let recorder, local != nil, recorder.silence > 4, Date().timeIntervalSince(nudged) > 8 else { return }
+        nudged = Date()
+        recorder.refresh()
+    }
+
+    /// The picture ran out of broadcast while watching along. Once can happen. From the second time in three minutes on, more is
+    /// collected before it goes on: one longer wait in place of many short ones. Returns whether the picture was started over.
+    private func stalled() -> Bool {
+        guard item.isLive, hasPicture else { return false }
+        stops += 1
+        let now = Date()
+        stalls = stalls.filter { now.timeIntervalSince($0) < 180 } + [now]
+        guard recorder != nil, local != nil, place.atLive, stalls.count > 1, cushion < 8 else { return false }
+        cushion += cushion == 0 ? 2 : 3
+        play(from: position, live: true)
+        return true
+    }
+
+    private func reconnect(hung: Bool = false) {
         attempt += 1
         buffering = true
         // There is more to play, so only the player has to start again.
         if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: place.atLive); return }
-        if backups, attempt > 2 {
+        // One that never answers won't the third time either. One that refuses may only be waiting for the last channel to end,
+        // where a plan allows a single stream.
+        let chances = hung && !hasPicture ? 1 : 2
+        if backups, attempt > chances {
             tried.insert(item.id)
             if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }
         }
-        if !backups, item.isLive, attempt > 2 {
+        if !backups, item.isLive, attempt > chances {
             // This copy is down. The next one may not be.
             tried.insert(item.id)
             if let next = app.versions(of: item).first(where: { !tried.contains($0.id) }) { swap(to: next); return }
