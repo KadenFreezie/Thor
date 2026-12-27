@@ -115,6 +115,7 @@ class Records(unittest.TestCase):
         self.assertEqual(ts.record_text("football/college-football", college["1"]), "2-0")
         ice = self.tally("hockey/nhl", ended("1", 2, 1, status="AOT"), ended("2", 1, 2, status="AP"), ended("3", 1, 4))
         self.assertEqual([ts.record_text("hockey/nhl", ice[n]) for n in "12"], ["1-1-1", "2-0-1"])
+        self.assertEqual(self.tally("basketball/nba", ended("1", 90, 90)), {})
         ball = self.tally("soccer/eng.2", ended("1", 1, 1), ended("2", 2, 0))
         self.assertEqual(ts.record_text("soccer/eng.2", ball["1"]), "1-1-0")
 
@@ -155,7 +156,6 @@ class Fake:
     def teams(self, path): return self.answer([{"idTeam": "134926", "strTeam": "Houston Texans", "strTeamShort": "HOU", "strColour1": "#03202F"}] if path == "football/nfl" else [])
     def season_name(self, path): return self.answer("2026" if path == "football/nfl" else None)
     def season(self, path, name): return self.answer([ended("50", 7, 3, "2026-09-10T20:00:00")] if name == "2026" else [])
-    def league_day(self, path, day): return self.answer([])
     def table(self, path): return self.answer([{"idTeam": "9", "strTeam": "Arsenal", "intRank": "1", "intGoalDifference": "4", "intPoints": "12"}] if path == "soccer/eng.1" else [])
 
 
@@ -248,6 +248,15 @@ class Keeping(unittest.TestCase):
             again = ts.Store(self.source, self.folder.name, lambda: self.now)
             self.assertEqual(again.asked, {})
             self.assertTrue(again.days)
+
+    def test_teams_made_anew(self):
+        self.store.refresh()
+        self.store.save()
+        kept = Path(self.folder.name) / "kept.json"
+        kept.write_text(json.dumps({**json.loads(kept.read_text()), "teams_by": 0}))
+        again = ts.Store(self.source, self.folder.name, lambda: self.now)
+        self.assertFalse([k for k in again.asked if k.startswith("teams ") or k == "live"])
+        self.assertIn("season football/nfl", again.asked)
 
     def test_one_odd_answer(self):
         self.source.tv = lambda day, sport: ["not a record"]

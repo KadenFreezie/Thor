@@ -282,6 +282,10 @@ def split_name(path, name):
     return tuple(name.rsplit(" ", 1))
 
 
+# Count this up with every change to what follows, or the teams stay as they were for a week.
+TEAMS_BY = 2
+
+
 def team_record(path, number, name, more=None):
     more = more or {}
     name = re.sub(r"\b([A-Z]) and ([A-Z])\b", r"\1&\2", name)
@@ -463,9 +467,9 @@ def table_rows(rows, path, teams):
 # Leagues where everyone plays everyone. In a cup or a season in two halves, a plain count would be wrong.
 ROUND_ROBIN = {"soccer/" + slug for slug in ("usa.1", "usa.nwsl", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "eng.2", "eng.3", "eng.4", "ger.2", "ned.1", "por.1", "tur.1", "ksa.1", "bra.1", "jpn.1", "aus.1")}
 TALLIED = [path for path, (_, _, sport) in LEAGUES.items() if path in ROUND_ROBIN or sport in ("American Football", "Basketball", "Ice Hockey", "Baseball", "Lacrosse")
-           and path not in ("basketball/fiba", "baseball/world-baseball-classic", "baseball/caribbean-series")]
-# More games than one answer holds, so these are read day by day, once.
-BY_DAY = ("basketball/mens-college-basketball", "basketball/womens-college-basketball")
+           and path not in ("basketball/fiba", "baseball/world-baseball-classic", "baseball/caribbean-series",
+                            # Too many games are missing or wrong there. On 27 December 2026 it had Tennessee at 9-4 instead of 10-3.
+                            "basketball/mens-college-basketball", "basketball/womens-college-basketball")]
 QUALIFIER, PRESEASON, KNOCKOUT = 400, 500, {125, 150, 160, 170, 180, 200}
 
 DIVISIONS = {path: {nick.strip().lower(): name for name, nicks in groups.items() for nick in nicks.split(",")} for path, groups in {
@@ -505,6 +509,8 @@ def tally(path, results):
         # A college's record counts every game of the season. A professional table ends with the regular one.
         if stage in (QUALIFIER, PRESEASON) or stage in KNOCKOUT and "college" not in path:
             continue
+        if hs == as_ and sport in ("Basketball", "Baseball"):
+            continue  # There is no such thing.
         for me, mine, theirs in ((home, hs, as_), (away, as_, hs)):
             t = teams.setdefault(me, {"w": 0, "l": 0, "t": 0, "otl": 0, "for": 0, "against": 0, "run": ["", 0]})
             t["for"] += mine
@@ -675,9 +681,6 @@ class Source:
     def season(self, path, name):
         return self.v1("eventsseason", id=LEAGUES[path][0], s=name)
 
-    def league_day(self, path, day):
-        return self.v1("eventsday", d=day.isoformat(), l=LEAGUES[path][0])
-
 
 # --- Keeping the answers ------------------------------------------------------------------------------------------
 
@@ -709,11 +712,13 @@ class Store:
             # An older version kept them by day alone, and cut off.
             self.listings = {k: v for k, v in saved["listings"].items() if " " in k}
             self.teams, self.tables = saved["teams"], saved["tables"]
-            self.results, self.names, self.past = saved.get("results", {}), saved.get("names", {}), saved.get("past", {})
+            self.results, self.names, self.past = ({k: v for k, v in saved.get(part, {}).items() if k in TALLIED} for part in ("results", "names", "past"))
             self.asked, self.days_at = saved["asked"], saved["days_at"]
             if not self.source.free and saved.get("free", True):
                 # The free key gave a few of everything. With the paid one all of it is worth asking for again, right away.
                 self.asked = {}
+            if saved.get("teams_by") != TEAMS_BY:
+                self.asked = {k: v for k, v in self.asked.items() if not k.startswith("teams ")}
             # Live scores aren't kept, so after a restart they come first. Until then every Thor would say they are down.
             self.asked.pop("live", None)
         except (OSError, ValueError, KeyError, AttributeError):
@@ -722,7 +727,7 @@ class Store:
     def save(self):
         with self.lock:
             kept = json.dumps({"days": {"|".join(k): v for k, v in self.days.items()}, "listings": self.listings, "teams": self.teams, "tables": self.tables,
-                               "asked": self.asked, "days_at": self.days_at, "free": self.source.free,
+                               "asked": self.asked, "days_at": self.days_at, "free": self.source.free, "teams_by": TEAMS_BY,
                                "results": self.results, "names": self.names, "past": self.past})
         new = self.folder / "kept.new"
         new.write_text(kept)
@@ -799,19 +804,9 @@ class Store:
         for path in [] if self.source.free else TALLIED:
             if stop() or self.due("live", live):
                 return count
-            if path not in BY_DAY and self.due(f"season {path}", 12 * 3600):
+            if self.due(f"season {path}", 12 * 3600):
                 count += 1
                 self.attempt(f"season {path}", lambda: self.ask_season(path))
-        for path in [] if self.source.free else BY_DAY:
-            day = date(today.year if today.month > 8 else today.year - 1, 11, 1)
-            self.begin(path, day)
-            while day < today - timedelta(days=1):
-                if stop() or self.due("live", live):
-                    return count
-                if self.due(f"past {path} {day}", 400 * 86400):
-                    count += 1
-                    self.attempt(f"past {path} {day}", lambda: self.ask_past(path, day))
-                day += timedelta(days=1)
         self.forget(today)
         return count
 
@@ -880,15 +875,6 @@ class Store:
         with self.lock:
             self.results[path], self.names[path], self.past[path] = {}, {}, not begun
         self.note(path, rows)
-
-    def begin(self, path, first):
-        """Lets go of the season before."""
-        after = datetime(first.year, first.month, first.day, tzinfo=timezone.utc).timestamp()
-        with self.lock:
-            self.results[path] = {k: v for k, v in self.results.get(path, {}).items() if v[0] >= after}
-
-    def ask_past(self, path, day):
-        self.note(path, self.source.league_day(path, day))
 
     def standings(self):
         """Everyone's record and the tables, with the games that ended since the season was last asked for."""
