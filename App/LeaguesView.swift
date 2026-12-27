@@ -13,8 +13,6 @@ struct LeaguesView: View {
     }
 }
 
-private typealias SportGroup = (sport: String, leagues: [League])
-
 private func symbol(_ sport: String) -> String {
     switch sport {
     case "Football": return "football.fill"
