@@ -165,7 +165,7 @@ struct ReminderAlert: ViewModifier {
             // The alert has to be gone before the player can open.
             try? await Task.sleep(for: .seconds(0.6))
             if let channel = due.channel { model.play(channel); return }
-            await sports.load(day: due.start)
+            await sports.load(day: due.start, also: due.gameID.components(separatedBy: "|").first.flatMap(League.at))
             await model.open(sports.game(due.gameID).flatMap { $0.state == .final ? nil : $0 })
         }
     }

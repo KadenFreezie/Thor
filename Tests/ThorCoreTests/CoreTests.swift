@@ -247,6 +247,39 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(SportsChoices.self, from: JSONEncoder().encode(c)), c)
         c.toggle(t)
         XCTAssertFalse(c.follows(t))
+
+        // The usual leagues are on, the rest wait.
+        let nfl = try XCTUnwrap(League.at("football/nfl")), atp = try XCTUnwrap(League.at("tennis/atp"))
+        XCTAssertEqual(c.shown, League.usual)
+        XCTAssertFalse(c.shows(atp))
+        c.show(true, [atp]); c.show(false, [nfl])
+        XCTAssertTrue(c.shows(atp)); XCTAssertFalse(c.shows(nfl))
+        XCTAssertEqual(try JSONDecoder().decode(SportsChoices.self, from: JSONEncoder().encode(c)), c)
+        c.show(false, League.all)
+        XCTAssertTrue(c.shown.isEmpty)
+        c.show(true, League.all)
+        XCTAssertEqual(c.shown.count, League.all.count)
+        c.showUsual()
+        XCTAssertEqual(c.shown, League.usual)
+        // Saved by a version that knew no such switches.
+        let old: SportsChoices = try decode(#"{"teams":[{"league":"football/nfl","teamID":"4","name":"Cincinnati Bengals","short":"Bengals","others":[]}],"leagues":["hockey/nhl"],"hideScores":true}"#)
+        XCTAssertTrue(old.follows(t)); XCTAssertTrue(old.hideScores)
+        XCTAssertEqual(old.shown, League.usual)
+    }
+
+    func testOtherSports() throws {
+        // A tournament without a list of matches where the others have one.
+        let tennis = Data(#"{"events":[{"id":"1","name":"US Open","date":"2026-08-24T04:00Z","endDate":"2026-09-14T03:59Z","groupings":[{"competitions":[]}],"status":{"period":1,"type":{"state":"in","shortDetail":"In Progress"}}}]}"#.utf8)
+        let open = try XCTUnwrap(Scoreboard.parse(tennis, league: XCTUnwrap(League.at("tennis/atp"))).games.first)
+        XCTAssertEqual(open.title, "US Open")
+        XCTAssertEqual(open.state, .live)
+        XCTAssertTrue(open.sides.isEmpty)
+
+        let cricket = Data(##"{"events":[{"id":"9","name":"Bengaluru v Gujarat","date":"2026-05-31T14:00Z","competitions":[{"date":"2026-05-31T14:00Z","status":{"type":{"state":"post","detail":"Final"}},"competitors":[{"homeAway":"home","score":"161/5 (18/20 ov, target 156)","winner":"true","team":{"id":"335970","displayName":"Royal Challengers Bengaluru","shortDisplayName":"RCB","color":"#f10920"}},{"homeAway":"away","score":"155/8","winner":"false","team":{"id":"1298769","displayName":"Gujarat Titans","shortDisplayName":"GT"}}]}]}]}"##.utf8)
+        let final = try XCTUnwrap(Scoreboard.parse(cricket, league: XCTUnwrap(League.at("cricket/8048"))).games.first)
+        XCTAssertEqual(final.sides.map(\.score), ["155/8", "161/5"])
+        XCTAssertEqual(final.sides.map(\.winner), [false, true])
+        XCTAssertEqual(final.home?.team.color, "f10920")
     }
 
     func testLibrary() {
@@ -531,6 +564,11 @@ final class CoreTests: XCTestCase {
     }
 
     func testCollegeWomen() throws {
+        XCTAssertGreaterThan(League.all.count, 90)
+        XCTAssertEqual(League.bySport.map(\.leagues.count).reduce(0, +), League.all.count)
+        XCTAssertEqual(League.bySport.first?.sport, "Football")
+        // Above 500 the feed quietly hands out 25.
+        XCTAssertTrue(League.all.allSatisfy { $0.query.components(separatedBy: "limit=").last.flatMap { Int($0) }.map { $0 <= 500 } ?? $0.query.isEmpty })
         XCTAssertEqual(Set(League.all.map(\.path)).count, League.all.count)
         XCTAssertEqual(Set(League.all.map(\.name)).count, League.all.count)
         let court = try XCTUnwrap(League.at("basketball/womens-college-basketball")), field = try XCTUnwrap(League.at("baseball/college-softball"))
