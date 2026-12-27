@@ -54,7 +54,10 @@ final class TestLog: @unchecked Sendable {
         return out
     }
 
-    /// The page a phone gets, with a button that copies it all.
+    /// Where a problem can be reported.
+    static let report = "https://github.com/KadenFreezie/Thor/issues/new?template=problem.yml"
+
+    /// The page a phone gets, with a button that copies it all and a way to report a problem with it.
     static func page(_ lines: [String]) -> String {
         let text = lines.joined(separator: "\n").replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
@@ -62,18 +65,19 @@ final class TestLog: @unchecked Sendable {
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Thor test log</title><style>
         body{margin:0;padding:20px;background:#060606;color:#fff;font:17px -apple-system,system-ui,sans-serif}
-        button{width:100%;padding:18px;border:0;border-radius:28px;background:#fff;color:#000;font:600 19px -apple-system,system-ui,sans-serif}
+        button,a{box-sizing:border-box;display:block;width:100%;text-align:center;text-decoration:none;margin:0 0 12px;padding:18px;border:0;border-radius:28px;background:#fff;color:#000;font:600 19px -apple-system,system-ui,sans-serif}
         textarea{box-sizing:border-box;width:100%;height:70vh;margin-top:16px;padding:14px;border:1px solid #333;border-radius:18px;background:#141414;color:#ddd;font:12px ui-monospace,monospace}
         p{color:#aaa;line-height:1.4}</style></head><body>
         <button id="copy">Copy the log</button>
-        <p>Addresses, links and logins are left out.</p>
+        <a href="\(report)" target="_blank" rel="noopener">Report a problem</a>
+        <p>Copy the log, open the report and paste it there. Reports are public. Addresses, links and logins are left out of the log; channel names are not.</p>
         <textarea id="log" readonly>\n\(text)</textarea>
         <script>
         // The usual way to copy needs a secure page, which this one on the home network is not.
         document.getElementById("copy").onclick = e => {
           const log = document.getElementById("log");
           log.focus(); log.setSelectionRange(0, log.value.length);
-          e.target.textContent = document.execCommand("copy") ? "Copied. Paste it in the chat" : "Hold the text and choose Copy";
+          e.target.textContent = document.execCommand("copy") ? "Copied. Paste it in the report" : "Hold the text and choose Copy";
         };
         document.getElementById("log").scrollTop = 1e9;
         </script></body></html>
