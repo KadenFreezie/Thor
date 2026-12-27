@@ -154,6 +154,13 @@ final class AppModel {
     /// The category last opened on each page.
     var category: [Catalogue: String] = [:]
 
+    /// A newer Thor than this one, and what changed in this one.
+    var newVersion: NewVersion?
+    var versionNotes: [String] = []
+    /// A live channel between two screens.
+    @ObservationIgnored var carried: Carried?
+    /// Channels that come in parts, which can't be kept.
+    @ObservationIgnored var unkept: Set<String> = []
     @ObservationIgnored private var categoryCache: [Catalogue: [Category]] = [:]
     @ObservationIgnored private var channelCache: [String: [Playable]] = [:]
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
@@ -1058,6 +1065,7 @@ final class AppModel {
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }
 
     func multiview(_ queue: [Playable], at index: Int) {
+        carried = nil
         guard queue.indices.contains(index) else { return }
         Trail.mark(.multiview)
         playing = PlayRequest(queue: queue, index: index, multi: true)

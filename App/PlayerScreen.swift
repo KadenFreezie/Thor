@@ -18,12 +18,6 @@ struct PlayerScreen: View {
 /// Where the highlight can be in the player.
 enum PlayerTarget: Hashable { case video, button(String), choice(Int), row(String), game(String) }
 
-struct VideoSurface: UIViewRepresentable {
-    let view: UIView
-    func makeUIView(context: Context) -> UIView { view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
-}
-
 /// Title and timeline over a dark fade, with a few round buttons. Everything else lives in the options panel.
 /// Down goes to the buttons, up to the scores, and click pauses. Live: left opens the channel list. Films: left/right skips.
 /// Back clears the picture first, then leaves.
@@ -268,7 +262,9 @@ private struct PlayerControls: View {
     }
 
     private func leave() {
-        app.leave(player.item)
+        let item = player.item
+        player.handOver()
+        app.leave(item)
     }
 
     private func click() {
