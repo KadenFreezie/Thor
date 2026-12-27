@@ -41,7 +41,7 @@ With a free Apple ID the app expires after 7 days, so leave atvloadly running to
 
 If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Show the highlighted channel** in **Settings > TV Guide**.
 
-Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all. Apple TV doesn't let apps show reminders while they are closed.
+Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all and can send a test. Apple TV doesn't let apps show reminders while they are closed.
 
 ## Playback
 

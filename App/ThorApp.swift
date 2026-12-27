@@ -127,7 +127,7 @@ struct ReminderAlert: ViewModifier {
             try? await Task.sleep(for: .seconds(0.6))
             if let channel = due.channel { model.play(channel); return }
             await sports.load(day: due.start)
-            await model.open(sports.game(due.id).flatMap { $0.state == .final ? nil : $0 })
+            await model.open(sports.game(due.gameID).flatMap { $0.state == .final ? nil : $0 })
         }
     }
 }
