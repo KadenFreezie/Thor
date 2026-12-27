@@ -252,6 +252,7 @@ struct SettingsView: View {
         pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
         PanelHeading(text: "Look")
         toggle("Animations", note: "Also off while Reduce Motion is on for the Apple TV", \.animations)
+        toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: "The name, when Thor starts", \.intro)
         toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
     }

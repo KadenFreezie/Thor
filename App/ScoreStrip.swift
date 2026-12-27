@@ -69,6 +69,7 @@ private struct ChipStyle: ButtonStyle {
                 .frame(height: 62)
                 .background(focused ? Color.white : Color.black.opacity(0.25), in: Capsule())
                 .glassEffect(focused ? .identity : .regular, in: Capsule())
+                .rainbow(focused, Capsule())
                 .scaleEffect(focused ? 1.06 : 1)
                 .animation(Theme.spring, value: focused)
         }
