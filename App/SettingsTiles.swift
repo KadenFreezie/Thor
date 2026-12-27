@@ -9,7 +9,7 @@ struct SettingsTiles: View {
     @Environment(AppModel.self) private var model
 
     private static let across = 4
-    private let all = SettingsView.Section.tiles
+    private let all = SettingsView.Section.tiles.filter { $0 != .community || Community.isShown }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
@@ -27,7 +27,7 @@ struct SettingsTiles: View {
     private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ViewBuilder private var results: some View {
-        let hits = SettingsIndex.find(query)
+        let hits = SettingsIndex.find(query).filter { $0.section != "community" || Community.isShown }
         if hits.isEmpty {
             Text("No setting found for “\(query)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.top, 40)
         } else {
@@ -130,6 +130,8 @@ enum Community {
     /// The invite goes here once the server is there. Until then the code only says that it isn't.
     static let invite = ""
     static var isOpen: Bool { !invite.isEmpty }
+    /// Apple turns down apps with a page that isn't ready.
+    @MainActor static var isShown: Bool { isOpen || !AppModel.isFromApple }
     static var code: String { isOpen ? invite : "Thor's Discord isn't open yet." }
 }
 

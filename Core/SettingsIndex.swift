@@ -86,6 +86,7 @@ enum SettingsIndex {
         Entry("Test log", "log", "Help", "logs debug clear delete", row: "Clear the log"),
         Entry("What's New", "news", "About", "update version changes release notes"),
         Entry("Version", "about", "About", "update number thor"),
+        Entry("Privacy", "privacy", "About", "policy data tracking legal"),
         Entry("Licenses", "licenses", "About", "legal open source software credits"),
     ]
 

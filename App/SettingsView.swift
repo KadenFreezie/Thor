@@ -25,7 +25,7 @@ struct SettingsView: View {
         case playback, player, scores, guide, reminders
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
-        case home, playlist, storage, news, log, about, licenses
+        case home, playlist, storage, news, log, about, licenses, privacy
         case channels, people, community
 
         /// The first page, row by row.
@@ -58,6 +58,7 @@ struct SettingsView: View {
             case .community: return "Community"
             case .about: return "About"
             case .licenses: return "Licenses"
+            case .privacy: return "Privacy"
             }
         }
 
@@ -85,6 +86,7 @@ struct SettingsView: View {
             case .community: return "ellipsis.bubble"
             case .about: return "info"
             case .licenses: return "doc.text"
+            case .privacy: return "hand.raised.fill"
             }
         }
 
@@ -95,7 +97,7 @@ struct SettingsView: View {
             case .accent: return .look
             case .order, .groups: return .channels
             case .home: return .homePage
-            case .licenses, .news: return .about
+            case .licenses, .news, .privacy: return .about
             default: return nil
             }
         }
@@ -255,6 +257,7 @@ struct SettingsView: View {
                     case .log: TestLogRows()
                     case .about: about
                     case .licenses: LicenseRows()
+                    case .privacy: PrivacyRows()
                     case .channels: channels
                     default: EmptyView()
                     }
@@ -466,7 +469,7 @@ struct SettingsView: View {
                      value: "\(model.homeRowCount)") {}
             PanelRow(title: "Last asked for", note: seen.map { "The home screen \($0.text)" } ?? "The home screen hasn't started Thor's extension yet",
                      value: seen.map { $0.at.formatted(date: .omitted, time: .shortened) } ?? "Never") {}
-            Text(HomeRowStore.obstacle() ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
+            Text((AppModel.isFromApple ? nil : HomeRowStore.obstacle()) ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
                 .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
         }
     }
@@ -510,6 +513,7 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: ScoresFeed.isOn ? "TheSportsDB" : "ESPN") {}
+        link(.privacy)
         link(.licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")

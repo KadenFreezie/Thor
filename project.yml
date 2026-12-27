@@ -22,6 +22,8 @@ targets:
       - Resources
       # The license texts have to come along in the app. As a folder, so that they keep their names.
       - { path: Licenses, type: folder, buildPhase: resources }
+      # Settings > About > Privacy shows it.
+      - { path: docs/PRIVACY.md, buildPhase: resources }
       # AetherEngine looks for its own files here.
       - path: build/engine/AetherEngine_AetherEngine.bundle
         type: file
