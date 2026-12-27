@@ -714,6 +714,8 @@ class Store:
             if not self.source.free and saved.get("free", True):
                 # The free key gave a few of everything. With the paid one all of it is worth asking for again, right away.
                 self.asked = {}
+            # Live scores aren't kept, so after a restart they come first. Until then every Thor would say they are down.
+            self.asked.pop("live", None)
         except (OSError, ValueError, KeyError, AttributeError):
             pass
 
