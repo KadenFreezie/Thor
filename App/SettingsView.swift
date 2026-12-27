@@ -271,6 +271,13 @@ struct SettingsView: View {
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: "The hammer, every time you open Thor", \.intro)
         if model.preferences.intro { toggle("Launch sound", note: "In 5.1, with the animation", \.introSound) }
+        if model.preferences.intro {
+            // Also says how the last one went, for finding out why nothing is heard.
+            PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
+        }
+        PanelHeading(text: "Leagues in Sports")
+        pick(LeagueLook.allCases.map { ($0.name, $0) }, \.leagueLook)
+        PanelHeading(text: "Guide")
         toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
     }
 
