@@ -209,7 +209,7 @@ private struct Following: Transition {
     }
 }
 
-/// Around a page that has stepped back: round corners, and nothing of the page past them. Drawn over it, because cutting
+/// Around a page that has slid over: round corners, and nothing of the page past them. Drawn over it, because cutting
 /// the page itself to shape would cost a drawing pass at all times.
 private struct PageFrame: View {
     var body: some View {
@@ -251,8 +251,8 @@ struct MainView: View {
     /// The sidebar is open only while it is in use, on every page.
     private var open: Bool { side != nil && side != .exit }
     private var style: MenuStyle { model.preferences.menuStyle }
-    /// The page as a whole makes room, rather than what is on it.
-    private var stepped: Bool { style == .step && open && path.isEmpty }
+    /// The page as a whole slides over, rather than what is on it. It keeps its size, and its right side leaves the screen.
+    private var slid: Bool { style == .step && open && path.isEmpty }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -275,9 +275,8 @@ struct MainView: View {
             }
             .focusSection()
             .disabled(model.drawer != nil)
-            .overlay { if style == .step { PageFrame().opacity(stepped ? 1 : 0) } }
-            .scaleEffect(stepped ? 0.735 : 1)
-            .offset(x: stepped ? 214 : 0)
+            .overlay { if style == .step { PageFrame().opacity(slid ? 1 : 0) } }
+            .offset(x: slid ? 458 : 0)
             if style == .plain { MenuShade().opacity(open && path.isEmpty ? 1 : 0) }
             if path.isEmpty {
                 Sidebar(focus: $side, style: style, compact: !open, leave: leave)
@@ -291,6 +290,7 @@ struct MainView: View {
         .animation(Theme.spring, value: path.isEmpty)
         .animation(Theme.spring, value: model.drawer)
         .animation(style.pace, value: open)
+        .onChange(of: open, initial: true) { _, now in model.menuOpen = now }
         .onExitCommand(perform: back)
         .onChange(of: side) { old, now in
             model.stir()

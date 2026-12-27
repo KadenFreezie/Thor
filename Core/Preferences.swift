@@ -84,7 +84,7 @@ enum MenuStyle: String, Codable, CaseIterable {
         case .drop: return "Liquid drop"
         case .slide: return "Slide away"
         case .pill: return "Page pill"
-        case .step: return "Step back"
+        case .step: return "Slide"
         case .plain: return "No panel"
         case .strip: return "Icon strip"
         }
@@ -94,7 +94,7 @@ enum MenuStyle: String, Codable, CaseIterable {
         case .drop: return "A drop of glass that stretches out of the edge"
         case .slide: return "Leaves past the edge of the TV"
         case .pill: return "Shrinks to the page's name, which then fades"
-        case .step: return "The whole page steps back beside the menu"
+        case .step: return "The whole page slides over beside the menu"
         case .plain: return "Rows over the darkened page, without a box"
         case .strip: return "The icons always stay on screen"
         }

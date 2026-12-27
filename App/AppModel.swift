@@ -144,6 +144,8 @@ final class AppModel {
     @ObservationIgnored private var unlocked = false
     /// The page that has a step of its own to go back to before the sidebar, and a count of such steps.
     var stepPage: Page?
+    /// The left menu has the highlight. A page that finishes loading meanwhile leaves it there.
+    var menuOpen = false
     var steps = 0
     /// What the reminder on screen is about, and whether it is showing.
     private(set) var due: Reminder?

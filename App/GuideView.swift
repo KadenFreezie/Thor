@@ -597,15 +597,15 @@ struct GuideView: View {
         await model.findCopies()
     }
 
-    /// Steps into the guide when the page opens, which also folds the sidebar away.
-    /// After a slow load the highlight stays put, since the viewer may be elsewhere by then.
+    /// Highlights the first channel once there is one, for a viewer who has already left the menu or picked another category.
+    /// As long as the menu is open it stays open, as on every other page. Moving right then steps in, see model.entries.
     private func enter() async {
         guard !entered || switched, let first = channels.first else { return }
-        guard switched || focus == nil && Date().timeIntervalSince(opened) < 5 else { entered = true; return }
+        guard switched || !model.menuOpen && focus == nil && Date().timeIntervalSince(opened) < 5 else { entered = true; return }
         entered = true
         switched = false
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled, model.drawer == nil else { return }
+        guard !Task.isCancelled, model.drawer == nil, !model.menuOpen else { return }
         focus = .cell(first.id, windowStart(Date(), ahead))
     }
 
