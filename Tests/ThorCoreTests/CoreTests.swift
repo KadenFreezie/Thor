@@ -530,6 +530,30 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(show.words(at: at(75)), "Already playing on ESPN HD")
     }
 
+    func testCollegeWomen() throws {
+        XCTAssertEqual(Set(League.all.map(\.path)).count, League.all.count)
+        XCTAssertEqual(Set(League.all.map(\.name)).count, League.all.count)
+        let court = try XCTUnwrap(League.at("basketball/womens-college-basketball")), field = try XCTUnwrap(League.at("baseball/college-softball"))
+        func live(_ league: League, _ id: String, _ away: String, _ home: String, _ score: (Int, Int)) -> Game {
+            func side(_ name: String, _ points: Int) -> Side {
+                Side(team: Team(league: league.path, teamID: name, name: name, short: name), score: "\(points)", record: nil, rank: nil, winner: false, periods: [])
+            }
+            return Game(league: league, eventID: id, title: "", start: Date(), state: .live, status: "", away: side(away, score.0), home: side(home, score.1), networks: ["ESPN"], venue: nil, note: nil)
+        }
+        // Both are on ESPN's own list. The guide says which of them this channel has.
+        let games = [live(court, "1", "LSU", "Texas", (40, 41)), live(field, "2", "Oklahoma", "Alabama", (2, 3))]
+        let espn = Playable(kind: .live, streamID: 1, title: "US: ESPN HD", fileExtension: "ts")
+        func on(_ title: String) -> String? { GameFinder.game(on: espn, showing: Programme(title: title, summary: nil, start: Date(), end: Date().addingTimeInterval(7200)), of: games)?.eventID }
+        XCTAssertEqual(on("Women\u{2019}s College Basketball"), "1")
+        XCTAssertEqual(on("College Softball"), "2")
+        XCTAssertEqual(on("Oklahoma at Alabama"), "2")
+
+        var log = BigPlays()
+        log.take(live(field, "2", "Oklahoma", "Alabama", (2, 3)), now: 100)
+        log.take(live(field, "2", "Oklahoma", "Alabama", (4, 3)), now: 200)
+        XCTAssertEqual(log.all.map(\.title), ["Oklahoma 2 runs"])
+    }
+
     func testBackupScores() throws {
         let nfl = try XCTUnwrap(League.at("football/nfl")), college = try XCTUnwrap(League.at("football/college-football"))
         XCTAssertEqual(BackupScores.address(nfl, day: "20261227")?.absoluteString,
