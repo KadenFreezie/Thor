@@ -64,7 +64,7 @@ The page is served by the Apple TV itself, only while the code is on screen, and
 
 **Settings > Look and Start > Always ask who's watching** starts Thor at the profiles every time.
 
-Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared. tvOS may clear an app's files when space runs low: a moving photo then stands still until you send it again.
+Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
 ## Test log
 

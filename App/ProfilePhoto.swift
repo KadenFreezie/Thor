@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import Security
 
 /// Turns whatever the phone sent into what the TV shows: a small square, or a short run of them for a moving photo.
 /// A moving photo is one tall JPEG with its pictures below each other, which stays far smaller than a GIF and looks better.
@@ -76,18 +77,59 @@ enum ProfilePhoto {
     }
 
     static func keep(_ strip: Data?, for profile: Profile, replacing old: Profile) {
-        if let gone = file(old) { try? FileManager.default.removeItem(at: gone) }
-        if let strip, let place = file(profile) { try? strip.write(to: place) }
+        if let gone = file(old) {
+            try? FileManager.default.removeItem(at: gone)
+            Spare.remove(gone.lastPathComponent)
+        }
+        guard let strip, let place = file(profile) else { return }
+        try? strip.write(to: place)
+        let spare = Spare.add(strip, place.lastPathComponent)
+        testLog("Moving photo: \(strip.count / 1024) KB kept, \(spare == errSecSuccess ? "with" : "without") a spare copy (\(spare))")
     }
 
-    /// Nil when the photo doesn't move, or when tvOS has cleared the file. The still one is always there.
+    /// The pictures of a moving photo. tvOS may empty the folder they are in at any time, and then they come from the spare copy.
+    private static func stored(_ place: URL) -> Data? {
+        let name = place.lastPathComponent
+        if let data = try? Data(contentsOf: place) {
+            // From before there were spare copies.
+            if !Spare.has(name) { _ = Spare.add(data, name) }
+            return data
+        }
+        guard let data = Spare.read(name) else { return nil }
+        testLog("Moving photo: tvOS cleared it, so it comes from the spare copy")
+        try? data.write(to: place)
+        return data
+    }
+
+    /// A second copy in the keychain, the one place with enough room that tvOS never clears.
+    private enum Spare {
+        private static func item(_ name: String) -> [String: Any] {
+            [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "ThorFaces", kSecAttrAccount as String: name]
+        }
+
+        static func add(_ data: Data, _ name: String) -> OSStatus {
+            remove(name)
+            return SecItemAdd(item(name).merging([kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]) { $1 } as CFDictionary, nil)
+        }
+
+        static func has(_ name: String) -> Bool { SecItemCopyMatching(item(name) as CFDictionary, nil) == errSecSuccess }
+
+        static func read(_ name: String) -> Data? {
+            var out: CFTypeRef?
+            return SecItemCopyMatching(item(name).merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        }
+
+        static func remove(_ name: String) { SecItemDelete(item(name) as CFDictionary) }
+    }
+
+    /// Nil when the photo doesn't move, or when both copies are gone. The still one is always there.
     static func frames(of profile: Profile) -> [UIImage]? {
         guard profile.step != nil, let place = file(profile) else { return nil }
         // The menu and the list of profiles show the same picture in several places.
         let name = place.lastPathComponent as NSString
         if let known = opened.object(forKey: name) as? [UIImage] { return known }
-        guard let data = try? Data(contentsOf: place), let all = frames(data) else {
-            testLog("Moving photo: its file is gone, so it stands still. Sending it again from the phone brings it back")
+        guard let data = stored(place), let all = frames(data) else {
+            testLog("Moving photo: it is gone, so it stands still. Sending it again from the phone brings it back")
             return nil
         }
         opened.setObject(all as NSArray, forKey: name, cost: all.count * side * side * 4)
@@ -102,7 +144,7 @@ enum ProfilePhoto {
     }()
 
     /// The file of a moving photo, for a backup.
-    static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap { try? Data(contentsOf: $0) } }
+    static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap(stored) }
 
     static func frames(_ strip: Data) -> [UIImage]? {
         // Opened as a whole and once. Otherwise each picture would open the whole strip again when its turn comes.

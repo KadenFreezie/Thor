@@ -175,7 +175,8 @@ struct Sidebar: View {
         .task(id: "\(compact)|\(style)") {
             named = true
             guard compact, style == .pill else { return }
-            try? await Task.sleep(for: .seconds(1.4))
+            // Only where the page doesn't say its own name: elsewhere the pill would lie right over it, and fades on the way.
+            if model.page == .home || model.page == .live { try? await Task.sleep(for: .seconds(1.4)) }
             if !Task.isCancelled { named = false }
         }
     }
