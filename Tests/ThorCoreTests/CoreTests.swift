@@ -530,6 +530,63 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(show.words(at: at(75)), "Already playing on ESPN HD")
     }
 
+    func testBackupScores() throws {
+        let nfl = try XCTUnwrap(League.at("football/nfl")), college = try XCTUnwrap(League.at("football/college-football"))
+        XCTAssertEqual(BackupScores.address(nfl, day: "20261227")?.absoluteString,
+                       "https://api.thescore.com/nfl/events?game_date.in=2026-12-27T05:00:00Z,2026-12-28T04:59:59Z&rpp=-1")
+        XCTAssertNil(BackupScores.address(try XCTUnwrap(League.at("racing/f1")), day: "20261227"))
+        XCTAssertNil(BackupScores.address(nfl, day: "now"))
+
+        let data = Data("""
+        [{"id":2462797,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"in_progress","stadium":"Paycor Stadium",
+          "away_team":{"id":12,"full_name":"Indianapolis Colts","abbreviation":"IND","medium_name":"Colts"},
+          "home_team":{"id":7,"full_name":"Cincinnati Bengals","abbreviation":"CIN","medium_name":"Bengals","logos":{"large":"http://x/cin.png"}},
+          "box_score":{"score":{"away":{"score":10},"home":{"score":17}},"progress":{"clock_label":"4:12 3rd"}}},
+         {"id":5,"game_date":"Sun, 27 Dec 2026 21:25:00 -0000","status":"pre_game","box_score":null,
+          "away_team":{"id":1,"full_name":"New York Jets"},"home_team":{"id":2,"full_name":"Miami Dolphins"}},
+         {"id":6,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"final",
+          "away_team":{"id":3,"full_name":"Buffalo Bills"},"home_team":{"id":4,"full_name":"Boston Patriots"},
+          "box_score":{"score":{"away":{"score":"20"},"home":{"score":"3"}},"progress":{"clock_label":"Final"}}},
+         {"id":7,"status":"pre_game"}]
+        """.utf8)
+        let bengals = Team(league: nfl.path, teamID: "4", name: "Cincinnati Bengals", short: "Bengals"), colts = Team(league: nfl.path, teamID: "11", name: "Indianapolis Colts", short: "Colts")
+        // Moved to another city, but a nickname is still a nickname.
+        let patriots = Team(league: nfl.path, teamID: "17", name: "New England Patriots", short: "Patriots")
+        let start = try XCTUnwrap(BackupScores.date("Sun, 27 Dec 2026 18:00:00 -0000"))
+        XCTAssertEqual(start, Scoreboard.date("2026-12-27T18:00Z"))
+        let old = Game(league: nfl, eventID: "401", title: "Indianapolis Colts at Cincinnati Bengals", start: start, state: .upcoming, status: "1:00 PM",
+                       away: Side(team: colts, score: "0", record: "8-7", rank: nil, winner: false, periods: []),
+                       home: Side(team: bengals, score: "0", record: "9-6", rank: nil, winner: false, periods: []),
+                       networks: ["CBS"], venue: "Paycor Stadium, Cincinnati", note: nil)
+        let games = try BackupScores.parse(data, league: nfl, teams: [bengals, colts, patriots], games: [old])
+        XCTAssertEqual(games.count, 3)
+        // The same game as before, only further on.
+        XCTAssertEqual(games[0].id, old.id)
+        XCTAssertEqual(games[0].state, .live)
+        XCTAssertEqual(games[0].status, "4:12 3rd")
+        XCTAssertEqual(games[0].sides.map(\.score), ["10", "17"])
+        XCTAssertEqual(games[0].home?.record, "9-6")
+        XCTAssertEqual(games[0].networks, ["CBS"])
+        XCTAssertTrue(games[0].involves([bengals.id]))
+        // A game and teams nobody has heard of yet.
+        XCTAssertEqual(games[1].eventID, "s5")
+        XCTAssertEqual(games[1].state, .upcoming)
+        XCTAssertNil(games[1].home?.score)
+        XCTAssertEqual(games[1].title, "New York Jets at Miami Dolphins")
+        XCTAssertEqual(games[2].home?.team.id, patriots.id)
+        XCTAssertEqual(games[2].away?.winner, true)
+        XCTAssertEqual(games[2].home?.winner, false)
+        // Colleges share nicknames, so there only the whole name counts.
+        let tigers = Team(league: college.path, teamID: "99", name: "LSU Tigers", short: "Tigers")
+        let auburn = Data(#"{"events":[{"id":1,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"half_over","away_team":{"id":1,"full_name":"Auburn Tigers"},"home_team":{"id":2,"full_name":"LSU Tigers"}}]}"#.utf8)
+        let one = try XCTUnwrap(BackupScores.parse(auburn, league: college, teams: [tigers], games: []).first)
+        XCTAssertEqual(one.away?.team.teamID, "s1")
+        XCTAssertEqual(one.home?.team.teamID, "99")
+        XCTAssertEqual(one.status, "Halftime")
+        XCTAssertThrowsError(try BackupScores.parse(Data(#"{"error":{"code":404}}"#.utf8), league: nfl, teams: [], games: []))
+        XCTAssertEqual(try BackupScores.parse(Data("[]".utf8), league: nfl, teams: [], games: []), [])
+    }
+
     func testScreenRate() {
         XCTAssertEqual(ScreenRate.fitting(60000.0 / 1001), 59.94)
         XCTAssertEqual(ScreenRate.fitting(30000.0 / 1001), 59.94)
@@ -924,6 +981,14 @@ final class CoreTests: XCTestCase {
         var whole = Data()
         while at < recorder.buffer.status.bytes, let part = recorder.buffer.read(from: &at, most: 9999) { whole += part }
         XCTAssertEqual(whole, first + second)
+
+        // A connection that went quiet is made anew, and what was kept stays.
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertGreaterThan(recorder.silence, 0.25)
+        recorder.refresh()
+        wait { recorder.buffer.status.bytes == Int64((first.count + second.count) * 2) }
+        XCTAssertEqual(recorder.buffer.status.bytes, Int64((first.count + second.count) * 2))
+        XCTAssertEqual(recorder.state, .recording)
 
         // The wrong address gets nothing.
         let wrong = try XCTUnwrap(LiveRecorder(door.url.deletingLastPathComponent().appendingPathComponent("x.ts"), folder: home.appendingPathComponent(UUID().uuidString), limit: 128 << 20))
