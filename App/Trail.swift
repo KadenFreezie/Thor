@@ -16,8 +16,15 @@ enum Trail {
 
     /// Things done without being asked, which would otherwise bring the app down again at every start.
     enum Risk: String, Codable {
-        case lastChannel, frameRate, hdr
-        var name: String { self == .lastChannel ? "Open on the last channel" : self == .frameRate ? "Match the frame rate" : "True HDR" }
+        case lastChannel, frameRate, hdr, rewind
+        var name: String {
+            switch self {
+            case .lastChannel: return "Open on the last channel"
+            case .frameRate: return "Match the frame rate"
+            case .hdr: return "True HDR"
+            case .rewind: return "Pause and rewind live TV"
+            }
+        }
     }
 
     struct Report: Codable {
@@ -45,7 +52,7 @@ enum Trail {
         guard let last = store.string(forKey: "trail") else { return nil }
         let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
         // The latest of them is the likeliest cause. If it wasn't, the next time finds the other.
-        let blame: Risk? = open.contains(.hdr) ? .hdr : open.contains(.frameRate) ? .frameRate : open.first
+        let blame = [Risk.hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
         let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"))
         store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
         clear()

@@ -397,6 +397,9 @@ struct Notice: View {
 }
 
 struct LiveBadge: View {
+    /// Seconds behind the broadcast.
+    var behind = 0
+
     /// Breathes slowly, as the light on a camera does.
     private struct Dot: View {
         @Environment(\.moves) private var moves
@@ -411,8 +414,12 @@ struct LiveBadge: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Dot()
-            Text("LIVE").font(.system(size: 20, weight: .heavy))
+            if behind > 0 {
+                Text("\(Clock.text(behind)) behind").font(.system(size: 20, weight: .heavy)).monospacedDigit()
+            } else {
+                Dot()
+                Text("LIVE").font(.system(size: 20, weight: .heavy))
+            }
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 7)

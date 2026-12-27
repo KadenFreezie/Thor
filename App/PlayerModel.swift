@@ -38,6 +38,22 @@ final class PlayerModel {
     private(set) var facts: [(name: String, value: String)] = []
     /// "HDR10", "HLG" or "Dolby Vision" while Apple's decoders are at work. Nil with VLC.
     private(set) var range: String?
+    /// The live channel is being kept, so it can be paused and gone back in.
+    private(set) var rewindable = false
+    /// Where the viewer is, where live is and the oldest there is, in seconds of recording.
+    private(set) var position = 0.0
+    private(set) var edge = 0.0
+    private(set) var oldest = 0.0
+    /// Where a swipe is heading.
+    private(set) var aim: Double?
+    /// Seconds behind the broadcast. Nil when live.
+    var behind: Int? {
+        guard rewindable else { return nil }
+        let gap = min(edge - (aim ?? position), reach)
+        return gap >= 4 ? Int(gap) : nil
+    }
+    /// How far back there is to go.
+    var reach: Double { max(0, edge - oldest) }
     var showsFacts = false { didSet { facts = []; lastCount = nil } }
 
     enum Sleep: Hashable {
@@ -57,6 +73,18 @@ final class PlayerModel {
     /// Takes over from VLC on HDR channels.
     @ObservationIgnored private var cast: BroadcastPlayer?
     @ObservationIgnored private var castShown = false
+    @ObservationIgnored private var recorder: LiveRecorder?
+    @ObservationIgnored private var local: LocalStream?
+    @ObservationIgnored private var waiting: Task<Void, Never>?
+    @ObservationIgnored private var aiming: Task<Void, Never>?
+    @ObservationIgnored private var atLive = true
+    /// How far the player always runs behind what has arrived.
+    @ObservationIgnored private var lag = 0.0
+    @ObservationIgnored private var lastClock: Double?
+    @ObservationIgnored private var chosenSound: Int32?
+    @ObservationIgnored private var chosenText: Int32?
+    /// Channels that come in parts, which can't be kept.
+    private static var unkept: Set<String> = []
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -110,7 +138,11 @@ final class PlayerModel {
     }
 
     deinit {
+        waiting?.cancel()
+        aiming?.cancel()
         cast?.stop()
+        local?.stop()
+        recorder?.stop()
         VLCDisposal.free(vlc, drawingIn: surface)
     }
 
@@ -175,15 +207,135 @@ final class PlayerModel {
     }
 
     func togglePause() {
-        // Live streams can't really be paused: picking up again means rejoining the broadcast.
+        touched = Date()
+        if rewindable {
+            if paused { resume() } else { hold() }
+            return
+        }
+        // Without a recording, picking up again means rejoining the broadcast.
         if paused {
             paused = false
             lastMove = Date()
             if item.isLive { open(at: nil) } else { vlc.play() }
         } else {
             paused = true
-            if item.isLive { vlc.stop(); endCast() } else { vlc.pause(); save() }
+            if item.isLive { halt() } else { vlc.pause(); save() }
         }
+    }
+
+    /// Lets go of the channel altogether.
+    private func halt() {
+        retry?.cancel()
+        retry = nil
+        endRecording()
+        vlc.stop()
+        endCast()
+    }
+
+    // MARK: Going back in live TV
+
+    private func hold() {
+        dropAim()
+        paused = true
+        atLive = false
+        if let cast { cast.pause(true) } else { vlc.pause() }
+    }
+
+    private func resume() {
+        if aim != nil { settle(); return }
+        paused = false
+        lastMove = Date()
+        // Away for so long that this moment is gone, or the player gave up meanwhile.
+        if position < oldest || retry != nil || (cast == nil && [.stopped, .ended, .error].contains(vlc.state)) { play(from: max(position, oldest)); return }
+        if edge - position < 3 { atLive = true }
+        if let cast { cast.pause(false) } else { vlc.play() }
+    }
+
+    /// Moves the aim. Nothing plays from there until `settle`.
+    func scrub(by seconds: Double) {
+        guard rewindable else { return }
+        aiming?.cancel()
+        aim = min(edge, max(oldest, (aim ?? position) + seconds))
+    }
+
+    /// Goes to where the aim is, at once or after a moment in which another swipe can follow.
+    func settle(after wait: Double = 0) {
+        aiming?.cancel()
+        guard aim != nil else { return }
+        aiming = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled, let self, let aim = self.aim else { return }
+            self.paused = false
+            if self.edge - aim < 5 { self.goLive() } else { self.play(from: aim) }
+            self.aim = nil
+        }
+    }
+
+    func goLive() {
+        guard let recorder else { return }
+        // Enough to start with, and no more.
+        play(from: recorder.buffer.status.end - Double(app.preferences.buffer.milliseconds) / 1000 - 1, live: true)
+    }
+
+    private func dropAim() {
+        aiming?.cancel()
+        aim = nil
+    }
+
+    private func play(from time: Double, live: Bool = false) {
+        guard !closed, let recorder else { return }
+        let mark = recorder.buffer.mark(at: time) ?? LiveBuffer.Mark(time: 0, offset: 0)
+        guard let next = LocalStream(recorder.buffer, from: mark.offset) else { attempt = 2; open(at: nil); return }
+        local?.stop()
+        local = next
+        retry?.cancel()
+        retry = nil
+        position = mark.time
+        lastClock = nil
+        atLive = live
+        buffering = true
+        lastTime = -1
+        lastMove = Date()
+        openedAt = Date()
+        steadySince = nil
+        vlc.stop()
+        endCast()
+        // What was kept is already here, so little has to be collected before it starts.
+        run(next.url, at: nil, cache: live ? app.preferences.buffer.milliseconds : 600)
+    }
+
+    private func endRecording() {
+        waiting?.cancel()
+        waiting = nil
+        dropAim()
+        local?.stop()
+        local = nil
+        recorder?.stop()
+        recorder = nil
+        rewindable = false
+        position = 0
+        edge = 0
+        oldest = 0
+        lag = 0
+        lastClock = nil
+        atLive = true
+    }
+
+    /// Keeps track of where the viewer is. Steps are added up, because a broadcast's own clock jumps now and then.
+    private func follow() {
+        guard let recorder, local != nil else { return }
+        let kept = recorder.buffer.status
+        let clock = cast?.time ?? Double(vlc.time.intValue) / 1000
+        if !paused, clock.isFinite, clock > 0 {
+            let step = clock - (lastClock ?? 0)
+            if step > 0, step < 3 { position += step }
+            lastClock = clock
+            if hasPicture { rewindable = true }
+        }
+        if atLive { lag = max(0, kept.end - position) }
+        edge = max(0, kept.end - lag)
+        oldest = min(kept.start, edge)
+        if let aim, aim < oldest { self.aim = oldest }
     }
 
     func seek(_ delta: Int) {
@@ -204,12 +356,13 @@ final class PlayerModel {
 
     func choose(audio track: Track) {
         audioTrack = track.id
+        chosenSound = track.id
         if let cast { cast.choose(sound: Int(track.id)) } else { vlc.currentAudioTrackIndex = track.id }
     }
     /// Somebody is there.
     func touch() { touched = Date() }
 
-    func choose(subtitle track: Track) { choseText = true; vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
+    func choose(subtitle track: Track) { choseText = true; chosenText = track.id; vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
 
     func choose(speed value: Float) {
         guard !item.isLive else { return }
@@ -224,8 +377,14 @@ final class PlayerModel {
     }
 
     func suspend() {
-        guard !paused else { return }
-        togglePause()
+        // Nothing can be fetched in the background.
+        if item.isLive {
+            guard !paused || recorder != nil else { return }
+            paused = true
+            halt()
+        } else if !paused {
+            togglePause()
+        }
     }
 
     func close() {
@@ -236,6 +395,7 @@ final class PlayerModel {
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
+        endRecording()
         vlc.stop()
         endCast()
         // Another player takes over the screen with its own rate; several pictures at once have none.
@@ -266,6 +426,8 @@ final class PlayerModel {
         soundDelay = 0
         textDelay = 0
         choseText = false
+        chosenSound = nil
+        chosenText = nil
         facts = []
         lastCount = nil
         rateKnown = false
@@ -297,9 +459,38 @@ final class PlayerModel {
         }
         vlc.stop() // Frees the provider's connection slot before asking for another.
         endCast()
-        // After two failures VLC gets its turn, which copes with more.
+        endRecording()
+        // After two failures the channel is played the plain way.
+        if item.isLive, app.preferences.rewind, attempt < 2, url.pathExtension != "m3u8", !Self.unkept.contains(item.id), let recorder = LiveRecorder(url) {
+            Trail.risk(.rewind, for: 20)
+            self.recorder = recorder
+            waiting = Task { [weak self] in
+                while recorder.state == .opening {
+                    try? await Task.sleep(for: .milliseconds(40))
+                    if Task.isCancelled { return }
+                }
+                guard let self, self.recorder === recorder else { return }
+                switch recorder.state {
+                case .unsuited:
+                    Self.unkept.insert(self.item.id)
+                    self.endRecording()
+                    self.run(url, at: nil)
+                case .failed:
+                    self.endRecording()
+                    self.reconnect()
+                default:
+                    self.play(from: 0, live: true)
+                }
+            }
+            return
+        }
+        run(url, at: start)
+    }
+
+    /// Starts one of the two players on an address, which may be the recording's.
+    private func run(_ url: URL, at start: Int?, cache: Int? = nil) {
         if item.isLive, app.preferences.hdr, attempt < 2, url.pathExtension != "m3u8", HDRMemory.isHDR(item) ?? HDRMemory.hints(item) {
-            beginCast(url)
+            beginCast(url, lead: cache)
             return
         }
         if castShown {
@@ -309,8 +500,8 @@ final class PlayerModel {
             screenRate = nil
         }
         let media = VLCMedia(url: url)
-        media.addOption(":network-caching=\(max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
-        media.addOption(":http-reconnect")
+        media.addOption(":network-caching=\(cache ?? max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
+        if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
         if let codes = app.preferences.player.language.codes {
             media.addOption(":audio-language=\(codes)")
@@ -324,11 +515,11 @@ final class PlayerModel {
 
     // MARK: HDR
 
-    private func beginCast(_ url: URL) {
+    private func beginCast(_ url: URL, lead: Int?) {
         Trail.risk(.hdr, for: 30)
         Trail.mark(.hdr)
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
-        let player = BroadcastPlayer(lead: max(1, Double(app.preferences.buffer.milliseconds) / 1000), languages: codes)
+        let player = BroadcastPlayer(lead: max(1, Double(lead ?? app.preferences.buffer.milliseconds) / 1000), languages: codes)
         player.view.frame = surface.bounds
         player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         surface.addSubview(player.view)
@@ -351,7 +542,7 @@ final class PlayerModel {
         switch status.state {
         case .unsuited:
             HDRMemory.note(item, false)
-            open(at: nil)
+            if recorder != nil { play(from: position, live: atLive) } else { open(at: nil) }
             return
         case .failed:
             endCast()
@@ -369,6 +560,7 @@ final class PlayerModel {
             }
             subtitleTracks = []
             audioTrack = status.sound.map(Int32.init) ?? -1
+            if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { cast.choose(sound: Int(chosenSound)) }
             if !castShown, let format = status.format, let frames = status.frames { castShown = true; show(format, frames) }
             readFacts(status)
         case .opening, .stalled:
@@ -557,7 +749,16 @@ final class PlayerModel {
         if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
         let idle = app.preferences.idleHours
         if idle > 0, !paused, Date().timeIntervalSince(touched) > Double(idle) * 3600 { app.dozing = true; finished = true; return }
-        guard !Demo.isOn, !paused, failure == nil, retry == nil else { return }
+        guard !Demo.isOn, failure == nil else { return }
+        follow()
+        // A pause that came before there was anything to pause.
+        if paused, rewindable, cast == nil, vlc.isPlaying { vlc.pause() }
+        guard !paused, retry == nil else { return }
+        if recorder != nil, local == nil {
+            // Still waiting for the channel to answer.
+            if Date().timeIntervalSince(openedAt) > 12 { reconnect() }
+            return
+        }
         if let cast { tick(cast); return }
         // VLC can still report the previous stream's ending just after a new one is opened.
         let settled = Date().timeIntervalSince(openedAt) > 1.5
@@ -585,10 +786,10 @@ final class PlayerModel {
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { hasPicture = true }
             readTracks()
-            if !dressed, vlc.hasVideoOut { dressed = true; dress(); Trail.mark(.watching) }
+            if !dressed, vlc.hasVideoOut { dressed = true; dress(); choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
-                open(at: nil)
+                if recorder != nil { play(from: position, live: atLive) } else { open(at: nil) }
                 return
             }
             matchScreen()
@@ -605,6 +806,8 @@ final class PlayerModel {
     private func reconnect() {
         attempt += 1
         buffering = true
+        // There is more to play, so only the player has to start again.
+        if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position); return }
         if backups, attempt > 2 {
             tried.insert(item.id)
             if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }
@@ -615,7 +818,7 @@ final class PlayerModel {
             if let next = app.versions(of: item).first(where: { !tried.contains($0.id) }) { swap(to: next); return }
         }
         guard attempt <= Reconnect.maxAttempts else {
-            vlc.stop()
+            halt()
             buffering = false
             failure = "The stream isn't responding. It may be offline, or another device may be using your connection."
             return
@@ -637,6 +840,15 @@ final class PlayerModel {
     private func save() {
         lastSave = Date()
         app.progress(item, seconds: seconds, duration: duration)
+    }
+
+    /// Going back starts the stream anew, which would forget what the viewer picked.
+    private func choiceAgain() {
+        guard local != nil else { return }
+        if let chosenSound, vlc.currentAudioTrackIndex != chosenSound { vlc.currentAudioTrackIndex = chosenSound }
+        if let chosenText { vlc.currentVideoSubTitleIndex = chosenText }
+        if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }
+        if textDelay != 0 { vlc.currentVideoSubTitleDelay = textDelay * 1000 }
     }
 
     private func readTracks() {

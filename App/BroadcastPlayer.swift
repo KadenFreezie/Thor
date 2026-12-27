@@ -57,6 +57,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var steps: [Int64] = []
     private var running = false
     private var held = false
+    private var paused = false
     private var needsKey = true
     private var delay: Int64 = 0
     private var falls = 0
@@ -131,6 +132,18 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
             soundFormat = nil
         }
     }
+
+    /// Stops the picture where it is, and goes on from there.
+    func pause(_ on: Bool) {
+        queue.async { [self] in
+            guard !done, paused != on else { return }
+            paused = on
+            if running { clock.rate = on ? 0 : 1 }
+        }
+    }
+
+    /// The broadcast's own time, in seconds. Only means something compared with itself.
+    var time: Double { clock.currentTime().seconds }
 
     /// Later is more, in milliseconds.
     func shift(sound milliseconds: Int) { queue.async { [self] in delay = Int64(milliseconds) * 90 } }
@@ -261,7 +274,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
             return
         }
         let end = Double(last) / 90_000
-        if !running {
+        if !running, !paused {
             let from = status.state == .stalled ? clock.currentTime().seconds : Double(first) / 90_000
             guard end - from >= lead else { return }
             running = true
@@ -269,8 +282,8 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
             update { $0.state = .playing }
             return
         }
-        let ahead = end - clock.currentTime().seconds
-        if ahead < 0.1 {
+        let ahead = end - (running ? clock.currentTime().seconds : Double(first) / 90_000)
+        if running, !paused, ahead < 0.1 {
             running = false
             clock.rate = 0
             update { $0.state = .stalled }
