@@ -444,7 +444,7 @@ struct GuideView: View {
     }
 
     private func moved(to spot: Spot?, from: Date) {
-        model.dozing = false
+        model.stir()
         let length = Self.half * Double(Self.halves)
         switch spot {
         case .cell(let id, let start)?:

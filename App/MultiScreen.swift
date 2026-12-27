@@ -144,6 +144,13 @@ struct MultiScreen: View {
             guard !Demo.isOn else { return }
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { overlay = false }
+            // As with a single channel: nobody is there any more.
+            let idle = app.preferences.idleHours
+            guard idle > 0 else { return }
+            try? await Task.sleep(for: .seconds(Double(idle) * 3600))
+            guard !Task.isCancelled else { return }
+            app.doze()
+            app.leave(nil)
         }
     }
 

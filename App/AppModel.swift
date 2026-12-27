@@ -114,15 +114,16 @@ final class AppModel {
     private(set) var infos: [String: AccountInfo] = [:]
     private(set) var library: Library
     private(set) var preferences: Preferences
-    var playing: PlayRequest?
+    var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
     var page = Demo.page ?? .home
     var drawer: Drawer?
     var addingPlaylist = false
     /// Counts the moves from the sidebar into the page.
     var entries = 0
     var guideTarget: GuideTarget?
-    /// The sleep timer ended playback, so the guide's preview stays off until someone picks up the remote.
-    var dozing = false
+    /// The sleep timer ended playback, so the guide's preview and reminders stay off until someone picks up the remote.
+    private(set) var dozing = false
+    @ObservationIgnored private var dozedAt = Date.distantPast
     private(set) var household: Household
     /// The "Who's watching?" screen is up.
     var choosingProfile = false
@@ -357,7 +358,9 @@ final class AppModel {
         infos[gone.id] = nil
         Keychain.save(accounts)
         drawer = nil
-        Kept.shelf.clear()
+        // Its guide can be a hundred megabytes. Another playlist's comes back by itself.
+        Kept.lists.delete()
+        Kept.guide.delete()
         if wasMain { use(rest.first); return }
         library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
         guideFiles.removeAll { $0.mark == mark }
@@ -1152,6 +1155,12 @@ final class AppModel {
         Trail.mark(.multiview)
         playing = PlayRequest(queue: queue, index: index, multi: true)
     }
+
+    /// Nobody has pressed anything for a while, or the sleep timer is up.
+    func doze() { dozing = true; dozedAt = Date() }
+
+    /// The highlight moved. In the first moments it does that by itself, back to the page behind the player.
+    func stir() { if dozing, Date().timeIntervalSince(dozedAt) > 4 { dozing = false } }
 
     /// Closes the player. Live TV goes back to the guide, at the channel that was on, unless Settings says otherwise.
     func leave(_ item: Playable?) {

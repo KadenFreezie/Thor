@@ -88,7 +88,7 @@ struct RootView: View {
         .modifier(ReminderAlert(active: model.playing == nil))
         .onChange(of: phase, initial: true) { _, now in
             model.awake = now == .active
-            if now == .active { Trail.resume() } else if now == .background { Trail.pause(); model.carried = nil }
+            if now == .active { Trail.resume(); model.stir() } else if now == .background { Trail.pause(); model.carried = nil }
         }
         .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } else { LaunchSound.stop() } }
         // The Apple TV keeps Thor in memory, so most of the time opening it only brings it back. It gets ready for that on the
@@ -234,6 +234,7 @@ struct MainView: View {
         .animation(Theme.menu, value: open)
         .onExitCommand(perform: back)
         .onChange(of: side) { old, now in
+            model.stir()
             if (old == nil) != (now == nil) { testLog("Menu: \(now == nil ? "left" : "highlighted")") }
             if now == .exit { leave() }
         }
@@ -250,7 +251,7 @@ struct MainView: View {
             if Demo.showsPlayer, let item = Demo.playerItem { model.play(item) }
             if Demo.showsMulti { model.playing = PlayRequest(queue: Array(Demo.library.favourites.filter(\.isLive)), index: 0, multi: true) }
         }
-        .onChange(of: model.page) { _, _ in path = NavigationPath() }
+        .onChange(of: model.page) { _, _ in path = NavigationPath(); model.stir() }
         .onChange(of: model.drawer) { _, now in
             guard now == nil else { return }
             model.applyHiding()
