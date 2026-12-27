@@ -22,7 +22,7 @@ struct HomeView: View {
         let resume = library.resume.filter { model.shows($0.item.kind) }
         let titles = library.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         ZStack {
-            SportsGlow(game: games.first)
+            Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
                     if model.preferences.homeGames, let lead = games.first {

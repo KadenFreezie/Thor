@@ -86,7 +86,7 @@ struct SettingsView: View {
             .ignoresSafeArea()
         }
         .animation(.easeInOut(duration: 0.25), value: section)
-        .animation(Theme.spring, value: menuOpen)
+        .animation(Theme.menu, value: menuOpen)
         .onChange(of: section, initial: true) { _, now in if now != nil { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
         .onChange(of: model.steps) { _, _ in if section != nil { back() } }
         .onAppear { link = model.preferences.extraGuide }
