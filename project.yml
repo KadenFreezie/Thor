@@ -4,8 +4,7 @@ options:
     tvOS: '26.0'
 packages:
   AetherEngine:
-    url: https://github.com/superuser404notfound/AetherEngine
-    exactVersion: 7.87.0 # It changes every few days. Move up on purpose, in a release of its own.
+    path: Packages/AetherEngine # Version 7.87.0 with one change, see its CHANGES.md. Move up on purpose, in a release of its own.
 settings:
   base:
     SWIFT_VERSION: '5.0'
