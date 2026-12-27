@@ -158,6 +158,9 @@ struct League: Identifiable, Hashable {
 
     var isUsual: Bool { Self.usualPaths.contains(path) }
 
+    /// Here a nickname belongs to one team only. Elsewhere there are several Tigers and more than one United.
+    var hasOwnNicknames: Bool { ["football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"].contains(path) }
+
     private var sport: String {
         switch path.prefix(while: { $0 != "/" }) {
         case "football": return "Football"
@@ -357,10 +360,16 @@ struct Scoreboard {
             kind = c.object("type")?.string("abbreviation")
             (state, detail) = c.object("status").map(Self.status) ?? (.upcoming, "")
             sides = (try? c.decode(LossyList<Competitor>.self, forKey: AnyKey("competitors")))?.items ?? []
-            let wide = ((try? c.decode(LossyList<Wide>.self, forKey: AnyKey("geoBroadcasts")))?.items ?? []).compactMap(\.name)
+            let wide = (try? c.decode(LossyList<Wide>.self, forKey: AnyKey("geoBroadcasts")))?.items ?? []
             let listed = ((try? c.decode(LossyList<Listed>.self, forKey: AnyKey("broadcasts")))?.items ?? []).flatMap(\.names)
+            var ranks: [String: Int] = [:]
+            for one in wide { if let name = one.name?.lowercased() { ranks[name] = min(one.rank, ranks[name] ?? one.rank) } }
             var seen = Set<String>()
-            networks = (listed + wide).filter { seen.insert($0.lowercased()).inserted }
+            // What a TV has first: the whole country's channels, then a team's own, and apps and season passes last.
+            let names = (listed + wide.compactMap(\.name)).filter { seen.insert($0.lowercased()).inserted }
+            var ordered: [(rank: Int, at: Int, name: String)] = []
+            for (at, name) in names.enumerated() { ordered.append((ranks[name.lowercased()] ?? Wide.guess(name), at, name)) }
+            networks = ordered.filter { $0.rank != Wide.radio }.sorted { ($0.rank, $0.at) < ($1.rank, $1.at) }.map(\.name)
             let place = c.object("venue")
             let city = place?.object("address")?.string("city")
             venue = place?.string("fullName").map { name in city.map { "\(name), \($0)" } ?? name }
@@ -371,10 +380,22 @@ struct Scoreboard {
     private struct Headline: Decodable { let headline: String }
     private struct Listed: Decodable { let names: [String] }
     private struct Wide: Decodable {
+        static let radio = 9
         let name: String?
+        let rank: Int
+
         init(from decoder: Decoder) throws {
-            name = try decoder.container(keyedBy: AnyKey.self).object("media")?.string("shortName")
+            let c = try decoder.container(keyedBy: AnyKey.self)
+            name = c.object("media")?.string("shortName")
+            switch c.object("type")?.string("shortName")?.lowercased() ?? "tv" {
+            case "radio": rank = Self.radio
+            case "tv": rank = ["home", "away"].contains(c.object("market")?.string("type")?.lowercased()) ? 1 : 0
+            default: rank = 3
+            }
         }
+
+        /// For a name the feed says nothing more about.
+        static func guess(_ name: String) -> Int { name.lowercased().hasSuffix("league pass") ? 3 : 2 }
     }
 
     private struct Competitor: Decodable {
@@ -601,7 +622,7 @@ struct GameFinder {
         let start = game.start.timeIntervalSince1970
         text.withUnsafeBytes { all in
             for l in listings where l.start < start + 75 * 60 && l.end > start {
-                if Self.mentions(UnsafeRawBufferPointer(rebasing: all[l.from..<l.to]), wanted) {
+                if wanted.isIn(UnsafeRawBufferPointer(rebasing: all[l.from..<l.to])) {
                     for i in owners[l.owner] { found[i] = .showing }
                 }
             }
@@ -611,7 +632,7 @@ struct GameFinder {
         let teams = game.sides.map { Self.words($0.team.name) }
         for (i, entry) in entries.enumerated() where found[i] == nil {
             let named = entry.words.withUnsafeBytes { bytes -> ChannelMatch.Certainty? in
-                if Self.mentions(bytes, wanted) { return .showing }
+                if wanted.isIn(bytes) { return .showing }
                 return teams.contains { Self.contains(bytes, $0) } ? .maybe : nil
             }
             if let named {
@@ -645,7 +666,7 @@ struct GameFinder {
     static func game(on channel: Playable, showing programme: Programme?, of games: [Game]) -> Game? {
         let live = games.filter { $0.state == .live && $0.sides.count == 2 }
         guard !live.isEmpty else { return nil }
-        func names(_ text: String, _ wanted: [[[UInt8]]]) -> Bool { words(text).withUnsafeBytes { mentions($0, wanted) } }
+        func names(_ text: String, _ wanted: Wanted) -> Bool { words(text).withUnsafeBytes { wanted.isIn($0) } }
         let text = [programme?.title, programme?.summary, channel.title].compactMap { $0 }.joined(separator: " ")
         let named = live.filter { names(text, wanted($0)) }
         if let first = named.first { return first }
@@ -656,7 +677,7 @@ struct GameFinder {
             guard game.networks.flatMap(aliases).contains(where: { simple == $0.simple || $0.broadcast && isLocal(bare, of: $0.words) }) else { return false }
             guard let programme else { return true }
             let sport = game.league.path.split(separator: "/").first.map(String.init) ?? ""
-            return names(programme.title, [(game.league.words + [sport]).map(words)])
+            return names(programme.title, Wanted(groups: [(game.league.words + [sport]).map(words)]))
         }
         return carried.count == 1 ? carried[0] : nil
     }
@@ -666,23 +687,41 @@ struct GameFinder {
         let head = Array(" \(network) ".utf8)
         guard channel.starts(with: head) else { return false }
         let next = String(decoding: channel.dropFirst(head.count).prefix { $0 != 32 }, as: UTF8.self)
-        return !["news", "business", "sports", "sport", "soccer", "deportes", "weather", "nation", "cricket", "life", "kids", "movies"].contains(next)
+        return !["news", "business", "sports", "sport", "soccer", "deportes", "weather", "nation", "cricket", "life", "kids", "movies", "mystery", "plus", "golazo"].contains(next)
     }
 
     /// What must be named: one phrase out of each group. For a match that means both teams, because one
     /// alone could be last week's game or a talk show.
-    private static func wanted(_ game: Game) -> [[[UInt8]]] {
-        if game.league.style == .event { return [[words(game.title)] + game.league.words.map(words)] }
-        guard game.sides.count == 2 else { return [] }
-        return game.sides.map { side in
+    private static func wanted(_ game: Game) -> Wanted {
+        if game.league.style == .event { return Wanted(groups: [[words(game.title)] + game.league.words.map(words)]) }
+        guard game.sides.count == 2 else { return Wanted(groups: []) }
+        let groups = game.sides.map { side in
             var seen = Set<[UInt8]>()
             // Three letters and the padding: enough for "PSG", too much for "A".
-            return ([side.team.short, side.team.name] + side.team.others).map(words).filter { $0.count >= 5 && seen.insert($0).inserted }
+            return ([side.team.short, side.team.name] + side.team.others).flatMap(spellings).map(words).filter { $0.count >= 5 && seen.insert($0).inserted }
         }
+        guard game.league.hasOwnNicknames else { return Wanted(groups: groups) }
+        // Boston can be in New York for basketball and for hockey on the same evening.
+        let sport = game.league.path.split(separator: "/").first.map(String.init) ?? ""
+        return Wanted(groups: groups, proof: (game.sides.flatMap { [$0.team.short, $0.team.name] } + game.league.words + [sport]).map(words))
     }
 
-    private static func mentions(_ bytes: UnsafeRawBufferPointer, _ wanted: [[[UInt8]]]) -> Bool {
-        !wanted.isEmpty && wanted.allSatisfy { $0.contains { contains(bytes, $0) } }
+    /// Guides like to write "Man Utd".
+    private static func spellings(_ name: String) -> [String] {
+        let short = name.replacingOccurrences(of: "United", with: "Utd")
+        return short == name ? [name] : [name, short]
+    }
+
+    private struct Wanted {
+        /// One phrase out of each has to be there.
+        let groups: [[[UInt8]]]
+        /// And one of these, if there are any: the names of two cities alone don't say which game it is.
+        var proof: [[UInt8]] = []
+
+        func isIn(_ bytes: UnsafeRawBufferPointer) -> Bool {
+            !groups.isEmpty && groups.allSatisfy { $0.contains { GameFinder.contains(bytes, $0) } }
+                && (proof.isEmpty || proof.contains { GameFinder.contains(bytes, $0) })
+        }
     }
 
     private static func contains(_ bytes: UnsafeRawBufferPointer, _ phrase: [UInt8]) -> Bool {
@@ -724,20 +763,27 @@ struct GameFinder {
         if out[out.count - 1] != 32 { out.append(32) }
     }
 
-    /// The feed shortens network names. `broadcast` ones have local stations: "FOX 5 New York".
+    /// The feed shortens network names. The first of each is the full one.
+    private static let known: [String: [String]] = [
+        "nfl net": ["NFL Network"], "nba tv": ["NBA TV"], "usa net": ["USA Network", "USA"], "fs1": ["FS1", "Fox Sports 1"],
+        "fs2": ["FS2", "Fox Sports 2"], "cbssn": ["CBS Sports Network"], "nhl net": ["NHL Network"], "mlbn": ["MLB Network"],
+        "btn": ["Big Ten Network", "BTN"], "secn": ["SEC Network"], "accn": ["ACC Network"], "espnu": ["ESPNU"],
+        "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video"],
+        "peacock": ["Peacock"], "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"], "tele": ["Telemundo"], "nbcsn": ["NBCSN", "NBC Sports Network"],
+        "ion": ["ION", "ION Television"], "cw": ["The CW", "CW"], "the cw": ["The CW", "CW"], "cw network": ["The CW", "CW"], "the cw network": ["The CW", "CW"],
+        "chsn": ["Chicago Sports Network", "CHSN"], "mnmt": ["Monumental Sports Network", "MNMT"], "marquee sports net": ["Marquee Sports Network", "Marquee"],
+        "spectrum sports net": ["Spectrum SportsNet"], "yes": ["YES Network", "YES"], "sny": ["SNY", "SportsNet New York"], "msg": ["MSG", "MSG Network"],
+        "nesn": ["NESN", "New England Sports Network"], "schn": ["Space City Home Network", "SCHN"],
+        "nbc sports ba": ["NBC Sports Bay Area"], "nbc sports ca": ["NBC Sports California"],
+    ]
+
+    /// "USA Net" is short for "USA Network".
+    static func fullName(_ network: String) -> String { known[network.lowercased()]?.first ?? network }
+
+    /// All that a network may be called. `broadcast` ones have local stations: "FOX 5 New York".
     private static func aliases(_ network: String) -> [(simple: String, words: String, broadcast: Bool)] {
-        let known: [String: [String]] = [
-            "nfl net": ["NFL Network"], "nba tv": ["NBA TV"], "usa net": ["USA Network", "USA"], "fs1": ["FS1", "Fox Sports 1"],
-            "fs2": ["FS2", "Fox Sports 2"], "cbssn": ["CBS Sports Network"], "nhl net": ["NHL Network"], "mlbn": ["MLB Network"],
-            "btn": ["Big Ten Network", "BTN"], "secn": ["SEC Network"], "accn": ["ACC Network"], "espnu": ["ESPNU"],
-            "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video"],
-            "peacock": ["Peacock"], "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"],
-        ]
-        let locals: Set<String> = ["abc", "cbs", "nbc", "fox"]
-        let key = network.lowercased()
-        return (known[key] ?? [network]).map {
-            (GuideFile.simplify($0), $0.lowercased(), locals.contains(key))
-        }
+        let locals: Set<String> = ["abc", "cbs", "nbc", "fox", "cw", "the cw", "telemundo", "univision", "ion"]
+        return (known[network.lowercased()] ?? [network]).map { (GuideFile.simplify($0), $0.lowercased(), locals.contains($0.lowercased())) }
     }
 }
 

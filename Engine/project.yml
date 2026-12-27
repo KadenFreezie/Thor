@@ -1,0 +1,40 @@
+# ThorEngine by itself: AetherEngine, and what connects it to Thor. tools/engine.sh compiles it into build/engine, and Thor's own
+# project picks it up there. Its 220,000 lines take a Mac eight minutes, and they hardly ever change.
+#
+# It sits in a framework of its own, so that it finds its own FFmpeg and not the one inside VLC.
+name: ThorEngine
+options:
+  deploymentTarget:
+    tvOS: '26.0'
+packages:
+  AetherEngine:
+    path: ../Packages/AetherEngine # Version 7.87.0 with a few changes, see its CHANGES.md. Move up on purpose, in a release of its own.
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: 7.87.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  ThorEngine:
+    type: framework
+    platform: tvOS
+    sources: [EnginePlayer.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.engine
+        TARGETED_DEVICE_FAMILY: '3'
+        # Lets the app use this framework without knowing the libraries behind it.
+        BUILD_LIBRARY_FOR_DISTRIBUTION: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: AetherEngine
+      - sdk: AVKit.framework
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+schemes:
+  ThorEngine:
+    build:
+      targets: { ThorEngine: all }

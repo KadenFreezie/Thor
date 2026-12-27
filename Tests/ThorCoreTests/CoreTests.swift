@@ -239,6 +239,43 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(found), ["US: FOX 5 New York", "ESPN FHD"])
     }
 
+    func testNetworksInTheOrderOfATV() throws {
+        func networks(_ parts: String) throws -> [String] {
+            let event = #"{"events":[{"id":"1","date":"2026-12-27T20:30Z","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"1","displayName":"A"}},{"homeAway":"away","team":{"id":"2","displayName":"B"}}],"# + parts + "}]}]}"
+            return try XCTUnwrap(Scoreboard.parse(Data(event.utf8), league: XCTUnwrap(League.at("basketball/nba"))).games.first).networks
+        }
+        func wide(_ name: String, _ type: String, _ market: String) -> String { #"{"type":{"shortName":"\#(type)"},"market":{"type":"\#(market)"},"media":{"shortName":"\#(name)"}}"# }
+        XCTAssertEqual(try networks(#""broadcasts":[{"names":["NBA League Pass","DAZN MEM"]},{"names":["Spectrum Sports Net"]},{"names":["NBA TV"]}],"geoBroadcasts":["#
+            + [wide("DAZN MEM", "Streaming", "Away"), wide("Spectrum Sports Net", "TV", "Home"), wide("NBA TV", "TV", "National"), wide("ERADM", "Radio", "National")].joined(separator: ",") + "]"),
+            ["NBA TV", "Spectrum Sports Net", "NBA League Pass", "DAZN MEM"])
+        XCTAssertEqual(try networks(#""broadcasts":[{"names":["ESPN","ABC"]}]"#), ["ESPN", "ABC"])
+        XCTAssertEqual(GameFinder.fullName("USA Net"), "USA Network")
+        XCTAssertEqual(GameFinder.fullName("Tele"), "Telemundo")
+        XCTAssertEqual(GameFinder.fullName("ESPN"), "ESPN")
+    }
+
+    func testSameCitiesInTwoSports() throws {
+        func side(_ league: League, _ city: String, _ nick: String) -> Side {
+            Side(team: Team(league: league.path, teamID: nick, name: "\(city) \(nick)", short: nick, others: [city, nick]), score: nil, record: nil, rank: nil, winner: false, periods: [])
+        }
+        func match(_ path: String, _ away: (String, String), _ home: (String, String)) throws -> Game {
+            let league = try XCTUnwrap(League.at(path))
+            return Game(league: league, eventID: path, title: "", start: Date(), state: .live, status: "", away: side(league, away.0, away.1), home: side(league, home.0, home.1),
+                        networks: [], venue: nil, note: nil)
+        }
+        let games = [try match("basketball/nba", ("Boston", "Celtics"), ("New York", "Knicks")), try match("hockey/nhl", ("Boston", "Bruins"), ("New York", "Rangers")),
+                     try match("soccer/eng.1", ("Leeds United", "Leeds"), ("Manchester United", "Man United"))]
+        func channels(_ names: String...) -> [[String]] {
+            let list = names.enumerated().map { Playable(kind: .live, streamID: $0.offset, title: $0.element, fileExtension: "ts") }
+            let finder = GameFinder(channels: list, guide: nil)
+            return games.map { finder.channels(for: $0).filter { $0.certainty == .showing }.map(\.channel.title) }
+        }
+        let found = channels("NHL 1: Boston Bruins at New York Rangers", "NBA 4: Boston vs New York", "Celtics @ New York", "Soccer: Leeds v Man Utd")
+        XCTAssertEqual(Set(found[0]), ["NBA 4: Boston vs New York", "Celtics @ New York"])
+        XCTAssertEqual(found[1], ["NHL 1: Boston Bruins at New York Rangers"])
+        XCTAssertEqual(found[2], ["Soccer: Leeds v Man Utd"])
+    }
+
     func testChoices() throws {
         var c = SportsChoices()
         let t = Team(league: "football/nfl", teamID: "4", name: "Cincinnati Bengals", short: "Bengals")

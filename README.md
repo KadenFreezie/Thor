@@ -63,6 +63,7 @@ Every push to `main` is built by GitHub Actions and published as a release, so n
 On a Mac with Xcode 26, XcodeGen and CocoaPods:
 
 ```
+tools/engine.sh
 xcodegen generate
 pod install
 open Thor.xcworkspace

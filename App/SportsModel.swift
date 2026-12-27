@@ -15,6 +15,8 @@ final class SportsModel {
     /// ESPN answered nothing at all, so it isn't asked again until then.
     @ObservationIgnored private var espnRests = Date.distantPast
     @ObservationIgnored private var fetched: [String: Date] = [:]
+    /// Being asked for right now.
+    @ObservationIgnored private var underway: Set<String> = []
     /// Lists worked out from the boards. Pages ask for them on every redraw, and they only change with the boards, the choices and the day.
     @ObservationIgnored private var mineCache: (day: String, games: [Game])?
     @ObservationIgnored private var dayCache: [String: [(league: League, games: [Game])]] = [:]
@@ -155,8 +157,18 @@ final class SportsModel {
     /// Yesterday to six days ahead.
     private static var week: [Date] { (-1...6).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: Date()) } }
 
-    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour.
+    /// Home, the player and the scores in it can all want the same day at the same moment. It is asked for once, and they wait for it.
     private func load(_ wanted: [(league: League, key: String, dates: String)], quietly: Bool = false) async {
+        let others = Set(wanted.map(\.key)).intersection(underway)
+        await ask(others.isEmpty ? wanted : wanted.filter { !others.contains($0.key) }, quietly)
+        guard !others.isEmpty else { return }
+        while !Task.isCancelled, !others.isDisjoint(with: underway) { try? await Task.sleep(for: .milliseconds(100)) }
+        // Whoever asked may have left before the answer came. What did come isn't asked for again.
+        if !Task.isCancelled { await ask(wanted.filter { others.contains($0.key) }, quietly) }
+    }
+
+    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour.
+    private func ask(_ wanted: [(league: League, key: String, dates: String)], _ quietly: Bool) async {
         let now = Date()
         let due = wanted.filter { item in
             guard let last = fetched[item.key] else { return missed[item.key].map { now.timeIntervalSince($0) > 25 } ?? true }
@@ -166,6 +178,9 @@ final class SportsModel {
             return now.timeIntervalSince(last) > (busy ? 25 : quietly ? 3600 : games.isEmpty ? 1800 : 300)
         }
         guard !due.isEmpty else { return }
+        let keys = Set(due.map(\.key))
+        underway.formUnion(keys)
+        defer { underway.subtract(keys) }
         if !quietly { loading = true }
         var worked = 0, arrived: [String: [Game]] = [:], shown = Date(), failed: [(league: League, key: String, dates: String)] = []
         let resting = espnRests > now

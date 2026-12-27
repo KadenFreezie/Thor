@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import AVKit
+import Network
 import ThorEngine
 import TVVLCKit
 
@@ -139,6 +140,11 @@ final class PlayerModel {
     @ObservationIgnored private var rateKnown = false
     @ObservationIgnored private var count: (at: Date, shown: Int32, lost: Int32)?
     @ObservationIgnored private var lastCount: (at: Date, bytes: Int32, pictures: Int32)?
+    /// The Apple TV's own connection, and whether there is one.
+    @ObservationIgnored private let line = NWPathMonitor()
+    @ObservationIgnored private var connected = true
+    /// What AetherEngine makes of the channel was noted in the test log.
+    @ObservationIgnored private var described = false
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
@@ -178,6 +184,11 @@ final class PlayerModel {
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
         begin(at: request.startAt, found)
+        line.pathUpdateHandler = { [weak self] path in
+            let there = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.connection(there) }
+        }
+        line.start(queue: .global(qos: .utility))
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -187,6 +198,7 @@ final class PlayerModel {
     }
 
     deinit {
+        line.cancel()
         waiting?.cancel()
         aiming?.cancel()
         cast?.stop()
@@ -448,6 +460,21 @@ final class PlayerModel {
         begin(at: item.isLive ? nil : seconds)
     }
 
+    /// The network is back after it was gone for so long that the player gave up: nobody should have to press anything for that.
+    private func connection(_ there: Bool) {
+        let back = there && !connected
+        connected = there
+        guard back, !closed else { return }
+        testLog("Player: the network is back\(failure == nil ? "" : ", trying again")")
+        guard failure != nil else { return }
+        Task { [weak self] in
+            // A router that has just started needs a moment.
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !self.closed, self.failure != nil else { return }
+            self.tryAgain()
+        }
+    }
+
     func suspend() {
         // Nothing can be fetched in the background.
         if item.isLive {
@@ -493,6 +520,7 @@ final class PlayerModel {
         guard !hasPicture else { return }
         hasPicture = true
         took = asked.map { Date().timeIntervalSince($0) }
+        testLog("Player: \(item.title), first picture with \(aether != nil ? "AetherEngine" : cast != nil ? "the HDR player" : "VLC")\(took.map { String(format: " after %.1f s", $0) } ?? "")")
     }
 
     private func begin(at start: Int?, _ handed: Carried? = nil) {
@@ -526,6 +554,7 @@ final class PlayerModel {
         skipsAether = false
         aetherFailed = false
         aetherWorked = false
+        described = false
         asked = Date()
         took = nil
         if item.isLive { app.watched(item) }
@@ -748,13 +777,13 @@ final class PlayerModel {
         let status = aether.status
         switch status.state {
         case .failed(let reason):
-            testLog("Player: AetherEngine stopped: \(reason)")
-            lostAether(hung: false)
+            lostAether(hung: false, reason)
         case .playing:
             lastMove = Date()
             note(\.buffering, false)
             if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
+            if !described, let steadySince, Date().timeIntervalSince(steadySince) > 5 { described = true; describe(status) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(item) }
             pictured()
             note(\.range, status.range)
@@ -786,12 +815,15 @@ final class PlayerModel {
             steadySince = nil
         }
         // Opening takes it a little longer than VLC, and a TV that changes its mode adds to that.
-        if still > (hasPicture ? patience : 15) { lostAether(hung: true) }
+        if still > (hasPicture ? patience : 15) { lostAether(hung: true, "nothing came for \(Int(still)) s") }
     }
 
     /// One more try for a channel that refused, or that was playing until now. After that it is VLC's turn.
-    private func lostAether(hung: Bool) {
-        if attempt == 0, hasPicture || !hung { reconnect(); return }
+    private func lostAether(hung: Bool, _ reason: String) {
+        let again = attempt == 0 && (hasPicture || !hung)
+        testLog("Player: \(item.title), AetherEngine stopped: \(reason). \(again ? "Once more" : "VLC takes over")")
+        for one in aether?.notes.suffix(12) ?? [] { testLog("  \(one)") }
+        if again { reconnect(); return }
         skipsAether = true
         aetherFailed = !aetherWorked
         // The two number a channel's sounds differently.
@@ -799,6 +831,18 @@ final class PlayerModel {
         attempt = 0
         dropAim()
         open(at: nil)
+    }
+
+    private func describe(_ status: EnginePlayer.Status) {
+        var words = [status.native ? "Apple's decoders" : "the engine's decoders"]
+        words.append("\(status.width)x\(status.height)\(status.interlaced ? "i" : "") \(status.codec ?? "?") \(status.range ?? "SDR")")
+        words.append("\(Int((status.frames ?? 0).rounded())) pictures a second")
+        if let sound = status.sounds.first(where: { $0.id == status.sound }) {
+            words.append("sound \(sound.codec) \(sound.channels)\(sound.isAtmos ? " Atmos" : "")")
+        } else { words.append("no sound") }
+        words.append("rewind \(status.canRewind ? "yes" : "no")")
+        words.append("\(status.dropped ?? 0) dropped")
+        testLog("Player: " + words.joined(separator: ", "))
     }
 
     private func readFacts(_ status: EnginePlayer.Status) {
@@ -1088,9 +1132,9 @@ final class PlayerModel {
     private func tick() {
         // One more tick can come after closing. It must not bring the stream back.
         guard !closed else { return }
-        if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
+        if let sleepAt, Date() > sleepAt { app.doze(); finished = true; return }
         let idle = app.preferences.idleHours
-        if idle > 0, !paused, Date().timeIntervalSince(touched) > Double(idle) * 3600 { app.dozing = true; finished = true; return }
+        if idle > 0, !paused, Date().timeIntervalSince(touched) > Double(idle) * 3600 { app.doze(); finished = true; return }
         guard !Demo.isOn, failure == nil else { return }
         follow()
         // A pause that came before there was anything to pause.
