@@ -7,10 +7,11 @@ final class ArtLoader: @unchecked Sendable {
 
     private let memory = NSCache<NSString, UIImage>()
     private let tones = NSCache<NSString, AnyObject>()
-    /// Addresses that answered with something that is no picture.
+    /// Addresses that gave no picture, and until when to leave them alone.
     private let blanks = NSCache<NSString, NSDate>()
     private let store = URLCache(memoryCapacity: 8 << 20, diskCapacity: 400 << 20, directory: Kept.pictures)
     private let session: URLSession
+    private let flights = Flights()
 
     /// Bytes on disk.
     var kept: Int { store.currentDiskUsage }
@@ -38,9 +39,22 @@ final class ArtLoader: @unchecked Sendable {
     func load(_ url: String, _ maxPixel: Int) async -> UIImage? {
         if let hit = cached(url, maxPixel) { return hit }
         // Many playlists are full of dead logos. Asking for them again on every scroll slows down the good ones.
-        if let last = blanks.object(forKey: url as NSString), Date().timeIntervalSince(last as Date) < 1800 { return nil }
-        guard let address = URL(string: url), let (data, _) = try? await session.data(from: address),
-              !Task.isCancelled else { return nil }
+        if let until = blanks.object(forKey: url as NSString), Date() < until as Date { return nil }
+        // A card asks for its logo twice, to show and for its colour, and a channel can be on several cards.
+        return await flights.join("\(maxPixel)|\(url)") { await self.fetch(url, maxPixel) }
+    }
+
+    private func fetch(_ url: String, _ maxPixel: Int) async -> UIImage? {
+        if let hit = cached(url, maxPixel) { return hit }
+        guard let address = URL(string: url) else { return nil }
+        let data: Data
+        do { data = try await session.data(from: address).0 } catch {
+            // Not when it is this end that has no connection, or when nobody was waiting any more.
+            let code = (error as? URLError)?.code
+            if !Task.isCancelled, code != .cancelled, code != .notConnectedToInternet, code != .networkConnectionLost { blank(url, for: 120) }
+            return nil
+        }
+        guard !Task.isCancelled else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -49,13 +63,15 @@ final class ArtLoader: @unchecked Sendable {
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            blanks.setObject(NSDate(), forKey: url as NSString)
+            blank(url, for: 1800)
             return nil
         }
         let image = UIImage(cgImage: small)
         memory.setObject(image, forKey: key(url, maxPixel), cost: small.bytesPerRow * small.height)
         return image
     }
+
+    private func blank(_ url: String, for seconds: Double) { blanks.setObject(NSDate(timeIntervalSinceNow: seconds), forKey: url as NSString) }
 
     /// A card colour that suits a logo. Remembered, since it is asked for on every appearance.
     func tone(_ url: String) async -> Color {
@@ -90,6 +106,30 @@ final class ArtLoader: @unchecked Sendable {
     private final class ToneBox { let color: Color; init(_ color: Color) { self.color = color } }
 
     private func key(_ url: String, _ maxPixel: Int) -> NSString { "\(maxPixel)|\(url)" as NSString }
+}
+
+/// One download for everyone who wants the same picture. It ends early only when nobody is left waiting.
+private actor Flights {
+    private var under: [String: (task: Task<UIImage?, Never>, waiting: Int)] = [:]
+
+    func join(_ key: String, _ work: @escaping @Sendable () async -> UIImage?) async -> UIImage? {
+        let task: Task<UIImage?, Never>
+        if let running = under[key] {
+            task = running.task
+            under[key] = (task, running.waiting + 1)
+        } else {
+            task = Task.detached(priority: .userInitiated) { await work() }
+            under[key] = (task, 1)
+        }
+        let image = await withTaskCancellationHandler { await task.value } onCancel: { Task { await self.leave(key, task) } }
+        if !Task.isCancelled, under[key]?.task == task { under[key] = nil }
+        return image
+    }
+
+    private func leave(_ key: String, _ task: Task<UIImage?, Never>) {
+        guard let running = under[key], running.task == task else { return }
+        if running.waiting > 1 { under[key] = (task, running.waiting - 1) } else { under[key] = nil; task.cancel() }
+    }
 }
 
 struct Art<Placeholder: View>: View {
@@ -252,6 +292,8 @@ struct ChannelCard: View {
     @Environment(\.cardFocused) private var focused
     @State private var tone = Color(white: 0.16)
     @State private var now: Programme?
+    /// Moves the progress line along.
+    @State private var clock = Date()
 
     static let width: CGFloat = 300
 
@@ -265,7 +307,7 @@ struct ChannelCard: View {
                 .padding(.horizontal, 48)
                 .padding(.vertical, 30)
                 .depth(1.1)
-                if let now, programme == nil { ProgressLine(value: now.progress(at: Date()), track: .black.opacity(0.35), height: 5) }
+                if let now, programme == nil { ProgressLine(value: now.progress(at: clock), track: .black.opacity(0.35), height: 5) }
             }
             .frame(height: 164)
             .overlay(alignment: .topTrailing) {
@@ -292,8 +334,16 @@ struct ChannelCard: View {
         .cardFrame()
         .task(id: "\(item.id)|\(model.guideVersion)") {
             if let art = item.art { tone = await ArtLoader.shared.tone(art) }
-            let guide = await model.guide(item)
-            if !Task.isCancelled { now = guide.first { $0.isOn(at: Date()) } }
+            // A page can stay open for hours, so the card follows along when one programme ends and the next begins.
+            while !Task.isCancelled {
+                let guide = await model.guide(item)
+                guard !Task.isCancelled else { return }
+                clock = Date()
+                let next = guide.first { $0.isOn(at: clock) }
+                if next != now { now = next }
+                guard programme == nil else { return }
+                try? await Task.sleep(for: .seconds(max(1, min(60, next?.end.timeIntervalSinceNow ?? 60))))
+            }
         }
     }
 }

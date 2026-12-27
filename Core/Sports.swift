@@ -272,8 +272,11 @@ struct Scoreboard {
     static func date(_ text: String?) -> Date? {
         guard let text else { return nil }
         let full = text.count == 17 && text.hasSuffix("Z") ? text.dropLast() + ":00Z" : Substring(text)
-        return ISO8601DateFormatter().date(from: String(full))
+        return clock.date(from: String(full))
     }
+
+    /// Making one takes longer than using it, and a day of games has hundreds of dates.
+    private static let clock = ISO8601DateFormatter()
 
     static func session(_ short: String) -> String {
         switch short.lowercased() {
