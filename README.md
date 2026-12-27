@@ -2,7 +2,7 @@
 
 Live TV and sports for Apple TV.
 
-Thor plays your own Xtream or M3U subscription in a native tvOS app, and matches live games to the channels that carry them. It is written in SwiftUI for tvOS 26, with VLC for playback.
+Thor plays your own Xtream or M3U subscription in a native tvOS app, and matches live games to the channels that carry them. It is written in SwiftUI for tvOS 26, with VLC and AetherEngine for playback.
 
 [Download the latest version](https://github.com/KadenFreezie/Thor/releases/latest) | [Install](#install) | [User guide](docs/GUIDE.md)
 
@@ -75,6 +75,7 @@ open Thor.xcworkspace
 | `App/` | Interface and player |
 | `Core/` | Playlists, guide, sports data and models, with tests in `Tests/` |
 | `HomeRow/`, `Shared/` | The Apple TV home screen row |
+| `Engine/`, `Packages/` | AetherEngine, and what connects it to Thor |
 | `Resources/` | Artwork, sound and the phone setup page |
 
 ## Privacy
@@ -83,6 +84,6 @@ Your login is stored on the Apple TV and is never part of this project. Phone se
 
 ## Credits
 
-Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1). Scores come from public ESPN and theScore feeds, which are not official services. Team names and logos belong to their owners.
+Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1) and [AetherEngine](https://github.com/superuser404notfound/AetherEngine) by Vincent Herbst (LGPL 3, changed as described in [CHANGES.md](Packages/AetherEngine/CHANGES.md)). AetherEngine brings [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi, libdovi by quietvoid and Anime4K by bloc97. Their licenses are in [Licenses](Licenses). Scores come from public ESPN and theScore feeds, which are not official services. Team names and logos belong to their owners.
 
 Thor is a personal project and is not connected to Odin, AIOStreams or any TV provider.

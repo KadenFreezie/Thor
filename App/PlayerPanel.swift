@@ -85,7 +85,7 @@ struct PlayerPanel: View {
         }
         row("picture", "Picture", icon: "chevron.right") { show(.picture, from: "picture") }
         row("sound", "Sound", icon: "chevron.right") { show(.sound, from: "sound") }
-        row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") }
+        if !player.onAether { row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") } }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
             if item.isLive, showEnds != nil { all.append(.end) }
@@ -108,16 +108,21 @@ struct PlayerPanel: View {
     @ViewBuilder private var picture: some View {
         PanelHeading(text: "Picture")
         row("first", "Shape", value: settings.shape.name) { app.setPlayer { $0.shape = $0.shape.next } }
-        row("look", "Look", value: settings.look.name) { app.setPlayer { $0.look = $0.look.next } }
-        row("smoothing", "Smooth motion", note: "For channels sent in 1080i", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }
+        // AetherEngine leaves the colors alone, and smooths 1080i by itself.
+        if !player.onAether {
+            row("look", "Look", value: settings.look.name) { app.setPlayer { $0.look = $0.look.next } }
+            row("smoothing", "Smooth motion", note: "For channels sent in 1080i", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }
+        }
     }
 
     @ViewBuilder private var sound: some View {
         PanelHeading(text: "Sound")
-        row("first", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
-        row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
+        if !player.onAether {
+            row("first", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
+            row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
+        }
         if player.soundDelay != 0 { delay(player.soundDelay) }
-        row("later", "Play sound later", icon: "plus") { player.shiftSound(50) }
+        row(player.onAether ? "first" : "later", "Play sound later", icon: "plus") { player.shiftSound(50) }
         row("earlier", "Play sound earlier", icon: "minus") { player.shiftSound(-50) }
     }
 

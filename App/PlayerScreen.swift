@@ -464,7 +464,7 @@ private struct PlayerControls: View {
             VStack(alignment: .leading, spacing: 4) {
                 switch which {
                 case .subtitles:
-                    choices(player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")", player.subtitleTracks.map { track in
+                    choices(player.onAether ? "AetherEngine doesn't show subtitles in Thor yet" : player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")", player.subtitleTracks.map { track in
                         Choice(name: track.name, on: track.id == player.subtitleTrack) { player.choose(subtitle: track) }
                     })
                 case .audio:

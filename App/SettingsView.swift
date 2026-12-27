@@ -1,4 +1,5 @@
 import SwiftUI
+import ThorEngine
 
 /// Settings as a screen of its own: a large mark on the left, and short lists of what can be changed on the right.
 struct SettingsView: View {
@@ -311,9 +312,16 @@ struct SettingsView: View {
         toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel", \.rewind)
         if preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays) }
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
-        toggle("True HDR and Dolby Vision", note: "For live channels. Needs Match Content > Match Dynamic Range", \.hdr)
+        toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range", \.hdr)
         PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
             model.setPlayer { $0.language = $0.language.next }
+        }
+        PanelHeading(text: "Engine for live channels")
+        ForEach(PlayEngine.allCases, id: \.self) { choice in
+            PanelRow(title: choice.name, note: choice.note, icon: radio(choice == preferences.engine)) {
+                EngineMemory.forget()
+                model.setPreferences { $0.engine = choice }
+            }
         }
         PanelHeading(text: "Buffer")
         ForEach(Buffer.allCases, id: \.self) { choice in
@@ -450,6 +458,7 @@ struct SettingsView: View {
         PanelRow(title: "Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") {}
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
+        PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores", value: "ESPN") {}
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")

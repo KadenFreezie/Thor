@@ -1,0 +1,36 @@
+// swift-tools-version: 6.1
+
+import PackageDescription
+
+// AetherEngine 7.87.0, with the parts Thor doesn't use left out. See CHANGES.md.
+let package = Package(
+    name: "AetherEngine",
+    platforms: [.tvOS("17.4")],
+    products: [.library(name: "AetherEngine", targets: ["AetherEngine"])],
+    dependencies: [
+        // The same files as FFmpegBuild, without its whole history: about 890 MB less for every build to fetch.
+        .package(url: "https://github.com/superuser404notfound/FFmpegBuild-SPM", .upToNextMinor(from: "4.4.0")),
+        .package(url: "https://github.com/superuser404notfound/LibDovi", .upToNextMinor(from: "2.3.0")),
+    ],
+    targets: [
+        .target(
+            name: "AetherEngine",
+            dependencies: [
+                .product(name: "AetherFFmpegBuild", package: "FFmpegBuild-SPM"),
+                .product(name: "Dovi", package: "LibDovi"),
+            ],
+            resources: [
+                .copy("Resources/silent-atmos.mp4"),
+                .copy("Resources/PrivacyInfo.xcprivacy"),
+            ],
+            linkerSettings: [
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("AVKit"),
+                .linkedFramework("CoreMedia"),
+                .linkedFramework("CoreVideo"),
+                .linkedFramework("VideoToolbox"),
+                .linkedFramework("AudioToolbox"),
+            ]
+        ),
+    ]
+)
