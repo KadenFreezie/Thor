@@ -13,6 +13,7 @@ struct DrawerView: View {
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group, let start): ArrangePanel(section: section, group: group, start: start)
                 case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
+                case .leagues(let sport): LeagueList(sport: sport)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
                 }

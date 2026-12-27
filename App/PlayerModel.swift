@@ -447,7 +447,7 @@ final class PlayerModel {
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = false
         // The guide is playing on, sound and all.
-        guard !handedOver else { return }
+        guard !handedOver, !LaunchSound.busy else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

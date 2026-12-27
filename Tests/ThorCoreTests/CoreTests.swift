@@ -859,8 +859,10 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(old.toGuide && old.homeGames && old.homeFavorites && old.homeRecent && old.animations)
         XCTAssertEqual([old.controlsTime, old.idleHours], [5, 0])
         XCTAssertFalse(old.askProfile)
+        XCTAssertEqual(old.leagueLook, .columns)
         var new = old
         new.askProfile = true
+        new.leagueLook = .tiles
         new.startPage = .sports
         new.menuOff = ["search"]
         new.controlsTime = 10

@@ -26,7 +26,7 @@ struct SportsView: View {
                     case .mine: mine
                     case .all: all
                     case .tables: tables
-                    case .leagues: leagues
+                    case .leagues: LeaguesView()
                     }
                 }
                 .padding(.vertical, 54)
@@ -187,51 +187,6 @@ struct SportsView: View {
                 .id(current)
                 .padding(.leading, inset)
                 .padding(.trailing, Theme.edge)
-        }
-    }
-
-    // MARK: Leagues
-
-    /// One switch per league. What is off isn't asked for either, so fewer leagues also load faster.
-    @ViewBuilder private var leagues: some View {
-        let choices = sports.choices
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("\(choices.shown.count) of \(League.all.count) leagues are on").font(.system(size: 32, weight: .bold))
-                Text("The others stay out of All games, Tables and Home. Teams you follow always show in My Sports.")
-                    .font(.system(size: 24)).foregroundStyle(Theme.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 30)
-            Button("Usual ones") { sports.edit { $0.showUsual() } }.buttonStyle(PillStyle())
-            Button("All on") { sports.edit { $0.show(true, League.all) } }.buttonStyle(PillStyle())
-            Button("All off") { sports.edit { $0.show(false, League.all) } }.buttonStyle(PillStyle())
-        }
-        .padding(.leading, inset)
-        .padding(.trailing, Theme.edge)
-        .focusSection()
-        ForEach(League.bySport, id: \.sport) { group in
-            VStack(alignment: .leading, spacing: 18) {
-                Text(group.sport).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
-                    ForEach(group.leagues) { league in
-                        let on = choices.shows(league)
-                        Button { sports.edit { $0.show(!on, [league]) } } label: {
-                            HStack(spacing: 14) {
-                                Text(league.name).lineLimit(1).minimumScaleFactor(0.7)
-                                Spacer(minLength: 0)
-                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                            }
-                            .font(.system(size: 26, weight: .semibold))
-                            .opacity(on ? 1 : 0.6)
-                        }
-                        .buttonStyle(RowStyle(selected: on))
-                        .accessibilityLabel("\(league.name), \(on ? "on" : "off")")
-                    }
-                }
-            }
-            .padding(.leading, inset)
-            .padding(.trailing, Theme.edge)
-            .focusSection()
         }
     }
 }

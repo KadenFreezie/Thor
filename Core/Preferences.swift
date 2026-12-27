@@ -49,6 +49,12 @@ enum StartPage: String, Codable, CaseIterable {
     }
 }
 
+/// How Sports > Leagues looks.
+enum LeagueLook: String, Codable, CaseIterable {
+    case columns, tiles
+    var name: String { self == .columns ? "Two columns" : "Sport tiles" }
+}
+
 struct Preferences: Codable, Equatable {
     /// Copies of a channel as one entry.
     var fold = true
@@ -110,6 +116,7 @@ struct Preferences: Codable, Equatable {
     var openLast = false
     /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
     var askProfile = false
+    var leagueLook = LeagueLook.columns
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
 
@@ -153,6 +160,7 @@ struct Preferences: Codable, Equatable {
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
+        leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }

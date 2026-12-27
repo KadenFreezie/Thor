@@ -32,6 +32,8 @@ enum Drawer: Equatable {
     case arrange(Catalogue, Category?, at: String? = nil)
     /// Teams and leagues to follow; with a league path, that league's teams.
     case follow(String?)
+    /// The leagues of a sport, to switch on and off.
+    case leagues(String)
     /// Choosing the right guide for a channel by hand.
     case guide(Playable)
     /// The copies of a channel that were folded into one.
@@ -147,6 +149,8 @@ final class AppModel {
     @ObservationIgnored var awake = false
     /// The launch animation is still to come or playing.
     var opening = !Demo.isOn
+    /// Counts the times Settings asked to see it.
+    var introShows = 0
     /// Something picked on the home screen, waiting for the app to be ready for it.
     var link: URL?
     /// How the home screen row reaches its extension: nil until tried, empty when the certificate allows no way.

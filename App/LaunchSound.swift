@@ -4,55 +4,81 @@ import AVFoundation
 @MainActor
 enum LaunchSound {
     private enum State { case idle, loading, ready, playing }
+    private struct Loaded: @unchecked Sendable { var player: AVAudioPlayer?; var problem: String? }
+
     private static var state = State.idle
-    private static var player: AVPlayer?
-    /// When the head opens. Whatever joins in after that has missed the hit, and too late is worse than not at all.
-    private static let hit = 1.05
+    private static var player: AVAudioPlayer?
+    /// Tells one opening's sound from the next one's.
+    private static var round = 0
+    /// Up to here it still joins in, late: the crowd goes on for a while after the hit.
+    private static let latest = 1.9
+
+    /// How the last one went, for Settings. There is no Mac to look at logs with.
+    static var report: String {
+        get { UserDefaults.standard.string(forKey: "launchSound") ?? "Not played yet" }
+        set { UserDefaults.standard.set(newValue, forKey: "launchSound") }
+    }
+
+    static var busy: Bool { state != .idle }
 
     /// Gets everything ready, and returns once it is or when `limit` seconds are over. It then goes on beside the picture.
     static func prepare(within limit: Double) async {
-        guard state == .idle, let file = Bundle.main.url(forResource: "launch", withExtension: "m4a") else { return }
+        guard state == .idle else { return }
+        guard let file = Bundle.main.url(forResource: "launch", withExtension: "m4a") else { report = "The sound file is missing"; return }
         state = .loading
-        Task { await load(file) }
+        round += 1
+        let mine = round
+        Task { await load(file, mine) }
         let since = Date()
         while state == .loading, Date().timeIntervalSince(since) < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
-    private static func load(_ file: URL) async {
-        // Waking the speakers can take a moment, which the picture shouldn't feel. Someone's music goes on undisturbed.
-        let free = await Task.detached(priority: .userInitiated) {
+    private static func load(_ file: URL, _ mine: Int) async {
+        // Waking the speakers can take a moment, which the picture shouldn't feel.
+        let loaded = await Task.detached(priority: .userInitiated) {
             let session = AVAudioSession.sharedInstance()
-            guard !session.secondaryAudioShouldBeSilencedHint else { return false }
-            try? session.setCategory(.playback, mode: .moviePlayback)
-            try? session.setSupportsMultichannelContent(true)
-            return (try? session.setActive(true)) != nil
+            var problem: String?
+            do {
+                // Someone's music goes on, with this over it.
+                if session.isOtherAudioPlaying { try session.setCategory(.ambient) } else { try session.setCategory(.playback, mode: .moviePlayback) }
+                try? session.setSupportsMultichannelContent(true)
+                try session.setActive(true)
+            } catch { problem = "The speakers weren't free: \(error.localizedDescription)" }
+            // Tried all the same: playing wakes them once more.
+            do {
+                let player = try AVAudioPlayer(contentsOf: file)
+                player.prepareToPlay()
+                return Loaded(player: player, problem: problem)
+            } catch { return Loaded(player: nil, problem: "The sound couldn't be opened: \(error.localizedDescription)") }
         }.value
-        guard state == .loading, player == nil else { return }
-        guard free else { state = .idle; return }
-        let item = AVPlayerItem(url: file)
-        let new = AVPlayer(playerItem: item)
-        new.automaticallyWaitsToMinimizeStalling = false
-        new.preventsDisplaySleepDuringVideoPlayback = false
+        guard mine == round, state == .loading else { return }
+        if let problem = loaded.problem { report = problem }
+        guard let new = loaded.player else { state = .idle; return }
         player = new
-        for _ in 0..<300 where item.status == .unknown { try? await Task.sleep(for: .milliseconds(10)) }
-        guard player === new else { return }
-        if item.status == .readyToPlay { state = .ready } else { end() }
+        state = .ready
     }
 
-    /// Joins in where the animation is by the time everything is ready. Nothing in the sound is loud before 0.7 seconds.
+    /// Joins in where the animation is by the time everything is ready.
     static func play(along clock: FrameClock) async {
-        while state == .loading, clock.time < hit { try? await Task.sleep(for: .milliseconds(10)) }
-        guard state != .playing else { return }
-        let lead = 0.08, place = clock.time + lead
-        guard state == .ready, let new = player, place < hit else { end(); return }
+        let mine = round
+        while state == .loading, mine == round, clock.time < latest { try? await Task.sleep(for: .milliseconds(10)) }
+        guard mine == round, state != .playing else { return }
+        guard state == .ready, let new = player else {
+            if state == .loading { report = "The speakers took too long to wake up" }
+            end()
+            return
+        }
         state = .playing
-        let now = CMClockGetTime(CMClockGetHostTimeClock())
-        new.setRate(1, time: CMTime(seconds: place, preferredTimescale: 48000), atHostTime: now + CMTime(seconds: lead, preferredTimescale: 48000))
-        try? await Task.sleep(for: .seconds(4))
+        let place = clock.time
+        new.currentTime = place
+        guard new.play() else { report = "tvOS wouldn't play it"; end(); return }
+        report = place > 0.3 ? "Played, \(String(format: "%.1f", place)) seconds late" : "Played"
+        try? await Task.sleep(for: .seconds(new.duration - place + 0.2))
         if player === new { end() }
     }
 
     private static func end() {
+        round += 1
         player = nil
         state = .idle
     }
@@ -61,13 +87,11 @@ enum LaunchSound {
     static func stop() {
         let old = player
         end()
-        guard let old else { return }
+        guard let old, old.isPlaying else { return }
+        old.setVolume(0, fadeDuration: 0.15)
         Task {
-            for step in 1...6 {
-                old.volume = 1 - Float(step) / 6
-                try? await Task.sleep(for: .milliseconds(25))
-            }
-            old.pause()
+            try? await Task.sleep(for: .milliseconds(170))
+            old.stop()
         }
     }
 }

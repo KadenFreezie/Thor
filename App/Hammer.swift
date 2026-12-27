@@ -34,10 +34,15 @@ struct LaunchAnimation: View {
     private let head = CGRect(x: 129, y: 110, width: 383, height: 239)
 
     var body: some View {
-        TimelineView(.animation(paused: !run)) { context in
-            let t = clock.tick(context.date)
-            Canvas { canvas, _ in draw(&canvas, t) }
-                .onChange(of: t >= length) { _, over in if over { done() } }
+        ZStack {
+            if run {
+                // Made anew once Thor is in front. One that was made while the app was asleep may never start to move.
+                TimelineView(.animation) { context in
+                    let t = clock.tick(context.date)
+                    Canvas { canvas, _ in draw(&canvas, t) }
+                        .onChange(of: t >= length) { _, over in if over { done() } }
+                }
+            } else if !brief { Color.black }
         }
         .frame(width: screen.width, height: screen.height)
         .ignoresSafeArea()
@@ -46,7 +51,7 @@ struct LaunchAnimation: View {
         .task(id: run) {
             guard run else { clock.going = false; return }
             // The picture waits a moment for the sound. The screen is black until then, as it is while Thor loads.
-            if sound, clock.time == 0 { await LaunchSound.prepare(within: 0.8) }
+            if sound, clock.time == 0 { await LaunchSound.prepare(within: 1.5) }
             guard !Task.isCancelled else { return }
             clock.going = true
             // On its own, because it goes on after the picture is done.
