@@ -206,7 +206,10 @@ struct Scoreboard {
 
         static func status(_ s: KeyedDecodingContainer<AnyKey>) -> (state: Game.State, detail: String) {
             let type = s.object("type")
-            return (type?.string("state").flatMap(Game.State.init) ?? .upcoming, type?.string("shortDetail", "detail", "description") ?? "")
+            let state = type?.string("state").flatMap(Game.State.init) ?? .upcoming
+            let detail = type?.string("shortDetail", "detail", "description") ?? ""
+            // The feed's words can lag behind: a game that is on is no longer "Scheduled".
+            return (state, state == .live && detail.lowercased().contains("scheduled") ? "" : detail)
         }
 
         init(from decoder: Decoder) throws {
