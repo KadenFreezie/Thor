@@ -4,6 +4,8 @@ import SwiftUI
 /// the clock on the wall can be over before the first of them is on screen.
 final class FrameClock {
     private(set) var time = 0.0
+    /// How many pictures were drawn.
+    private(set) var frames = 0
     var going = false { didSet { last = nil } }
     private var last: Date?
 
@@ -11,6 +13,8 @@ final class FrameClock {
         guard going else { return time }
         if let last { time += min(1.0 / 24, max(0, now.timeIntervalSince(last))) }
         last = now
+        frames += 1
+        if frames == 1 { testLog("Animation: first picture") }
         return time
     }
 }
@@ -40,7 +44,7 @@ struct LaunchAnimation: View {
                 TimelineView(.animation) { context in
                     let t = clock.tick(context.date)
                     Canvas { canvas, _ in draw(&canvas, t) }
-                        .onChange(of: t >= length) { _, over in if over { done() } }
+                        .onChange(of: t >= length) { _, over in if over { finish("complete") } }
                 }
             } else if !brief { Color.black }
         }
@@ -49,6 +53,7 @@ struct LaunchAnimation: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: run) {
+            testLog("Animation\(brief ? " (short)" : ""): \(run ? "Thor is in front, starting" : "waiting for Thor to be in front"), sound \(sound ? "on" : "off")")
             guard run else { clock.going = false; return }
             // The picture waits a moment for the sound. The screen is black until then, as it is while Thor loads.
             if sound, clock.time == 0 { await LaunchSound.prepare(within: 1.5) }
@@ -58,8 +63,13 @@ struct LaunchAnimation: View {
             if sound { Task { [clock] in await LaunchSound.play(along: clock) } }
             // Should no pictures come at all, this still ends.
             try? await Task.sleep(for: .seconds(length + 4))
-            if !Task.isCancelled { done() }
+            if !Task.isCancelled { finish("given up, too few pictures came") }
         }
+    }
+
+    private func finish(_ how: String) {
+        testLog("Animation: \(how), \(clock.frames) pictures, \(String(format: "%.2f", clock.time)) of \(length) s")
+        done()
     }
 
     /// How far along a part of the animation is, from 0 to 1.

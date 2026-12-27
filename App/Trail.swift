@@ -47,6 +47,7 @@ enum Trail {
         NSSetUncaughtExceptionHandler(noteError)
         // tvOS ends an app that uses too much memory without any error, but warns it first.
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            testLog("tvOS warns that memory is running out")
             UserDefaults.standard.set("The Apple TV was running out of memory", forKey: "trailError")
         }
         guard let last = store.string(forKey: "trail") else { return nil }
@@ -55,11 +56,13 @@ enum Trail {
         let blame = [Risk.hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
         let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"))
         store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
+        testLog("Last time Thor closed by itself while: \(last)\(report.error.map { " (\($0))" } ?? "")")
         clear()
         return blame
     }
 
     static func mark(_ next: Step) {
+        if next != step { testLog("Now: \(next.rawValue)") }
         step = next
         if inFront { store.set(next.rawValue, forKey: "trail") }
     }

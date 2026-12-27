@@ -1,0 +1,84 @@
+import Foundation
+
+/// What Thor did and when, for finding out why something doesn't work. It stays on the Apple TV: it is only read by a phone
+/// that scans the code under Settings > Test Log. Addresses, logins and links never get into it.
+final class TestLog: @unchecked Sendable {
+    static let shared = TestLog(file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("testlog.txt"))
+
+    private let most: Int
+    private let file: URL?
+    private let queue = DispatchQueue(label: "testlog", qos: .utility)
+    private let stamp: DateFormatter
+    private var kept: [String] = []
+
+    init(file: URL?, most: Int = 600) {
+        self.file = file
+        self.most = most
+        stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "MM-dd HH:mm:ss.SSS"
+        if let file, let old = try? String(contentsOf: file, encoding: .utf8) {
+            kept = old.split(separator: "\n").suffix(most).map(String.init)
+        }
+    }
+
+    /// Can be called from anywhere. The file is written right away, so that a crash doesn't take the last lines along.
+    func add(_ text: String) {
+        let now = Date()
+        queue.async { [self] in
+            kept.append(stamp.string(from: now) + "  " + Self.clean(text))
+            if kept.count > most { kept.removeFirst(kept.count - most) }
+            if let file { try? Data(kept.joined(separator: "\n").utf8).write(to: file, options: .atomic) }
+        }
+    }
+
+    var lines: [String] { queue.sync { kept } }
+
+    func clear() { queue.sync { kept = []; if let file { try? FileManager.default.removeItem(at: file) } } }
+
+    private static let hidden: [(NSRegularExpression, String)] = [
+        (#"\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s"')>]+"#, "[link]"),
+        (#"[\w.+\-]+@[\w\-]+(\.[\w\-]+)+"#, "[email]"),
+        (#"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])(:\d+)?"#, "[address]"),
+        (#"(?<![\w:])(?=[0-9a-fA-F:]*::|([0-9a-fA-F]{1,4}:){7})[0-9a-fA-F:]{3,}(%\w+)?"#, "[address]"),
+        (#"(?i)\b(username|password|user|pass|token)=[^\s&]+"#, "$1=[hidden]"),
+        (#"(?i)\b([a-z0-9\-]+\.)+(com|net|org|tv|io|me|xyz|co|cc|live|top|info|club|pro|online|site|app|dev|local)(:\d+)?\b"#, "[server]"),
+    ].compactMap { pattern, with in (try? NSRegularExpression(pattern: pattern)).map { ($0, with) } }
+
+    /// Takes out everything that says where someone is or how they sign in.
+    static func clean(_ text: String) -> String {
+        var out = text.replacingOccurrences(of: "\n", with: " ")
+        for (find, with) in hidden {
+            out = find.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: with)
+        }
+        return out
+    }
+
+    /// The page a phone gets, with a button that copies it all.
+    static func page(_ lines: [String]) -> String {
+        let text = lines.joined(separator: "\n").replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        return """
+        <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Thor test log</title><style>
+        body{margin:0;padding:20px;background:#060606;color:#fff;font:17px -apple-system,system-ui,sans-serif}
+        button{width:100%;padding:18px;border:0;border-radius:28px;background:#fff;color:#000;font:600 19px -apple-system,system-ui,sans-serif}
+        textarea{box-sizing:border-box;width:100%;height:70vh;margin-top:16px;padding:14px;border:1px solid #333;border-radius:18px;background:#141414;color:#ddd;font:12px ui-monospace,monospace}
+        p{color:#aaa;line-height:1.4}</style></head><body>
+        <button id="copy">Copy the log</button>
+        <p>Addresses, links and logins are left out.</p>
+        <textarea id="log" readonly>\n\(text)</textarea>
+        <script>
+        // The usual way to copy needs a secure page, which this one on the home network is not.
+        document.getElementById("copy").onclick = e => {
+          const log = document.getElementById("log");
+          log.focus(); log.setSelectionRange(0, log.value.length);
+          e.target.textContent = document.execCommand("copy") ? "Copied. Paste it in the chat" : "Hold the text and choose Copy";
+        };
+        document.getElementById("log").scrollTop = 1e9;
+        </script></body></html>
+        """
+    }
+}
+
+func testLog(_ text: String) { TestLog.shared.add(text) }

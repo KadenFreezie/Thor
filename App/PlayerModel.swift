@@ -914,6 +914,7 @@ final class PlayerModel {
             if item.isLive || !nearEnd { reconnect() } else { advance() }
             return
         case .error where settled:
+            testLog("Player: VLC reports an error, live \(item.isLive)")
             reconnect()
             return
         default:

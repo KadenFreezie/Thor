@@ -851,6 +851,22 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(read(Data((0..<20_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), step: 500).pictures.isEmpty)
     }
 
+    func testTestLog() {
+        XCTAssertEqual(TestLog.clean("GET http://tv.example.com:8080/live/me/secret/1.ts failed"), "GET [link] failed")
+        XCTAssertEqual(TestLog.clean("to 192.168.1.20:8080, fe80::1c2a:3 or 2001:db8:1:2:3:4:5:6"), "to [address], [address] or [address]")
+        XCTAssertEqual(TestLog.clean("me@example.com on tv.example.com username=me&password=x"), "[email] on [server] username=[hidden]&password=[hidden]")
+        let fine = "Thor 3.3.62 on tvOS 26.0.1 at 12:01:22, 1.05 of 2.0 s"
+        XCTAssertEqual(TestLog.clean(fine), fine)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let log = TestLog(file: file, most: 3)
+        for i in 1...5 { log.add("line \(i)") }
+        XCTAssertEqual(log.lines.map { String($0.suffix(6)) }, ["line 3", "line 4", "line 5"])
+        XCTAssertEqual(TestLog(file: file, most: 3).lines, log.lines)
+        XCTAssertTrue(TestLog.page(["a <b>"]).contains("a &lt;b&gt;"))
+        log.clear()
+        XCTAssertTrue(log.lines.isEmpty)
+    }
+
     func testNewSettings() throws {
         // Saved by an older version: everything new starts at its usual value.
         let old: Preferences = try decode(#"{"movies":true,"buffer":"long"}"#)

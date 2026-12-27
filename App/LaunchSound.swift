@@ -16,7 +16,7 @@ enum LaunchSound {
     /// How the last one went, for Settings. There is no Mac to look at logs with.
     static var report: String {
         get { UserDefaults.standard.string(forKey: "launchSound") ?? "Not played yet" }
-        set { UserDefaults.standard.set(newValue, forKey: "launchSound") }
+        set { testLog("Sound: \(newValue)"); UserDefaults.standard.set(newValue, forKey: "launchSound") }
     }
 
     static var busy: Bool { state != .idle }
@@ -25,6 +25,7 @@ enum LaunchSound {
     static func prepare(within limit: Double) async {
         guard state == .idle else { return }
         guard let file = Bundle.main.url(forResource: "launch", withExtension: "m4a") else { report = "The sound file is missing"; return }
+        testLog("Sound: getting ready")
         state = .loading
         round += 1
         let mine = round
@@ -44,6 +45,7 @@ enum LaunchSound {
                 try? session.setSupportsMultichannelContent(true)
                 try session.setActive(true)
             } catch { problem = "The speakers weren't free: \(error.localizedDescription)" }
+            testLog("Sound: speakers \(session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")), up to \(session.maximumOutputNumberOfChannels) channels, volume \(session.outputVolume), other audio \(session.isOtherAudioPlaying), silence hint \(session.secondaryAudioShouldBeSilencedHint)\(problem.map { ", " + $0 } ?? "")")
             // Tried all the same: playing wakes them once more.
             do {
                 let player = try AVAudioPlayer(contentsOf: file)
@@ -56,6 +58,7 @@ enum LaunchSound {
         guard let new = loaded.player else { state = .idle; return }
         player = new
         state = .ready
+        testLog("Sound: ready, \(new.numberOfChannels) channels, \(new.duration) s")
     }
 
     /// Joins in where the animation is by the time everything is ready.
@@ -73,7 +76,9 @@ enum LaunchSound {
         new.currentTime = place
         guard new.play() else { report = "tvOS wouldn't play it"; end(); return }
         report = place > 0.3 ? "Played, \(String(format: "%.1f", place)) seconds late" : "Played"
-        try? await Task.sleep(for: .seconds(new.duration - place + 0.2))
+        try? await Task.sleep(for: .seconds(0.5))
+        if player === new { testLog("Sound: half a second on, playing \(new.isPlaying), at \(String(format: "%.2f", new.currentTime)) s") }
+        try? await Task.sleep(for: .seconds(max(0, new.duration - place - 0.3)))
         if player === new { end() }
     }
 
@@ -86,6 +91,7 @@ enum LaunchSound {
     /// A channel is about to be heard: the end of the sound makes way for it.
     static func stop() {
         let old = player
+        if busy { testLog("Sound: stopped while \(state)") }
         end()
         guard let old, old.isPlaying else { return }
         old.setVolume(0, fadeDuration: 0.15)

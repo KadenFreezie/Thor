@@ -27,6 +27,12 @@ struct RootView: View {
     /// Thor is on screen. From the system itself: what SwiftUI says about it can come late, or not at all while tvOS puts an app to sleep.
     @State private var front = false
 
+    /// Everything that decides whether the launch animation shows.
+    private var facts: String {
+        let p = model.preferences
+        return "launch animation \(p.intro), animations \(p.animations), launch sound \(p.introSound), Reduce Motion \(still), playing \(model.playing != nil), signing in \(model.addingPlaylist), phone setup \(model.settingUp), always ask \(p.askProfile)"
+    }
+
     private var introduces: Bool { model.preferences.intro && model.preferences.animations && !still }
 
     var body: some View {
@@ -43,6 +49,10 @@ struct RootView: View {
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
         }
+        .onAppear {
+            testLog("Thor \(AppModel.version) started, tvOS \(UIDevice.current.systemVersion), \(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height)) at \(UIScreen.main.scale)")
+            testLog("At the start: \(facts), to be shown \(model.opening)")
+        }
         .onChange(of: introduces, initial: true) { _, on in if !on { model.opening = false } }
         // Switching one of them on in Settings shows what it is.
         .onChange(of: model.preferences.intro) { _, on in if on { open() } }
@@ -53,7 +63,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
-        .onOpenURL { model.opening = false; model.link = $0 }
+        .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
             // Long enough for something picked on the home screen to come first.
@@ -84,13 +94,14 @@ struct RootView: View {
         // The Apple TV keeps Thor in memory, so most of the time opening it only brings it back. It gets ready for that on the
         // way out: the first thing on screen is then the animation, and not the page from last time.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            testLog("tvOS: in the background")
             front = false
             model.askAgain()
             open()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in front = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in front = false }
-        .onChange(of: phase, initial: true) { _, now in if now == .active { front = true } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in testLog("tvOS: no longer in front"); front = false }
+        .onChange(of: phase, initial: true) { _, now in testLog("SwiftUI: \(now)"); if now == .active { front = true } }
         // Leaving for the home screen is when its row is about to be seen.
         .onChange(of: phase) { _, now in if now == .inactive { Task { await HomeRowWriter.update(model, sports) } } }
         .task(id: "\(model.profile.id)|\(model.preferences.homeRow)|\(model.guideVersion)") {
@@ -121,6 +132,7 @@ struct RootView: View {
 
     /// The launch animation, as soon as Thor is in front. Not while signing in or setting up, which lie over it.
     private func open() {
+        testLog("Launch animation asked for: \(facts)")
         guard introduces, !Demo.isOn, !model.addingPlaylist, !model.settingUp else { return }
         LaunchSound.stop()
         openings += 1

@@ -129,6 +129,9 @@ final class PhoneSetup {
             guard request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
                   let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
             return WebReply(type: "text/html; charset=utf-8", body: html)
+        case ("GET", "log"):
+            note = "Log sent to your phone"
+            return WebReply(type: "text/html; charset=utf-8", body: Data(TestLog.page(TestLog.shared.lines).utf8))
         case ("GET", "state"): return .json(await state(model))
         case ("GET", "photo"):
             guard let id = parts.dropFirst(2).first, let photo = model.household.profiles.first(where: { $0.id == id })?.photo else { return .problem("No photo.", code: 404) }
@@ -203,12 +206,14 @@ final class PhoneSetup {
 /// The code to point a phone's camera at.
 struct PhoneCode: View {
     var size: CGFloat = 300
+    /// The page it leads to, if not the one for setting up.
+    var page = ""
     @Environment(PhoneSetup.self) private var phone
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ZStack {
-            if let address = phone.address, let code = Self.draw(address) {
+            if let address = phone.address, let code = Self.draw(address + page) {
                 Image(uiImage: code).interpolation(.none).resizable().aspectRatio(contentMode: .fit).padding(size * 0.07)
                     .background(Color.white, in: RoundedRectangle(cornerRadius: size * 0.09, style: .continuous))
                     .accessibilityLabel("Code for setting up from your phone")
