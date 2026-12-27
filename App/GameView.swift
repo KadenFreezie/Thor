@@ -39,7 +39,7 @@ struct GameView: View {
         }
         .task {
             while !Task.isCancelled {
-                await sports.load(day: opened.start)
+                await sports.load(day: opened.start, also: opened.league)
                 try? await Task.sleep(for: .seconds(30))
             }
         }

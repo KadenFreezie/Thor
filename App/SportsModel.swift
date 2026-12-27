@@ -52,7 +52,7 @@ final class SportsModel {
         let followed = Set(choices.needed.map(\.path)), boards = self.boards
         let stamp = Self.stamp(day)
         if let hit = dayCache[stamp] { return hit }
-        let list = League.all.enumerated()
+        let list = choices.shown.enumerated()
             .compactMap { offset, league -> (Int, League, [Game])? in
                 let games = (boards["\(league.path)|\(stamp)"] ?? [])
                     // Race weekends arrive whole; show only this day's sessions.
@@ -115,9 +115,11 @@ final class SportsModel {
 
     // MARK: Loading
 
-    func load(day: Date) async {
-        let stamp = Self.stamp(day)
-        await load(League.all.map { ($0, "\($0.path)|\(stamp)", "dates=\(stamp)") })
+    /// The leagues that are switched on, and `also` one that a page or a reminder is about.
+    func load(day: Date, also: League? = nil) async {
+        let stamp = Self.stamp(day), shown = choices.shown
+        let list = shown + [also].compactMap { $0 }.filter { !shown.contains($0) }
+        await load(list.map { ($0, "\($0.path)|\(stamp)", "dates=\(stamp)") })
     }
 
     /// One game as it is this moment.
@@ -135,7 +137,8 @@ final class SportsModel {
     func onNow() async -> [Game] {
         let day = Date().addingTimeInterval(-5 * 3600)
         await load(day: day)
-        return self.day(day).flatMap(\.games)
+        let stamp = Self.stamp(day)
+        return League.all.flatMap { boards["\($0.path)|\(stamp)"] ?? [] }
     }
 
     func loadMine() async {
@@ -159,7 +162,8 @@ final class SportsModel {
             guard let last = fetched[item.key] else { return missed[item.key].map { now.timeIntervalSince($0) > 25 } ?? true }
             let games = boards[item.key] ?? []
             let busy = games.contains { $0.state == .live || $0.state == .upcoming && $0.start < now.addingTimeInterval(120) }
-            return now.timeIntervalSince(last) > (busy ? 25 : quietly ? 3600 : 300)
+            // Most leagues are out of season most of the time.
+            return now.timeIntervalSince(last) > (busy ? 25 : quietly ? 3600 : games.isEmpty ? 1800 : 300)
         }
         guard !due.isEmpty else { return }
         if !quietly { loading = true }
@@ -181,9 +185,17 @@ final class SportsModel {
         }
         if resting { failed = due } else {
             await withTaskGroup(of: (Int, [Game]?).self) { group in
-                for (i, item) in due.enumerated() { group.addTask { (i, await Self.espn(item.league, item.dates)) } }
+                // With everything switched on there are a hundred to ask for. A few at a time keeps ESPN friendly.
+                var waiting = due.indices.makeIterator()
+                func ask() {
+                    guard let i = waiting.next() else { return }
+                    let item = due[i]
+                    group.addTask { (i, await Self.espn(item.league, item.dates)) }
+                }
+                for _ in 0..<12 { ask() }
                 for await (i, games) in group {
                     guard !Task.isCancelled else { continue }
+                    ask()
                     if let games { take(due[i], games) } else { failed.append(due[i]) }
                 }
             }

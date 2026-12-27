@@ -377,10 +377,13 @@ private struct FollowPanel: View {
                         }
                     }
                     PanelHeading(text: "Leagues")
-                    ForEach(League.all) { item in
+                    let followed = Set(sports.choices.needed)
+                    ForEach(League.all.filter { sports.choices.shows($0) || followed.contains($0) }) { item in
                         PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
                                  icon: "chevron.right") { model.drawer = .follow(item.path) }
                     }
+                    Text("There are more to switch on under Leagues, on the Sports page.")
+                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                 }
             }
             .padding(36)

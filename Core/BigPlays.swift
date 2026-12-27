@@ -72,7 +72,10 @@ struct BigPlays {
             case ("football", 6...8): what = "touchdown"
             case ("baseball", 1): what = "run"
             case ("baseball", _): what = "\(gained) runs"
-            case ("hockey", 1), ("soccer", 1): what = "goal"
+            case ("hockey", 1), ("soccer", 1), ("lacrosse", 1), ("field-hockey", 1), ("water-polo", 1): what = "goal"
+            case ("rugby", 5): what = "try"
+            case ("rugby-league", 4): what = "try"
+            case ("volleyball", _): what = "set"
             default: what = "score"
             }
             add(at, "\(side.team.short) \(what)", score, isHome, total)

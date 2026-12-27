@@ -6,7 +6,7 @@ import Foundation
 enum BackupScores {
     /// Its names for the leagues it has.
     private static let names = [
-        "football/nfl": "nfl", "football/college-football": "ncaaf", "basketball/nba": "nba", "basketball/wnba": "wnba",
+        "football/nfl": "nfl", "football/college-football": "ncaaf", "football/cfl": "cfl", "basketball/nba": "nba", "basketball/wnba": "wnba",
         "basketball/mens-college-basketball": "ncaab", "hockey/nhl": "nhl", "baseball/mlb": "mlb", "soccer/usa.1": "mls",
         "soccer/eng.1": "epl", "soccer/uefa.champions": "chlg", "soccer/esp.1": "liga", "soccer/ita.1": "seri", "soccer/ger.1": "bund",
     ]

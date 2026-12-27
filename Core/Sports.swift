@@ -23,7 +23,10 @@ struct League: Identifiable, Hashable {
     private static let ice = cols([("GP", "gamesplayed"), ("W", "wins"), ("L", "losses"), ("OTL", "otlosses"), ("PTS", "points"), ("STRK", "streak")])
     private static let soccer = cols([("GP", "gamesplayed"), ("W", "wins"), ("D", "ties"), ("L", "losses"), ("GD", "pointdifferential"), ("PTS", "points")])
 
-    static let all: [League] = [
+    static let all = usual + more
+
+    /// On from the start. The others wait to be switched on, under Sports > Leagues.
+    static let usual: [League] = [
         League(path: "football/nfl", name: "NFL", words: ["nfl"], columns: football),
         League(path: "basketball/nba", name: "NBA", words: ["nba"], columns: court),
         League(path: "hockey/nhl", name: "NHL", words: ["nhl"], columns: ice),
@@ -32,7 +35,7 @@ struct League: Identifiable, Hashable {
         League(path: "basketball/mens-college-basketball", name: "Men's College Basketball", query: "groups=50&limit=400", words: ["college basketball", "ncaab"]),
         League(path: "basketball/womens-college-basketball", name: "Women's College Basketball", query: "groups=50&limit=400",
                words: ["women's college basketball", "women's basketball", "ncaaw"]),
-        League(path: "baseball/college-softball", name: "College Softball", query: "limit=400", words: ["softball"]),
+        League(path: "baseball/college-softball", name: "College Softball", query: "groups=31&limit=400", words: ["softball"]),
         League(path: "basketball/wnba", name: "WNBA", words: ["wnba"], columns: court),
         League(path: "soccer/usa.1", name: "MLS", words: ["mls"], columns: soccer),
         League(path: "soccer/eng.1", name: "Premier League", words: ["premier league", "epl"], columns: soccer),
@@ -49,7 +52,140 @@ struct League: Identifiable, Hashable {
         League(path: "golf/pga", name: "PGA Tour", style: .event, words: ["pga"]),
     ]
 
-    static func at(_ path: String) -> League? { all.first { $0.path == path } }
+    private static func club(_ slug: String, _ name: String, _ words: [String], table: Bool = true) -> League {
+        League(path: "soccer/\(slug)", name: name, words: words, columns: table ? soccer : [])
+    }
+
+    /// College sports without a group come back as a short list of the big games. More than 500 games asked for come back as 25.
+    private static let more: [League] = [
+        League(path: "football/ufl", name: "UFL", words: ["ufl"], columns: football),
+        League(path: "football/cfl", name: "CFL", words: ["cfl"], columns: football),
+        League(path: "basketball/nba-development", name: "NBA G League", words: ["g league"], columns: court),
+        League(path: "basketball/nbl", name: "NBL Australia", words: ["nbl"], columns: court),
+        League(path: "basketball/fiba", name: "FIBA Basketball World Cup", words: ["fiba"]),
+        League(path: "baseball/college-baseball", name: "College Baseball", query: "groups=26&limit=400", words: ["college baseball"]),
+        League(path: "baseball/world-baseball-classic", name: "World Baseball Classic", words: ["world baseball classic"]),
+        League(path: "baseball/llb", name: "Little League World Series", words: ["little league"]),
+        League(path: "baseball/caribbean-series", name: "Caribbean Series", words: ["caribbean series", "serie del caribe"]),
+        League(path: "hockey/pwhl", name: "PWHL", words: ["pwhl"], columns: ice),
+        League(path: "hockey/mens-college-hockey", name: "Men's College Hockey", query: "limit=400", words: ["college hockey"]),
+        League(path: "hockey/womens-college-hockey", name: "Women's College Hockey", query: "limit=400", words: ["women's college hockey"]),
+
+        club("usa.nwsl", "NWSL", ["nwsl"]),
+        club("usa.ncaa.m.1", "Men's College Soccer", ["college soccer"], table: false),
+        club("usa.ncaa.w.1", "Women's College Soccer", ["women's college soccer"], table: false),
+        club("concacaf.leagues.cup", "Leagues Cup", ["leagues cup"], table: false),
+        club("concacaf.champions", "CONCACAF Champions Cup", ["concacaf champions"], table: false),
+        club("concacaf.gold", "Gold Cup", ["gold cup"], table: false),
+        club("concacaf.nations.league", "CONCACAF Nations League", ["concacaf nations league"], table: false),
+        club("fifa.world", "FIFA World Cup", ["fifa world cup", "world cup"]),
+        club("fifa.wwc", "Women's World Cup", ["women's world cup"]),
+        club("fifa.friendly", "International Friendlies", ["international friendly", "international soccer"], table: false),
+        club("uefa.euro", "European Championship", ["uefa euro", "euro 2028"]),
+        club("conmebol.america", "Copa América", ["copa america"]),
+        club("uefa.europa.conf", "Conference League", ["conference league"]),
+        club("uefa.wchampions", "Women's Champions League", ["women's champions league"]),
+        club("eng.2", "EFL Championship", ["efl championship", "english championship", "efl"]),
+        club("eng.3", "EFL League One", ["league one", "efl"]),
+        club("eng.4", "EFL League Two", ["league two", "efl"]),
+        club("eng.fa", "FA Cup", ["fa cup"], table: false),
+        club("eng.league_cup", "Carabao Cup", ["carabao cup", "efl cup"], table: false),
+        club("esp.copa_del_rey", "Copa del Rey", ["copa del rey"], table: false),
+        club("ita.coppa_italia", "Coppa Italia", ["coppa italia"], table: false),
+        club("ger.2", "2. Bundesliga", ["2 bundesliga"]),
+        club("ger.dfb_pokal", "DFB-Pokal", ["dfb pokal", "german cup"], table: false),
+        club("fra.coupe_de_france", "Coupe de France", ["coupe de france"], table: false),
+        club("sco.1", "Scottish Premiership", ["scottish premiership", "spfl"]),
+        club("ned.1", "Eredivisie", ["eredivisie"]),
+        club("por.1", "Primeira Liga", ["primeira liga", "liga portugal"]),
+        club("bel.1", "Belgian Pro League", ["belgian pro league"]),
+        club("sui.1", "Swiss Super League", ["swiss super league"]),
+        club("tur.1", "Süper Lig", ["super lig"]),
+        club("gre.1", "Greek Super League", ["greek super league"]),
+        club("ksa.1", "Saudi Pro League", ["saudi pro league"]),
+        club("bra.1", "Brasileirão", ["brasileirao", "brazilian serie a"]),
+        club("arg.1", "Liga Profesional Argentina", ["liga profesional", "argentine"]),
+        club("col.1", "Colombian Primera A", ["primera a", "liga betplay"]),
+        club("conmebol.libertadores", "Copa Libertadores", ["libertadores"]),
+        club("conmebol.sudamericana", "Copa Sudamericana", ["sudamericana"]),
+        club("jpn.1", "J1 League", ["j1 league", "j league"]),
+        club("aus.1", "A-League", ["a league"]),
+
+        League(path: "mma/pfl", name: "PFL", style: .event, words: ["pfl"]),
+        League(path: "racing/irl", name: "IndyCar", style: .event, words: ["indycar"]),
+        League(path: "racing/nascar-secondary", name: "NASCAR O'Reilly Series", style: .event, words: ["o'reilly", "xfinity"]),
+        League(path: "racing/nascar-truck", name: "NASCAR Truck Series", style: .event, words: ["truck series"]),
+        League(path: "golf/lpga", name: "LPGA Tour", style: .event, words: ["lpga"]),
+        League(path: "golf/liv", name: "LIV Golf", style: .event, words: ["liv golf"]),
+        League(path: "golf/eur", name: "DP World Tour", style: .event, words: ["dp world tour"]),
+        League(path: "golf/champions-tour", name: "PGA Tour Champions", style: .event, words: ["pga tour champions", "champions tour"]),
+        League(path: "golf/ntw", name: "Korn Ferry Tour", style: .event, words: ["korn ferry"]),
+        League(path: "tennis/atp", name: "ATP Tennis", style: .event, words: ["atp", "tennis"]),
+        League(path: "tennis/wta", name: "WTA Tennis", style: .event, words: ["wta", "tennis"]),
+
+        League(path: "lacrosse/pll", name: "Premier Lacrosse League", words: ["pll", "lacrosse"]),
+        League(path: "lacrosse/nll", name: "National Lacrosse League", words: ["nll", "lacrosse"]),
+        League(path: "lacrosse/mens-college-lacrosse", name: "Men's College Lacrosse", query: "groups=90&limit=400", words: ["college lacrosse"]),
+        League(path: "lacrosse/womens-college-lacrosse", name: "Women's College Lacrosse", query: "groups=90&limit=400", words: ["women's college lacrosse", "college lacrosse"]),
+        League(path: "volleyball/womens-college-volleyball", name: "Women's College Volleyball", query: "groups=90&limit=400", words: ["women's college volleyball", "college volleyball"]),
+        League(path: "volleyball/mens-college-volleyball", name: "Men's College Volleyball", query: "groups=90&limit=400", words: ["men's college volleyball"]),
+        League(path: "rugby/164205", name: "Rugby World Cup", words: ["rugby world cup"]),
+        League(path: "rugby/180659", name: "Six Nations", words: ["six nations"]),
+        League(path: "rugby/244293", name: "The Rugby Championship", words: ["rugby championship"]),
+        League(path: "rugby/289234", name: "Rugby Test Matches", words: ["rugby"]),
+        League(path: "rugby/289262", name: "Major League Rugby", words: ["major league rugby"]),
+        League(path: "rugby/242041", name: "Super Rugby Pacific", words: ["super rugby"]),
+        League(path: "rugby/267979", name: "Premiership Rugby", words: ["premiership rugby", "gallagher"]),
+        League(path: "rugby/270557", name: "United Rugby Championship", words: ["united rugby championship", "urc"]),
+        League(path: "rugby/270559", name: "Top 14", words: ["top 14"]),
+        League(path: "rugby/271937", name: "Rugby Champions Cup", words: ["rugby champions cup"]),
+        League(path: "rugby-league/3", name: "NRL", words: ["nrl"]),
+        League(path: "cricket/8048", name: "Indian Premier League", words: ["ipl", "indian premier league"]),
+        League(path: "cricket/8044", name: "Big Bash League", words: ["big bash"]),
+        League(path: "cricket/21266", name: "Major League Cricket", words: ["major league cricket"]),
+        League(path: "cricket/21275", name: "SA20 Cricket", words: ["sa20"]),
+        League(path: "cricket/8623", name: "Caribbean Premier League", words: ["caribbean premier league"]),
+        League(path: "australian-football/afl", name: "AFL Australian Football", words: ["afl"]),
+        League(path: "field-hockey/womens-college-field-hockey", name: "College Field Hockey", query: "limit=400", words: ["field hockey"]),
+        League(path: "water-polo/mens-college-water-polo", name: "Men's College Water Polo", query: "limit=400", words: ["water polo"]),
+        League(path: "water-polo/womens-college-water-polo", name: "Women's College Water Polo", query: "limit=400", words: ["women's water polo"]),
+    ]
+
+    private static let paths = Dictionary(all.map { ($0.path, $0) }) { a, _ in a }
+    private static let usualPaths = Set(usual.map(\.path))
+
+    static func at(_ path: String) -> League? { paths[path] }
+
+    var isUsual: Bool { Self.usualPaths.contains(path) }
+
+    private var sport: String {
+        switch path.prefix(while: { $0 != "/" }) {
+        case "football": return "Football"
+        case "basketball": return "Basketball"
+        case "baseball": return "Baseball and Softball"
+        case "hockey": return "Hockey"
+        case "soccer": return "Soccer"
+        case "mma": return "Fighting"
+        case "racing": return "Racing"
+        case "golf": return "Golf"
+        case "tennis": return "Tennis"
+        case "lacrosse": return "Lacrosse"
+        case "volleyball": return "Volleyball"
+        case "rugby", "rugby-league": return "Rugby"
+        case "cricket": return "Cricket"
+        default: return "More Sports"
+        }
+    }
+
+    /// All of them by sport, for picking.
+    static let bySport: [(sport: String, leagues: [League])] = {
+        var order: [String] = [], groups: [String: [League]] = [:]
+        for league in all {
+            if groups[league.sport] == nil { order.append(league.sport) }
+            groups[league.sport, default: []].append(league)
+        }
+        return order.map { ($0, groups[$0] ?? []) }
+    }()
 }
 
 struct Team: Codable, Hashable, Identifiable {
@@ -85,7 +221,7 @@ struct Team: Codable, Hashable, Identifiable {
         short = c.string("shortDisplayName") ?? name
         others = [c.string("location"), c.string("name"), c.string("nickname")].compactMap { $0 }
         logo = c.string("logo") ?? ((try? c.decode(LossyList<Logo>.self, forKey: AnyKey("logos")))?.items.first?.href)
-        color = c.string("color")
+        color = c.string("color")?.replacingOccurrences(of: "#", with: "")
     }
 
     private struct Logo: Decodable { let href: String }
@@ -249,8 +385,9 @@ struct Scoreboard {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: AnyKey.self)
             home = c.string("homeAway") == "home"
-            let score = c.string("score") ?? c.object("score")?.string("displayValue")
-            let winner = (try? c.decode(Bool.self, forKey: AnyKey("winner"))) ?? false
+            // Cricket adds the overs: "161/5 (18/20 ov, target 156)".
+            let score = (c.string("score") ?? c.object("score")?.string("displayValue"))?.components(separatedBy: " (").first
+            let winner = (try? c.decode(Bool.self, forKey: AnyKey("winner"))) ?? (c.string("winner") == "true")
             let record = (try? c.decode(LossyList<Record>.self, forKey: AnyKey("records")))?.items.first?.summary
             let rank = c.object("curatedRank")?.int("current").flatMap { (1...25).contains($0) ? $0 : nil }
             let periods = ((try? c.decode(LossyList<Period>.self, forKey: AnyKey("linescores")))?.items ?? []).map(\.text)
@@ -609,6 +746,37 @@ struct SportsChoices: Codable, Equatable {
     var teams: [Team] = []
     var leagues: [String] = []
     var hideScores = false
+    /// Usual leagues that were switched off and others that were switched on. Kept apart, so one that joins the usual ones
+    /// in a later version shows up by itself.
+    private(set) var hidden: Set<String> = []
+    private(set) var added: Set<String> = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        // What an older version saved lacks the newer parts, and must not cost anyone their teams.
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        teams = (try? c.decode([Team].self, forKey: .teams)) ?? []
+        leagues = (try? c.decode([String].self, forKey: .leagues)) ?? []
+        hideScores = (try? c.decode(Bool.self, forKey: .hideScores)) ?? false
+        hidden = (try? c.decode(Set<String>.self, forKey: .hidden)) ?? []
+        added = (try? c.decode(Set<String>.self, forKey: .added)) ?? []
+    }
+
+    /// Whether a league is part of the Sports page. What someone follows shows in My Sports either way.
+    func shows(_ league: League) -> Bool { league.isUsual ? !hidden.contains(league.path) : added.contains(league.path) }
+
+    var shown: [League] { League.all.filter(shows) }
+
+    mutating func show(_ on: Bool, _ list: [League]) {
+        for league in list {
+            if league.isUsual {
+                if on { hidden.remove(league.path) } else { hidden.insert(league.path) }
+            } else if on { added.insert(league.path) } else { added.remove(league.path) }
+        }
+    }
+
+    mutating func showUsual() { hidden = []; added = [] }
 
     var teamIDs: Set<String> { Set(teams.map(\.id)) }
     var isEmpty: Bool { teams.isEmpty && leagues.isEmpty }
