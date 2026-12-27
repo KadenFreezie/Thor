@@ -2,7 +2,7 @@ import Foundation
 
 /// What Thor's own scores server hands out: schedules, scores, teams and tables, made from TheSportsDB. See server/.
 ///
-/// Its address comes from the build and not from here. Without one, Thor reads the feeds it always did.
+/// Its address comes from the build and not from here. Without one, Thor has no games to show.
 enum ScoresFeed {
     static let address: URL? = (Bundle.main.object(forInfoDictionaryKey: "ThorScores") as? String).flatMap(parse)
     static var isOn: Bool { address != nil }
@@ -14,13 +14,6 @@ enum ScoresFeed {
               !["local", "lan", "home", "internal"].contains(where: { host.hasSuffix("." + $0) }) else { return nil }
         return url
     }
-
-    /// Leagues that TheSportsDB doesn't have.
-    static let missing: Set<String> = [
-        "baseball/college-softball", "baseball/college-baseball", "baseball/llb", "hockey/womens-college-hockey", "soccer/usa.ncaa.m.1", "soccer/usa.ncaa.w.1",
-        "lacrosse/mens-college-lacrosse", "lacrosse/womens-college-lacrosse", "volleyball/womens-college-volleyball", "volleyball/mens-college-volleyball",
-        "field-hockey/womens-college-field-hockey", "water-polo/mens-college-water-polo", "water-polo/womens-college-water-polo",
-    ]
 
     /// One day of every league.
     struct Day {
@@ -91,7 +84,7 @@ enum ScoresFeed {
             Team(league: league, teamID: id, name: name, short: short ?? name, others: others ?? [], code: code, color: color)
         }
         func side(_ league: String) -> Side {
-            Side(team: team(league), score: score, record: rec, rank: nil, winner: win ?? false, periods: line ?? [])
+            Side(team: team(league), score: score, record: rec, winner: win ?? false, periods: line ?? [])
         }
     }
 
@@ -123,7 +116,7 @@ extension Game {
     /// The same game without a score that may be long out of date. What is over stays as it ended, and what has begun since then is on.
     func withoutScore(at now: Date) -> Game {
         guard state == .live || state == .upcoming && start <= now else { return self }
-        func bare(_ side: Side?) -> Side? { side.map { Side(team: $0.team, score: nil, record: $0.record, rank: $0.rank, winner: false, periods: []) } }
+        func bare(_ side: Side?) -> Side? { side.map { Side(team: $0.team, score: nil, record: $0.record, winner: false, periods: []) } }
         return Game(league: league, eventID: eventID, title: title, start: start, state: now < end ? .live : .final, status: "",
                     away: bare(away), home: bare(home), networks: networks, venue: venue, note: note)
     }

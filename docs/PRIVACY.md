@@ -22,7 +22,7 @@ Your TV provider. Thor sends your login to the server you entered, to load your 
 
 Addresses in your playlist, such as those of the TV guide and channel logos.
 
-Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy. Versions without that server ask ESPN and theScore instead.
+Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
 GitHub, to show what is new in your version.
 

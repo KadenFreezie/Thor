@@ -32,12 +32,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # Without it Thor has no games at all. After adding it, start a new build: running this one again would keep the app without it.
+      - name: The scores address is there
+        run: '[ -n "$SCORES_URL" ] || { echo "::error::Add SCORES_URL under Settings > Secrets and variables > Actions > Variables."; exit 1; }'
       - run: swift test
+        if: always()
       - run: python3 -m unittest
         working-directory: server
       # Everyone who has the app can read this address, so it must never lead to somebody's home.
       - name: The scores address leads to Cloudflare
-        if: env.SCORES_URL != ''
+        if: always() && env.SCORES_URL != ''
         run: |
           curl -sS -o /dev/null -D headers.txt --proto '=https' --max-time 20 "$SCORES_URL/v1/day/x.json"
           grep -qi '^cf-ray:' headers.txt || { echo "::error::SCORES_URL isn't behind Cloudflare, so it would give away where the server is."; exit 1; }

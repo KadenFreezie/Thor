@@ -290,11 +290,9 @@ class Asking(unittest.TestCase):
         self.assertEqual(len(ts.PATHS), len(ts.LEAGUES))
 
     def test_the_same_leagues_as_the_app(self):
-        core = Path(__file__).parent.parent / "Core"
-        sports, feed = (core / "Sports.swift").read_text(), (core / "ScoresFeed.swift").read_text()
+        sports = (Path(__file__).parent.parent / "Core" / "Sports.swift").read_text()
         known = set(re.findall(r'League\(path: "([^"\\]+)"', sports)) | {"soccer/" + c for c in re.findall(r'club\("([^"]+)"', sports)}
-        missing = set(re.findall(r'"([a-z-]+/[^"]+)"', feed.split("static let missing")[1].split("]")[0]))
-        self.assertEqual(known - missing, set(ts.LEAGUES))
+        self.assertEqual(known, set(ts.LEAGUES))
 
     def test_the_key_stays_out_of_messages(self):
         source = ts.Source("secret99", base="http://127.0.0.1:9")

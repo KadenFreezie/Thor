@@ -46,7 +46,7 @@ TheSportsDB has tables for the big soccer leagues only, and no records such as 1
 
 ## Tell Thor where it is
 
-On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add `SCORES_URL` with `https://scores.example.com`. The next build uses it. Without it, Thor reads the old feeds.
+On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add `SCORES_URL` with `https://scores.example.com`. The next build uses it. Without it there are no games to show, so nothing is published.
 
 ## When something is down
 

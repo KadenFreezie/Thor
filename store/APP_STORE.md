@@ -4,7 +4,7 @@ Everything App Store Connect asks for, ready to paste. Nothing here is part of t
 
 ## Not before all of this is true
 
-- [ ] ESPN and theScore are out of the app: see `TODO.md`
+- [x] ESPN and theScore are out of the app
 - [ ] The scores server has a paid key and answers through its tunnel
 - [ ] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
 - [ ] The demo playlist plays on a real Apple TV

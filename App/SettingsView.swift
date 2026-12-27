@@ -390,9 +390,6 @@ struct SettingsView: View {
         }
         if let news = sports.news {
             Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
-        } else if sports.onBackup {
-            Text("ESPN isn't answering right now, so scores come from theScore.")
-                .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
     }
 
@@ -512,7 +509,7 @@ struct SettingsView: View {
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
-        PanelRow(title: "Scores and schedules", value: ScoresFeed.isOn ? "TheSportsDB" : "ESPN") {}
+        PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
         link(.privacy)
         link(.licenses)
         if let crash = Trail.report {

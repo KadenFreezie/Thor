@@ -324,7 +324,6 @@ struct GameCard: View {
     private func line(_ side: Side?) -> some View {
         HStack(spacing: 14) {
             TeamLine(team: side?.team, height: 42)
-            if let rank = side?.rank { Text("\(rank)").font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.6)) }
             Text(side?.team.short ?? "TBD").font(.system(size: 31, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 6)
             if game.state != .upcoming {
