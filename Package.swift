@@ -7,6 +7,6 @@ let package = Package(
     platforms: [.macOS(.v13), .tvOS(.v17)],
     targets: [
         .target(name: "ThorCore", path: "Core"),
-        .testTarget(name: "ThorCoreTests", dependencies: ["ThorCore"], path: "Tests/ThorCoreTests"),
+        .testTarget(name: "ThorCoreTests", dependencies: ["ThorCore"], path: "Tests/ThorCoreTests", resources: [.copy("sample.ts")]),
     ]
 )

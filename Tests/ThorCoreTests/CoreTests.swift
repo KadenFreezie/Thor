@@ -643,6 +643,45 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(lib.guides.isEmpty)
     }
 
+    /// `sample.ts`: one second of H.264 and AAC, made with ffmpeg so that its clock starts over halfway.
+    func testTransportStream() throws {
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "sample", withExtension: "ts"))
+        let data = try Data(contentsOf: file)
+        func read(_ data: Data, step: Int) -> (tracks: [TransportStream.Track], pictures: [TransportStream.Picture], sounds: [TransportStream.Sound], damaged: Int) {
+            let stream = TransportStream()
+            var tracks: [TransportStream.Track] = [], pictures: [TransportStream.Picture] = [], sounds: [TransportStream.Sound] = []
+            for at in stride(from: 0, to: data.count, by: step) {
+                for event in stream.feed(data.subdata(in: at..<min(data.count, at + step))) {
+                    switch event {
+                    case .tracks(let t): tracks = t
+                    case .picture(let p): pictures.append(p)
+                    case .sound(let s): sounds.append(s)
+                    }
+                }
+            }
+            return (tracks, pictures, sounds, stream.damaged)
+        }
+        let all = read(data, step: 777)
+        XCTAssertEqual(all.tracks.map(\.codec), [.h264, .aac])
+        XCTAssertEqual(all.pictures.count, 24, "The 25th ends where the next would start")
+        XCTAssertEqual(all.pictures.filter(\.key).count, 3)
+        XCTAssertEqual(all.pictures[0].settings.count, 2)
+        XCTAssertEqual(all.pictures.map(\.pts).sorted().first, all.pictures[0].pts)
+        let times = all.pictures.map(\.pts).sorted()
+        XCTAssertTrue(zip(times, times.dropFirst()).allSatisfy { $1 - $0 == 3600 }, "Keeps counting when the clock starts over")
+        XCTAssertEqual(all.sounds.count, 45)
+        XCTAssertEqual(all.sounds[0].format, .init(codec: .aac, rate: 44100, channels: 1, samples: 1024))
+        XCTAssertEqual(read(data, step: data.count).pictures.map(\.data), all.pictures.map(\.data))
+        // With a piece missing, nothing comes until a picture that stands on its own.
+        var torn = data
+        torn.removeSubrange(188 * 20..<188 * 34)
+        let rest = read(torn, step: 1000)
+        XCTAssertGreaterThan(rest.damaged, 0)
+        XCTAssertLessThan(rest.pictures.count, 24)
+        XCTAssertTrue(rest.pictures[0].key)
+        XCTAssertTrue(read(Data((0..<20_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), step: 500).pictures.isEmpty)
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

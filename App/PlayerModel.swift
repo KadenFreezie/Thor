@@ -34,6 +34,8 @@ final class PlayerModel {
     private(set) var textDelay = 0
     private(set) var sleep = Sleep.off
     private(set) var facts: [(name: String, value: String)] = []
+    /// "HDR10", "HLG" or "Dolby Vision" while Apple's decoders are at work. Nil with VLC.
+    private(set) var range: String?
     var showsFacts = false { didSet { facts = []; lastCount = nil } }
 
     enum Sleep: Hashable {
@@ -50,6 +52,9 @@ final class PlayerModel {
     static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
 
     @ObservationIgnored private let vlc = VLCMediaPlayer()
+    /// Takes over from VLC on HDR channels.
+    @ObservationIgnored private var cast: BroadcastPlayer?
+    @ObservationIgnored private var castShown = false
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -143,6 +148,7 @@ final class PlayerModel {
 
     func shiftSound(_ by: Int) {
         soundDelay = max(-3000, min(3000, soundDelay + by))
+        cast?.shift(sound: soundDelay)
         vlc.currentAudioPlaybackDelay = soundDelay * 1000
     }
 
@@ -159,7 +165,7 @@ final class PlayerModel {
             if item.isLive { open(at: nil) } else { vlc.play() }
         } else {
             paused = true
-            if item.isLive { vlc.stop() } else { vlc.pause(); save() }
+            if item.isLive { vlc.stop(); endCast() } else { vlc.pause(); save() }
         }
     }
 
@@ -179,7 +185,10 @@ final class PlayerModel {
         }
     }
 
-    func choose(audio track: Track) { vlc.currentAudioTrackIndex = track.id; audioTrack = track.id }
+    func choose(audio track: Track) {
+        audioTrack = track.id
+        if let cast { cast.choose(sound: Int(track.id)) } else { vlc.currentAudioTrackIndex = track.id }
+    }
     func choose(subtitle track: Track) { vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
 
     func choose(speed value: Float) {
@@ -208,6 +217,7 @@ final class PlayerModel {
         retry?.cancel()
         seeking?.cancel()
         vlc.stop()
+        endCast()
         // Another player takes over the screen with its own rate; several pictures at once have none.
         if app.playing == nil || app.playing?.multi == true { screen?.preferredDisplayCriteria = nil }
         // Multiview may already have taken over.
@@ -264,6 +274,18 @@ final class PlayerModel {
             return
         }
         vlc.stop() // Frees the provider's connection slot before asking for another.
+        endCast()
+        // After two failures VLC gets its turn, which copes with more.
+        if item.isLive, app.preferences.hdr, attempt < 2, url.pathExtension != "m3u8", HDRMemory.isHDR(item) ?? HDRMemory.hints(item) {
+            beginCast(url)
+            return
+        }
+        if castShown {
+            // Back from HDR to what the TV does by itself.
+            castShown = false
+            screen?.preferredDisplayCriteria = nil
+            screenRate = nil
+        }
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
         media.addOption(":http-reconnect")
@@ -275,6 +297,103 @@ final class PlayerModel {
         vlc.media = media
         vlc.play()
         dressed = false
+    }
+
+    // MARK: HDR
+
+    private func beginCast(_ url: URL) {
+        Trail.risk(.hdr, for: 30)
+        Trail.mark(.hdr)
+        let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
+        let player = BroadcastPlayer(lead: max(1, Double(app.preferences.buffer.milliseconds) / 1000), languages: codes)
+        player.view.frame = surface.bounds
+        player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.addSubview(player.view)
+        cast = player
+        dress()
+        if soundDelay != 0 { player.shift(sound: soundDelay) }
+        player.open(url)
+    }
+
+    private func endCast() {
+        guard let cast else { return }
+        self.cast = nil
+        range = nil
+        cast.stop()
+        cast.view.removeFromSuperview()
+    }
+
+    private func tick(_ cast: BroadcastPlayer) {
+        let status = cast.status
+        switch status.state {
+        case .unsuited:
+            HDRMemory.note(item, false)
+            open(at: nil)
+            return
+        case .failed:
+            endCast()
+            reconnect()
+            return
+        case .playing:
+            lastMove = Date()
+            buffering = false
+            if steadySince == nil { steadySince = Date(); HDRMemory.note(item, true) }
+            if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
+            range = status.range
+            audioTracks = status.sounds.enumerated().map { i, track in
+                Track(id: Int32(track.pid), name: track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
+            }
+            subtitleTracks = []
+            audioTrack = status.sound.map(Int32.init) ?? -1
+            if !castShown, let format = status.format, let frames = status.frames { castShown = true; show(format, frames) }
+            readFacts(status)
+        case .opening, .stalled:
+            let still = Date().timeIntervalSince(lastMove)
+            if still > 1.5 { buffering = true; steadySince = nil }
+            if still > 12 { endCast(); reconnect() }
+        }
+    }
+
+    /// Tells the TV what is coming, which is when it says "HDR" or "Dolby Vision".
+    private func show(_ format: CMFormatDescription, _ frames: Double) {
+        guard let window = surface.window, window.responds(to: Selector(("avDisplayManager"))) else { return }
+        let screen = window.avDisplayManager
+        guard screen.isDisplayCriteriaMatchingEnabled else { return }
+        let rate = ScreenRate.fitting(frames) ?? 59.94
+        screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
+        self.screen = screen
+        screenRate = rate
+    }
+
+    /// Some channels are HDR without saying so in their name: ten bits per colour give it away.
+    private func looksHDR() -> Bool {
+        guard item.isLive, app.preferences.hdr, HDRMemory.isHDR(item) == nil, let media = vlc.media else { return false }
+        return media.tracksInformation.compactMap { $0 as? [String: Any] }.contains { track in
+            (track[VLCMediaTracksInformationCodec] as? NSNumber).map { StreamFacts.codec($0.uint32Value) } == "HEVC"
+                && (track[VLCMediaTracksInformationCodecProfile] as? NSNumber)?.intValue == 2
+        }
+    }
+
+    private func readFacts(_ status: BroadcastPlayer.Status) {
+        guard showsFacts else { return }
+        if let lastCount, Date().timeIntervalSince(lastCount.at) < 2 { return }
+        var found: [(name: String, value: String)] = []
+        if let format = status.format {
+            let size = CMVideoFormatDescriptionGetDimensions(format)
+            found.append(("Picture", "\(size.width) × \(size.height)"))
+        }
+        found.append(("Video", "HEVC, \(status.range ?? "HDR")"))
+        if let sound = status.soundFormat {
+            let name = sound.codec == .aac ? "AAC" : sound.codec == .ac3 ? "Dolby Digital" : "Dolby Digital Plus"
+            found.append(("Sound", "\(name), \(StreamFacts.channels(sound.channels))"))
+        }
+        if let frames = status.frames { found.append(("Frames", "\(Int(frames.rounded())) per second")) }
+        let bytes = Int32(truncatingIfNeeded: status.bytes)
+        if let last = lastCount, let rate = StreamFacts.rate(bytes: Int(bytes &- last.bytes), over: Date().timeIntervalSince(last.at)) { found.append(("Speed", rate)) }
+        if let screenRate { found.append(("Screen", "\(String(format: "%g", Double(screenRate))) Hz")) }
+        found.append(("Dropped", "\(status.damaged) frames"))
+        facts = found
+        lastCount = (Date(), bytes, 0)
     }
 
     // MARK: Frame rate
@@ -334,6 +453,10 @@ final class PlayerModel {
     func dress() {
         guard !Demo.isOn else { return }
         let s = app.preferences.player
+        if let cast {
+            cast.shape(s.shape == .fill ? .resizeAspectFill : s.shape == .stretch ? .resize : .resizeAspect)
+            return
+        }
         Self.with(s.shape.crop) { vlc.videoCropGeometry = $0 }
         Self.with(s.shape.aspect) { vlc.videoAspectRatio = $0 }
 
@@ -409,6 +532,7 @@ final class PlayerModel {
         guard !closed else { return }
         if let sleepAt, Date() > sleepAt { app.dozing = true; finished = true; return }
         guard !Demo.isOn, !paused, failure == nil, retry == nil else { return }
+        if let cast { tick(cast); return }
         // VLC can still report the previous stream's ending just after a new one is opened.
         let settled = Date().timeIntervalSince(openedAt) > 1.5
         switch vlc.state {
@@ -434,6 +558,11 @@ final class PlayerModel {
             if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
             readTracks()
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); Trail.mark(.watching) }
+            if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
+                HDRMemory.note(item, true)
+                open(at: nil)
+                return
+            }
             matchScreen()
             readFacts()
             if vlc.rate != speed { vlc.rate = speed }
