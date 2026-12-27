@@ -55,6 +55,8 @@ Sign in with an Xtream login, or put a plain M3U link in the server box on its o
 
 With more than one playlist, **Settings > Playlist > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
+Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **Options > Version** in the player. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > Groups and Channels** switches this off, and **Split this channel** undoes a single one.
+
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
 ## Sports

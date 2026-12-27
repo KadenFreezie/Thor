@@ -147,6 +147,7 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Art(url: art, maxPixel: 560) { TitlePlaceholder(title: title) }
+                .depth(1.05)
                 .overlay(alignment: .topTrailing) {
                     if let score = rating.flatMap(Double.init) {
                         Label(String(format: "%.1f", score), systemImage: "star.fill")
@@ -180,7 +181,7 @@ struct WideCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ZStack(alignment: .bottom) {
-                Art(url: item.art, maxPixel: 900) { TitlePlaceholder(title: item.title) }
+                Art(url: item.art, maxPixel: 900) { TitlePlaceholder(title: item.title) }.depth(1.05)
                 if progress != nil || note != nil {
                     LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                     HStack(spacing: 14) {
@@ -245,6 +246,7 @@ struct ChannelCard: View {
                 }
                 .padding(.horizontal, 48)
                 .padding(.vertical, 30)
+                .depth(1.1)
                 if let now, programme == nil { ProgressLine(value: now.progress(at: Date()), track: .black.opacity(0.35), height: 5) }
             }
             .frame(height: 164)
@@ -429,6 +431,7 @@ struct PosterLink: View {
         }
         .buttonStyle(CardStyle())
         .contextMenu { FavouriteButton(item: title.playable) }
+        .passing()
     }
 }
 
@@ -444,6 +447,7 @@ struct ChannelButton: View {
             // Belongs to the button itself: around anything that moves, holding the click is unreliable.
             .contextMenu { FavouriteButton(item: channels[index]) }
             .arrive(after: index < 8 ? 0.04 * Double(index) : 0, rise: 26)
+            .passing()
     }
 }
 

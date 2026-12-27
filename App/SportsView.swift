@@ -263,7 +263,7 @@ struct GameLink: View {
     let game: Game
 
     var body: some View {
-        NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(CardStyle())
+        NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(CardStyle()).passing()
     }
 }
 
@@ -312,13 +312,13 @@ struct GameCard: View {
 
     private func line(_ side: Side?) -> some View {
         HStack(spacing: 14) {
-            TeamLogo(team: side?.team, size: 46)
+            TeamLogo(team: side?.team, size: 46).depth(1.12)
             if let rank = side?.rank { Text("\(rank)").font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.6)) }
             Text(side?.team.short ?? "TBD").font(.system(size: 28, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 6)
             if game.state != .upcoming {
                 Text(sports.choices.hideScores ? "–" : side?.score ?? "–")
-                    .contentTransition(.numericText()).animation(Theme.spring, value: side?.score)
+                    .pop(side?.score)
                     .font(.system(size: 34, weight: .heavy))
                     .monospacedDigit()
                     .opacity(game.state == .final && side?.winner == false && !sports.choices.hideScores ? 0.55 : 1)
@@ -380,6 +380,7 @@ struct Matchup: View {
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+            .pop(side?.score)
     }
 }
 

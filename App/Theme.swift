@@ -19,6 +19,10 @@ enum Theme {
     static let cardRadius: CGFloat = 22
     static let panelRadius: CGFloat = 40
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.78)
+    /// For cards under the highlight: quick, with a hint of overshoot.
+    static let lift = Animation.spring(response: 0.34, dampingFraction: 0.66)
+    /// For what is inside a card, which follows a moment later and gives it depth.
+    static let follow = Animation.spring(response: 0.6, dampingFraction: 0.75)
 }
 
 /// Near-black page lit from the top by two soft glows.
@@ -116,8 +120,8 @@ struct CardStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .environment(\.cardFocused, focused)
-                .scaleEffect(configuration.isPressed ? 1.02 : focused ? 1.08 : 1)
-                .animation(Theme.spring, value: focused)
+                .scaleEffect(configuration.isPressed ? 1.02 : focused ? 1.09 : 1)
+                .animation(Theme.lift, value: focused)
                 .animation(Theme.spring, value: configuration.isPressed)
                 .zIndex(focused ? 1 : 0)
         }
@@ -174,7 +178,48 @@ private struct Arrive: ViewModifier {
         content
             .opacity(here || !moves ? 1 : 0)
             .offset(y: here || !moves ? 0 : rise)
+            .scaleEffect(here || !moves ? 1 : 0.985)
             .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.85).delay(delay)) { here = true } }
+    }
+}
+
+/// What is inside a card grows a little too while the card is highlighted.
+private struct Depth: ViewModifier {
+    let by: CGFloat
+    @Environment(\.cardFocused) private var focused
+    @Environment(\.moves) private var moves
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(focused && moves ? by : 1).animation(Theme.follow, value: focused)
+    }
+}
+
+/// Cards step back a little as they leave the screen.
+private struct Passing: ViewModifier {
+    @Environment(\.moves) private var moves
+
+    func body(content: Content) -> some View {
+        let moves = moves
+        return content.scrollTransition(.interactive) { card, phase in
+            card.opacity(phase.isIdentity || !moves ? 1 : 0.45).scaleEffect(phase.isIdentity || !moves ? 1 : 0.92)
+        }
+    }
+}
+
+/// A number that jumps when it changes, as a score does.
+private struct Pop: ViewModifier {
+    let value: String?
+    @Environment(\.moves) private var moves
+
+    func body(content: Content) -> some View {
+        let most = moves ? 1.3 : 1
+        return content
+            .contentTransition(.numericText())
+            .animation(Theme.spring, value: value)
+            .keyframeAnimator(initialValue: 1.0, trigger: value) { view, scale in view.scaleEffect(scale) } keyframes: { _ in
+                SpringKeyframe(most, duration: 0.22, spring: .snappy)
+                SpringKeyframe(1, duration: 0.5, spring: .bouncy)
+            }
     }
 }
 
@@ -223,6 +268,10 @@ extension View {
     func fieldBase() -> some View { background(Color.white.opacity(0.1), in: Capsule()) }
 
     func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
+
+    func depth(_ by: CGFloat = 1.07) -> some View { modifier(Depth(by: by)) }
+    func passing() -> some View { modifier(Passing()) }
+    func pop(_ value: String?) -> some View { modifier(Pop(value: value)) }
 
     func besideMenu() -> some View { modifier(BesideMenu()) }
 
