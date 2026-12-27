@@ -45,7 +45,7 @@ struct BrowseView: View {
         if loading {
             HammerWait().frame(maxWidth: .infinity, minHeight: 500)
         } else if titles.isEmpty {
-            Text("Nothing in this category").font(.system(size: 28)).foregroundStyle(Theme.faint)
+            Text(categories.isEmpty ? "Nothing here. Your playlist has none, or all of it is hidden in Settings" : "Nothing in this category").font(.system(size: 28)).foregroundStyle(Theme.faint)
                 .frame(maxWidth: .infinity, minHeight: 500)
         } else {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 56) {
@@ -59,13 +59,14 @@ struct BrowseView: View {
         error = nil
         do {
             categories = try await model.groups(section)
+            guard chosen != nil else { titles = []; loading = false; return }
             await loadTitles()
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 
     private func loadTitles() async {
-        guard let chosen else { loading = categories.isEmpty && error == nil; return }
+        guard let chosen else { return }
         loading = true
         do {
             let list = try await model.titles(section, chosen)

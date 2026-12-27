@@ -91,8 +91,8 @@ public final class EnginePlayer {
     public func open(_ url: URL, _ plan: Plan) { core.open(url, plan) }
     /// Has to be called: until then the engine holds on to the connection.
     public func stop() { core.stop() }
-    public func play() { core.engine.play() }
-    public func pause() { core.engine.pause() }
+    public func play() { core.play() }
+    public func pause() { core.pause() }
     public func go(to seconds: Double) { core.go(to: seconds) }
     public func goLive() { core.go(to: nil) }
     public func choose(sound id: Int) { core.engine.selectAudioTrack(index: id) }
@@ -109,6 +109,10 @@ private final class Core {
     private var loading: Task<Void, Never>?
     private var going: Task<Void, Never>?
     private var failure: String?
+    /// A channel was asked for and the engine hasn't begun with it, so everything it says is still about the last one.
+    private var asked = false
+    /// The viewer paused.
+    private var held = false
 
     init() throws {
         engine = try AetherEngine()
@@ -118,8 +122,11 @@ private final class Core {
         engine.bind(view: view)
         // The engine gave up on the connection and asks for a new one.
         engine.liveSourceReset
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in MainActor.assumeIsolated { self?.failure = "The channel's connection ended" } }
+            // Taken in at once: a moment later it could be held against the next channel.
+            .sink { [weak self] in
+                guard Thread.isMainThread else { return }
+                MainActor.assumeIsolated { if let self, !self.asked { self.failure = "The channel's connection ended" } }
+            }
             .store(in: &listening)
     }
 
@@ -127,6 +134,8 @@ private final class Core {
         loading?.cancel()
         going?.cancel()
         failure = nil
+        asked = true
+        held = false
         let options = LoadOptions(
             httpHeaders: ["User-Agent": "Thor/1.0"],
             matchContentEnabled: plan.matching,
@@ -138,6 +147,9 @@ private final class Core {
             audioDelaySeconds: plan.soundDelay
         )
         loading = Task { [weak self, engine] in
+            guard !Task.isCancelled else { return }
+            // From here to the engine letting go of the last channel nothing else gets a turn.
+            self?.asked = false
             do {
                 _ = try await engine.load(url: url, options: options)
             } catch is CancellationError {
@@ -154,20 +166,36 @@ private final class Core {
         going?.cancel()
         engine.stop()
         failure = nil
+        asked = false
+        held = false
+    }
+
+    func play() {
+        held = false
+        engine.play()
+    }
+
+    func pause() {
+        held = true
+        engine.pause()
     }
 
     /// Nil is live.
     func go(to seconds: Double?) {
         going?.cancel()
-        going = Task { [engine] in
+        held = false
+        going = Task { [weak self, engine] in
             if let seconds { await engine.seek(to: seconds) } else { await engine.seekToLiveEdge() }
-            guard !Task.isCancelled else { return }
-            engine.play()
+            guard !Task.isCancelled, let self else { return }
+            // Getting there takes a moment, in which the viewer may have paused.
+            if self.held { engine.pause() } else { engine.play() }
         }
     }
 
     private var state: EnginePlayer.State {
         if let failure { return .failed(failure) }
+        // It would go on in silence.
+        if engine.audioDelivery == .droppedNoPipeline { return .failed("The engine can't play this channel's sound") }
         switch engine.playbackPhase {
         case .error(let message): return .failed(message)
         // A broadcast doesn't end. If it does, the connection did.
@@ -184,6 +212,7 @@ private final class Core {
 
     var status: EnginePlayer.Status {
         var now = EnginePlayer.Status()
+        guard !asked else { return now }
         now.state = state
         now.hasPicture = hasPicture
         let clock = engine.clock

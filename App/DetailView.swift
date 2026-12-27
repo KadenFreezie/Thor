@@ -24,8 +24,9 @@ struct DetailView: View {
             do {
                 let found = try await model.detail(title)
                 withAnimation(.easeOut(duration: 0.35)) { detail = found }
-                season = found.seasons.first(where: { $0.number > 0 })?.number ?? found.seasons.first?.number
-            } catch { failed = true }
+                // Coming back from an episode, the season that was open stays open.
+                if season == nil { season = found.seasons.first(where: { $0.number > 0 })?.number ?? found.seasons.first?.number }
+            } catch { failed = !Task.isCancelled }
         }
     }
 

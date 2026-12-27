@@ -64,7 +64,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
         .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
-        .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { await follow() }
+        .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
             // Long enough for something picked on the home screen to come first.
             // The first screen has to be up and settled too before the player goes over it.
@@ -140,7 +140,7 @@ struct RootView: View {
     }
 
     /// Opens what was picked on the home screen, once someone is signed in and has said who they are.
-    private func follow() async {
+    private func follow() {
         guard let link = model.link, model.account != nil, !model.choosingProfile else { return }
         model.link = nil
         guard let id = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value else { return }
@@ -149,8 +149,11 @@ struct RootView: View {
             let known = model.library.favourites.filter(\.isLive) + model.library.recentChannels
             if let channel = known.first(where: { $0.id == id }) { model.play(channel) }
         case "game":
-            await sports.loadMine()
-            await model.open(sports.game(id).flatMap { $0.state == .live ? $0 : nil })
+            // On its own: taking the link away has just ended the task this runs in.
+            Task {
+                await sports.loadMine()
+                await model.open(sports.game(id).flatMap { $0.state == .live ? $0 : nil })
+            }
         default: break
         }
     }

@@ -332,8 +332,9 @@ struct ChannelCard: View {
         }
         .frame(width: Self.width)
         .cardFrame()
+        // Apart from the guide, which a logo that takes its time would hold up.
+        .task(id: item.art) { if let art = item.art { tone = await ArtLoader.shared.tone(art) } }
         .task(id: "\(item.id)|\(model.guideVersion)") {
-            if let art = item.art { tone = await ArtLoader.shared.tone(art) }
             // A page can stay open for hours, so the card follows along when one programme ends and the next begins.
             while !Task.isCancelled {
                 let guide = await model.guide(item)
