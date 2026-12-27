@@ -645,6 +645,7 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             hasPicture = true
             range = status.range
+            if let format = status.format { app.saw(item, lines: Int(CMVideoFormatDescriptionGetDimensions(format).height)) }
             audioTracks = status.sounds.enumerated().map { i, track in
                 Track(id: Int32(track.pid), name: track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
             }
@@ -882,6 +883,7 @@ final class PlayerModel {
                 if recorder != nil { play(from: position, live: place.atLive) } else { open(at: nil) }
                 return
             }
+            if item.isLive, let steadySince, Date().timeIntervalSince(steadySince) > 3 { app.saw(item, lines: Int(vlc.videoSize.height)) }
             matchScreen()
             readFacts()
             if vlc.rate != speed { vlc.rate = speed }

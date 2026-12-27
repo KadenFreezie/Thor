@@ -824,11 +824,14 @@ final class AppModel {
         }
         if let hit = matchCache[game.id] { return hit }
         guard let search = finder?.finder else { return [] }
-        let liked = Set(library.favourites.map(\.id))
-        let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked) }.value
+        let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
+        let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
         matchCache[game.id] = found
         return found
     }
+
+    /// Remembers how sharp a channel's picture is, for choosing between channels with the same game.
+    func saw(_ item: Playable, lines: Int) { if Sharpness.note(item, lines: lines) { matchCache = [:] } }
 
     /// Plays one of a game's channels, with the others standing by.
     func watch(_ matches: [ChannelMatch], from match: ChannelMatch) {

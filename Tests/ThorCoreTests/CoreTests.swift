@@ -214,6 +214,23 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(liked.first?.channel.streamID, 4)
     }
 
+    func testSharpestChannelFirst() throws {
+        func ch(_ id: Int, _ name: String, _ guide: String? = nil) -> Playable {
+            Playable(kind: .live, streamID: id, title: name, fileExtension: "ts", guideID: guide)
+        }
+        let channels = [ch(1, "US: NFL Network HD", "nfln.us"), ch(2, "US: NFL Network 4K"), ch(3, "US: NFL Network FHD"), ch(4, "US: NFL Network 4K Backup"),
+                        ch(5, "NFL 05 | Bengals @ Colts")]
+        let xml = #"<tv><programme start="20261226210000 +0000" stop="20261227003000 +0000" channel="nfln.us"><title>Bengals at Colts</title></programme></tv>"#
+        let finder = GameFinder(channels: channels, guide: GuideFile(data: Data(xml.utf8), window: Date.distantPast...Date.distantFuture))
+        // Only the HD copy has a guide, yet the 4K one shows the same and comes first. A favorite doesn't beat a sharper one.
+        let found = finder.channels(for: try game(), favourites: ["live-1"])
+        XCTAssertEqual(found.map(\.channel.streamID), [2, 4, 3, 1, 5])
+        XCTAssertTrue(found.allSatisfy { $0.certainty == .showing })
+        // What the picture turned out to be counts for more than the name.
+        XCTAssertEqual(finder.channels(for: try game(), seen: ["live-2": 720, "live-4": 720, "live-5": 720]).first?.channel.streamID, 3)
+        XCTAssertEqual(finder.channels(for: try game(), favourites: ["live-5"], seen: ["live-2": 720, "live-4": 720, "live-5": 1080]).first?.channel.streamID, 5)
+    }
+
     func testLocalStationsAndExactNetworks() {
         let fox = Game(league: League.all[0], eventID: "1", title: "", start: Date(), state: .live, status: "", away: nil, home: nil, networks: ["FOX", "ESPN"], venue: nil, note: nil)
         let names = ["US: FOX 5 New York", "FOX News", "US: ESPN2", "ESPN FHD", "Foxtrot"]
