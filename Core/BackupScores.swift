@@ -38,7 +38,7 @@ enum BackupScores {
             let name = words(from.name)
             if let hit = known.first(where: { $0.words == name }) { return hit.team }
             if unique, let hit = known.first(where: { !$0.short.isEmpty && name.suffix($0.short.count).elementsEqual($0.short) }) { return hit.team }
-            return Team(league: league.path, teamID: "s\(from.id)", name: from.name, short: from.short ?? from.name, logo: from.logo)
+            return Team(league: league.path, teamID: "s\(from.id)", name: from.name, short: from.short ?? from.name, code: from.code)
         }
 
         return events.map { event in
@@ -67,14 +67,14 @@ enum BackupScores {
             let id: String
             let name: String
             let short: String?
-            let logo: String?
+            let code: String?
 
             init?(_ c: KeyedDecodingContainer<AnyKey>?) {
                 guard let c, let name = c.string("full_name", "name") else { return nil }
                 self.name = name
                 id = c.string("id") ?? name
                 short = c.string("medium_name", "short_name", "name")
-                logo = c.object("logos")?.string("large", "w72xh72", "small")
+                code = c.string("abbreviation")
             }
         }
 

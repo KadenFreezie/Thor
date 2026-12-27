@@ -22,6 +22,13 @@ struct SportsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 46) {
                     header.padding(.leading, inset).padding(.trailing, Theme.edge)
+                    if let news = sports.news, shown != .leagues {
+                        Label(news, systemImage: "exclamationmark.triangle.fill")
+                            .font(.system(size: 26, weight: .medium))
+                            .foregroundStyle(Theme.secondary)
+                            .padding(.leading, inset)
+                            .padding(.trailing, Theme.edge)
+                    }
                     switch shown {
                     case .mine: mine
                     case .all: all
@@ -204,15 +211,25 @@ extension Optional where Wrapped == Team {
     }
 }
 
-struct TeamLogo: View {
+/// The team's letters in its own colour.
+struct TeamBadge: View {
     let team: Team?
     let size: CGFloat
 
     var body: some View {
-        Art(url: team?.logo, maxPixel: Int(size * 2), fit: true) {
-            Text(String((team?.short ?? "?").prefix(1))).font(.system(size: size * 0.5, weight: .heavy)).foregroundStyle(Theme.faint)
-        }
-        .frame(width: size, height: size)
+        // Round where it stands by itself, a wider plate in a row, where a circle would leave no room for the letters.
+        let big = size >= 100, shape = RoundedRectangle(cornerRadius: big ? size / 2 : size * 0.26, style: big ? .circular : .continuous)
+        Text(team?.letters ?? "–")
+            .font(.system(size: size * (big ? 0.32 : 0.48), weight: .heavy))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .foregroundStyle(.white)
+            .padding(.horizontal, size * 0.1)
+            .frame(width: big ? size : size * 1.55, height: size)
+            .background(team.tone, in: shape)
+            // A card has the same colours behind it.
+            .overlay(shape.strokeBorder(.white.opacity(0.32), lineWidth: big ? 4 : 2))
+            .accessibilityHidden(true)
     }
 }
 
@@ -303,7 +320,7 @@ struct GameCard: View {
 
     private func line(_ side: Side?) -> some View {
         HStack(spacing: 14) {
-            TeamLogo(team: side?.team, size: 46).depth(1.12)
+            TeamBadge(team: side?.team, size: 46).depth(1.12)
             if let rank = side?.rank { Text("\(rank)").font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.6)) }
             Text(side?.team.short ?? "TBD").font(.system(size: 28, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 6)
@@ -358,7 +375,7 @@ struct Matchup: View {
 
     private func club(_ side: Side?) -> some View {
         VStack(spacing: 12) {
-            TeamLogo(team: side?.team, size: logo)
+            TeamBadge(team: side?.team, size: logo)
             Text(side?.team.name ?? "TBD").font(.system(size: 32, weight: .bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
             if let record = side?.record { Text(record).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
         }
@@ -438,7 +455,7 @@ struct LeagueTable: View {
                             Button { sports.edit { $0.toggle(row.team) } } label: {
                                 HStack(spacing: 18) {
                                     Text("\(i + 1)").font(.system(size: 24, weight: .bold)).opacity(0.55).frame(width: 44)
-                                    TeamLogo(team: row.team, size: 44)
+                                    TeamBadge(team: row.team, size: 44)
                                     Text(row.team.name).font(.system(size: 27, weight: .semibold)).lineLimit(1)
                                     if sports.choices.follows(row.team) { Image(systemName: "star.fill").font(.system(size: 20)) }
                                     Spacer(minLength: 0)

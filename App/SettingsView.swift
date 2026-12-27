@@ -385,7 +385,9 @@ struct SettingsView: View {
         ForEach(ScoresBar.allCases, id: \.self) { choice in
             PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
         }
-        if sports.onBackup {
+        if let news = sports.news {
+            Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
+        } else if sports.onBackup {
             Text("ESPN isn't answering right now, so scores come from theScore.")
                 .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
@@ -507,7 +509,7 @@ struct SettingsView: View {
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
-        PanelRow(title: "Scores", value: "ESPN") {}
+        PanelRow(title: "Scores and schedules", value: ScoresFeed.isOn ? "TheSportsDB" : "ESPN") {}
         link(.licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")

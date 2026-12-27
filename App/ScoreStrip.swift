@@ -41,7 +41,7 @@ struct ScoreStrip: View {
 
     private func side(_ side: Side?) -> some View {
         HStack(spacing: 9) {
-            TeamLogo(team: side?.team, size: 34)
+            TeamBadge(team: side?.team, size: 40)
             if !sports.choices.hideScores { Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)).pop(side?.score) }
         }
     }

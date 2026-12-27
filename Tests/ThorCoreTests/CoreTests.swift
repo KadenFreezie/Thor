@@ -129,9 +129,9 @@ final class CoreTests: XCTestCase {
     {"leagues":[{"id":"28","name":"National Football League"}],"events":[{"id":"401","uid":"s:20","date":"2026-12-26T21:30Z","name":"Cincinnati Bengals at Indianapolis Colts","shortName":"CIN @ IND",
     "competitions":[{"id":"401","date":"2026-12-26T21:30Z","venue":{"id":"1","fullName":"Lucas Oil Stadium","address":{"city":"Indianapolis","state":"IN"}},
     "competitors":[{"id":"11","homeAway":"home","winner":false,"score":"17","curatedRank":{"current":99},"records":[{"name":"overall","summary":"4-10"}],"linescores":[{"value":7.0,"displayValue":"7","period":1},{"value":10.0}],
-      "team":{"id":"11","location":"Indianapolis","name":"Colts","abbreviation":"IND","displayName":"Indianapolis Colts","shortDisplayName":"Colts","color":"003b75","logo":"https://a.espncdn.com/ind.png"}},
+      "team":{"id":"11","location":"Indianapolis","name":"Colts","abbreviation":"IND","displayName":"Indianapolis Colts","shortDisplayName":"Colts","color":"003b75"}},
      {"id":"4","homeAway":"away","score":"21","records":[{"summary":"9-5"}],"linescores":[{"displayValue":"14"},{"displayValue":"7"}],
-      "team":{"id":"4","location":"Cincinnati","name":"Bengals","displayName":"Cincinnati Bengals","shortDisplayName":"Bengals","color":"fb4f14","logo":"https://a.espncdn.com/cin.png"}}],
+      "team":{"id":"4","location":"Cincinnati","name":"Bengals","displayName":"Cincinnati Bengals","shortDisplayName":"Bengals","color":"fb4f14"}}],
     "broadcasts":[{"market":"national","names":["NFL Net"]}],"geoBroadcasts":[{"type":{"shortName":"TV"},"media":{"shortName":"NFL Net"}}],"notes":[],
     "status":{"clock":252.0,"displayClock":"4:12","period":3,"type":{"id":"2","state":"in","completed":false,"detail":"4:12 - 3rd Quarter","shortDetail":"4:12 - 3rd"}}}]},
     {"id":"bad"}]}
@@ -181,14 +181,14 @@ final class CoreTests: XCTestCase {
         let table = """
         {"name":"NFL","children":[{"name":"AFC","standings":{"entries":[
         {"team":{"id":"4","displayName":"Cincinnati Bengals"},"stats":[{"name":"playoffSeed","displayValue":"2"},{"name":"wins","displayValue":"9"}]},
-        {"team":{"id":"2","displayName":"Buffalo Bills","logos":[{"href":"b.png"}]},"stats":[{"name":"playoffSeed","displayValue":"1"},{"name":"wins","displayValue":"12"},{"name":"winPercent","displayValue":".857"}]}]}}]}
+        {"team":{"id":"2","displayName":"Buffalo Bills","abbreviation":"BUF"},"stats":[{"name":"playoffSeed","displayValue":"1"},{"name":"wins","displayValue":"12"},{"name":"winPercent","displayValue":".857"}]}]}}]}
         """
         let s = try Standings.parse(Data(table.utf8), league: League.at("football/nfl")!)
         XCTAssertEqual(s.groups.map(\.name), ["AFC"])
         XCTAssertEqual(s.groups[0].rows.map(\.team.name), ["Buffalo Bills", "Cincinnati Bengals"])
         XCTAssertEqual(s.groups[0].rows[0].values, ["12", "-", "-", ".857", "-", "-", "-"])
-        XCTAssertEqual(s.groups[0].rows[0].team.logo, "b.png")
-        let list = #"{"sports":[{"leagues":[{"teams":[{"team":{"id":"22","displayName":"Arizona Cardinals","location":"Arizona","name":"Cardinals","color":"a40227","logos":[{"href":"a.png"}]}}]}]}]}"#
+        XCTAssertEqual(s.groups[0].rows[0].team.letters, "BUF")
+        let list = #"{"sports":[{"leagues":[{"teams":[{"team":{"id":"22","displayName":"Arizona Cardinals","location":"Arizona","name":"Cardinals","color":"a40227"}}]}]}]}"#
         let teams = try TeamList.parse(Data(list.utf8), league: "football/nfl")
         XCTAssertEqual(teams.map(\.id), ["football/nfl|22"])
         XCTAssertEqual(teams[0].others, ["Arizona", "Cardinals"])
@@ -641,6 +641,96 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(log.all.map(\.title), ["Oklahoma 2 runs"])
     }
 
+    func testScoresFeed() throws {
+        let data = Data("""
+        {"v":1,"scores":"ok","leagues":{"football/nfl":[
+          {"id":"t1","name":"Houston Texans vs Dallas Cowboys","start":1791133200,"state":"in","status":"Q3 4:12","tv":["CBS"],"venue":"NRG Stadium, Houston, TX",
+           "home":{"id":"t26","name":"Houston Texans","short":"Texans","code":"HOU","color":"03202f","others":["Houston","Texans"],"score":"17","line":["10","7"]},
+           "away":{"id":"t34","name":"Dallas Cowboys","short":"Cowboys","code":"DAL","score":"10"}},
+          {"id":"t2","name":"A vs B","start":1791147600,"state":"pre","home":{"id":"t3","name":"Buffalo Bills","short":"Bills"},"away":{"id":"t4","name":"New York Jets","short":"Jets"}},
+          {"name":"broken"}],
+         "golf/pga":[{"id":"t9","name":"Some Open","start":1791086400,"on":"2026-10-04","state":"in","status":""}],
+         "a/league-of-tomorrow":[{"id":"t8","name":"X","start":1,"state":"pre"}]}}
+        """.utf8)
+        let day = try ScoresFeed.day(data)
+        XCTAssertFalse(day.scoresDown)
+        XCTAssertNil(day.notice)
+        XCTAssertEqual(Set(day.games.keys), ["football/nfl", "golf/pga"])
+        let games = try XCTUnwrap(day.games["football/nfl"])
+        XCTAssertEqual(games.count, 2)
+        let one = games[0]
+        XCTAssertEqual(one.title, "Dallas Cowboys at Houston Texans")
+        XCTAssertEqual(one.sides.map(\.score), ["10", "17"])
+        XCTAssertEqual(one.home?.team.letters, "HOU")
+        XCTAssertEqual(one.home?.periods, ["10", "7"])
+        XCTAssertEqual(one.networks, ["CBS"])
+        XCTAssertEqual(one.state, .live)
+        // A tournament's day is a day wherever the viewer lives.
+        let open = try XCTUnwrap(day.games["golf/pga"]?.first)
+        XCTAssertEqual(open.start, Calendar.current.startOfDay(for: open.start))
+        XCTAssertTrue(open.sides.isEmpty)
+
+        let down = try ScoresFeed.day(Data(#"{"v":1,"scores":"down","notice":"Back at 5","leagues":{}}"#.utf8))
+        XCTAssertTrue(down.scoresDown)
+        XCTAssertEqual(down.notice, "Back at 5")
+        XCTAssertThrowsError(try ScoresFeed.day(Data("<html>".utf8)))
+        XCTAssertNil(ScoresFeed.parse(""))
+        XCTAssertNil(ScoresFeed.parse("$(SCORES_URL)"))
+        XCTAssertEqual(ScoresFeed.parse(" https://scores.example.com ")?.host, "scores.example.com")
+        XCTAssertTrue(ScoresFeed.missing.isSubset(of: League.all.map(\.path)))
+    }
+
+    func testWithoutScores() throws {
+        let nfl = try XCTUnwrap(League.at("football/nfl")), now = Date()
+        func game(_ state: Game.State, _ hours: Double) -> Game {
+            let side = Side(team: Team(league: nfl.path, teamID: "t1", name: "Buffalo Bills", short: "Bills"), score: "7", record: "3-1", rank: nil, winner: false, periods: ["7"])
+            return Game(league: nfl, eventID: "1", title: "", start: now.addingTimeInterval(hours * 3600), state: state, status: "Q1", away: side, home: side, networks: ["CBS"], venue: nil, note: nil)
+        }
+        let live = game(.live, -1).withoutScore(at: now)
+        XCTAssertEqual(live.state, .live)
+        XCTAssertNil(live.home?.score)
+        XCTAssertEqual(live.home?.periods, [])
+        XCTAssertEqual(live.home?.record, "3-1")
+        XCTAssertEqual(live.networks, ["CBS"])
+        XCTAssertEqual(live.status, "")
+        // It began while nobody could say so, and by the time it must be over it no longer counts as on.
+        XCTAssertEqual(game(.upcoming, -0.5).withoutScore(at: now).state, .live)
+        XCTAssertEqual(game(.live, -9).withoutScore(at: now).state, .final)
+        // What was over and what is still to come stay as they are.
+        XCTAssertEqual(game(.final, -5).withoutScore(at: now), game(.final, -5))
+        XCTAssertEqual(game(.upcoming, 2).withoutScore(at: now), game(.upcoming, 2))
+
+        // When they are back, what happened in between isn't a big play.
+        func at(_ home: String?) -> Game {
+            func side(_ id: String, _ score: String?) -> Side { Side(team: Team(league: nfl.path, teamID: id, name: id, short: id), score: score, record: nil, rank: nil, winner: false, periods: []) }
+            return Game(league: nfl, eventID: "9", title: "", start: now, state: .live, status: "", away: side("t1", home == nil ? nil : "0"), home: side("t2", home), networks: [], venue: nil, note: nil)
+        }
+        var plays = BigPlays()
+        plays.take(at("0"), now: 100); plays.take(at(nil), now: 200); plays.take(at("14"), now: 900)
+        XCTAssertTrue(plays.all.isEmpty)
+        plays.take(at("21"), now: 1000)
+        XCTAssertEqual(plays.all.count, 1)
+    }
+
+    func testFollowedTeamsMoveToTheNewFeed() throws {
+        let list = #"{"teams":[{"id":"t134923","name":"Cincinnati Bengals","short":"Bengals","code":"CIN","was":"4"},{"id":"t7","name":"Washington Commanders","short":"Commanders","was":"28"}]}"#
+        let known = try ScoresFeed.teams(Data(list.utf8), league: "football/nfl")
+        var choices = SportsChoices()
+        choices.toggle(Team(league: "football/nfl", teamID: "4", name: "Cincinnati Bengals", short: "Bengals"))
+        choices.toggle(Team(league: "football/nfl", teamID: "28", name: "Washington Football Team", short: "Washington"))
+        choices.toggle(Team(league: "football/nfl", teamID: "99", name: "Nobody", short: "Nobody"))
+        choices.toggle(Team(league: "hockey/nhl", teamID: "4", name: "Chicago Blackhawks", short: "Blackhawks"))
+        XCTAssertEqual(choices.outdated, ["football/nfl", "hockey/nhl"])
+        choices.adopt(known)
+        XCTAssertEqual(choices.teams.map(\.teamID), ["t134923", "t7", "99", "4"])
+        XCTAssertEqual(choices.teams[0].letters, "CIN")
+
+        let epl = try XCTUnwrap(League.at("soccer/eng.1"))
+        let table = try ScoresFeed.table(Data(#"{"v":1,"groups":[{"name":"Premier League","rows":[{"team":{"id":"t1","name":"Arsenal"},"stats":{"gamesplayed":"5","wins":"4","ties":null,"points":"12"}}]}]}"#.utf8), league: epl)
+        XCTAssertEqual(table.groups[0].rows[0].values, ["5", "4", "-", "-", "-", "12"])
+        XCTAssertEqual(table.groups[0].rows[0].team.letters, "ARS")
+    }
+
     func testBackupScores() throws {
         let nfl = try XCTUnwrap(League.at("football/nfl")), college = try XCTUnwrap(League.at("football/college-football"))
         XCTAssertEqual(BackupScores.address(nfl, day: "20261227")?.absoluteString,
@@ -651,7 +741,7 @@ final class CoreTests: XCTestCase {
         let data = Data("""
         [{"id":2462797,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"in_progress","stadium":"Paycor Stadium",
           "away_team":{"id":12,"full_name":"Indianapolis Colts","abbreviation":"IND","medium_name":"Colts"},
-          "home_team":{"id":7,"full_name":"Cincinnati Bengals","abbreviation":"CIN","medium_name":"Bengals","logos":{"large":"http://x/cin.png"}},
+          "home_team":{"id":7,"full_name":"Cincinnati Bengals","abbreviation":"CIN","medium_name":"Bengals"},
           "box_score":{"score":{"away":{"score":10},"home":{"score":17}},"progress":{"clock_label":"4:12 3rd"}}},
          {"id":5,"game_date":"Sun, 27 Dec 2026 21:25:00 -0000","status":"pre_game","box_score":null,
           "away_team":{"id":1,"full_name":"New York Jets"},"home_team":{"id":2,"full_name":"Miami Dolphins"}},

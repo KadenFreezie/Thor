@@ -20,7 +20,7 @@ A timeline of every channel, with a preview of the one that is highlighted. Copi
 
 ![My Sports, with live games, upcoming games and results](docs/tv/sports.jpg)
 
-Scores, schedules and tables for 110 leagues. Choose a game and Thor opens the best channel showing it, judging by your guide, your channel names and the listed networks. Follow teams, set reminders, or hide scores until you have watched.
+Scores and schedules for the big leagues and dozens more. Choose a game and Thor opens the best channel showing it, judging by your guide, your channel names and the listed networks. Follow teams, set reminders, or hide scores until you have watched.
 
 | Two columns | Sport tiles |
 |---|---|
@@ -77,6 +77,7 @@ open Thor.xcworkspace
 | `Core/` | Playlists, guide, sports data and models, with tests in `Tests/` |
 | `HomeRow/`, `Shared/` | The Apple TV home screen row |
 | `Engine/`, `Packages/` | AetherEngine, and what connects it to Thor |
+| `server/` | The scores server, for Ubuntu |
 | `Resources/` | Artwork, sound and the phone setup page |
 | `Licenses/` | The licenses of everything Thor uses, also in the app |
 
@@ -90,6 +91,6 @@ Your login is stored on the Apple TV and is never part of this project. Phone se
 
 ## Credits
 
-Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1, with one file of libzvbi taken out) and [AetherEngine](https://github.com/superuser404notfound/AetherEngine) by Vincent Herbst (LGPL 3, changed as described in [CHANGES.md](Packages/AetherEngine/CHANGES.md)). AetherEngine brings [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi, libdovi by quietvoid and Anime4K by bloc97. [Licenses/NOTICE.txt](Licenses/NOTICE.txt) lists every part with its license. The same texts are in the app, under **Settings > About > Licenses**, and the source of the LGPL libraries is on the [releases page](https://github.com/KadenFreezie/Thor/releases). Scores come from public ESPN and theScore feeds, which are not official services. Team names and logos belong to their owners.
+Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1, with one file of libzvbi taken out) and [AetherEngine](https://github.com/superuser404notfound/AetherEngine) by Vincent Herbst (LGPL 3, changed as described in [CHANGES.md](Packages/AetherEngine/CHANGES.md)). AetherEngine brings [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi, libdovi by quietvoid and Anime4K by bloc97. [Licenses/NOTICE.txt](Licenses/NOTICE.txt) lists every part with its license. The same texts are in the app, under **Settings > About > Licenses**, and the source of the LGPL libraries is on the [releases page](https://github.com/KadenFreezie/Thor/releases). Scores come from [TheSportsDB](https://www.thesportsdb.com) through the [scores server](server/README.md), or, in builds without one, from public ESPN and theScore feeds, which are not official services. Team names belong to their owners.
 
 Thor itself is © 2026 Kaden Ward, all rights reserved. You may build and change it for your own use: see [LICENSE](LICENSE). It is a personal project and is not connected to Odin, AIOStreams or any TV provider.
