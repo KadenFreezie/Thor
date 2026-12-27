@@ -5,30 +5,53 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 
 ## Building
 - A push to main builds and publishes a release. [skip ci] skips it.
+- A push also cancels the build that is running. Fetch first: another chat
+  may be working on main.
 - The GitHub build is the only real compile check.
 - `swift test` runs the Core/ tests, on Linux too.
 - The repo is public: no logins, certificates or provider addresses.
+- Commit subjects become the release notes, which Thor shows in
+  Settings > What's New. Write them for the viewer. Ones that start with
+  "Internal" are left out.
+- VLCKit is pinned in the Podfile. Update it in a release of its own.
 
 ## Keep as is
 - Bundle id com.kadenfreezie.odintv and keychain service "OdinTV".
   Changing them signs people out.
-- The name Thor, the spear icon, and the credit to Kaden Ward.
+- The name Thor, the hammer icon, and the credit to Kaden Ward.
 
 ## Design
 - Like Odin, in tvOS Liquid Glass: black, graphite, white. No clutter, no duplicates.
+- The accent (Core/Accent.swift) changes the highlight and the timeline,
+  never the background.
 - Live TV and sports first. Movies and series are off by default.
 - Player: up/down never changes channel. First Back hides the controls,
-  second returns to the guide.
+  second returns to the guide. Click pauses, a swipe rewinds. No buttons for either.
 - Back button: pages set model.stepPage and answer model.steps.
   MainView.back handles it.
+- A list that scrolls needs room around its rows, or it cuts off the outline.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
 - App/AppModel.swift: app state
 - App/PhoneSetup.swift and Resources/setup.html: phone page
+- Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
+  One download goes to disk, and both players read it from a local address.
+- App/Carried.swift: hands a running channel from the guide to the player and back.
+  Many plans allow one stream: ask makeRoom and hasRoom before opening a second.
+- Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
+- App/Storage.swift and Core/ListCache.swift: what is kept to load faster
+- App/SportsModel.swift: ESPN's unofficial feed. It takes one day per request,
+  not a range, and turns away whoever asks too often.
+- App/Trail.swift: what Thor was doing when it crashed, and what to switch off
 - HomeRow/ and Shared/: Apple TV home screen row
 - TODO.md: next ideas
 
-## Untested on a real Apple TV (as of v3.3.7)
-iPhone photo upload, home screen row, frame rate matching, reminders,
-backup and restore, Back inside Settings
+## On a real Apple TV (as of v3.3.42)
+Seen working: reminders, launch animation, accent colors, rainbow outline.
+Not confirmed: pause, rewind and swiping; big plays; guide preview to full screen
+and back; My Sports day by day; sharpest channel for games; saved channel lists;
+Storage; What's New; HDR; frame rate matching since its crash fix; iPhone photo
+upload; backup and restore; Back inside Settings.
+Home screen row: never showed up to v3.3.37. v3.3.39 added the extension's missing
+package type. Settings > Apple TV Home Screen says what stands in its way.
