@@ -1,0 +1,65 @@
+name: Pictures
+
+# Runs the real app on Apple's Apple TV simulator, with its made-up channels and teams, and photographs its pages for the README.
+# Only when started by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          pod install
+      - name: Build for the simulator
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild build -workspace Thor.xcworkspace -scheme Thor -configuration Debug \
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/sim ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO | tee build/sim.log | grep -E 'error:|BUILD'
+      - name: Take the pictures
+        run: |
+          set -euo pipefail
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          tvs = [d for r, l in json.load(sys.stdin)["devices"].items() if "tvOS" in r for d in l if "4K" in d["name"]]
+          tvs.sort(key=lambda d: "1080p" in d["name"])
+          print(tvs[0]["udid"])')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/sim/Build/Products/Debug-appletvsimulator/Thor.app
+          mkdir shots
+          shoot() {
+            xcrun simctl launch --terminate-running-process "$id" com.kadenfreezie.odintv -demo YES -page "$1"
+            sleep "${3:-15}"
+            xcrun simctl io "$id" screenshot "shots/$2.png"
+          }
+          # The first start is a slow one.
+          shoot home warmup 30
+          shoot home home
+          shoot live guide
+          shoot sports sports
+          shoot leagues leagues-columns
+          shoot tiles leagues-tiles
+          shoot profiles profiles
+          shoot settings settings
+          rm shots/warmup.png
+          for f in shots/*.png; do sips -Z 1920 -s format jpeg -s formatOptions 88 "$f" --out "${f%.png}.jpg"; done
+      - name: Save them
+        run: |
+          git config user.name "Kaden Freezie"
+          git config user.email "kadenfreezie@gmail.com"
+          mkdir -p docs/tv && cp shots/*.jpg docs/tv/
+          git add docs/tv
+          git commit -m "Internal: new pictures of the app [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
