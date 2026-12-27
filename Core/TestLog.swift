@@ -1,7 +1,7 @@
 import Foundation
 
 /// What Thor did and when, for finding out why something doesn't work. It stays on the Apple TV: it is only read by a phone
-/// that scans the code under Settings > Test Log. Addresses, logins and links never get into it.
+/// that scans the code under Settings > Help. Addresses, logins and links never get into it.
 /// It deletes itself: only the newest lines stay, and none for longer than a few days.
 final class TestLog: @unchecked Sendable {
     static let shared = TestLog(file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("testlog.txt"))

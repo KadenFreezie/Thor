@@ -1,7 +1,7 @@
 import SwiftUI
 import ThorEngine
 
-/// Settings as a screen of its own: a large mark on the left, and short lists of what can be changed on the right.
+/// Settings as a screen of its own: tiles first, then for each a large mark on the left and what can be changed on the right.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
@@ -23,6 +23,11 @@ struct SettingsView: View {
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
         case home, playlist, storage, news, log, about, licenses
+        case channels, people, community
+
+        /// The first page, row by row.
+        static let tiles: [Section] = [.playback, .player, .guide, .scores, .reminders, .channels, .titles, .look,
+                                       .menu, .homePage, .people, .playlist, .storage, .community, .log, .about]
 
         var name: String {
             switch self {
@@ -44,7 +49,10 @@ struct SettingsView: View {
             case .playlist: return "Playlist"
             case .storage: return "Storage"
             case .news: return "What's New"
-            case .log: return "Test Log"
+            case .log: return "Help"
+            case .channels: return "Channels"
+            case .people: return "Profiles and Phone"
+            case .community: return "Community"
             case .about: return "About"
             case .licenses: return "Licenses"
             }
@@ -68,30 +76,56 @@ struct SettingsView: View {
             case .playlist: return "list.bullet"
             case .storage: return "internaldrive"
             case .news: return "gift.fill"
-            case .log: return "stethoscope"
+            case .log: return "questionmark"
+            case .channels: return "list.star"
+            case .people: return "iphone"
+            case .community: return "ellipsis.bubble"
             case .about: return "info"
             case .licenses: return "doc.text"
             }
         }
 
         /// Where Back leads.
-        var parent: Section? { self == .movies || self == .series ? .titles : self == .accent ? .look : self == .licenses ? .about : nil }
+        var parent: Section? {
+            switch self {
+            case .movies, .series: return .titles
+            case .accent: return .look
+            case .order, .groups: return .channels
+            case .home: return .homePage
+            case .licenses, .news: return .about
+            default: return nil
+            }
+        }
     }
 
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            HStack(spacing: 0) {
-                emblem
-                    .frame(maxWidth: .infinity)
-                    .opacity(menuOpen ? 0 : 1)
-                list
-                    .environment(\.rowRadius, 42)
-                    .frame(width: 900)
-                    .padding(.trailing, 70)
+            if section == nil || section == .community {
+                SettingsTiles(focus: $focus) { if $0 == .people { model.settingUp = true } else { open($0) } }
+                    .padding(.top, 52)
+                    .padding(.leading, inset)
+                    .padding(.trailing, Theme.edge)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .ignoresSafeArea()
+                    .besideMenu()
+                    .disabled(section == .community)
+                    .opacity(section == .community ? 0.28 : 1)
+                    .onChange(of: model.entries) { _, _ in if section == nil { focus = .playback } }
+            } else {
+                HStack(spacing: 0) {
+                    emblem
+                        .frame(maxWidth: .infinity)
+                        .opacity(menuOpen ? 0 : 1)
+                    list
+                        .environment(\.rowRadius, 42)
+                        .frame(width: 900)
+                        .padding(.trailing, 70)
+                }
+                .padding(.leading, inset)
+                .ignoresSafeArea()
             }
-            .padding(.leading, inset)
-            .ignoresSafeArea()
+            if section == .community { CommunityCard(close: back).transition(.scale(scale: 0.94).combined(with: .opacity)) }
         }
         .animation(.easeInOut(duration: 0.25), value: section)
         .animation(Theme.menu, value: menuOpen)
@@ -110,10 +144,14 @@ struct SettingsView: View {
         }
     }
 
-    private func open(_ next: Section) { section = next }
+    private func open(_ next: Section) {
+        model.rearrange()
+        section = next
+    }
 
     private func back() {
         let from = section
+        model.rearrange()
         section = section?.parent
         apply()
         Task {
@@ -142,17 +180,13 @@ struct SettingsView: View {
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let section {
-                        Image(systemName: section.icon).font(.system(size: 150, weight: .semibold))
-                    } else {
-                        Image("Mark").resizable().aspectRatio(contentMode: .fit).padding(44)
-                    }
+                    if let section { Image(systemName: section.icon).font(.system(size: 150, weight: .semibold)) }
                 }
                 .frame(width: 440, height: 440)
                 .clipShape(RoundedRectangle(cornerRadius: 104, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 104, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
             }
-            Text(section == .about ? "Kaden Ward" : section?.name ?? "Thor")
+            Text(section == .about ? "Kaden Ward" : section?.name ?? "")
                 .font(.system(size: 42, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -194,7 +228,8 @@ struct SettingsView: View {
                     case .log: TestLogRows()
                     case .about: about
                     case .licenses: LicenseRows()
-                    default: top
+                    case .channels: channels
+                    default: EmptyView()
                     }
                 }
                 .padding(.horizontal, 30)
@@ -215,39 +250,10 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var top: some View {
-        PanelHeading(text: "Watching")
-        link(.playback)
-        link(.player)
-        link(.scores)
-        link(.guide)
-        link(.reminders)
-        PanelHeading(text: "Channels")
+    @ViewBuilder private var channels: some View {
+        PanelHeading(text: "Live TV")
         link(.order)
         link(.groups)
-        link(.titles)
-        PanelHeading(text: "Screens")
-        link(.look)
-        link(.menu)
-        link(.homePage)
-        PanelHeading(text: "People")
-        PanelRow(title: "Profiles, Phone Setup and Backup", icon: "iphone") { model.settingUp = true }
-        link(.home)
-        PanelHeading(text: "Thor")
-        link(.playlist)
-        link(.storage)
-        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
-        link(.log)
-        Button { open(.about) } label: {
-            HStack(spacing: 20) {
-                Text("About").font(.system(size: 28, weight: .semibold))
-                Spacer()
-                MakerFace(size: 46)
-                Image(systemName: "chevron.right").font(.system(size: 28))
-            }
-        }
-        .buttonStyle(RowStyle(selected: true))
-        .focused($focus, equals: .about)
     }
 
     private func pick<T: Equatable>(_ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>) -> some View {
@@ -316,6 +322,8 @@ struct SettingsView: View {
         toggle("Games", \.homeGames)
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
+        PanelHeading(text: "Outside Thor")
+        link(.home)
     }
 
     @ViewBuilder private var playback: some View {
@@ -467,6 +475,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var about: some View {
         PanelHeading(text: "Thor")
+        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
         PanelRow(title: "Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") {}
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}

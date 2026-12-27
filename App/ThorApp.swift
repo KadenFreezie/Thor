@@ -280,7 +280,7 @@ struct MainView: View {
             if style == .plain { MenuShade().opacity(open && path.isEmpty ? 1 : 0) }
             if path.isEmpty {
                 Sidebar(focus: $side, style: style, compact: !open, leave: leave)
-                    .disabled(model.drawer != nil || leaving)
+                    .disabled(model.drawer != nil || leaving || model.rearranging)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             if let drawer = model.drawer {

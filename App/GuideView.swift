@@ -371,7 +371,7 @@ struct GuideView: View {
         if missing { return "The channels didn't load. Trying again shortly." }
         if groupID == AppModel.favoritesGroup.id { return "Hold the click on a channel to add it here" }
         guard groups.isEmpty else { return "No channels in this group" }
-        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles, Phone Setup and Backup" : "Every group is hidden. Settings > Groups and Channels"
+        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles and Phone" : "Every group is hidden. Settings > Channels"
     }
 
     /// Rows pass beneath this strip, so its glass has something to bend.

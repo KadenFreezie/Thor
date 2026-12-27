@@ -31,5 +31,5 @@ body:
     id: log
     attributes:
       label: Test log
-      description: Settings > Test Log. Scan the code, copy the log and paste it here.
+      description: Settings > Help. Scan the code, copy the log and paste it here.
       render: text

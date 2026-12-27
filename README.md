@@ -86,7 +86,7 @@ Your login is stored on the Apple TV and is never part of this project. Phone se
 
 ## Problems
 
-**Settings > Test Log** shows a code. It opens the log on your phone, with a link to [report a problem](https://github.com/KadenFreezie/Thor/issues/new?template=problem.yml). Reports are public, so leave out your login and playlist link.
+**Settings > Help** shows a code. It opens the log on your phone, with a link to [report a problem](https://github.com/KadenFreezie/Thor/issues/new?template=problem.yml). Reports are public, so leave out your login and playlist link.
 
 ## Credits
 

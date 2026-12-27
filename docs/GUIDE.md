@@ -48,7 +48,7 @@ The left menu opens when you press left at the edge of a page, or Back. **Settin
 
 **Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
 
-Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **What's New** says what changed.
+Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > About > What's New** says what changed.
 
 ## Hiding what you don't use
 
@@ -56,7 +56,7 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 ## Profiles and your phone
 
-**Settings > Profiles, Phone Setup and Backup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
+**Settings > Profiles and Phone** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
@@ -66,7 +66,7 @@ Each profile has its own favorites, order, hidden groups and teams. Playlists an
 
 ## Test log
 
-**Settings > Test Log** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
+**Settings > Help** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
 
 ## Home screen row
 
