@@ -6,32 +6,37 @@ Thor plays your own Xtream or M3U subscription in a native tvOS app, and matches
 
 [Download the latest version](https://github.com/KadenFreezie/Thor/releases/latest) | [Install](#install) | [User guide](docs/GUIDE.md)
 
-![Home, with a live game on top and favorite channels below](docs/home.jpg)
+![Home, with a live game on top and favorite channels below](docs/tv/home.jpg)
 
-Pictures on this page are mockups with invented teams and channels. Thor comes with no channels or playlists.
+The pictures show the app itself, running with made-up channels and teams. Thor comes with no channels or playlists.
 
 ## Guide
 
-![The TV guide, with a preview and a timeline](docs/guide.jpg)
+![The TV guide, with a preview and a timeline](docs/tv/guide.jpg)
 
 A timeline of every channel, with a preview of the one that is highlighted. Copies of a channel are folded into one entry that plays the sharpest version and moves to the next if it stops working. Groups and channels can be hidden, reordered or saved as favorites, and search covers both channel names and what is on.
 
 ## Sports
 
-![My Sports, with live games, upcoming games and results](docs/sports.jpg)
+![My Sports, with live games, upcoming games and results](docs/tv/sports.jpg)
 
 Scores, schedules and tables for 110 leagues. Choose a game and Thor opens the best channel showing it, judging by your guide, your channel names and the listed networks. Follow teams, set reminders, or hide scores until you have watched.
 
 | Two columns | Sport tiles |
 |---|---|
-| ![Leagues in two columns](docs/leagues-columns.jpg) | ![Leagues as sport tiles](docs/leagues-tiles.jpg) |
+| ![Leagues in two columns](docs/tv/leagues-columns.jpg) | ![Leagues as sport tiles](docs/tv/leagues-tiles.jpg) |
 
 Turn off the leagues you don't care about. There are two layouts to pick from.
+
+## Profiles
+
+![Who's watching, with three profiles](docs/tv/profiles.jpg)
+
+Everyone gets their own favorites, order and teams. A kids profile shows only what you allow, and a PIN keeps it that way.
 
 ## Also included
 
 - Pause and rewind for live TV, and multiview with up to four channels
-- Profiles with their own favorites and teams, kids profiles, and a PIN
 - Sign-in, profile photos and backups from your phone
 - Several playlists used as one
 - HDR10, HLG and Dolby Vision for live channels, and frame rate matching (both optional)
