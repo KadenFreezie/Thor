@@ -23,7 +23,7 @@ concurrency:
 
 env:
   VERSION: 4.0.${{ github.run_number }}
-  SCORES_URL: ${{ vars.SCORES_URL }}
+  SCORES_URL: ${{ vars.SCORES_URL || secrets.SCORES_URL }}
 
 jobs:
   # Beside the build rather than before it, so it holds nothing up. Nothing is published unless both pass.
@@ -34,7 +34,11 @@ jobs:
       - uses: actions/checkout@v7
       # Without it Thor has no games at all. After adding it, start a new build: running this one again would keep the app without it.
       - name: The scores address is there
-        run: '[ -n "$SCORES_URL" ] || { echo "::error::Add SCORES_URL under Settings > Secrets and variables > Actions > Variables."; exit 1; }'
+        env:
+          VARIABLES: ${{ toJSON(vars) }}
+        run: |
+          echo "Variables here: $(jq -r 'keys | join(", ")' <<< "$VARIABLES")"
+          [ -n "$SCORES_URL" ] || { echo "::error::Add SCORES_URL under Settings > Secrets and variables > Actions > Variables."; exit 1; }
       - run: swift test
         if: always()
       - run: python3 -m unittest
