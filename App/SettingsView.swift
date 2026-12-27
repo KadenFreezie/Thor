@@ -211,6 +211,7 @@ struct SettingsView: View {
         let preferences = model.preferences
         toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
+        toggle("True HDR and Dolby Vision", note: "For live channels. Needs Match Content > Match Dynamic Range", \.hdr)
         PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
             model.setPlayer { $0.language = $0.language.next }
         }
@@ -335,7 +336,7 @@ struct SettingsView: View {
         PanelRow(title: "Scores", value: "ESPN") {}
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
-            PanelRow(title: crash.step, note: crash.off.map { $0 == .lastChannel ? "Switched off: Open on the last channel" : "Switched off: Match the frame rate" },
+            PanelRow(title: crash.step, note: crash.off.map { "Switched off: \($0.name)" },
                      value: crash.at.formatted(date: .abbreviated, time: .shortened)) {}
             if let error = crash.error {
                 Text(error).font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34)

@@ -189,6 +189,7 @@ final class AppModel {
         switch Trail.begin() {
         case .lastChannel?: preferences.openLast = false
         case .frameRate?: preferences.matchRate = false
+        case .hdr?: preferences.hdr = false
         case nil: break
         }
         // Matching the frame rate crashed every version up to 3.3.10, so it is switched off once. Switched on again, it stays on.
