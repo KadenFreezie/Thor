@@ -1223,6 +1223,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Accent.named("Something old").name, "White")
         XCTAssertEqual(Preferences().accent, "White")
         XCTAssertTrue(Preferences().introSound)
+        // Switching Animations off leaves the launch animation alone.
+        var calm = Preferences()
+        calm.animations = false
+        XCTAssertTrue(calm.introduces(still: false))
+        XCTAssertFalse(calm.introduces(still: true))
+        calm.intro = false
+        XCTAssertFalse(calm.introduces(still: false))
         XCTAssertFalse(Preferences().accentOutline)
     }
 
