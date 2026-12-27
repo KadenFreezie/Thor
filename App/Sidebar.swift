@@ -111,6 +111,10 @@ struct Sidebar: View {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
                     .symbolEffect(.bounce, options: .speed(1.4), value: moves && item == .page(model.page))
+                    // A newer Thor is out: Settings says which.
+                    .overlay(alignment: .topTrailing) {
+                        if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
+                    }
                 if !compact { Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).transition(label(order(item))) }
             }
         }

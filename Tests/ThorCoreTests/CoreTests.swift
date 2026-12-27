@@ -980,6 +980,43 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Preferences().accent, "White")
     }
 
+    func testLivePlace() {
+        var place = LivePlace()
+        place.start(at: 0, live: true)
+        // At live the player runs a little behind what arrives, and that counts as live.
+        for i in 1...20 { place.follow(Double(i) / 2, start: 0, end: Double(i) / 2 + 3) }
+        XCTAssertEqual(place.position, 10, accuracy: 0.001)
+        XCTAssertEqual(place.edge, place.position, accuracy: 0.001)
+        // Paused: live moves on without the viewer.
+        place.atLive = false
+        for i in 1...10 { place.follow(nil, start: 0, end: 13 + Double(i)) }
+        XCTAssertEqual(place.edge - place.position, 10, accuracy: 0.001)
+        // A jump in the clock is no time watched, and what is gone is gone.
+        place.follow(5000, start: 0, end: 23)
+        place.follow(5001, start: 2, end: 24)
+        XCTAssertEqual(place.position, 11, accuracy: 0.001)
+        XCTAssertEqual(place.oldest, 2)
+        // Going back doesn't change how far was watched.
+        place.start(at: 4, live: false)
+        place.follow(0.5, start: 2, end: 24.5)
+        XCTAssertEqual(place.position, 4.5, accuracy: 0.001)
+        XCTAssertEqual(place.watched, 11, accuracy: 0.001)
+        place.follow(.nan, start: 2, end: 25)
+        XCTAssertEqual(place.position, 4.5, accuracy: 0.001)
+    }
+
+    func testNewVersion() {
+        XCTAssertTrue(NewVersion.isNewer("3.3.10", than: "3.3.9"))
+        XCTAssertFalse(NewVersion.isNewer("3.3.9", than: "3.3.9"))
+        XCTAssertTrue(NewVersion.isNewer("4.0", than: "3.9.9"))
+        let list = Data(#"[{"tag_name":"v3.3.31","body":"- Second\r\n- Third\r\n\r\nBuilt by Kaden Ward.","prerelease":false,"draft":false},{"tag_name":"failed-32","body":"x","prerelease":true,"draft":false},{"tag_name":"v3.3.33","body":"- First\n","prerelease":false,"draft":false},{"tag_name":"v3.3.30","body":null,"prerelease":false,"draft":false}]"#.utf8)
+        XCTAssertEqual(NewVersion.parse(list, running: "3.3.30"), NewVersion(name: "3.3.33", notes: ["First", "Second", "Third"]))
+        XCTAssertEqual(NewVersion.parse(list, running: "3.3.31")?.notes, ["First"])
+        XCTAssertNil(NewVersion.parse(list, running: "3.3.33"))
+        XCTAssertNil(NewVersion.parse(Data("{}".utf8), running: "1"))
+        XCTAssertEqual(NewVersion.notes(list, for: "3.3.31"), ["Second", "Third"])
+    }
+
     func testScrub() {
         // Left is back, a slow finger is exact and a flick goes far.
         XCTAssertEqual(Scrub.seconds(moved: -1900, speed: 0), -90, accuracy: 0.001)

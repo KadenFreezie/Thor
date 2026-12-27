@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The release notes are made from the commits since the last one.
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
@@ -66,4 +68,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$VERSION" Thor.ipa --title "Thor $VERSION" --notes "Built by Kaden Ward. For sideloading: sign it with your own Apple ID or certificate."
+          last=$(git tag --list 'v*' --merged HEAD --sort=-v:refname | head -1)
+          # Thor shows these lines in Settings > What's New. Commits that start with "Internal" stay out of them.
+          { git log --no-merges --format='- %s' ${last:+"$last.."}HEAD | grep -v '^- Internal' | head -30 || true
+            printf '\nBuilt by Kaden Ward. For sideloading: sign it with your own Apple ID or certificate.\n'; } > notes.txt
+          gh release create "v$VERSION" Thor.ipa --title "Thor $VERSION" --target "$GITHUB_SHA" --notes-file notes.txt

@@ -69,13 +69,17 @@ struct GuideView: View {
             if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.6)) { tone = next } }
         }
         .task(id: previewKey) {
-            guard let shown, previewAllowed else { preview.stop(); return }
-            // Wait until the highlight settles, so passing over a channel never opens it.
-            try? await Task.sleep(for: .seconds(1.2))
+            guard let shown, previewAllowed else {
+                preview.stop(model, keep: phase != .background && !model.dozing && (model.playing == nil || shown.map(model.hasRoom) ?? false))
+                return
+            }
+            // Wait until the highlight settles, so passing over a channel never opens it. A channel that was just left
+            // goes on at once, and where the plan has no second stream for it, a short look around doesn't end it.
+            if !model.carries(shown) { try? await Task.sleep(for: .seconds(preview.kept && !model.hasRoom(shown) ? 6 : 1.2)) }
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
         .onDisappear {
-            preview.stop()
+            preview.stop(model, keep: true)
             if model.stepPage == .live { model.stepPage = nil }
         }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
@@ -212,7 +216,7 @@ struct GuideView: View {
             if Demo.isOn {
                 Art(url: Demo.still, maxPixel: 900) { Color.clear }
             } else {
-                PreviewSurface(view: preview.surface).opacity(preview.quality == nil ? 0 : 1)
+                VideoSurface(view: preview.surface).opacity(preview.quality == nil ? 0 : 1)
             }
             if let quality = preview.quality {
                 HStack(spacing: 12) {
@@ -461,7 +465,7 @@ struct GuideView: View {
 
     private func watch(_ channel: Playable) {
         guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
-        preview.stop()
+        preview.handOver(channel, to: model)
         model.play(channels, at: index)
     }
 
@@ -513,12 +517,6 @@ struct GuideView: View {
 
     private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
-}
-
-private struct PreviewSurface: UIViewRepresentable {
-    let view: UIView
-    func makeUIView(context: Context) -> UIView { view }
-    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 private struct CellLabel: View {

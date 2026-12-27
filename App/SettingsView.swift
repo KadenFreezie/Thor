@@ -18,7 +18,7 @@ struct SettingsView: View {
         case playback, player, scores, guide, reminders
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
-        case home, playlist, storage, about
+        case home, playlist, storage, news, about
 
         var name: String {
             switch self {
@@ -39,6 +39,7 @@ struct SettingsView: View {
             case .home: return "Apple TV Home Screen"
             case .playlist: return "Playlist"
             case .storage: return "Storage"
+            case .news: return "What's New"
             case .about: return "About"
             }
         }
@@ -60,6 +61,7 @@ struct SettingsView: View {
             case .home: return "square.grid.2x2.fill"
             case .playlist: return "list.bullet"
             case .storage: return "internaldrive"
+            case .news: return "gift.fill"
             case .about: return "info"
             }
         }
@@ -180,6 +182,7 @@ struct SettingsView: View {
                     case .home: home
                     case .playlist: playlist
                     case .storage: storage
+                    case .news: NewVersionRows()
                     case .about: about
                     default: top
                     }
@@ -223,6 +226,7 @@ struct SettingsView: View {
         PanelHeading(text: "Thor")
         link(.playlist)
         link(.storage)
+        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
         Button { open(.about) } label: {
             HStack(spacing: 20) {
                 Text("About").font(.system(size: 28, weight: .semibold))

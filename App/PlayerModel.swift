@@ -12,7 +12,7 @@ struct Track: Identifiable, Hashable {
 /// so a stalled stream and a failed one are handled the same way.
 @MainActor @Observable
 final class PlayerModel {
-    let surface = UIView()
+    private(set) var surface: UIView
 
     private(set) var queue: [Playable]
     private(set) var index: Int
@@ -73,7 +73,7 @@ final class PlayerModel {
 
     static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
 
-    @ObservationIgnored private let vlc = VLCMediaPlayer()
+    @ObservationIgnored private var vlc: VLCMediaPlayer
     /// Takes over from VLC on HDR channels.
     @ObservationIgnored private var cast: BroadcastPlayer?
     @ObservationIgnored private var castShown = false
@@ -81,18 +81,14 @@ final class PlayerModel {
     @ObservationIgnored private var local: LocalStream?
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var aiming: Task<Void, Never>?
-    @ObservationIgnored private var atLive = true
-    /// How far the player always runs behind what has arrived.
-    @ObservationIgnored private var lag = 0.0
-    @ObservationIgnored private var lastClock: Double?
+    @ObservationIgnored private var place = LivePlace()
     @ObservationIgnored private var log = BigPlays()
-    @ObservationIgnored private var watched = 0.0
     /// Where a swipe would be if nothing caught it.
     @ObservationIgnored private var freeAim: Double?
     @ObservationIgnored private var chosenSound: Int32?
     @ObservationIgnored private var chosenText: Int32?
-    /// Channels that come in parts, which can't be kept.
-    private static var unkept: Set<String> = []
+    /// The picture went on to the next screen.
+    @ObservationIgnored private var handedOver = false
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -131,12 +127,23 @@ final class PlayerModel {
         index = request.index
         backups = request.backups
         self.app = app
-        surface.backgroundColor = .black
-        vlc.drawable = surface
+        let live = request.queue.indices.contains(request.index) && request.queue[request.index].isLive
+        let found = live ? app.collect(request.queue[request.index]) : nil
+        if let picture = found?.vlc, let view = found?.surface {
+            vlc = picture
+            surface = view
+            let sound: VLCAudio? = picture.audio
+            sound?.isMuted = false
+        } else {
+            vlc = VLCMediaPlayer()
+            surface = UIView()
+            surface.backgroundColor = .black
+            vlc.drawable = surface
+        }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
-        begin(at: request.startAt)
+        begin(at: request.startAt, found)
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -245,7 +252,7 @@ final class PlayerModel {
     private func hold() {
         dropAim()
         paused = true
-        atLive = false
+        place.atLive = false
         if let cast { cast.pause(true) } else { vlc.pause() }
     }
 
@@ -255,7 +262,7 @@ final class PlayerModel {
         lastMove = Date()
         // Away for so long that this moment is gone, or the player gave up meanwhile.
         if position < oldest || retry != nil || (cast == nil && [.stopped, .ended, .error].contains(vlc.state)) { play(from: max(position, oldest)); return }
-        if edge - position < 3 { atLive = true }
+        if edge - position < 3 { place.atLive = true }
         if let cast { cast.pause(false) } else { vlc.play() }
     }
 
@@ -309,9 +316,8 @@ final class PlayerModel {
         local = next
         retry?.cancel()
         retry = nil
+        place.start(at: mark.time, live: live)
         position = mark.time
-        lastClock = nil
-        atLive = live
         buffering = true
         lastTime = -1
         lastMove = Date()
@@ -335,31 +341,23 @@ final class PlayerModel {
         position = 0
         edge = 0
         oldest = 0
-        lag = 0
-        lastClock = nil
-        atLive = true
+        place = LivePlace()
         log = BigPlays()
         plays = []
-        watched = 0
     }
 
-    /// Keeps track of where the viewer is. Steps are added up, because a broadcast's own clock jumps now and then.
+    /// Keeps track of where the viewer is.
     private func follow() {
         guard let recorder, local != nil else { return }
         let kept = recorder.buffer.status
         let clock = cast?.time ?? Double(vlc.time.intValue) / 1000
-        if !paused, clock.isFinite, clock > 0 {
-            let step = clock - (lastClock ?? 0)
-            if step > 0, step < 3 { position += step }
-            lastClock = clock
-            if hasPicture { rewindable = true }
-        }
-        if atLive { lag = max(0, kept.end - position) }
-        edge = max(0, kept.end - lag)
-        oldest = min(kept.start, edge)
+        place.follow(paused ? nil : clock, start: kept.start, end: kept.end)
+        if !paused, clock.isFinite, clock > 0, hasPicture { rewindable = true }
+        position = place.position
+        edge = place.edge
+        oldest = place.oldest
         if let aim, aim < oldest { self.aim = oldest; freeAim = oldest }
-        watched = max(watched, position)
-        let shown = app.preferences.bigPlays ? log.shown(watched: watched, oldest: oldest) : []
+        let shown = app.preferences.bigPlays ? log.shown(watched: place.watched, oldest: oldest) : []
         if shown != plays { plays = shown }
     }
 
@@ -428,12 +426,14 @@ final class PlayerModel {
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = false
+        // The guide is playing on, sound and all.
+        guard !handedOver else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     // MARK: Engine
 
-    private func begin(at start: Int?) {
+    private func begin(at start: Int?, _ handed: Carried? = nil) {
         retry?.cancel()
         retry = nil
         seeking?.cancel()
@@ -458,11 +458,66 @@ final class PlayerModel {
         rateKnown = false
         count = nil
         if item.isLive { app.watched(item) }
-        open(at: start)
+        if let found = handed ?? (item.isLive ? app.collect(item) : nil) { goOn(with: found) } else { open(at: start) }
     }
 
+    /// Picks up a channel the guide was already playing, or one that was left a moment ago.
+    private func goOn(with found: Carried) {
+        if found.item.id != item.id { queue[index] = found.item }
+        let running = found.vlc === vlc
+        if !running { vlc.stop(); found.dropPicture() }
+        endCast()
+        endRecording()
+        recorder = found.recorder
+        log = found.log
+        place = found.place
+        position = place.position
+        buffering = true
+        lastTime = -1
+        lastMove = Date()
+        openedAt = Date()
+        steadySince = nil
+        Trail.mark(.opening)
+        guard running, !wantsHDR else {
+            if running { vlc.stop(); found.local?.stop() }
+            if let recorder { listen(to: recorder) } else { open(at: nil) }
+            return
+        }
+        // Nothing stops: the same picture, on a bigger screen.
+        local = found.local
+        hasPicture = vlc.hasVideoOut
+        buffering = !hasPicture
+        dressed = false
+        captioned = false
+    }
+
+    /// Gives the running channel to the guide, so that leaving doesn't end it.
+    func handOver() {
+        guard !closed, !handedOver, item.isLive, failure == nil, !finished, !app.dozing, hasPicture, !Demo.isOn, retry == nil else { return }
+        let running = cast == nil
+        guard running || recorder != nil else { return }
+        dropAim()
+        if paused, rewindable { paused = false; if running { vlc.play() } }
+        guard !paused else { return }
+        let next = Carried(item, recorder: recorder, local: local, place: place, log: log, picture: running ? (vlc, surface) : nil)
+        if running {
+            vlc = VLCMediaPlayer()
+            surface = UIView()
+            surface.backgroundColor = .black
+        }
+        handedOver = true
+        ticker?.cancel()
+        waiting?.cancel()
+        recorder = nil
+        local = nil
+        app.carry(next)
+    }
+
+    /// True HDR is Apple's player's job, for the channels that have it.
+    private var wantsHDR: Bool { app.preferences.hdr && attempt < 2 && HDRMemory.isHDR(item) ?? HDRMemory.hints(item) }
+
     private func open(at start: Int?) {
-        guard !closed else { return }
+        guard !closed, !handedOver else { return }
         buffering = true
         lastTime = -1
         lastMove = Date()
@@ -485,36 +540,41 @@ final class PlayerModel {
         vlc.stop() // Frees the provider's connection slot before asking for another.
         endCast()
         endRecording()
+        app.makeRoom(for: item)
         // After two failures the channel is played the plain way.
-        if item.isLive, app.preferences.rewind, attempt < 2, url.pathExtension != "m3u8", !Self.unkept.contains(item.id), let recorder = LiveRecorder(url) {
+        if attempt < 2, app.canKeep(item, url), let recorder = LiveRecorder(url) {
             Trail.risk(.rewind, for: 20)
             self.recorder = recorder
-            waiting = Task { [weak self] in
-                while recorder.state == .opening {
-                    try? await Task.sleep(for: .milliseconds(40))
-                    if Task.isCancelled { return }
-                }
-                guard let self, self.recorder === recorder else { return }
-                switch recorder.state {
-                case .unsuited:
-                    Self.unkept.insert(self.item.id)
-                    self.endRecording()
-                    self.run(url, at: nil)
-                case .failed:
-                    self.endRecording()
-                    self.reconnect()
-                default:
-                    self.play(from: 0, live: true)
-                }
-            }
+            listen(to: recorder)
             return
         }
         run(url, at: start)
     }
 
+    /// Plays from a recording as soon as there is something in it.
+    private func listen(to recorder: LiveRecorder) {
+        waiting = Task { [weak self] in
+            while recorder.state == .opening {
+                try? await Task.sleep(for: .milliseconds(40))
+                if Task.isCancelled { return }
+            }
+            guard let self, self.recorder === recorder else { return }
+            switch recorder.state {
+            case .unsuited:
+                self.app.unkept.insert(self.item.id)
+                self.open(at: nil)
+            case .failed:
+                self.endRecording()
+                self.reconnect()
+            default:
+                if self.place.watched == 0 { self.play(from: 0, live: true) } else if self.place.atLive { self.goLive() } else { self.play(from: self.position) }
+            }
+        }
+    }
+
     /// Starts one of the two players on an address, which may be the recording's.
     private func run(_ url: URL, at start: Int?, cache: Int? = nil) {
-        if item.isLive, app.preferences.hdr, attempt < 2, url.pathExtension != "m3u8", HDRMemory.isHDR(item) ?? HDRMemory.hints(item) {
+        if item.isLive, url.pathExtension != "m3u8", wantsHDR {
             beginCast(url, lead: cache)
             return
         }
@@ -567,7 +627,7 @@ final class PlayerModel {
         switch status.state {
         case .unsuited:
             HDRMemory.note(item, false)
-            if recorder != nil { play(from: position, live: atLive) } else { open(at: nil) }
+            if recorder != nil { play(from: position, live: place.atLive) } else { open(at: nil) }
             return
         case .failed:
             endCast()
@@ -814,7 +874,7 @@ final class PlayerModel {
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
-                if recorder != nil { play(from: position, live: atLive) } else { open(at: nil) }
+                if recorder != nil { play(from: position, live: place.atLive) } else { open(at: nil) }
                 return
             }
             matchScreen()
@@ -832,7 +892,7 @@ final class PlayerModel {
         attempt += 1
         buffering = true
         // There is more to play, so only the player has to start again.
-        if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: atLive); return }
+        if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: place.atLive); return }
         if backups, attempt > 2 {
             tried.insert(item.id)
             if let next = queue.firstIndex(where: { !tried.contains($0.id) }) { switchTo(next); return }

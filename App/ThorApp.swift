@@ -56,10 +56,18 @@ struct RootView: View {
                 model.checkReminders()
             }
         }
+        .task {
+            // Well after the start, which has more important things to load.
+            try? await Task.sleep(for: .seconds(15))
+            while !Task.isCancelled {
+                await model.lookForNewVersion()
+                try? await Task.sleep(for: .seconds(12 * 3600))
+            }
+        }
         .modifier(ReminderAlert(active: model.playing == nil))
         .onChange(of: phase, initial: true) { _, now in
             model.awake = now == .active
-            if now == .active { Trail.resume() } else if now == .background { Trail.pause() }
+            if now == .active { Trail.resume() } else if now == .background { Trail.pause(); model.carried = nil }
         }
         .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } }
         // Leaving for the home screen is when its row is about to be seen.
