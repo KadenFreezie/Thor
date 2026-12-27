@@ -20,6 +20,8 @@ final class PlayerModel {
     private(set) var duration = 0
     private(set) var buffering = true
     private(set) var paused = false
+    /// The channel has shown its first picture.
+    private(set) var hasPicture = Demo.isOn
     private(set) var failure: String?
     private(set) var finished = false
     private(set) var audioTracks: [Track] = []
@@ -255,6 +257,7 @@ final class PlayerModel {
         seconds = start ?? 0
         duration = 0
         paused = false
+        hasPicture = Demo.isOn
         failure = nil
         audioTracks = []
         subtitleTracks = []
@@ -359,6 +362,7 @@ final class PlayerModel {
             buffering = false
             if steadySince == nil { steadySince = Date(); HDRMemory.note(item, true) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
+            hasPicture = true
             range = status.range
             audioTracks = status.sounds.enumerated().map { i, track in
                 Track(id: Int32(track.pid), name: track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
@@ -578,6 +582,8 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             if seekTarget == nil, time > 0 { seconds = Int(time / 1000) }
             if let length = vlc.media?.length.intValue, length > 0 { duration = Int(length / 1000) }
+            // Radio never has a picture.
+            if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { hasPicture = true }
             readTracks()
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {

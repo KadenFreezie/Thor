@@ -65,6 +65,12 @@ private struct PlayerControls: View {
                 VideoSurface(view: player.surface).ignoresSafeArea()
             }
 
+            if !player.hasPicture, player.failure == nil, !player.paused {
+                Tuning(item: player.item)
+                    .id(player.item.id)
+                    .transition(.asymmetric(insertion: .opacity, removal: moves ? .opacity.combined(with: .scale(scale: 1.18)) : .opacity))
+            }
+
             // An invisible button holds focus while nothing else does, so the remote reaches the player.
             // It covers the middle of the picture, with the scores directly above it and the round buttons below.
             VStack(spacing: 0) {
@@ -80,7 +86,7 @@ private struct PlayerControls: View {
             }
             .ignoresSafeArea()
 
-            if player.buffering && player.failure == nil {
+            if player.buffering, player.hasPicture, player.failure == nil {
                 ProgressView().scaleEffect(1.6).padding(44).glassPanel(radius: 60)
             }
             if player.paused, player.failure == nil {
@@ -122,6 +128,8 @@ private struct PlayerControls: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: overlay)
+        .animation(.easeOut(duration: 0.5), value: player.hasPicture)
+        .animation(.easeInOut(duration: 0.3), value: player.item.id)
         .animation(Theme.spring, value: listing)
         .animation(Theme.spring, value: options)
         .animation(Theme.spring, value: menu)
@@ -447,6 +455,28 @@ private struct PlayerControls: View {
             Spacer()
         }
         .focusSection()
+    }
+}
+
+/// While a channel opens: its logo on black, which gives way to the picture.
+private struct Tuning: View {
+    let item: Playable
+
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(spacing: 54) {
+                Art(url: item.isLive ? item.art : nil, maxPixel: 640, fit: true) {
+                    Text(item.title).font(.system(size: 54, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2)
+                }
+                .frame(width: 520, height: 240)
+                .arrive(rise: 0)
+                ProgressView()
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityLabel("Opening \(item.title)")
     }
 }
 

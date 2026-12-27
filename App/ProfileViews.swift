@@ -11,11 +11,12 @@ struct ProfilePicker: View {
             VStack(spacing: 76) {
                 Text("Who's watching?").font(.system(size: 66, weight: .bold))
                 HStack(alignment: .top, spacing: 54) {
-                    ForEach(model.household.profiles) { profile in
+                    ForEach(Array(model.household.profiles.enumerated()), id: \.element.id) { i, profile in
                         Button { model.choose(profile) } label: { FaceLabel(profile: profile) }
                             .buttonStyle(UnseenStyle())
                             .focused($focus, equals: profile.id)
                             .accessibilityLabel(profile.name)
+                            .arrive(after: 0.1 + 0.07 * Double(i), rise: 40)
                     }
                 }
                 .focusSection()
@@ -46,7 +47,7 @@ private struct FaceLabel: View {
                 .lineLimit(1)
                 .frame(width: 230)
         }
-        .animation(Theme.spring, value: focused)
+        .animation(Theme.lift, value: focused)
     }
 }
 
