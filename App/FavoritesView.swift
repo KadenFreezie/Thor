@@ -6,7 +6,7 @@ struct FavoritesView: View {
 
     var body: some View {
         let favourites = model.library.favourites.filter { model.shows($0.kind) }
-        let channels = favourites.filter(\.isLive)
+        let channels = model.favouriteChannels
         ZStack {
             AmbientBackground(art: favourites.first { !$0.isLive }?.art)
             if favourites.isEmpty {

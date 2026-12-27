@@ -12,7 +12,7 @@ struct PlayerPanel: View {
     @State private var page = Page.top
     @FocusState private var focus: String?
 
-    enum Page: String { case top, picture, sound, subtitles }
+    enum Page: String { case top, versions, picture, sound, subtitles }
 
     private var settings: PlayerSettings { app.preferences.player }
 
@@ -23,6 +23,7 @@ struct PlayerPanel: View {
                 VStack(alignment: .leading, spacing: 10) {
                     switch page {
                     case .top: top
+                    case .versions: versions
                     case .picture: picture
                     case .sound: sound
                     case .subtitles: subtitles
@@ -64,8 +65,12 @@ struct PlayerPanel: View {
             row("last", "Last channel", note: last.title, icon: "arrow.uturn.backward") { player.goBack(); close() }
         }
         if item.kind != .episode {
-            let saved = app.library.isFavourite(item)
+            let saved = app.isFavourite(item)
             row("favourite", saved ? "In your favorites" : "Add to favorites", icon: saved ? "heart.fill" : "heart") { app.toggleFavourite(item) }
+        }
+        let copies = app.versions(of: item).count
+        if copies > 1 {
+            row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
         if item.isLive {
             row("multi", "Multiview", icon: "rectangle.split.2x2") {
@@ -87,6 +92,17 @@ struct PlayerPanel: View {
             player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: showEnds)
         }
         row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
+    }
+
+    @ViewBuilder private var versions: some View {
+        PanelHeading(text: "Version")
+        let all = app.versions(of: player.item)
+        ForEach(all.indices, id: \.self) { i in
+            row(i == 0 ? "first" : all[i].id, all[i].title, note: app.place(of: all[i]), value: Quality.of(all[i].title), icon: radio(all[i].id == player.item.id)) {
+                app.pick(all[i], of: player.item)
+                player.swap(to: all[i])
+            }
+        }
     }
 
     @ViewBuilder private var picture: some View {

@@ -715,6 +715,69 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(real.gameID, real.id)
     }
 
+    func testChannelFold() {
+        var next = 0
+        func channel(_ title: String, _ guide: String? = nil) -> Playable {
+            next += 1
+            return Playable(kind: .live, streamID: next, title: title, fileExtension: "ts", guideID: guide)
+        }
+        func names(_ titles: [String]) -> [[String]] { ChannelFold.fold(titles.map { channel($0) }).map { $0.versions.map(\.title) } }
+
+        XCTAssertEqual(names(["US: ABC HD", "FOX", "ABC FHD", "US| ABC 4K", "ABC ᴿᴬᵂ", "[US] ABC SD"]),
+                       [["US| ABC 4K", "ABC FHD", "US: ABC HD", "ABC ᴿᴬᵂ", "[US] ABC SD"], ["FOX"]])
+        // Different channels, however alike.
+        for pair in [["ABC", "ABC Atlanta"], ["US: ABC (WSB) Atlanta HD", "US: ABC (WCPO) Cincinnati HD"], ["ESPN", "ESPN 2"], ["ESPN", "ESPNU"], ["HBO", "HBO West"],
+                     ["UK: Sky News", "DE: Sky News"], ["ITV", "ITV +1"], ["FOX", "FOX News"], ["A&E", "AE"], ["NFL: Bengals", "NBA: Bengals"], ["Fox Sports 1", "Fox Sports 2"],
+                     ["##### USA HD #####", "##### USA 4K #####"], ["HD", "4K"], ["MTV", "MTV Live"], ["CBS", "CBS Sports"]] {
+            XCTAssertEqual(names(pair).count, 2, "\(pair)")
+        }
+        for pair in [["ESPN 2 HD", "ESPN2 FHD"], ["USA: TNT", "US: TNT HD"], ["VIP: TBS", "US: TBS 60FPS"], ["CNN (Backup)", "CNN"], ["US - ESPN", "ESPN HD"], ["Sky News UK", "UK: Sky News HD"]] {
+            XCTAssertEqual(names(pair).count, 1, "\(pair)")
+        }
+        // Without a region it could be either.
+        XCTAssertEqual(names(["UK: Discovery", "US: Discovery", "Discovery HD"]).count, 3)
+        XCTAssertEqual(names(["USA Network HD", "USA Network"]).count, 1)
+        XCTAssertEqual(names(["CNN Backup", "CNN HD", "CNN SD", "CNN"]), [["CNN HD", "CNN", "CNN Backup", "CNN SD"]])
+
+        // The guide knows better than the name.
+        XCTAssertEqual(ChannelFold.fold([channel("ABC HD", "WSB.us"), channel("ABC FHD", "WCPO.us")]).count, 2)
+        XCTAssertEqual(ChannelFold.fold([channel("ESPN HD", "ESPN.HD.us"), channel("ESPN FHD", "espnhd.us"), channel("ESPN", "ESPN.us"), channel("ESPN 4K", "10179.schedulesdirect.org"), channel("ESPN RAW")]).count, 1)
+
+        let hd = channel("ABC HD"), fox = channel("FOX"), sharp = channel("ABC FHD"), far = channel("US: ABC 4K")
+        let list = [hd, fox, sharp]
+        XCTAssertEqual(ChannelFold.fold(list).map(\.shown), [sharp, fox])
+        XCTAssertEqual(ChannelFold.fold(list, sharpest: false).map(\.shown), [hd, fox])
+        XCTAssertEqual(ChannelFold.fold(list, picks: [hd]).map(\.shown), [hd, fox])
+        let away = ChannelFold.fold(list, picks: [far])
+        XCTAssertEqual(away.map(\.shown), [far, fox], "Picked from another group")
+        XCTAssertEqual(away[0].versions, [far, sharp, hd])
+        XCTAssertEqual(ChannelFold.fold([fox], picks: [far]).map(\.shown), [fox], "A pick alone adds nothing")
+        XCTAssertEqual(ChannelFold.fold(list, splits: [hd.id, sharp.id]).map(\.shown), list)
+        XCTAssertEqual(Set(ChannelFold.fold(list).flatMap(\.versions)), Set(list), "Nothing is lost")
+
+        var lib = Library()
+        lib.pick(hd, among: [hd, sharp])
+        lib.pick(sharp, among: [hd, sharp])
+        XCTAssertEqual(lib.picks, [sharp])
+        lib.split([hd, sharp])
+        XCTAssertTrue(lib.picks.isEmpty)
+        XCTAssertEqual(lib.splits, [hd.id, sharp.id])
+        lib.unsplit([hd])
+        lib.pick(hd, among: [hd])
+        var main = Library()
+        main.absorb(lib, from: "~aaaaaaaa")
+        XCTAssertEqual(main.picks.first?.source, "~aaaaaaaa")
+        main.promote("~aaaaaaaa")
+        XCTAssertEqual(main.picks, lib.picks)
+        XCTAssertEqual(main.splits, lib.splits)
+
+        // A large playlist has to stay quick.
+        let many = (0..<20_000).map { channel("US: Channel \($0 / 4) \(["HD", "FHD", "4K", ""][$0 % 4])", "ch\($0 / 4).us") }
+        let begin = Date()
+        XCTAssertEqual(ChannelFold.fold(many).count, 5_000)
+        print("FOLD 20000 in", Date().timeIntervalSince(begin))
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

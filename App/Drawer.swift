@@ -14,6 +14,7 @@ struct DrawerView: View {
                 case .arrange(let section, let group): ArrangePanel(section: section, group: group)
                 case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
                 case .guide(let channel): GuidePickPanel(channel: channel)
+                case .versions(let channel): VersionPanel(channel: channel)
                 }
             }
             .frame(width: 800)
@@ -204,6 +205,10 @@ struct ManagePanel: View {
         let hidden = model.library.hiddenChannels
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 10) {
+                if section == .live {
+                    PanelRow(title: "Fold copies of a channel", note: "ABC, ABC HD and ABC FHD become one entry", value: model.preferences.fold ? "On" : "Off", icon: "square.stack.3d.up") { model.toggleFold() }
+                        .padding(.bottom, 8)
+                }
                 PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
                 HStack(spacing: 10) {
                     PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
@@ -232,6 +237,38 @@ struct ManagePanel: View {
             .padding(36)
         }
         .task { categories = (try? await model.categories(section)) ?? [] }
+    }
+}
+
+/// The copies behind one entry, and which of them it plays.
+private struct VersionPanel: View {
+    let channel: Playable
+    @Environment(AppModel.self) private var model
+    @FocusState private var focus: String?
+
+    var body: some View {
+        let all = model.versions(of: channel), picked = model.library.picks.first { pick in all.contains { $0.id == pick.id } }
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                PanelHeading(text: "Versions of \(channel.title)")
+                PanelRow(title: "Automatic", note: "The sharpest one here", icon: radio(picked == nil)) { model.pick(nil, of: channel); model.drawer = nil }
+                    .focused($focus, equals: "auto")
+                ForEach(all) { one in
+                    PanelRow(title: one.title, note: model.place(of: one), value: Quality.of(one.title), icon: radio(picked?.id == one.id)) {
+                        model.pick(one, of: channel)
+                        model.drawer = nil
+                    }
+                    .focused($focus, equals: one.id)
+                }
+                PanelRow(title: "Split this channel", note: "Lists every copy on its own again", icon: "square.stack.3d.up.slash") { model.split(channel); model.drawer = nil }
+                    .padding(.top, 16)
+                Text("If a version stops working while you watch, Thor tries the next one.")
+                    .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
+            }
+            .padding(36)
+        }
+        .onAppear { focus = picked?.id ?? "auto" }
+        .task { await model.findCopies() }
     }
 }
 

@@ -316,7 +316,7 @@ struct ChannelPicker: View {
     @FocusState private var focus: String?
 
     var body: some View {
-        let favourites = app.library.favourites.filter(\.isLive)
+        let favourites = app.favouriteChannels
         HStack {
             Spacer()
             ScrollView(showsIndicators: false) {

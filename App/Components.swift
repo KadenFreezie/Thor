@@ -452,7 +452,7 @@ struct FavouriteButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let on = model.library.isFavourite(item)
+        let on = model.isFavourite(item)
         Button { model.toggleFavourite(item) } label: {
             Label(on ? "Remove from favorites" : "Add to favorites", systemImage: on ? "heart.slash" : "heart")
         }
