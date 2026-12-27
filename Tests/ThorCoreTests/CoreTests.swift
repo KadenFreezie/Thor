@@ -188,6 +188,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(s.groups[0].rows.map(\.team.name), ["Buffalo Bills", "Cincinnati Bengals"])
         XCTAssertEqual(s.groups[0].rows[0].values, ["12", "-", "-", ".857", "-", "-", "-"])
         XCTAssertEqual(s.groups[0].rows[0].team.letters, "BUF")
+        func brief(_ path: String, _ values: [String]) throws -> String { try XCTUnwrap(League.at(path)).brief(values) }
+        XCTAssertEqual(try brief("football/nfl", ["10", "5", "0", ".667", "1", "2", "W1"]), "10-5")
+        XCTAssertEqual(try brief("football/nfl", ["5", "9", "1", ".367", "1", "2", "L1"]), "5-9-1")
+        XCTAssertEqual(try brief("hockey/nhl", ["37", "24", "9", "4", "52", "W2"]), "24-9-4")
+        XCTAssertEqual(try brief("soccer/eng.1", ["18", "12", "3", "3", "+20", "39"]), "39")
+        XCTAssertEqual(try brief("basketball/nba", ["-", "-", "-", "-", "-"]), "-")
         let list = #"{"sports":[{"leagues":[{"teams":[{"team":{"id":"22","displayName":"Arizona Cardinals","location":"Arizona","name":"Cardinals","color":"a40227"}}]}]}]}"#
         let teams = try TeamList.parse(Data(list.utf8), league: "football/nfl")
         XCTAssertEqual(teams.map(\.id), ["football/nfl|22"])

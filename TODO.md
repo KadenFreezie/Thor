@@ -7,7 +7,6 @@
 - App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.
 - A league added to `Core/Sports.swift` also goes in the list in `server/thor_scores.py`, or in `ScoresFeed.missing`.
 
-- Tables in Sports: a redesign, with everything on one screen and new league buttons at the top. Mockups first: Kaden picks.
 - Records and tables for the American leagues from our own server. TheSportsDB has neither: tables only for the big soccer
   leagues, no 11-3 behind a name, no rankings. The first two can be worked out from a season's results. Until then
   switching to the server loses them.

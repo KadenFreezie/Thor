@@ -54,7 +54,13 @@ struct SportsView: View {
     }
 
     private var header: some View {
-        PageHeader(title: "Sports") {
+        HStack(spacing: 30) {
+            if shown == .tables, let league = shownTable {
+                LeagueMenu(followed: tableLeagues.filter { followed.contains($0.path) }, leagues: tableLeagues, current: league) { tableLeague = $0 }.belowPill()
+            } else {
+                Text("Sports").font(.system(size: 60, weight: .bold)).lineLimit(1).belowPill()
+            }
+            Spacer(minLength: 0)
             HStack(spacing: 16) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button(item.rawValue) { tab = item }.buttonStyle(PillStyle(primary: item == shown))
@@ -69,6 +75,9 @@ struct SportsView: View {
                     .accessibilityLabel("Pick teams and leagues")
             }
         }
+        // The league's button is taller than a title. The page below stays where it is.
+        .frame(height: 88)
+        .focusSection()
     }
 
     // MARK: My Sports
@@ -170,30 +179,25 @@ struct SportsView: View {
 
     // MARK: Tables
 
+    private var followed: Set<String> { Set(sports.choices.needed.map(\.path)) }
+
+    /// Those with a table that are switched on or followed.
+    private var tableLeagues: [League] { League.all.filter { !$0.columns.isEmpty && (sports.choices.shows($0) || followed.contains($0.path)) } }
+
+    /// The one that was picked, or else the first the user follows.
+    private var shownTable: League? {
+        let leagues = tableLeagues, own = followed
+        return leagues.first { $0 == tableLeague } ?? leagues.first { own.contains($0.path) } ?? leagues.first
+    }
+
     @ViewBuilder private var tables: some View {
-        let followed = Set(sports.choices.needed.map(\.path))
-        let leagues = League.all.filter { !$0.columns.isEmpty && (sports.choices.shows($0) || followed.contains($0.path)) }
-            .enumerated().sorted { (followed.contains($0.element.path) ? 0 : 1, $0.offset) < (followed.contains($1.element.path) ? 0 : 1, $1.offset) }
-            .map(\.element)
-        let current = leagues.first { $0 == tableLeague } ?? leagues.first
-        if current == nil { placeholder("None of the leagues that are on has a table.") }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(leagues) { league in
-                    Button(league.name) { tableLeague = league }.buttonStyle(PillStyle(primary: league == current))
-                }
-            }
-            .padding(.vertical, 8)
-        }
-        .contentMargins(.leading, inset, for: .scrollContent)
-        .contentMargins(.trailing, Theme.edge, for: .scrollContent)
-        .scrollClipDisabled()
-        .focusSection()
-        if let current {
+        if let current = shownTable {
             LeagueTable(league: current)
                 .id(current)
                 .padding(.leading, inset)
                 .padding(.trailing, Theme.edge)
+        } else {
+            placeholder("None of the leagues that are on has a table.")
         }
     }
 }
@@ -438,66 +442,5 @@ struct WatchButton: View {
             Label(best.certainty == .showing ? "Watch on \(name)" : "Try \(name)", systemImage: "play.fill")
         }
         .buttonStyle(PillStyle(primary: true))
-    }
-}
-
-struct LeagueTable: View {
-    let league: League
-    @Environment(SportsModel.self) private var sports
-    @State private var table: Standings?
-    @State private var failed = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            if let table {
-                if table.groups.isEmpty {
-                    Text("No table yet this season").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
-                }
-                ForEach(table.groups) { group in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(group.name).font(.system(size: 30, weight: .bold)).lineLimit(1)
-                            Spacer()
-                            values(league.columns.map(\.heading)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 8)
-                        ForEach(Array(group.rows.enumerated()), id: \.element.id) { i, row in
-                            Button { sports.edit { $0.toggle(row.team) } } label: {
-                                HStack(spacing: 18) {
-                                    Text("\(i + 1)").font(.system(size: 24, weight: .bold)).opacity(0.55).frame(width: 44)
-                                    TeamLine(team: row.team, height: 34)
-                                    Text(row.team.name).font(.system(size: 27, weight: .semibold)).lineLimit(1)
-                                    if sports.choices.follows(row.team) { Image(systemName: "star.fill").font(.system(size: 20)) }
-                                    Spacer(minLength: 0)
-                                    values(row.values)
-                                }
-                            }
-                            .buttonStyle(RowStyle())
-                            .accessibilityLabel("\(row.team.name). Press to follow.")
-                        }
-                    }
-                    .padding(22)
-                    .solidPanel(radius: 34)
-                    .focusSection()
-                }
-                Text("Click a team to follow it.").font(.system(size: 23)).foregroundStyle(Theme.faint)
-            } else if failed {
-                Text("The table can't be reached right now.").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
-            } else {
-                HammerWait().frame(maxWidth: .infinity, minHeight: 400)
-            }
-        }
-        .task {
-            do { table = try await sports.table(league) } catch { failed = !Task.isCancelled }
-        }
-    }
-
-    private func values(_ list: [String]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.offset) { _, value in
-                Text(value).font(.system(size: 24, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 88)
-            }
-        }
     }
 }

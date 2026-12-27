@@ -166,6 +166,24 @@ struct League: Identifiable, Hashable {
 
     var isUsual: Bool { Self.usualPaths.contains(path) }
 
+    /// Its table comes by conference, unless asked for by division.
+    var hasDivisions: Bool { ["football/nfl", "basketball/nba", "hockey/nhl", "baseball/mlb"].contains(path) }
+
+    /// A row of its table where there is room for one value: wins and losses, or the points where those decide.
+    func brief(_ values: [String]) -> String {
+        func value(_ heading: String) -> String? {
+            guard let i = columns.firstIndex(where: { $0.heading == heading }), i < values.count, values[i] != "-" else { return nil }
+            return values[i]
+        }
+        if path.hasPrefix("soccer/") { return value("PTS") ?? "-" }
+        guard let won = value("W"), let lost = value("L") else { return "-" }
+        // A tie is rare enough to leave out while there is none.
+        let third = value("OTL") ?? value("T").flatMap { $0 == "0" ? nil : $0 }
+        return ([won, lost] + (third.map { [$0] } ?? [])).joined(separator: "-")
+    }
+
+    var briefHeading: String { path.hasPrefix("soccer/") ? "PTS" : columns.contains { $0.heading == "OTL" } ? "W-L-OT" : "W-L" }
+
     /// Here a nickname belongs to one team only. Elsewhere there are several Tigers and more than one United.
     var hasOwnNicknames: Bool { ["football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"].contains(path) }
 

@@ -367,7 +367,7 @@ final class SportsModel {
             tables[league.path] = (Date(), table)
             return table
         }
-        let data = try await Self.fetch("apis/v2/sports/\(league.path)/standings")
+        let data = try await Self.fetch("apis/v2/sports/\(league.path)/standings" + (league.hasDivisions ? "?level=3" : ""))
         let table = try await Task.detached { try Standings.parse(data, league: league) }.value
         tables[league.path] = (Date(), table)
         return table
