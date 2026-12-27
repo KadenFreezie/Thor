@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Schedules, scores and tables, from ESPN's free public feed, and what the user follows.
+/// While ESPN doesn't answer, scores come from elsewhere: see BackupScores.
 @MainActor @Observable
 final class SportsModel {
     private(set) var choices: SportsChoices { didSet { forget() } }
@@ -8,7 +9,11 @@ final class SportsModel {
     private(set) var loading = false
     /// Set when nothing at all could be loaded.
     private(set) var unreachable = false
+    /// Some of what is on show didn't come from ESPN.
+    private(set) var onBackup = false
 
+    /// ESPN answered nothing at all, so it isn't asked again until then.
+    @ObservationIgnored private var espnRests = Date.distantPast
     @ObservationIgnored private var fetched: [String: Date] = [:]
     /// Lists worked out from the boards. Pages ask for them on every redraw, and they only change with the boards, the choices and the day.
     @ObservationIgnored private var mineCache: (day: String, games: [Game])?
@@ -118,9 +123,8 @@ final class SportsModel {
     /// One game as it is this moment.
     func fresh(_ game: Game) async -> Game? {
         let league = game.league, stamp = Self.stamp(game.start), key = "\(league.path)|\(stamp)"
-        let extra = league.query.isEmpty ? "limit=200" : league.query
-        guard let data = try? await Self.fetch("apis/site/v2/sports/\(league.path)/scoreboard?dates=\(stamp)&\(extra)") else { return nil }
-        let games = await Task.detached { try? Scoreboard.parse(data, league: league).games }.value
+        var games = espnRests > Date() ? nil : await Self.espn(league, "dates=\(stamp)")
+        if games == nil, !Task.isCancelled { games = await backup(league, day: stamp) }
         guard let games, !Task.isCancelled else { return nil }
         fetched[key] = Date()
         if boards[key] != games { boards[key] = games }
@@ -159,7 +163,8 @@ final class SportsModel {
         }
         guard !due.isEmpty else { return }
         if !quietly { loading = true }
-        var worked = 0, arrived: [String: [Game]] = [:], shown = Date()
+        var worked = 0, arrived: [String: [Game]] = [:], shown = Date(), failed: [(league: League, key: String, dates: String)] = []
+        let resting = espnRests > now
         // A week of several leagues is dozens of answers. Pages redraw for a handful of them at a time, not for each.
         func show() {
             shown = Date()
@@ -167,26 +172,46 @@ final class SportsModel {
             boards.merge(arrived) { _, new in new }
             arrived = [:]
         }
-        await withTaskGroup(of: (String, [Game]?).self) { group in
-            for item in due {
-                let extra = item.league.query.isEmpty ? "limit=200" : item.league.query
-                group.addTask {
-                    let data = try? await Self.fetch("apis/site/v2/sports/\(item.league.path)/scoreboard?\(item.dates)&\(extra)")
-                    return (item.key, data.flatMap { try? Scoreboard.parse($0, league: item.league).games })
-                }
-            }
-            for await (key, games) in group {
-                guard !Task.isCancelled else { continue }
-                if games == nil { missed[key] = Date() }
-                if let games {
-                    worked += 1
-                    fetched[key] = Date()
-                    if boards[key] != games { arrived[key] = games }
-                }
-                if Date().timeIntervalSince(shown) > 0.3 { show() }
-            }
+        func take(_ item: (league: League, key: String, dates: String), _ games: [Game]) {
+            worked += 1
+            fetched[item.key] = Date()
+            missed[item.key] = nil
+            if boards[item.key] != games { arrived[item.key] = games }
+            if Date().timeIntervalSince(shown) > 0.3 { show() }
         }
-        show()
+        if resting { failed = due } else {
+            await withTaskGroup(of: (Int, [Game]?).self) { group in
+                for (i, item) in due.enumerated() { group.addTask { (i, await Self.espn(item.league, item.dates)) } }
+                for await (i, games) in group {
+                    guard !Task.isCancelled else { continue }
+                    if let games { take(due[i], games) } else { failed.append(due[i]) }
+                }
+            }
+            show()
+            guard !Task.isCancelled else { if !quietly { loading = false }; return }
+            // One league without an answer is that league's trouble. None at all is ESPN's.
+            if worked == 0, due.count > 2 { espnRests = Date().addingTimeInterval(180) }
+        }
+        // Days to come can wait until ESPN is back.
+        let gaps = quietly ? [] : failed.filter { BackupScores.covers($0.league) }
+        if !gaps.isEmpty {
+            await withTaskGroup(of: (Int, [Game]?).self) { group in
+                for (i, item) in gaps.enumerated() {
+                    let day = item.key.split(separator: "|").last.map(String.init) ?? ""
+                    group.addTask { (i, await self.backup(item.league, day: day)) }
+                }
+                for await (i, games) in group {
+                    guard !Task.isCancelled else { continue }
+                    if let games { take(gaps[i], games) }
+                }
+            }
+            show()
+        }
+        for item in failed where fetched[item.key].map({ $0 < now }) ?? true { missed[item.key] = Date() }
+        if !quietly, !Task.isCancelled {
+            let borrowed = !gaps.isEmpty && worked > 0 && failed.count > due.count / 2
+            if onBackup != borrowed { onBackup = borrowed }
+        }
         if !quietly { loading = false }
         if !Task.isCancelled, !quietly { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
     }
@@ -207,11 +232,29 @@ final class SportsModel {
         return list
     }
 
+    private nonisolated static func espn(_ league: League, _ dates: String) async -> [Game]? {
+        let extra = league.query.isEmpty ? "limit=200" : league.query
+        guard let data = try? await fetch("apis/site/v2/sports/\(league.path)/scoreboard?\(dates)&\(extra)") else { return nil }
+        return try? Scoreboard.parse(data, league: league).games
+    }
+
+    /// One league's day from the other feed, fitted onto what is known here.
+    private func backup(_ league: League, day: String) async -> [Game]? {
+        guard !Demo.isOn, let url = BackupScores.address(league, day: day) else { return nil }
+        let games = boards.filter { $0.key.hasPrefix(league.path + "|") }.flatMap(\.value)
+        var seen = Set<String>()
+        let teams = (choices.teams.filter { $0.league == league.path } + (teamLists[league.path] ?? []) + games.flatMap(\.sides).map(\.team))
+            .filter { seen.insert($0.id).inserted }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return await Task.detached { try? BackupScores.parse(data, league: league, teams: teams, games: games) }.value
+    }
+
     private nonisolated static func fetch(_ path: String) async throws -> Data {
         // The second address has the same feed, for when the first turns this network away.
         for host in ["site.api.espn.com", "site.web.api.espn.com"] {
             guard let url = URL(string: "https://\(host)/\(path)") else { throw URLError(.badURL) }
-            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
             let (data, response) = try await (Demo.isOn ? Demo.session : URLSession.shared).data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode
             if code == 200 { return data }

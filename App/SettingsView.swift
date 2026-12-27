@@ -317,6 +317,10 @@ struct SettingsView: View {
         ForEach(ScoresBar.allCases, id: \.self) { choice in
             PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
         }
+        if sports.onBackup {
+            Text("ESPN isn't answering right now, so scores come from theScore.")
+                .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
+        }
     }
 
     @ViewBuilder private var guide: some View {
