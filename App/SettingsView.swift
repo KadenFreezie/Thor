@@ -18,7 +18,7 @@ struct SettingsView: View {
         case playback, player, scores, guide, reminders
         case look, menu, homePage
         case order, groups, titles, movies, series
-        case home, playlist, about
+        case home, playlist, storage, about
 
         var name: String {
             switch self {
@@ -37,6 +37,7 @@ struct SettingsView: View {
             case .series: return "Series Categories"
             case .home: return "Apple TV Home Screen"
             case .playlist: return "Playlist"
+            case .storage: return "Storage"
             case .about: return "About"
             }
         }
@@ -56,6 +57,7 @@ struct SettingsView: View {
             case .titles, .movies, .series: return "film"
             case .home: return "square.grid.2x2.fill"
             case .playlist: return "list.bullet"
+            case .storage: return "internaldrive"
             case .about: return "info"
             }
         }
@@ -174,6 +176,7 @@ struct SettingsView: View {
                     case .titles: titles
                     case .home: home
                     case .playlist: playlist
+                    case .storage: storage
                     case .about: about
                     default: top
                     }
@@ -216,6 +219,7 @@ struct SettingsView: View {
         link(.home)
         PanelHeading(text: "Thor")
         link(.playlist)
+        link(.storage)
         Button { open(.about) } label: {
             HStack(spacing: 20) {
                 Text("About").font(.system(size: 28, weight: .semibold))
@@ -410,6 +414,8 @@ struct SettingsView: View {
             PanelRow(title: "Remove this playlist", icon: "trash") { removed = nil; removing = true }
         }
     }
+
+    private var storage: some View { StorageRows() }
 
     @ViewBuilder private var about: some View {
         PanelHeading(text: "Thor")

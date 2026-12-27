@@ -7,12 +7,25 @@ final class ArtLoader: @unchecked Sendable {
 
     private let memory = NSCache<NSString, UIImage>()
     private let tones = NSCache<NSString, AnyObject>()
+    /// Addresses that answered with something that is no picture.
+    private let blanks = NSCache<NSString, NSDate>()
+    private let store = URLCache(memoryCapacity: 8 << 20, diskCapacity: 400 << 20, directory: Kept.pictures)
     private let session: URLSession
+
+    /// Bytes on disk.
+    var kept: Int { store.currentDiskUsage }
+
+    func forget() {
+        store.removeAllCachedResponses()
+        memory.removeAllObjects()
+        tones.removeAllObjects()
+        blanks.removeAllObjects()
+    }
 
     private init() {
         memory.totalCostLimit = 160 * 1024 * 1024
         let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 400 << 20)
+        config.urlCache = store
         config.requestCachePolicy = .returnCacheDataElseLoad
         config.timeoutIntervalForRequest = 20
         config.httpMaximumConnectionsPerHost = 6
@@ -24,6 +37,8 @@ final class ArtLoader: @unchecked Sendable {
 
     func load(_ url: String, _ maxPixel: Int) async -> UIImage? {
         if let hit = cached(url, maxPixel) { return hit }
+        // Many playlists are full of dead logos. Asking for them again on every scroll slows down the good ones.
+        if let last = blanks.object(forKey: url as NSString), Date().timeIntervalSince(last as Date) < 1800 { return nil }
         guard let address = URL(string: url), let (data, _) = try? await session.data(from: address),
               !Task.isCancelled else { return nil }
         let options: [CFString: Any] = [
@@ -33,7 +48,10 @@ final class ArtLoader: @unchecked Sendable {
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            blanks.setObject(NSDate(), forKey: url as NSString)
+            return nil
+        }
         let image = UIImage(cgImage: small)
         memory.setObject(image, forKey: key(url, maxPixel), cost: small.bytesPerRow * small.height)
         return image

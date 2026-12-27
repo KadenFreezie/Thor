@@ -950,6 +950,24 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(found("US: CBS 2 New York", show("NFL Football"), [game, match("football/nfl", 0, 0, id: "3", networks: ["CBS"])]))
     }
 
+    func testListCache() {
+        let cache = ListCache(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        XCTAssertNil(cache.read("a", as: [Playable].self))
+        XCTAssertEqual(cache.size, 0)
+        let list = [Playable(kind: .live, streamID: 7, title: "ABC é", fileExtension: "ts", guideID: "abc.us", group: "1")]
+        cache.write(list, "http://tv.example.com|me|1", at: day("2026-12-26T21:30:00Z"))
+        let back = cache.read("http://tv.example.com|me|1", as: [Playable].self)
+        XCTAssertEqual(back?.list, list)
+        XCTAssertEqual(back?.saved, day("2026-12-26T21:30:00Z"))
+        // Another name, or another kind of list, is something else. No address ends up in a file name.
+        XCTAssertNil(cache.read("http://tv.example.com|me|2", as: [Playable].self))
+        XCTAssertNil(cache.read("http://tv.example.com|me|1", as: [[String]].self))
+        XCTAssertFalse(try! FileManager.default.contentsOfDirectory(atPath: cache.folder.path).joined().contains("example"))
+        XCTAssertGreaterThan(cache.size, 50)
+        cache.clear()
+        XCTAssertNil(cache.read("http://tv.example.com|me|1", as: [Playable].self))
+    }
+
     func testScrub() {
         // Left is back, a slow finger is exact and a flick goes far.
         XCTAssertEqual(Scrub.seconds(moved: -1900, speed: 0), -90, accuracy: 0.001)
