@@ -214,7 +214,6 @@ private struct SideStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.02 : 1)
                 .animation(Theme.menu, value: focused)
                 .animation(Theme.menu, value: configuration.isPressed)
-                .animation(Theme.menu, value: selected)
         }
     }
 }

@@ -196,10 +196,24 @@ struct ReminderAlert: ViewModifier {
     }
 }
 
+/// A page comes from the side the highlight moved to in the menu, and the last one makes way in the same direction.
+private struct Following: Transition {
+    /// Asked at the moment of moving: the page that leaves was drawn before anyone knew where to.
+    let model: AppModel
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let way: CGFloat = model.downwards ? 1 : -1
+        content
+            .opacity(phase.isIdentity ? 1 : 0)
+            .offset(y: phase.isIdentity ? 0 : phase == .willAppear ? 90 * way : -45 * way)
+    }
+}
+
 /// Sidebar on the left, the current page beside it, and one glass panel that can slide in from the right.
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
+    @Environment(\.moves) private var moves
     @State private var path = NavigationPath()
     @State private var leaving = false
     @FocusState private var side: Sidebar.Item?
@@ -210,13 +224,18 @@ struct MainView: View {
     var body: some View {
         ZStack(alignment: .leading) {
             NavigationStack(path: $path) {
-                page
-                    .arrive()
-                    .id(model.page)
-                    .environment(\.pageInset, Theme.railInset)
-                    .environment(\.menuOpen, open)
-                    .navigationDestination(for: Title.self) { DetailView(title: $0) }
-                    .navigationDestination(for: Game.self) { GameView(opened: $0) }
+                ZStack {
+                    // Stays while pages come and go. Without it the Apple TV's own pale backdrop flashed up between them.
+                    Theme.canvas.ignoresSafeArea()
+                    page
+                        .id(model.page)
+                        .transition(Following(model: model))
+                }
+                .animation(moves ? Animation.easeOut(duration: 0.2) : nil, value: model.page)
+                .environment(\.pageInset, Theme.railInset)
+                .environment(\.menuOpen, open)
+                .navigationDestination(for: Title.self) { DetailView(title: $0) }
+                .navigationDestination(for: Game.self) { GameView(opened: $0) }
             }
             .focusSection()
             .disabled(model.drawer != nil)
@@ -305,7 +324,7 @@ struct MainView: View {
         case .home: HomeView()
         case .search: SearchView()
         case .favorites: FavoritesView()
-        case .live: GuideView()
+        case .live: GuideView(model.guideMemory.flatMap { $0.fits(model) ? $0 : nil })
         case .settings: SettingsView()
         case .sports: SportsView()
         case .series: BrowseView(section: .series).id(Catalogue.series)

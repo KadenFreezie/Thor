@@ -3,13 +3,17 @@ import SwiftUI
 extension AppModel {
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
+    /// Installed by Apple, through TestFlight or the App Store, which bring new versions themselves.
+    /// Every other way of signing leaves this file in the app.
+    static let isFromApple = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") == nil
+
     /// Asks GitHub whether there is a newer Thor. It can't install one: no Apple TV app can sign or install anything.
     func lookForNewVersion() async {
-        guard !Demo.isOn, let url = URL(string: "https://api.github.com/repos/KadenFreezie/Thor/releases?per_page=20") else { return }
+        guard !Demo.isOn, let url = URL(string: "https://api.github.com/repos/KadenFreezie/Thor/releases?per_page=100") else { return }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return }
-        newVersion = NewVersion.parse(data, running: Self.version)
+        if !Self.isFromApple { newVersion = NewVersion.parse(data, running: Self.version) }
         versionNotes = NewVersion.notes(data, for: Self.version)
     }
 }
@@ -24,7 +28,7 @@ struct NewVersionRows: View {
             UpdateCode(name: new.name)
             notes(new.notes)
         } else {
-            PanelHeading(text: "Thor \(AppModel.version) is the latest")
+            PanelHeading(text: AppModel.isFromApple ? "New in Thor \(AppModel.version)" : "Thor \(AppModel.version) is the latest")
             notes(model.versionNotes)
         }
     }

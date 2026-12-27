@@ -4,9 +4,17 @@ tvOS 26 live TV and sports app in SwiftUI, with TVVLCKit and an Xtream login.
 No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 
 ## Building
-- A push to main builds and publishes a release. [skip ci] skips it.
-- A push also cancels the build that is running. Fetch first: another chat
-  may be working on main.
+- Two branches only: dev and stable. Never make another one, and never push
+  to main: it is now called stable.
+- Commit to dev. Kaden leaves commits and merges to Claude: no need to ask.
+- A push to dev builds, and publishes a pre-release if the tests pass.
+  [skip ci] skips it. It also cancels the build that is running, so fetch
+  first: another chat may be working on dev.
+- To release: once the build on dev has passed, run
+  `git merge --no-ff dev -m "Release"` on stable and push. That same build
+  becomes the latest release. Never work on stable itself.
+- No GPL-only libraries. A new library needs its text in Licenses/, and a
+  line in NOTICE.txt and App/LicenseRows.swift.
 - The GitHub build is the only real compile check.
 - `swift test` runs the Core/ tests, on Linux too.
 - The repo is public: no logins, certificates or provider addresses.
@@ -30,6 +38,9 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - Back button: pages set model.stepPage and answer model.steps.
   MainView.back handles it.
 - A list that scrolls needs room around its rows, or it cuts off the outline.
+- An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
+  withAnimation also takes along everything else that changes in that moment.
+- Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert

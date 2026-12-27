@@ -1,4 +1,8 @@
 import UIKit
+import os
+
+/// Megabytes Thor can still take before tvOS ends it.
+var memoryLeft: Int { os_proc_available_memory() >> 20 }
 
 private func noteError(_ error: NSException) {
     UserDefaults.standard.set(String("\(error.name.rawValue): \(error.reason ?? "")".prefix(160)), forKey: "trailError")
@@ -49,7 +53,8 @@ enum Trail {
         NSSetUncaughtExceptionHandler(noteError)
         // tvOS ends an app that uses too much memory without any error, but warns it first.
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
-            testLog("tvOS warns that memory is running out")
+            testLog("tvOS warns that memory is running out, \(memoryLeft) MB left")
+            ArtLoader.shared.lighten()
             UserDefaults.standard.set("The Apple TV was running out of memory", forKey: "trailError")
         }
         guard let last = store.string(forKey: "trail") else { return nil }

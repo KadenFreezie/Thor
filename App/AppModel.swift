@@ -21,7 +21,11 @@ struct GuideTarget: Equatable {
     var start: Date?
 }
 
-enum Page: String { case home, live, sports, favorites, search, movies, series, settings }
+enum Page: String, CaseIterable {
+    /// In the menu's order.
+    case home, live, sports, favorites, search, movies, series, settings
+    var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
@@ -115,7 +119,9 @@ final class AppModel {
     private(set) var library: Library
     private(set) var preferences: Preferences
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
-    var page = Demo.page ?? .home
+    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place } } }
+    /// Whether the last change of page went down the menu, which is where the new one then comes from.
+    @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?
     var addingPlaylist = false
     /// Counts the moves from the sidebar into the page.
@@ -168,6 +174,8 @@ final class AppModel {
     var versionNotes: [String] = []
     /// A live channel between two screens.
     @ObservationIgnored var carried: Carried?
+    /// The top of the guide as it was left.
+    @ObservationIgnored var guideMemory: GuideMemory?
     /// Channels that come in parts, which can't be kept.
     @ObservationIgnored var unkept: Set<String> = []
     @ObservationIgnored private var categoryCache: [Catalogue: [Category]] = [:]

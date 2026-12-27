@@ -26,7 +26,7 @@ private struct RainbowRing<S: InsettableShape>: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { if moves, plain == nil { withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { turned = true } } }
+        .onAppear { turned = moves && plain == nil }
     }
 
     /// One wheel of colours that covers the shape from every angle, so only its turn has to be drawn anew.
@@ -35,7 +35,9 @@ private struct RainbowRing<S: InsettableShape>: View {
             let across = hypot(box.size.width, box.size.height) + 60
             AngularGradient(colors: Self.colours, center: .center)
                 .frame(width: across, height: across)
-                .rotationEffect(.degrees(turned ? 360 : 0))
+                // For the turn alone. As withAnimation it took along whatever else moved in that moment: the menu and the page
+                // then opened at the wheel's pace, over ten seconds.
+                .animation(moves ? Animation.linear(duration: 10).repeatForever(autoreverses: false) : nil) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
                 .position(x: box.size.width / 2, y: box.size.height / 2)
         }
         // Room for the line and its glow, which lie outside the shape.

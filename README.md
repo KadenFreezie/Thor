@@ -52,13 +52,13 @@ You need an Apple TV on tvOS 26 and a way to sideload. These steps use [atvloadl
 3. Pair the Apple TV in atvloadly.
 4. Install `Thor.ipa` with your Apple ID, or with your own tvOS certificate under **Accounts > Signing identities**.
 
-With a free Apple ID the app expires after 7 days, so leave atvloadly running to renew it. It can also follow this repository and install new versions.
+With a free Apple ID the app expires after 7 days, so leave atvloadly running to renew it. It can also follow this repository and install new versions. Its **pre-release** switch adds the dev versions, which come first and are less tested.
 
 If the install fails, switch on **Remove extensions (Plug-ins)** in atvloadly. You lose only the home screen row.
 
 ## Build
 
-Every push to `main` is built by GitHub Actions and published as a release, so no Mac is needed. To build your own, fork the repository and run **Build** from the Actions tab.
+There are two branches. Work happens on `dev`: every push is built by GitHub Actions and published as a pre-release once the tests pass. Merging `dev` into `stable` makes the newest of those the release for everyone, without building it again. No Mac is needed for either.
 
 On a Mac with Xcode 26, XcodeGen and CocoaPods:
 
@@ -78,13 +78,18 @@ open Thor.xcworkspace
 | `HomeRow/`, `Shared/` | The Apple TV home screen row |
 | `Engine/`, `Packages/` | AetherEngine, and what connects it to Thor |
 | `Resources/` | Artwork, sound and the phone setup page |
+| `Licenses/` | The licenses of everything Thor uses, also in the app |
 
 ## Privacy
 
 Your login is stored on the Apple TV and is never part of this project. Phone setup runs on the Apple TV itself, over your home network, only while its code is on screen. It isn't encrypted, so use your own Wi-Fi.
 
+## Problems
+
+**Settings > Test Log** shows a code. It opens the log on your phone, with a link to [report a problem](https://github.com/KadenFreezie/Thor/issues/new?template=problem.yml). Reports are public, so leave out your login and playlist link.
+
 ## Credits
 
-Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1) and [AetherEngine](https://github.com/superuser404notfound/AetherEngine) by Vincent Herbst (LGPL 3, changed as described in [CHANGES.md](Packages/AetherEngine/CHANGES.md)). AetherEngine brings [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi, libdovi by quietvoid and Anime4K by bloc97. Their licenses are in [Licenses](Licenses). Scores come from public ESPN and theScore feeds, which are not official services. Team names and logos belong to their owners.
+Built by Kaden Ward. Playback uses [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1, with one file of libzvbi taken out) and [AetherEngine](https://github.com/superuser404notfound/AetherEngine) by Vincent Herbst (LGPL 3, changed as described in [CHANGES.md](Packages/AetherEngine/CHANGES.md)). AetherEngine brings [FFmpeg](https://github.com/superuser404notfound/FFmpegBuild) (LGPL 2.1), dav1d, zimg, libzvbi, libdovi by quietvoid and Anime4K by bloc97. [Licenses/NOTICE.txt](Licenses/NOTICE.txt) lists every part with its license. The same texts are in the app, under **Settings > About > Licenses**, and the source of the LGPL libraries is on the [releases page](https://github.com/KadenFreezie/Thor/releases). Scores come from public ESPN and theScore feeds, which are not official services. Team names and logos belong to their owners.
 
-Thor is a personal project and is not connected to Odin, AIOStreams or any TV provider.
+Thor itself is © 2026 Kaden Ward, all rights reserved. You may build and change it for your own use: see [LICENSE](LICENSE). It is a personal project and is not connected to Odin, AIOStreams or any TV provider.

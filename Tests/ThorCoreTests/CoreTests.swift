@@ -910,6 +910,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(log.lines.map { String($0.suffix(6)) }, ["line 3", "line 4", "line 5"])
         XCTAssertEqual(TestLog(file: file, most: 3).lines, log.lines)
         XCTAssertTrue(TestLog.page(["a <b>"]).contains("a &lt;b&gt;"))
+        XCTAssertTrue(TestLog.page([]).contains(TestLog.report))
         log.clear()
         XCTAssertTrue(log.lines.isEmpty)
     }
@@ -1293,6 +1294,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(NewVersion.parse(list, running: "3.3.31")?.notes, ["First"])
         XCTAssertNil(NewVersion.parse(list, running: "3.3.33"))
         XCTAssertNil(NewVersion.parse(Data("{}".utf8), running: "1"))
+        let dev = Data(#"[{"tag_name":"v4.0.80","body":"- Newest","prerelease":true,"draft":false},{"tag_name":"v4.0.79","body":"- Newer","prerelease":true,"draft":false},{"tag_name":"v4.0.73","body":"- Old","prerelease":false,"draft":false}]"#.utf8)
+        XCTAssertNil(NewVersion.parse(dev, running: "4.0.73"))
+        XCTAssertEqual(NewVersion.parse(dev, running: "4.0.79"), NewVersion(name: "4.0.80", notes: ["Newest"]))
+        XCTAssertEqual(NewVersion.notes(dev, for: "4.0.79"), ["Newer"])
         XCTAssertEqual(NewVersion.notes(list, for: "3.3.31"), ["Second", "Third"])
     }
 
