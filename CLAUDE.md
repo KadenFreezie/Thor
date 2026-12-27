@@ -30,6 +30,9 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - Back button: pages set model.stepPage and answer model.steps.
   MainView.back handles it.
 - A list that scrolls needs room around its rows, or it cuts off the outline.
+- An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
+  withAnimation also takes along everything else that changes in that moment.
+- Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert

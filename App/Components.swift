@@ -480,7 +480,7 @@ struct LiveBadge: View {
         var body: some View {
             Circle().fill(Theme.accent).frame(width: 11, height: 11)
                 // For the dot alone: an endless animation must never reach anything else on the page.
-                .animation(moves ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil) { $0.opacity(dim ? 0.35 : 1) }
+                .animation(moves ? Animation.easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil) { $0.opacity(dim ? 0.35 : 1) }
                 .onAppear { dim = moves }
         }
     }

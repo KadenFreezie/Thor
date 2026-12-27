@@ -208,7 +208,7 @@ private struct Arrive: ViewModifier {
     func body(content: Content) -> some View {
         let there = here || !moves
         return content
-            .animation(.spring(response: 0.28, dampingFraction: 0.9).delay(delay)) {
+            .animation(Animation.spring(response: 0.28, dampingFraction: 0.9).delay(delay)) {
                 $0.opacity(there ? 1 : 0).offset(y: there ? 0 : rise).scaleEffect(there ? 1 : 0.985)
             }
             .onAppear { here = true }

@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// What the guide shows first, kept for the next visit. Without it the page came up empty and filled in while it was still arriving.
+struct GuideMemory {
+    let generation: Int
+    let group: String
+    let groups: [Category]
+    let channels: [Playable]
+    /// Of the first rows only: the guide opens at the top.
+    let schedule: [String: [Programme]]
+    let tone: Color
+
+    /// Nothing was hidden, reordered or loaded anew since, and it is the same category.
+    @MainActor func fits(_ model: AppModel) -> Bool { generation == model.generation && group == model.category[.live] ?? groups.first?.id }
+}
+
 /// Live TV: a preview and the programme's details on top, the timeline below.
 struct GuideView: View {
     @Environment(AppModel.self) private var model
@@ -15,6 +29,10 @@ struct GuideView: View {
     @State private var shown: Playable?
     @State private var cell: GuideCell?
     @State private var tone = Theme.glowCool
+    /// The colour that goes with the first channel.
+    @State private var topTone = Theme.glowCool
+    /// Which list is on show, and as of when. Loading it once more changes it in place.
+    @State private var listed: String?
     /// How far ahead the timeline has been moved, in half hours.
     @State private var ahead = 0
     @State private var preview = GuidePreview()
@@ -27,6 +45,32 @@ struct GuideView: View {
     @State private var switched = false
     @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Spot?
+
+    init(_ memory: GuideMemory?) {
+        guard let memory, let first = memory.channels.first else { return }
+        _groups = State(initialValue: memory.groups)
+        _channels = State(initialValue: memory.channels)
+        _schedule = State(initialValue: memory.schedule)
+        _loading = State(initialValue: false)
+        _shown = State(initialValue: first)
+        _cell = State(initialValue: Self.running(memory.schedule[first.id]))
+        _tone = State(initialValue: memory.tone)
+        _topTone = State(initialValue: memory.tone)
+        _listed = State(initialValue: Self.mark(memory.generation, memory.group))
+    }
+
+    private static func mark(_ generation: Int, _ group: String) -> String { "\(generation)|\(group)" }
+
+    private static func running(_ programmes: [Programme]?) -> GuideCell? {
+        let now = Date()
+        return programmes?.first { $0.isOn(at: now) }.map { GuideCell(start: $0.start, end: $0.end, programme: $0) }
+    }
+
+    private func remember() {
+        guard let group = groupID, listed == Self.mark(model.generation, group), !channels.isEmpty else { return }
+        let top = Dictionary(channels.prefix(12).compactMap { one in schedule[one.id].map { (one.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        model.guideMemory = GuideMemory(generation: model.generation, group: group, groups: groups, channels: channels, schedule: top, tone: topTone)
+    }
 
     enum Spot: Hashable {
         case cell(String, Date)
@@ -69,7 +113,9 @@ struct GuideView: View {
         }
         .task(id: shown?.id) {
             guard let art = shown?.art else { return }
+            let first = shown?.id == channels.first?.id
             let next = await ArtLoader.shared.glow(art)[0]
+            if !Task.isCancelled, first { topTone = next }
             if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.6)) { tone = next } }
         }
         .task(id: previewKey) {
@@ -83,6 +129,7 @@ struct GuideView: View {
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
         .onDisappear {
+            remember()
             preview.stop(model, keep: true)
             if model.stepPage == .live { model.stepPage = nil }
         }
@@ -476,8 +523,7 @@ struct GuideView: View {
     private func showCurrent(_ channel: Playable) {
         shown = channel
         if case .cell(channel.id, _)? = focus, cell?.programme != nil { return }
-        let now = Date()
-        cell = (schedule[channel.id] ?? []).first { $0.isOn(at: now) }.map { GuideCell(start: $0.start, end: $0.end, programme: $0) }
+        cell = Self.running(schedule[channel.id])
     }
 
     private func hide(_ channel: Playable) {
@@ -506,8 +552,10 @@ struct GuideView: View {
         error = nil
         do {
             groups = try await model.groups(.live)
-            schedule = [:]
-            round += 1
+            if groupID == nil || listed != Self.mark(model.generation, groupID ?? "") {
+                schedule = [:]
+                round += 1
+            }
             guard groupID != nil else {
                 channels = []
                 shown = nil
@@ -523,12 +571,15 @@ struct GuideView: View {
 
     private func loadChannels() async {
         guard let group = groupID else { return }
-        loading = true
+        let mark = Self.mark(model.generation, group)
         missing = false
-        channels = []
+        if listed != mark {
+            loading = true
+            channels = []
+        }
         let list: [Playable]
         do { list = try await model.channels(group) } catch {
-            guard !Task.isCancelled, group == groupID else { return }
+            guard !Task.isCancelled, group == groupID, listed != mark else { return }
             missing = true
             loading = false
             try? await Task.sleep(for: .seconds(10))
@@ -537,9 +588,12 @@ struct GuideView: View {
         }
         guard !Task.isCancelled else { return }
         channels = list
-        ahead = 0
-        shown = list.first
-        cell = nil
+        if listed != mark || shown == nil || !list.contains(where: { $0.id == shown?.id }) {
+            ahead = 0
+            shown = list.first
+            cell = Self.running(list.first.flatMap { schedule[$0.id] })
+        }
+        listed = mark
         loading = false
         if model.guideTarget != nil { await goToTarget() } else { await enter() }
         guard !Task.isCancelled else { return }

@@ -37,7 +37,7 @@ private struct RainbowRing<S: InsettableShape>: View {
                 .frame(width: across, height: across)
                 // For the turn alone. As withAnimation it took along whatever else moved in that moment: the menu and the page
                 // then opened at the wheel's pace, over ten seconds.
-                .animation(moves ? .linear(duration: 10).repeatForever(autoreverses: false) : nil) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
+                .animation(moves ? Animation.linear(duration: 10).repeatForever(autoreverses: false) : nil) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
                 .position(x: box.size.width / 2, y: box.size.height / 2)
         }
         // Room for the line and its glow, which lie outside the shape.
