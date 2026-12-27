@@ -17,7 +17,7 @@ struct GameView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 36) {
                     VStack(spacing: 34) {
-                        Matchup(game: game, logo: 190)
+                        Matchup(game: game, size: 80)
                         actions(game)
                     }
                     .padding(46)
@@ -108,8 +108,10 @@ struct GameView: View {
                 Text("Scoring").font(.system(size: 32, weight: .bold))
                 ForEach(game.sides, id: \.team.id) { side in
                     HStack(spacing: 0) {
-                        TeamBadge(team: side.team, size: 44)
-                        Spacer(minLength: 14)
+                        TeamLine(team: side.team, height: 34)
+                        // Nine innings leave no room for a name.
+                        Text(columns > 5 ? side.team.letters : side.team.short).fontWeight(.semibold).minimumScaleFactor(0.5).padding(.leading, columns > 5 ? 8 : 14)
+                        Spacer(minLength: 8)
                         ForEach(0..<columns, id: \.self) { i in
                             Text(i < side.periods.count ? side.periods[i] : "-").frame(width: min(64, 420 / CGFloat(columns)))
                         }

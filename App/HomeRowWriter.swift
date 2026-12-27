@@ -77,8 +77,11 @@ enum HomeRowWriter {
     }
 
     private static func card(_ game: Game) -> Data {
-        draw(game.sides.map { Optional($0.team).tone }) { area in
+        draw([Color(white: 0.13), Color(white: 0.07)]) { area in
             for (i, side) in game.sides.enumerated() {
+                let line = CGRect(x: (CGFloat(i) + 0.5) * area.width / 2 - 45, y: 172, width: 90, height: 8)
+                UIColor(Optional(side.team).line).setFill()
+                UIBezierPath(roundedRect: line, cornerRadius: 4).fill()
                 write(side.team.short, in: CGRect(x: CGFloat(i) * area.width / 2, y: 0, width: area.width / 2, height: area.height))
             }
         }

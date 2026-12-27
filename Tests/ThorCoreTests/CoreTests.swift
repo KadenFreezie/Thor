@@ -239,6 +239,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(found), ["US: FOX 5 New York", "ESPN FHD"])
     }
 
+    func testTheRestOfAName() {
+        func rest(_ name: String, _ short: String) -> String? { Team(league: "x", teamID: "1", name: name, short: short).rest }
+        XCTAssertEqual(rest("Tennessee Volunteers", "Tennessee"), "Volunteers")
+        XCTAssertEqual(rest("Cincinnati Bengals", "Bengals"), "Cincinnati")
+        XCTAssertEqual(rest("Norfolk State Spartans", "Norfolk St"), "Norfolk State Spartans")
+        XCTAssertNil(rest("Arsenal", "Arsenal"))
+    }
+
     func testNetworkInTheList() {
         let now = Date(timeIntervalSince1970: 1_798_400_000)
         func game(_ networks: [String], days: Double = 4, _ state: Game.State = .upcoming) -> Game {

@@ -199,36 +199,27 @@ struct SportsView: View {
 }
 
 extension Optional where Wrapped == Team {
-    /// The team's own colour, dark enough for white text.
-    var tone: Color {
-        guard let hex = self?.color, let n = UInt32(hex, radix: 16) else { return Theme.glowCool }
+    /// The team's own colour for a line beside its name, never too dark to see.
+    var line: Color {
+        guard let hex = self?.color, let n = UInt32(hex, radix: 16) else { return Color(white: 0.45) }
         let r = Double(n >> 16 & 255) / 255, g = Double(n >> 8 & 255) / 255, b = Double(n & 255) / 255
         let light = 0.3 * r + 0.59 * g + 0.11 * b
-        // Black kits would vanish into the page, white ones would swallow the text.
-        if light < 0.06 { return Color(white: 0.24) }
-        let k = min(1, 0.36 / light)
-        return Color(red: r * k, green: g * k, blue: b * k)
+        if light < 0.03 { return Color(white: 0.45) }
+        // Mixed with white until it stands out from graphite.
+        let k = max(0, (0.24 - light) / (1 - light))
+        return Color(red: r + (1 - r) * k, green: g + (1 - g) * k, blue: b + (1 - b) * k)
     }
 }
 
-/// The team's letters in its own colour.
-struct TeamBadge: View {
+/// A line in the team's own colour, beside its name. Thor shows no logos: those belong to the teams.
+struct TeamLine: View {
     let team: Team?
-    let size: CGFloat
+    var height: CGFloat = 40
 
     var body: some View {
-        // Round where it stands by itself, a wider plate in a row, where a circle would leave no room for the letters.
-        let big = size >= 100, shape = RoundedRectangle(cornerRadius: big ? size / 2 : size * 0.26, style: big ? .circular : .continuous)
-        Text(team?.letters ?? "–")
-            .font(.system(size: size * (big ? 0.32 : 0.48), weight: .heavy))
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .foregroundStyle(.white)
-            .padding(.horizontal, size * 0.1)
-            .frame(width: big ? size : size * 1.55, height: size)
-            .background(team.tone, in: shape)
-            // A card has the same colours behind it.
-            .overlay(shape.strokeBorder(.white.opacity(0.32), lineWidth: big ? 4 : 2))
+        // The hairline keeps a dark blue from vanishing into the black.
+        Capsule().fill(team.line).overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            .frame(width: max(7, height * 0.2), height: height)
             .accessibilityHidden(true)
     }
 }
@@ -247,7 +238,7 @@ struct GameStatus: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Color.black.opacity(0.42), in: Capsule())
+        .background(short ? Color.white.opacity(0.12) : Color.black.opacity(0.42), in: Capsule())
     }
 
     private var text: String {
@@ -312,8 +303,7 @@ struct GameCard: View {
         }
         .padding(22)
         .frame(width: 420, height: 262)
-        .background(LinearGradient(colors: [(game.away?.team).tone, (game.home?.team).tone], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay(LinearGradient(colors: [.white.opacity(focused ? 0.20 : 0.10), .clear], startPoint: .top, endPoint: .center).allowsHitTesting(false))
+        .background(Color(white: focused ? 0.14 : 0.086))
         .cardFrame()
         .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
             guard game.state != .final else { return }
@@ -327,9 +317,9 @@ struct GameCard: View {
 
     private func line(_ side: Side?) -> some View {
         HStack(spacing: 14) {
-            TeamBadge(team: side?.team, size: 46).depth(1.12)
+            TeamLine(team: side?.team, height: 42)
             if let rank = side?.rank { Text("\(rank)").font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.6)) }
-            Text(side?.team.short ?? "TBD").font(.system(size: 28, weight: .semibold)).lineLimit(1)
+            Text(side?.team.short ?? "TBD").font(.system(size: 31, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 6)
             if game.state != .upcoming {
                 Text(sports.choices.hideScores ? "–" : side?.score ?? "–")
@@ -347,7 +337,8 @@ struct GameCard: View {
 /// Both teams facing each other, with the score or start time between them.
 struct Matchup: View {
     let game: Game
-    var logo: CGFloat = 150
+    /// Of the names.
+    var size: CGFloat = 70
     @Environment(SportsModel.self) private var sports
 
     var body: some View {
@@ -382,8 +373,9 @@ struct Matchup: View {
 
     private func club(_ side: Side?) -> some View {
         VStack(spacing: 12) {
-            TeamBadge(team: side?.team, size: logo)
-            Text(side?.team.name ?? "TBD").font(.system(size: 32, weight: .bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+            Text(side?.team.short ?? "TBD").font(.system(size: size, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+            Capsule().fill((side?.team).line).overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1)).frame(width: size * 3.6, height: 12)
+            if let rest = side?.team.rest { Text(rest).font(.system(size: 32, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 6) }
             if let record = side?.record { Text(record).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
         }
         .frame(maxWidth: .infinity)
@@ -470,7 +462,7 @@ struct LeagueTable: View {
                             Button { sports.edit { $0.toggle(row.team) } } label: {
                                 HStack(spacing: 18) {
                                     Text("\(i + 1)").font(.system(size: 24, weight: .bold)).opacity(0.55).frame(width: 44)
-                                    TeamBadge(team: row.team, size: 44)
+                                    TeamLine(team: row.team, height: 34)
                                     Text(row.team.name).font(.system(size: 27, weight: .semibold)).lineLimit(1)
                                     if sports.choices.follows(row.team) { Image(systemName: "star.fill").font(.system(size: 20)) }
                                     Spacer(minLength: 0)

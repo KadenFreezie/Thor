@@ -236,7 +236,16 @@ struct Team: Codable, Hashable, Identifiable {
         color = c.string("color")?.replacingOccurrences(of: "#", with: "")
     }
 
-    /// What its badge says. Thor shows no logos: those belong to the teams.
+    /// What its full name adds to the short one: "Volunteers" for Tennessee, "Cincinnati" for the Bengals.
+    var rest: String? {
+        if name == short { return nil }
+        if name.hasPrefix(short + " ") { return String(name.dropFirst(short.count + 1)) }
+        if name.hasSuffix(" " + short) { return String(name.dropLast(short.count + 1)) }
+        // "Norfolk St" is no part of "Norfolk State Spartans".
+        return name
+    }
+
+    /// Short enough for anywhere.
     var letters: String {
         if let code, !code.isEmpty { return String(code.prefix(4)).uppercased() }
         let words = short.split { !$0.isLetter && !$0.isNumber }
