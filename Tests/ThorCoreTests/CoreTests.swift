@@ -778,6 +778,123 @@ final class CoreTests: XCTestCase {
         print("FOLD 20000 in", Date().timeIntervalSince(begin))
     }
 
+    /// A broadcast of packets that hold only a clock, one every tenth of a second, with a picture to start from every second.
+    private func broadcast(seconds: ClosedRange<Double>, from clock: Double = 0) -> Data {
+        var all = Data()
+        for step in Int((seconds.lowerBound * 10).rounded())..<Int((seconds.upperBound * 10).rounded()) {
+            var ticks = Int64((clock + Double(step) / 10) * 90_000)
+            ticks &= (1 << 33) - 1
+            let key = step % 10 == 0
+            var p: [UInt8] = [0x47, key ? 0x41 : 0x01, 0x00, 0x30, 7, key ? 0x50 : 0x10]
+            p += [UInt8(ticks >> 25 & 255), UInt8(ticks >> 17 & 255), UInt8(ticks >> 9 & 255), UInt8(ticks >> 1 & 255), UInt8(ticks & 1) << 7, 0]
+            if key { p += [0, 0, 1, 0xE0] }
+            p += [UInt8](repeating: UInt8(step & 0x3F), count: 188 - p.count)
+            all.append(contentsOf: p)
+        }
+        return all
+    }
+
+    func testLiveBuffer() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let buffer = try LiveBuffer(folder: folder, limit: 188 * 400, piece: 188 * 100 + 7)
+        XCTAssertNil(buffer.status.isBroadcast)
+        let first = broadcast(seconds: 0...20)
+        for at in stride(from: 0, to: first.count, by: 131) { buffer.append(first.subdata(in: at..<min(first.count, at + 131))) }
+        XCTAssertEqual(buffer.status.isBroadcast, true)
+        XCTAssertEqual(buffer.status.end, 19.9, accuracy: 0.01)
+        XCTAssertEqual(buffer.status.start, 0, accuracy: 0.11)
+        // Starts at a picture that stands on its own, just before the moment asked for.
+        let mark = try XCTUnwrap(buffer.mark(at: 7.6))
+        XCTAssertEqual(mark, LiveBuffer.Mark(time: 7, offset: 188 * 70))
+        var at = mark.offset
+        XCTAssertEqual(buffer.read(from: &at, most: 188)?.prefix(2), Data([0x47, 0x41]))
+        XCTAssertEqual(at, mark.offset + 188)
+        // Reading on gives back exactly what came in, across files.
+        var whole = Data(), from: Int64 = 0
+        while from < Int64(first.count), let part = buffer.read(from: &from, most: 1000) { whole += part }
+        XCTAssertEqual(whole, first)
+
+        // The clock starts over, and later the broadcast is cut: neither upsets the time.
+        buffer.append(broadcast(seconds: 20...30))
+        XCTAssertEqual(buffer.status.end, 29.9, accuracy: 0.01)
+        buffer.append(broadcast(seconds: 0...10, from: 5000))
+        XCTAssertEqual(buffer.status.end, 39.8, accuracy: 0.02)
+        let turn = Double(1 << 33) / 90_000
+        buffer.append(broadcast(seconds: 0...10, from: turn - 5))
+        XCTAssertEqual(buffer.status.end, 49.7, accuracy: 0.05)
+
+        // Only the last stretch is kept, and someone further back goes on from the oldest there is.
+        XCTAssertGreaterThan(buffer.status.start, 5)
+        XCTAssertGreaterThan(buffer.status.end - buffer.status.start, 25)
+        XCTAssertLessThanOrEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 5)
+        var old: Int64 = 0
+        XCTAssertEqual(buffer.read(from: &old, most: 188)?.prefix(2), Data([0x47, 0x41]))
+        XCTAssertGreaterThan(old, 188)
+
+        // Waits for what is still to come, and stops waiting when it is closed.
+        var edge = buffer.status.bytes
+        let more = expectation(description: "more"), over = expectation(description: "over")
+        Thread {
+            XCTAssertEqual(buffer.read(from: &edge, most: 10)?.count, 10)
+            more.fulfill()
+            edge = buffer.status.bytes
+            XCTAssertNil(buffer.read(from: &edge, most: 10))
+            over.fulfill()
+        }.start()
+        Thread.sleep(forTimeInterval: 0.1)
+        buffer.append(Data(count: 188))
+        wait(for: [more], timeout: 5)
+        Thread.sleep(forTimeInterval: 0.1)
+        buffer.close()
+        wait(for: [over], timeout: 5)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+
+        let page = try LiveBuffer(folder: folder, limit: 1 << 20)
+        page.append(Data(String(repeating: "#EXTM3U\n#EXTINF:6,\nseg.ts\n", count: 400).utf8))
+        XCTAssertEqual(page.status.isBroadcast, false)
+        page.close()
+    }
+
+    func testRecorder() throws {
+        let home = FileManager.default.temporaryDirectory
+        let source = try LiveBuffer(folder: home.appendingPathComponent(UUID().uuidString), limit: 1 << 20)
+        let first = broadcast(seconds: 0...20), second = broadcast(seconds: 20...30)
+        source.append(first)
+        // A recording handed out stands in for the provider here.
+        let door = try XCTUnwrap(LocalStream(source, from: 0))
+        let folder = home.appendingPathComponent(UUID().uuidString)
+        let recorder = try XCTUnwrap(LiveRecorder(door.url, folder: folder, limit: 128 << 20))
+        func wait(_ what: () -> Bool) { for _ in 0..<250 where !what() { Thread.sleep(forTimeInterval: 0.02) } }
+        wait { recorder.buffer.status.bytes == Int64(first.count) }
+        XCTAssertEqual(recorder.state, .recording)
+        XCTAssertEqual(recorder.buffer.status.end, 19.9, accuracy: 0.01)
+        source.append(second)
+        wait { recorder.buffer.status.bytes == Int64(first.count + second.count) }
+        var at: Int64 = 0
+        var whole = Data()
+        while at < recorder.buffer.status.bytes, let part = recorder.buffer.read(from: &at, most: 9999) { whole += part }
+        XCTAssertEqual(whole, first + second)
+
+        // The wrong address gets nothing.
+        let wrong = try XCTUnwrap(LiveRecorder(door.url.deletingLastPathComponent().appendingPathComponent("x.ts"), folder: home.appendingPathComponent(UUID().uuidString), limit: 128 << 20))
+        wait { wrong.state != .opening }
+        XCTAssertEqual(wrong.state, .failed)
+        wrong.stop()
+        recorder.stop()
+        door.stop()
+        source.close()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertNil(LiveRecorder(door.url, limit: 1 << 20))
+    }
+
+    func testScrub() {
+        // Left is back, a slow finger is exact and a flick goes far.
+        XCTAssertEqual(Scrub.seconds(moved: -1900, speed: 0), -90, accuracy: 0.001)
+        XCTAssertLessThan(Scrub.seconds(moved: 100, speed: 300), 6)
+        XCTAssertGreaterThan(Scrub.seconds(moved: 1900, speed: 9000), 600)
+        XCTAssertLessThanOrEqual(Scrub.seconds(moved: 1900, speed: 1e9), 900)
+    }
+
     func testBackup() throws {
         let account = Account(server: "http://tv.example:80", username: "secretuser", password: "secretpass")
         var home = Household()

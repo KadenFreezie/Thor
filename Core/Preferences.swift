@@ -90,6 +90,8 @@ struct Preferences: Codable, Equatable {
     var homeRow = true
     /// Switch the TV to the stream's own frame rate while it plays. Off until it has proven itself on a real Apple TV.
     var matchRate = false
+    /// Keep what is being watched, so that live channels can be paused and gone back in.
+    var rewind = true
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
     /// With several playlists: use them as one.
@@ -129,6 +131,7 @@ struct Preferences: Codable, Equatable {
         scores = (try? c.decode(ScoresBar.self, forKey: .scores)) ?? .controls
         homeRow = (try? c.decode(Bool.self, forKey: .homeRow)) ?? true
         matchRate = (try? c.decode(Bool.self, forKey: .matchRate)) ?? false
+        rewind = (try? c.decode(Bool.self, forKey: .rewind)) ?? true
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false

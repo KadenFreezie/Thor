@@ -194,10 +194,12 @@ final class AppModel {
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
         fence()
+        LiveRecorder.tidy()
         switch Trail.begin() {
         case .lastChannel?: preferences.openLast = false
         case .frameRate?: preferences.matchRate = false
         case .hdr?: preferences.hdr = false
+        case .rewind?: preferences.rewind = false
         case nil: break
         }
         // Matching the frame rate crashed every version up to 3.3.10, so it is switched off once. Switched on again, it stays on.

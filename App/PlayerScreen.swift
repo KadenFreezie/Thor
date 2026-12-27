@@ -39,6 +39,7 @@ private struct PlayerControls: View {
     @State private var overlay = true
     @State private var touched = Date()
     @State private var guide: [Programme] = []
+    @State private var remote = RemoteTouch()
     @FocusState private var focus: PlayerTarget?
 
     enum Menu: String { case subtitles, audio }
@@ -70,6 +71,8 @@ private struct PlayerControls: View {
                     .id(player.item.id)
                     .transition(.asymmetric(insertion: .opacity, removal: moves ? .opacity.combined(with: .scale(scale: 1.18)) : .opacity))
             }
+
+            if live { RemoteTouchArea(touch: remote).frame(width: 1, height: 1) }
 
             // An invisible button holds focus while nothing else does, so the remote reaches the player.
             // It covers the middle of the picture, with the scores directly above it and the round buttons below.
@@ -138,7 +141,14 @@ private struct PlayerControls: View {
         .onAppear {
             focus = .video
             if Demo.showsOptions { options = true }
+            remote.wants = { player.rewindable && focus == .video && !busy && menu == nil }
+            remote.moved = { way, speed in
+                player.scrub(by: Scrub.seconds(moved: way, speed: speed))
+                if !overlay || Date().timeIntervalSince(touched) > 1 { wake() }
+            }
+            remote.ended = { player.settle(after: 0.45); wake() }
         }
+        .onDisappear { remote.rest() }
         .onChange(of: options) { _, now in
             guard !now else { return }
             wake()
@@ -168,7 +178,7 @@ private struct PlayerControls: View {
         .task(id: touched) {
             guard !Demo.isOn else { return }
             try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, player.aim == nil else { return }
             menu = nil
             listing = false
             if options { options = false; return }
@@ -192,7 +202,8 @@ private struct PlayerControls: View {
             while !Task.isCancelled {
                 let found = await app.guide(player.item)
                 if Task.isCancelled { return }
-                if !found.isEmpty { guide = found }
+                // What is over stays, for going back to.
+                if let first = found.first { guide = guide.filter { $0.end <= first.start } + found }
                 try? await Task.sleep(for: .seconds(600))
             }
         }
@@ -243,8 +254,9 @@ private struct PlayerControls: View {
     }
 
     private func click() {
-        // On live TV the first click only shows the controls: pausing drops the broadcast.
-        if !live || overlay || player.paused { player.togglePause() }
+        if player.aim != nil { player.settle(); wake(); return }
+        // Without a recording the first click only shows the controls: pausing drops the broadcast.
+        if !live || player.rewindable || overlay || player.paused { player.togglePause() }
         wake()
     }
 
@@ -253,9 +265,26 @@ private struct PlayerControls: View {
         switch direction {
         case .down: reach(.button("options"))
         case .up: if let first = games.first { reach(.game(first.id)) }
-        case .left: if live { listing = true } else { player.seek(-10) }
-        case .right: if live { reach(.button("options")) } else { player.seek(30) }
+        case .left: if live { side(.leftArrow) } else { player.seek(-10) }
+        case .right: if live { side(.rightArrow) } else { player.seek(30) }
         default: break
+        }
+    }
+
+    /// Live TV: a press on the ring opens the channels or goes to the buttons, a swipe goes back and forth in time.
+    private func side(_ arrow: UIPress.PressType) {
+        let open = { if arrow == .leftArrow { listing = true } else { reach(.button("options")) } }
+        guard player.rewindable else { open(); return }
+        Task {
+            for _ in 0..<4 {
+                if remote.pressedJustNow(arrow) { open(); return }
+                if remote.swipedJustNow { return }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            // Remotes that tell neither.
+            guard focus == .video, !busy else { return }
+            player.scrub(by: arrow == .leftArrow ? -15 : 15)
+            player.settle(after: 0.7)
         }
     }
 
@@ -263,7 +292,7 @@ private struct PlayerControls: View {
     private func reach(_ target: PlayerTarget) {
         Task {
             try? await Task.sleep(for: .milliseconds(150))
-            if focus == .video, !busy { focus = target }
+            if focus == .video, !busy, player.aim == nil { focus = target }
         }
     }
 
@@ -291,14 +320,14 @@ private struct PlayerControls: View {
     }
 
     @ViewBuilder private func heading(at now: Date) -> some View {
-        let on = guide.first { $0.isOn(at: now) }
+        let on = guide.first { $0.isOn(at: moment(now)) }
         HStack(alignment: .center, spacing: 28) {
             if live { ChannelLogo(item: player.item, size: CGSize(width: 150, height: 94)) }
             VStack(alignment: .leading, spacing: 8) {
                 if live {
                     HStack(spacing: 16) {
                         Text(player.item.title).font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
-                        LiveBadge()
+                        LiveBadge(behind: player.behind ?? 0)
                     }
                 }
                 Text(live ? on?.title ?? player.item.title : player.item.title)
@@ -315,10 +344,16 @@ private struct PlayerControls: View {
 
     @ViewBuilder private func timeline(at now: Date) -> some View {
         if live {
-            if let on = guide.first(where: { $0.isOn(at: now) }) {
-                Scrubber(fraction: on.progress(at: now))
+            let seen = moment(now)
+            if let on = guide.first(where: { $0.isOn(at: seen) }) {
+                let length = max(1, on.end.timeIntervalSince(on.start))
+                let place = { (date: Date) in min(1, max(0, date.timeIntervalSince(on.start) / length)) }
+                Scrubber(fraction: place(seen), kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil)
                 times(left: clock(on.start), right: guide.first { $0.start >= on.end }.map { "Next at \(clock($0.start)): \($0.title)" },
-                      remaining: Int(on.end.timeIntervalSince(now)))
+                      remaining: Int(on.end.timeIntervalSince(seen)))
+            } else if player.rewindable, player.reach > 10 {
+                Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, kept: 0...1)
+                times(left: "-" + Clock.text(Int(player.reach)), right: "Live", remaining: nil)
             } else {
                 Scrubber(fraction: 1)
                 times(left: "Live", right: nil, remaining: nil)
@@ -332,6 +367,9 @@ private struct PlayerControls: View {
                   remaining: player.duration > 0 ? rest : nil)
         }
     }
+
+    /// The moment in the broadcast that is on screen, or that a swipe is heading for.
+    private func moment(_ now: Date) -> Date { now.addingTimeInterval(-Double(player.behind ?? 0)) }
 
     private func times(left: String, right: String?, remaining: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 22) {
@@ -358,7 +396,7 @@ private struct PlayerControls: View {
             round("audio", "waveform", "Audio") { toggle(.audio) }
             round("options", "slider.horizontal.3", "Options") { menu = nil; options = true }
         }
-        .disabled(busy)
+        .disabled(busy || player.aim != nil)
         .focusSection()
         .overlay(alignment: .bottomTrailing) {
             if let menu { popover(menu).offset(y: -112).transition(.opacity) }
@@ -505,6 +543,8 @@ struct ChannelLine: View {
 private struct Scrubber: View {
     let fraction: Double
     var marks: [Double] = []
+    /// The part of live TV that can be gone back to.
+    var kept: ClosedRange<Double>?
 
     var body: some View {
         GeometryReader { box in
@@ -517,6 +557,13 @@ private struct Scrubber: View {
                     let length = max(2, width * cuts[i + 1] - (i == cuts.count - 2 ? 0 : 2.5) - start)
                     Capsule()
                         .fill(Color.white.opacity(0.24))
+                        .overlay(alignment: .leading) {
+                            if let kept {
+                                Rectangle().fill(Color.white.opacity(0.3))
+                                    .frame(width: max(0, width * (kept.upperBound - kept.lowerBound)))
+                                    .offset(x: width * kept.lowerBound)
+                            }
+                        }
                         .overlay(alignment: .leading) {
                             Rectangle().fill(Color.white).frame(width: min(length, max(0, position - start)))
                         }
