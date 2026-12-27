@@ -22,6 +22,13 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
     private var fresh = 0
     private var tries = 0
     private var stopped = false
+    private var last = Date()
+    /// Only used on `work`.
+    private var task: URLSessionDataTask?
+    private var hurry = false
+
+    /// Seconds since anything arrived.
+    var silence: Double { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(last) }
 
     var state: State { lock.lock(); defer { lock.unlock() }; return now }
 
@@ -63,16 +70,30 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         buffer.close()
     }
 
+    /// Hangs up on a connection that went quiet and calls again. What was kept stays.
+    func refresh() {
+        work.addOperation { [weak self] in
+            guard let self, !self.isOver, self.state == .recording, let task = self.task else { return }
+            self.hurry = true
+            task.cancel()
+        }
+    }
+
     private var isOver: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
     private func set(_ state: State) { lock.lock(); now = state; lock.unlock() }
 
     private func connect() {
         guard !isOver else { return }
         fresh = 0
+        heard()
         var request = URLRequest(url: url)
         request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
-        session.dataTask(with: request).resume()
+        let next = session.dataTask(with: request)
+        task = next
+        next.resume()
     }
+
+    private func heard() { lock.lock(); last = Date(); lock.unlock() }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         completionHandler((200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) ? .allow : .cancel)
@@ -80,6 +101,7 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard !isOver else { return }
+        heard()
         fresh += data.count
         if fresh > 2 << 20 { tries = 0 }
         buffer.append(data)
@@ -95,9 +117,12 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         // Something short that isn't a broadcast is an error page or a list.
         if state == .opening { set(fresh > 0 && error == nil ? .unsuited : .failed); return }
         tries += 1
+        self.task = nil
         guard tries <= 6 else { set(.failed); return }
         // What was kept stays, so going back works across the gap.
-        DispatchQueue.global().asyncAfter(deadline: .now() + min(8, pow(2, Double(tries - 1)))) { [weak self] in
+        let wait = hurry ? 0.2 : min(8, pow(2, Double(tries - 1)))
+        hurry = false
+        DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [weak self] in
             self?.work.addOperation { [weak self] in self?.connect() }
         }
     }

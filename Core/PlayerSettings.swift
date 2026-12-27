@@ -47,7 +47,7 @@ struct PlayerSettings: Codable, Equatable {
         }
     }
 
-    /// Smooths the comb-like lines of older broadcast channels.
+    /// Channels sent in 1080i take every second line of a picture 60 times a second. This is how they become whole pictures again.
     enum Smoothing: String, Codable, CaseIterable {
         case automatic, on, off
         var name: String { rawValue.capitalized }
