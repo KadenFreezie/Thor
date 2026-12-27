@@ -82,6 +82,16 @@ struct GuideView: View {
         .onChange(of: atTop, initial: true) { _, top in if !top { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
         .onChange(of: model.steps) { _, _ in if !atTop { toTop() } }
         .onPlayPauseCommand { model.drawer = .categories(.live) }
+        // Closing a panel that was opened from a channel brings the highlight back to it.
+        .onChange(of: model.drawer) { closed, now in
+            guard now == nil, case .guide(let channel)? = closed else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))
+                let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
+                let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
+                focus = .cell(channel.id, cells.first?.start ?? from)
+            }
+        }
         .onChange(of: model.guideTarget) { _, target in if target != nil { Task { await goToTarget() } } }
         .onChange(of: model.entries) { _, _ in
             guard let channel = shown ?? channels.first else { return }

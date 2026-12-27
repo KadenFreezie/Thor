@@ -441,8 +441,9 @@ struct ChannelButton: View {
     var body: some View {
         Button { model.play(channels, at: index) } label: { ChannelCard(item: channels[index]) }
             .buttonStyle(CardStyle())
-            .arrive(after: index < 8 ? 0.04 * Double(index) : 0, rise: 26)
+            // Belongs to the button itself: around anything that moves, holding the click is unreliable.
             .contextMenu { FavouriteButton(item: channels[index]) }
+            .arrive(after: index < 8 ? 0.04 * Double(index) : 0, rise: 26)
     }
 }
 
