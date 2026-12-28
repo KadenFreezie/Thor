@@ -19,8 +19,9 @@ struct SearchView: View {
                     TextField(prompt, text: $text)
                         .autocorrectionDisabled()
                         .fieldBase()
-                        .padding(.leading, inset)
-                        .padding(.trailing, Theme.edge)
+                        // In the middle, clear of the menu's pill in the corner.
+                        .frame(width: 1000)
+                        .frame(maxWidth: .infinity)
                         .focusSection()
                     if !guide.now.isEmpty {
                         Rail(title: "On now") {
