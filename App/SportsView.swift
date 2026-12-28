@@ -46,7 +46,8 @@ struct SportsView: View {
                 switch shown {
                 case .mine: await sports.loadMine()
                 case .all: await sports.load(day: day)
-                case .tables, .leagues: return
+                case .tables: await sports.findTables(); return
+                case .leagues: return
                 }
                 try? await Task.sleep(for: .seconds(30))
             }
@@ -54,21 +55,27 @@ struct SportsView: View {
     }
 
     private var header: some View {
-        PageHeader(title: "Sports") {
+        HStack(spacing: 30) {
+            if shown == .tables, let league = shownTable {
+                LeagueMenu(followed: tableLeagues.filter { followed.contains($0.path) }, leagues: tableLeagues, current: league) { tableLeague = $0 }.belowPill()
+            } else {
+                Text("Sports").font(.system(size: 60, weight: .bold)).lineLimit(1).belowPill()
+            }
+            Spacer(minLength: 0)
             HStack(spacing: 16) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button(item.rawValue) { tab = item }.buttonStyle(PillStyle(primary: item == shown))
                 }
-                Button { sports.edit { $0.hideScores.toggle() } } label: {
-                    Image(systemName: sports.choices.hideScores ? "eye.slash" : "eye")
-                }
-                .buttonStyle(PillStyle())
-                .accessibilityLabel(sports.choices.hideScores ? "Show scores" : "Hide scores")
-                Button { model.drawer = .follow(nil) } label: { Image(systemName: "plus") }
+                // Not a page like the others: it opens the panel with the teams and leagues to follow.
+                Capsule().fill(.white.opacity(0.2)).frame(width: 2, height: 42).padding(.horizontal, 6).accessibilityHidden(true)
+                Button("Teams") { model.drawer = .follow(nil) }
                     .buttonStyle(PillStyle())
                     .accessibilityLabel("Pick teams and leagues")
             }
         }
+        // The league's button is taller than a title. The page below stays where it is.
+        .frame(height: 88)
+        .focusSection()
     }
 
     // MARK: My Sports
@@ -83,7 +90,7 @@ struct SportsView: View {
             }
             .padding(48)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassPanel()
+            .solidPanel()
             .padding(.leading, inset)
             .padding(.trailing, Theme.edge)
             .focusSection()
@@ -170,65 +177,52 @@ struct SportsView: View {
 
     // MARK: Tables
 
+    private var followed: Set<String> { Set(sports.choices.needed.map(\.path)) }
+
+    /// Those with a table that are switched on or followed.
+    /// All that have one, also those whose games are switched off.
+    private var tableLeagues: [League] { League.all.filter { !$0.columns.isEmpty && sports.withTable?.contains($0.path) ?? true } }
+
+    /// The one that was picked, or else the first the user follows.
+    private var shownTable: League? {
+        let leagues = tableLeagues, own = followed
+        return leagues.first { $0 == tableLeague } ?? leagues.first { own.contains($0.path) } ?? leagues.first
+    }
+
     @ViewBuilder private var tables: some View {
-        let followed = Set(sports.choices.needed.map(\.path))
-        let leagues = League.all.filter { !$0.columns.isEmpty && (sports.choices.shows($0) || followed.contains($0.path)) }
-            .enumerated().sorted { (followed.contains($0.element.path) ? 0 : 1, $0.offset) < (followed.contains($1.element.path) ? 0 : 1, $1.offset) }
-            .map(\.element)
-        let current = leagues.first { $0 == tableLeague } ?? leagues.first
-        if current == nil { placeholder("None of the leagues that are on has a table.") }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                ForEach(leagues) { league in
-                    Button(league.name) { tableLeague = league }.buttonStyle(PillStyle(primary: league == current))
-                }
-            }
-            .padding(.vertical, 8)
-        }
-        .contentMargins(.leading, inset, for: .scrollContent)
-        .contentMargins(.trailing, Theme.edge, for: .scrollContent)
-        .scrollClipDisabled()
-        .focusSection()
-        if let current {
+        if let current = shownTable {
             LeagueTable(league: current)
                 .id(current)
                 .padding(.leading, inset)
                 .padding(.trailing, Theme.edge)
+        } else {
+            placeholder("None of the leagues that are on has a table.")
         }
     }
 }
 
 extension Optional where Wrapped == Team {
-    /// The team's own colour, dark enough for white text.
-    var tone: Color {
-        guard let hex = self?.color, let n = UInt32(hex, radix: 16) else { return Theme.glowCool }
+    /// The team's own colour for a line beside its name, never too dark to see.
+    var line: Color {
+        guard let hex = self?.color, let n = UInt32(hex, radix: 16) else { return Color(white: 0.45) }
         let r = Double(n >> 16 & 255) / 255, g = Double(n >> 8 & 255) / 255, b = Double(n & 255) / 255
         let light = 0.3 * r + 0.59 * g + 0.11 * b
-        // Black kits would vanish into the page, white ones would swallow the text.
-        if light < 0.06 { return Color(white: 0.24) }
-        let k = min(1, 0.36 / light)
-        return Color(red: r * k, green: g * k, blue: b * k)
+        if light < 0.03 { return Color(white: 0.45) }
+        // Mixed with white until it stands out from graphite.
+        let k = max(0, (0.24 - light) / (1 - light))
+        return Color(red: r + (1 - r) * k, green: g + (1 - g) * k, blue: b + (1 - b) * k)
     }
 }
 
-/// The team's letters in its own colour.
-struct TeamBadge: View {
+/// A line in the team's own colour, beside its name. Thor shows no logos: those belong to the teams.
+struct TeamLine: View {
     let team: Team?
-    let size: CGFloat
+    var height: CGFloat = 40
 
     var body: some View {
-        // Round where it stands by itself, a wider plate in a row, where a circle would leave no room for the letters.
-        let big = size >= 100, shape = RoundedRectangle(cornerRadius: big ? size / 2 : size * 0.26, style: big ? .circular : .continuous)
-        Text(team?.letters ?? "–")
-            .font(.system(size: size * (big ? 0.32 : 0.48), weight: .heavy))
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .foregroundStyle(.white)
-            .padding(.horizontal, size * 0.1)
-            .frame(width: big ? size : size * 1.55, height: size)
-            .background(team.tone, in: shape)
-            // A card has the same colours behind it.
-            .overlay(shape.strokeBorder(.white.opacity(0.32), lineWidth: big ? 4 : 2))
+        // The hairline keeps a dark blue from vanishing into the black.
+        Capsule().fill(team.line).overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            .frame(width: max(7, height * 0.2), height: height)
             .accessibilityHidden(true)
     }
 }
@@ -237,6 +231,8 @@ struct TeamBadge: View {
 struct GameStatus: View {
     let game: Game
     let hideScores: Bool
+    /// On a card there is room for the day, or for the time of a game today or tomorrow. The game's page has both.
+    var short = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -245,7 +241,7 @@ struct GameStatus: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Color.black.opacity(0.42), in: Capsule())
+        .background(Color.white.opacity(0.12), in: Capsule())
     }
 
     private var text: String {
@@ -262,7 +258,8 @@ struct GameStatus: View {
             }
             if calendar.isDateInToday(game.start) { return time }
             if calendar.isDateInTomorrow(game.start) { return "Tomorrow \(time)" }
-            return "\(game.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())), \(time)"
+            let day = game.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            return short ? day : "\(day), \(time)"
         }
     }
 }
@@ -280,14 +277,17 @@ struct GameCard: View {
     @Environment(SportsModel.self) private var sports
     @Environment(AppModel.self) private var model
     @Environment(\.cardFocused) private var focused
-    @State private var channel: String?
+    @State private var matches: [ChannelMatch] = []
+    @State private var searched = false
+    @State private var feed: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                GameStatus(game: game, hideScores: sports.choices.hideScores)
+                // Whole at any length. The league makes room.
+                GameStatus(game: game, hideScores: sports.choices.hideScores, short: true).layoutPriority(1)
                 Spacer()
-                Text(game.league.name).font(.system(size: 19, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Text(game.league.name).font(.system(size: 19, weight: .semibold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 10)
             if game.sides.isEmpty {
@@ -298,31 +298,32 @@ struct GameCard: View {
                 line(game.home).padding(.top, 8)
             }
             Spacer(minLength: 10)
+            let place = WhereToWatch.of(game, matches: matches, searched: searched, feed: feed)
             HStack(spacing: 9) {
-                if channel != nil { Image(systemName: "tv.fill").font(.system(size: 17)) }
-                Text(channel ?? game.networks.first.map(GameFinder.fullName) ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                if place?.have == true { Image(systemName: "tv.fill").font(.system(size: 17)) }
+                Text(place?.text ?? " ").font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(.white.opacity(channel == nil ? 0.55 : 0.9))
+            .foregroundStyle(.white.opacity(place?.have == true ? 0.9 : 0.6))
         }
         .padding(22)
         .frame(width: 420, height: 262)
-        .background(LinearGradient(colors: [(game.away?.team).tone, (game.home?.team).tone], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay(LinearGradient(colors: [.white.opacity(focused ? 0.20 : 0.10), .clear], startPoint: .top, endPoint: .center).allowsHitTesting(false))
+        .background(Color(white: focused ? 0.14 : 0.086))
         .cardFrame()
-        .task(id: "\(game.id)|\(model.guideVersion)") {
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
             guard game.state != .final else { return }
             // Only look for channels once the card has stayed on screen for a moment.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            channel = await model.channels(for: game).first { $0.certainty == .showing }?.channel.title
+            matches = await model.channels(for: game)
+            feed = model.feed(for: game)
+            searched = model.knowsChannels
         }
     }
 
     private func line(_ side: Side?) -> some View {
         HStack(spacing: 14) {
-            TeamBadge(team: side?.team, size: 46).depth(1.12)
-            if let rank = side?.rank { Text("\(rank)").font(.system(size: 20, weight: .bold)).foregroundStyle(.white.opacity(0.6)) }
-            Text(side?.team.short ?? "TBD").font(.system(size: 28, weight: .semibold)).lineLimit(1)
+            TeamLine(team: side?.team, height: 42)
+            Text(side?.team.short ?? "TBD").font(.system(size: 31, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 6)
             if game.state != .upcoming {
                 Text(sports.choices.hideScores ? "–" : side?.score ?? "–")
@@ -340,7 +341,8 @@ struct GameCard: View {
 /// Both teams facing each other, with the score or start time between them.
 struct Matchup: View {
     let game: Game
-    var logo: CGFloat = 150
+    /// Of the names.
+    var size: CGFloat = 70
     @Environment(SportsModel.self) private var sports
 
     var body: some View {
@@ -375,8 +377,9 @@ struct Matchup: View {
 
     private func club(_ side: Side?) -> some View {
         VStack(spacing: 12) {
-            TeamBadge(team: side?.team, size: logo)
-            Text(side?.team.name ?? "TBD").font(.system(size: 32, weight: .bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+            Text(side?.team.headline ?? "TBD").font(.system(size: size, weight: .heavy)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+            Capsule().fill((side?.team).line).overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 1)).frame(width: size * 3.6, height: 12)
+            if let rest = side?.team.rest { Text(rest).font(.system(size: 32, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 6) }
             if let record = side?.record { Text(record).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
         }
         .frame(maxWidth: .infinity)
@@ -397,10 +400,15 @@ struct FeaturedGame: View {
     let game: Game
     @Environment(AppModel.self) private var model
     @State private var matches: [ChannelMatch] = []
+    @State private var searched = false
+    @State private var feed: String?
 
     var body: some View {
         VStack(spacing: 30) {
             Matchup(game: game)
+            if matches.isEmpty, let place = WhereToWatch.of(game, matches: [], searched: searched, feed: feed) {
+                Text(place.text).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            }
             HStack(spacing: 20) {
                 if let best = matches.first {
                     WatchButton(game: game, matches: matches, best: best)
@@ -410,9 +418,13 @@ struct FeaturedGame: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity)
-        .glassPanel(radius: 46)
+        .solidPanel(radius: 46)
         .focusSection()
-        .task(id: "\(game.id)|\(model.guideVersion)") { matches = await model.channels(for: game) }
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
+            matches = await model.channels(for: game)
+            feed = model.feed(for: game)
+            searched = model.knowsChannels
+        }
     }
 }
 
@@ -424,69 +436,9 @@ struct WatchButton: View {
 
     var body: some View {
         Button { model.watch(matches, from: best) } label: {
-            Label(best.certainty == .showing ? "Watch on \(best.channel.title)" : "Try \(best.channel.title)", systemImage: "play.fill")
+            let name = GameFinder.short(best.channel.title)
+            Label(best.certainty == .showing ? "Watch on \(name)" : "Try \(name)", systemImage: "play.fill")
         }
         .buttonStyle(PillStyle(primary: true))
-    }
-}
-
-struct LeagueTable: View {
-    let league: League
-    @Environment(SportsModel.self) private var sports
-    @State private var table: Standings?
-    @State private var failed = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            if let table {
-                if table.groups.isEmpty {
-                    Text("No table yet this season").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
-                }
-                ForEach(table.groups) { group in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(group.name).font(.system(size: 30, weight: .bold)).lineLimit(1)
-                            Spacer()
-                            values(league.columns.map(\.heading)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 8)
-                        ForEach(Array(group.rows.enumerated()), id: \.element.id) { i, row in
-                            Button { sports.edit { $0.toggle(row.team) } } label: {
-                                HStack(spacing: 18) {
-                                    Text("\(i + 1)").font(.system(size: 24, weight: .bold)).opacity(0.55).frame(width: 44)
-                                    TeamBadge(team: row.team, size: 44)
-                                    Text(row.team.name).font(.system(size: 27, weight: .semibold)).lineLimit(1)
-                                    if sports.choices.follows(row.team) { Image(systemName: "star.fill").font(.system(size: 20)) }
-                                    Spacer(minLength: 0)
-                                    values(row.values)
-                                }
-                            }
-                            .buttonStyle(RowStyle())
-                            .accessibilityLabel("\(row.team.name). Press to follow.")
-                        }
-                    }
-                    .padding(22)
-                    .glassPanel(radius: 34)
-                    .focusSection()
-                }
-                Text("Click a team to follow it.").font(.system(size: 23)).foregroundStyle(Theme.faint)
-            } else if failed {
-                Text("The table can't be reached right now.").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
-            } else {
-                HammerWait().frame(maxWidth: .infinity, minHeight: 400)
-            }
-        }
-        .task {
-            do { table = try await sports.table(league) } catch { failed = !Task.isCancelled }
-        }
-    }
-
-    private func values(_ list: [String]) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.offset) { _, value in
-                Text(value).font(.system(size: 24, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 88)
-            }
-        }
     }
 }

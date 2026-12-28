@@ -1,0 +1,47 @@
+# Thor Privacy Policy
+
+Last updated December 27, 2026
+
+Thor is a TV player for Apple TV, made by Kaden Ward. It has no accounts, no ads, no analytics and no tracking. Kaden Ward doesn't receive your login, your playlists or what you watch.
+
+## What stays on your Apple TV
+
+Your TV provider's address and your login are stored in the Apple TV's keychain. In a version you installed yourself, where the keychain may not be available, they are stored in the app instead.
+
+Profiles, photos, favorites, watch history, teams, reminders and settings are stored in the app.
+
+Channel lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Storage. What pause and rewind records is deleted when you change the channel.
+
+Thor keeps a log of what it did, for finding problems. Links, addresses and logins are taken out before it is written. It leaves the Apple TV only when you open it on your phone.
+
+## What Thor connects to
+
+Like any connection to the internet, each of these can see your IP address.
+
+Your TV provider. Thor sends your login to the server you entered, to load your channels and play them. Many providers use connections without encryption. What your provider does with your data is up to its own privacy policy.
+
+Addresses in your playlist, such as those of the TV guide and channel logos.
+
+Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
+
+GitHub, to show what is new in your version.
+
+## Setup from your phone
+
+When you scan the code on the TV, your phone talks to the Apple TV directly over your home network. Nothing goes through the internet. The connection isn't encrypted and works only while the code is on screen, so use your own Wi-Fi.
+
+## Sharing
+
+Thor's maker doesn't collect, sell or share personal data. If you report a problem on GitHub, what you write there is public.
+
+## Deleting your data
+
+Remove your playlists under Settings, Playlist, and then delete the app. Do it in that order, because an Apple TV can keep logins in its keychain after an app is deleted.
+
+## Children
+
+Thor doesn't knowingly collect data from anyone, including children. A kids profile is a setting on your Apple TV and is sent nowhere.
+
+## Changes and contact
+
+If this policy changes, the new version appears here and in the app, with a new date. Questions: github.com/KadenFreezie/Thor/issues

@@ -1,0 +1,138 @@
+name: Apple
+
+# Signs a version of Thor for Apple and uploads it to TestFlight. The same upload can go to the App Store from there.
+# Start it by hand, with dev as the branch. What it needs first is in store/APP_STORE.md, under "Uploading".
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Which version, such as 4.0.100. Empty is the newest.
+        type: string
+  # A change to this file is a rehearsal: everything except signing and uploading.
+  push:
+    branches: [dev]
+    paths: [.github/workflows/apple.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple
+
+env:
+  SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: See what there is to do
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          version=${WANTED#v}
+          [ -n "$version" ] || version=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref' | sed -n 's|^refs/tags/v\([0-9.]*\)$|\1|p' | sort -V | tail -1)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version isn't a version, such as 4.0.100."; exit 1; }
+          [ -n "$SCORES_URL" ] || { echo "::error::SCORES_URL is missing, so Thor would have no games."; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            for name in KEY_ID ISSUER KEY TEAM; do
+              [ -n "${!name}" ] || { echo "::error::A secret is missing ($name). See store/APP_STORE.md, under Uploading."; exit 1; }
+            done
+            upload=true
+          else upload=false; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "upload=$upload" >> "$GITHUB_OUTPUT"
+          # A rehearsal takes the code as it is now. An upload takes the version that was tried on the TV, not what dev has by now.
+          echo "ref=$([ "$upload" = true ] && echo "v$version" || echo "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+          echo "Thor $version, upload: $upload"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.what.outputs.ref }}
+      - name: Get ready
+        id: tools
+        run: |
+          set -euo pipefail
+          grep -q THOR_ID project.yml || { echo "::error::This version is too old for Apple. Take a newer one."; exit 1; }
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          echo "xcode=$(xcodebuild -version | tr -s ' \n' '-')" >> "$GITHUB_OUTPUT"
+      # What build.yml compiled on dev.
+      - name: Look for the compiled engine
+        id: engine
+        uses: actions/cache/restore@v6
+        with:
+          path: build/engine
+          key: engine-${{ steps.tools.outputs.xcode }}${{ hashFiles('Engine/**', 'Packages/**', 'tools/engine.sh') }}
+      - name: Compile the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: bash tools/engine.sh
+      - name: Generate the Xcode project
+        run: |
+          xcodegen generate
+          pod install
+      - name: Archive
+        env:
+          VERSION: ${{ steps.what.outputs.version }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          # Apple wants another build number for each upload, also when the version is the same.
+          xcodebuild archive -workspace Thor.xcworkspace -scheme Thor -configuration Release \
+            -destination 'generic/platform=tvOS' -derivedDataPath build/apple -archivePath build/Thor.xcarchive \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" THOR_ID=com.kadenfreezie.thor \
+            CODE_SIGNING_ALLOWED=NO | tee build/apple.log | grep -E 'error:|ARCHIVE'
+      # Nothing may change after signing, so the GPL part goes out of VLC first.
+      # The signature here is a stand-in that carries the entitlements: the upload signs again and takes them from it.
+      - name: Take the GPL part out of VLC, and add the entitlements
+        run: |
+          set -euo pipefail
+          app=build/Thor.xcarchive/Products/Applications/Thor.app
+          chmod -R u+w "$app"
+          python3 tools/vlc-lgpl.py "$app/Frameworks/TVVLCKit.framework/TVVLCKit"
+          for text in Licenses/*.txt; do [ -s "$app/$text" ] || { echo "::error::$text is missing in the app"; exit 1; }; done
+          for framework in "$app"/Frameworks/*.framework; do codesign --force --sign - --timestamp=none "$framework"; done
+          codesign --force --sign - --timestamp=none --entitlements store/HomeRow.entitlements "$app/PlugIns/HomeRow.appex"
+          codesign --force --sign - --timestamp=none --entitlements store/Thor.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          for part in "$app" "$app/PlugIns/HomeRow.appex"; do
+            codesign --display --entitlements - --xml "$part" 2>/dev/null | grep -q group.com.kadenfreezie.thor || { echo "::error::$part has no App Group"; exit 1; }
+          done
+          # The first upload fixes this name for good.
+          for pair in "$app:com.kadenfreezie.thor" "$app/PlugIns/HomeRow.appex:com.kadenfreezie.thor.homerow"; do
+            [ "$(plutil -extract CFBundleIdentifier raw "${pair%%:*}/Info.plist")" = "${pair##*:}" ] || { echo "::error::${pair%%:*} has the wrong ID"; exit 1; }
+          done
+          plutil -p "$app/Info.plist" | grep -E 'CFBundle(ShortVersionString|Version|Identifier)"'
+      - name: Sign it and upload it to TestFlight
+        if: steps.what.outputs.upload == 'true'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$key")
+          options="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$TEAM" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
+          plutil -insert uploadSymbols -bool true "$options"
+          # Apple keeps the certificate and signs with it, so there is none to store here or to renew.
+          xcodebuild -exportArchive -archivePath build/Thor.xcarchive -exportPath build/apple-export -exportOptionsPlist "$options" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          echo "Uploaded. TestFlight shows it once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"

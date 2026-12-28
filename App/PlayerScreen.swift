@@ -46,7 +46,7 @@ private struct PlayerControls: View {
     private var busy: Bool { listing || options }
     private var showing: Bool { overlay && !busy && player.failure == nil }
     private var games: [Game] {
-        guard live, !busy, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
+        guard live, !busy, !sports.hidesScores, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
         return Array(sports.ahead.filter { $0.state == .live && $0.sides.count == 2 }.prefix(4))
     }
     private var onButtons: Bool {
@@ -176,14 +176,14 @@ private struct PlayerControls: View {
             if busy { listing = false; options = false } else { clear() }
         }
         .task(id: "\(live)|\(app.preferences.scores.rawValue)") {
-            guard live, app.preferences.scores != .off else { return }
+            guard live, !sports.hidesScores, app.preferences.scores != .off else { return }
             while !Task.isCancelled {
                 await sports.loadAhead()
                 try? await Task.sleep(for: .seconds(30))
             }
         }
         .task(id: "\(player.item.id)|\(player.rewindable && app.preferences.bigPlays)") {
-            guard live, player.rewindable, app.preferences.bigPlays, !Demo.isOn else { return }
+            guard live, player.rewindable, app.preferences.bigPlays, !sports.hidesScores, !Demo.isOn else { return }
             var game: Game?, looks = 0
             // The guide is usually there by then.
             try? await Task.sleep(for: .seconds(3))
@@ -369,7 +369,7 @@ private struct PlayerControls: View {
             VStack(alignment: .leading, spacing: 8) {
                 if live {
                     HStack(spacing: 16) {
-                        Text(play.flatMap { sports.choices.hideScores ? nil : $0.score } ?? player.item.title)
+                        Text(play.flatMap { $0.score } ?? player.item.title)
                             .font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
                         LiveBadge(behind: player.behind ?? 0)
                     }

@@ -7,6 +7,7 @@ struct GameView: View {
     @Environment(SportsModel.self) private var sports
     @State private var matches: [ChannelMatch] = []
     @State private var searched = false
+    @State private var feed: String?
 
     private var game: Game { sports.latest(opened) }
 
@@ -17,7 +18,7 @@ struct GameView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 36) {
                     VStack(spacing: 34) {
-                        Matchup(game: game, logo: 190)
+                        Matchup(game: game, size: 80)
                         actions(game)
                     }
                     .padding(46)
@@ -35,6 +36,7 @@ struct GameView: View {
         }
         .task(id: model.guideVersion) {
             matches = await model.channels(for: opened)
+            feed = model.feed(for: opened)
             searched = true
         }
         .task {
@@ -72,11 +74,20 @@ struct GameView: View {
         .focusSection()
     }
 
+    /// In place of the channels, when there are none.
+    private var nothing: String {
+        if !searched { return "Looking through your channels…" }
+        if let feed { return "It's on \(feed), which you have. The channel shows up here once your provider puts the teams in its name, mostly on the day itself." }
+        if opened.networks.isEmpty { return "No channel announced yet, and none of yours lists this game." }
+        let names = opened.networks.prefix(3).map(GameFinder.fullName).formatted(.list(type: .or))
+        return "It's on \(names), which isn't in your playlist."
+    }
+
     private var channels: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20).padding(.bottom, 10)
             if matches.isEmpty {
-                Text(searched ? "None of your channels lists this game." : "Looking through your channels…")
+                Text(nothing)
                     .font(.system(size: 26))
                     .foregroundStyle(Theme.secondary)
                     .padding(20)
@@ -88,7 +99,7 @@ struct GameView: View {
                         Text(match.channel.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
-                        Text(match.certainty == .showing ? "Showing it" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
+                        Text(match.certainty == .showing ? "Showing it" : match.network != nil ? "Its network" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
                     }
                 }
                 .buttonStyle(RowStyle())
@@ -107,8 +118,10 @@ struct GameView: View {
                 Text("Scoring").font(.system(size: 32, weight: .bold))
                 ForEach(game.sides, id: \.team.id) { side in
                     HStack(spacing: 0) {
-                        TeamBadge(team: side.team, size: 44)
-                        Spacer(minLength: 14)
+                        TeamLine(team: side.team, height: 34)
+                        // Nine innings leave no room for a name.
+                        Text(columns > 5 ? side.team.letters : side.team.short).fontWeight(.semibold).minimumScaleFactor(0.5).padding(.leading, columns > 5 ? 8 : 14)
+                        Spacer(minLength: 8)
                         ForEach(0..<columns, id: \.self) { i in
                             Text(i < side.periods.count ? side.periods[i] : "-").frame(width: min(64, 420 / CGFloat(columns)))
                         }

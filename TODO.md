@@ -1,10 +1,10 @@
 # To do
 
-- Once the scores server runs with a paid key and `SCORES_URL` is set (see `server/README.md`): check it on the TV for a few days,
-  then take ESPN and theScore out for good. That is `Core/BackupScores.swift`, the ESPN parsers in `Core/Sports.swift`
-  (`Scoreboard`, `Standings.parse`, `TeamList`), what uses them in `App/SportsModel.swift`, their tests, and the leagues in
-  `ScoresFeed.missing`. The App Store version can't have them.
-- A league added to `Core/Sports.swift` also goes in the list in `server/thor_scores.py`, or in `ScoresFeed.missing`.
+- App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.
+- Going private before the App Store: `store/GOING_PRIVATE.md` has the steps, in order. Add nothing new that only works while this repository is public.
+- A league added to `Core/Sports.swift` also goes in the list in `server/thor_scores.py`. TheSportsDB has no college softball, baseball,
+  volleyball, soccer, lacrosse, field hockey, water polo or women's hockey, and no Little League.
+- There are no college rankings: TheSportsDB has none, and the AP poll needs a licence.
 
 ## On hold
 

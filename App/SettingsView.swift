@@ -25,7 +25,7 @@ struct SettingsView: View {
         case playback, player, scores, guide, reminders
         case look, accent, menu, homePage
         case order, groups, titles, movies, series
-        case home, playlist, storage, news, log, about, licenses
+        case home, playlist, storage, news, log, about, licenses, privacy
         case channels, people, community
 
         /// The first page, row by row.
@@ -58,6 +58,7 @@ struct SettingsView: View {
             case .community: return "Community"
             case .about: return "About"
             case .licenses: return "Licenses"
+            case .privacy: return "Privacy"
             }
         }
 
@@ -85,6 +86,7 @@ struct SettingsView: View {
             case .community: return "ellipsis.bubble"
             case .about: return "info"
             case .licenses: return "doc.text"
+            case .privacy: return "hand.raised.fill"
             }
         }
 
@@ -95,7 +97,7 @@ struct SettingsView: View {
             case .accent: return .look
             case .order, .groups: return .channels
             case .home: return .homePage
-            case .licenses, .news: return .about
+            case .licenses, .news, .privacy: return .about
             default: return nil
             }
         }
@@ -255,6 +257,7 @@ struct SettingsView: View {
                     case .log: TestLogRows()
                     case .about: about
                     case .licenses: LicenseRows()
+                    case .privacy: PrivacyRows()
                     case .channels: channels
                     default: EmptyView()
                     }
@@ -296,6 +299,7 @@ struct SettingsView: View {
         pick([("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
         PanelHeading(text: "Leaving a channel goes to")
         pick([("The guide, at that channel", true), ("The page you came from", false)], \.toGuide)
+        Text("Games you open from Sports always go back to Sports.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 22)
         PanelHeading(text: "Subtitles")
         toggle("Switch on by themselves", note: "When a stream has them", \.captions)
         PanelHeading(text: "Stop when nobody presses anything for")
@@ -381,15 +385,20 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var scores: some View {
-        PanelHeading(text: "Show over the picture")
-        ForEach(ScoresBar.allCases, id: \.self) { choice in
-            PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
+        PanelHeading(text: "Scores")
+        PanelRow(title: "Hide all scores", note: "Games and channels stay. Thor stops checking for live scores.", value: sports.hidesScores ? "On" : "Off") {
+            sports.edit { $0.hideScores.toggle() }
+        }
+        if !sports.hidesScores {
+            PanelHeading(text: "Show over the picture")
+            ForEach(ScoresBar.allCases, id: \.self) { choice in
+                PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
+            }
+        } else {
+            Text("Scores over the picture and big plays on the timeline are off too.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
         if let news = sports.news {
             Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
-        } else if sports.onBackup {
-            Text("ESPN isn't answering right now, so scores come from theScore.")
-                .font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
     }
 
@@ -459,7 +468,11 @@ struct SettingsView: View {
 
     @ViewBuilder private var home: some View {
         toggle("Channels and games above your apps", note: "Shown while Thor is highlighted in the top row", \.homeRow)
-        if model.preferences.homeRow {
+        if model.preferences.homeRow, AppModel.isFromApple {
+            Text("Keep Thor in the top row of the home screen and highlight it to see your favorite channels and games.")
+                .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+        } else if model.preferences.homeRow {
+            // What can go wrong when Thor is sideloaded.
             let seen = HomeRowStore.lastReport()
             PanelHeading(text: "How it's going")
             PanelRow(title: "Ready to show", note: model.homeRowWay == "" ? "This certificate lets Thor share nothing with the home screen" : model.homeRowWay.map { "Shared by \($0)" } ?? "Being prepared",
@@ -509,7 +522,8 @@ struct SettingsView: View {
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
-        PanelRow(title: "Scores and schedules", value: ScoresFeed.isOn ? "TheSportsDB" : "ESPN") {}
+        PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
+        link(.privacy)
         link(.licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")

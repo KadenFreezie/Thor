@@ -40,9 +40,13 @@ sudo systemctl restart thor-scores
 
 Put it after `SPORTSDB_KEY=`. It starts with the free key, which gives 3 games per sport and day. An app in the store needs a paid plan. Never put the key in this repository.
 
+## Records and tables
+
+TheSportsDB has tables for the big soccer leagues only, and no records such as 11-3. With a paid key the server reads each league's season twice a day and counts them itself, by division for the NFL, NBA, NHL and MLB, by conference for college football, and as one table for the Champions League and the other UEFA cups. The conferences are written down in `CONFERENCES` and need a look before each season. Teams that are level may stand in another order than in the official table, which has more rules for that. Games of the last days count within minutes.
+
 ## Tell Thor where it is
 
-On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add `SCORES_URL` with `https://scores.example.com`. The next build uses it. Without it, Thor reads the old feeds.
+On GitHub, under **Settings > Secrets and variables > Actions > Variables**, add `SCORES_URL` with `https://scores.example.com`. The next build uses it. Without it there are no games to show, so nothing is published.
 
 ## When something is down
 

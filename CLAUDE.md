@@ -10,9 +10,9 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - A push to dev builds, and publishes a pre-release if the tests pass.
   [skip ci] skips it. It also cancels the build that is running, so fetch
   first: another chat may be working on dev.
-- To release: once the build on dev has passed, run
-  `git merge --no-ff dev -m "Release"` on stable and push. That same build
-  becomes the latest release. Never work on stable itself.
+- To release: merge the version Kaden tried and approved, by its tag and never as dev:
+  `git merge --no-ff v4.0.83 -m "Release"` on stable, then push. Another chat may have
+  put more on dev since. That same build becomes the latest release. Never work on stable itself.
 - No GPL-only libraries. A new library needs its text in Licenses/, and a
   line in NOTICE.txt and App/LicenseRows.swift.
 - The GitHub build is the only real compile check.

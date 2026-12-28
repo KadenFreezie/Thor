@@ -389,6 +389,18 @@ struct Rail<Content: View>: View {
     }
 }
 
+/// The page's own name steps aside while the menu's pill says it in the same place.
+private struct BelowPill: ViewModifier {
+    @Environment(AppModel.self) private var model
+    func body(content: Content) -> some View {
+        content.opacity(model.named ? 0 : 1).animation(.easeOut(duration: 0.3), value: model.named)
+    }
+}
+
+extension View {
+    func belowPill() -> some View { modifier(BelowPill()) }
+}
+
 /// Large heading at the top of a page, with an optional button beside it.
 struct PageHeader<Accessory: View>: View {
     let title: String
@@ -396,7 +408,7 @@ struct PageHeader<Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: 30) {
-            Text(title).font(.system(size: 60, weight: .bold)).lineLimit(1)
+            Text(title).font(.system(size: 60, weight: .bold)).lineLimit(1).belowPill()
             Spacer()
             accessory()
         }

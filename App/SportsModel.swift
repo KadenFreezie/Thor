@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Schedules, scores and tables, and what the user follows. They come from Thor's own server when the build knows one: see ScoresFeed.
-/// Otherwise from ESPN's free public feed, and while ESPN doesn't answer, from elsewhere: see BackupScores.
+/// Schedules, scores and tables, and what the user follows. They come from Thor's own server: see ScoresFeed.
 @MainActor @Observable
 final class SportsModel {
     private(set) var choices: SportsChoices { didSet { forget() } }
@@ -13,13 +12,14 @@ final class SportsModel {
     private(set) var scoresDown = false
     /// What the server has to say to everyone.
     private var notice: String?
+    /// Nobody wants to see them, so nobody asks for them either. Games, times and channels still come, once an hour.
+    var hidesScores: Bool { choices.hideScores }
     /// One line for the pages with scores, while something is the matter.
-    var news: String? { notice ?? (scoresDown && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
-    /// Some of what is on show didn't come from ESPN.
-    private(set) var onBackup = false
+    var news: String? { notice ?? (scoresDown && !hidesScores && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
 
-    /// ESPN answered nothing at all, so it isn't asked again until then.
-    @ObservationIgnored private var espnRests = Date.distantPast
+    /// The leagues the server has a table for, once it has said so.
+    private(set) var withTable: Set<String>?
+
     /// The day's answers that failed in a row.
     @ObservationIgnored private var misses = 0
     /// Followed teams were last looked up under their new numbers.
@@ -49,13 +49,14 @@ final class SportsModel {
     }
 
     func edit(_ change: (inout SportsChoices) -> Void) {
+        let hid = hidesScores
         change(&choices)
+        if hidesScores, !hid { dropScores() }
+        // The scores that weren't asked for meanwhile are wanted right away.
+        if hid, !hidesScores { fetched = [:]; missed = [:] }
         guard !Demo.isOn, let data = try? JSONEncoder().encode(choices) else { return }
         UserDefaults.standard.set(data, forKey: Self.key(profile))
     }
-
-    /// The made-up channels and teams use the same road, so that the pictures show what everyone gets.
-    private static var usesServer: Bool { ScoresFeed.isOn || Demo.isOn }
 
     // MARK: Reading
 
@@ -134,24 +135,15 @@ final class SportsModel {
     func load(day: Date, also: League? = nil) async {
         let stamp = Self.stamp(day), shown = choices.shown
         let list = shown + [also].compactMap { $0 }.filter { !shown.contains($0) }
-        await load(list.map { ($0, "\($0.path)|\(stamp)", "dates=\(stamp)") })
+        await load(list.map { "\($0.path)|\(stamp)" })
     }
 
     /// One game as it is this moment.
     func fresh(_ game: Game) async -> Game? {
-        let league = game.league, stamp = Self.stamp(game.start), key = "\(league.path)|\(stamp)"
-        if Self.usesServer {
-            // A day there is a day on the American east coast.
-            let day = Self.eastern(game.start)
-            await takeDay(day)
-            return Task.isCancelled ? nil : boards["\(league.path)|\(day)"]?.first { $0.id == game.id }
-        }
-        var games = espnRests > Date() ? nil : await Self.espn(league, "dates=\(stamp)")
-        if games == nil, !Task.isCancelled { games = await backup(league, day: stamp) }
-        guard let games, !Task.isCancelled else { return nil }
-        fetched[key] = Date()
-        if boards[key] != games { boards[key] = games }
-        return games.first { $0.id == game.id }
+        // A day there is a day on the American east coast.
+        let day = Self.eastern(game.start)
+        await takeDay(day)
+        return Task.isCancelled ? nil : boards["\(game.league.path)|\(day)"]?.first { $0.id == game.id }
     }
 
     /// Games that may be on now, including those that began before midnight.
@@ -164,11 +156,9 @@ final class SportsModel {
 
     func loadMine() async {
         await adoptTeams()
-        // One day at a time, since the feed no longer takes a range of dates. Yesterday and today come first.
+        // Yesterday and today come first.
         let days = Self.week.map(Self.stamp), leagues = choices.needed
-        func wanted(_ days: [String]) -> [(league: League, key: String, dates: String)] {
-            days.flatMap { day in leagues.map { ($0, "\($0.path)|\(day)", "dates=\(day)") } }
-        }
+        func wanted(_ days: [String]) -> [String] { days.flatMap { day in leagues.map { "\($0.path)|\(day)" } } }
         await load(wanted(Array(days.prefix(2))))
         guard !Task.isCancelled, !unreachable else { return }
         await load(wanted(Array(days.dropFirst(2))), quietly: true)
@@ -178,113 +168,51 @@ final class SportsModel {
     private static var week: [Date] { (-1...6).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: Date()) } }
 
     /// Home, the player and the scores in it can all want the same day at the same moment. It is asked for once, and they wait for it.
-    private func load(_ wanted: [(league: League, key: String, dates: String)], quietly: Bool = false) async {
-        let others = Set(wanted.map(\.key)).intersection(underway)
-        await ask(others.isEmpty ? wanted : wanted.filter { !others.contains($0.key) }, quietly)
+    private func load(_ wanted: [String], quietly: Bool = false) async {
+        let others = Set(wanted).intersection(underway)
+        await ask(others.isEmpty ? wanted : wanted.filter { !others.contains($0) }, quietly)
         guard !others.isEmpty else { return }
         while !Task.isCancelled, !others.isDisjoint(with: underway) { try? await Task.sleep(for: .milliseconds(100)) }
         // Whoever asked may have left before the answer came. What did come isn't asked for again.
-        if !Task.isCancelled { await ask(wanted.filter { others.contains($0.key) }, quietly) }
+        if !Task.isCancelled { await ask(wanted.filter { others.contains($0) }, quietly) }
     }
 
-    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour.
-    private func ask(_ wanted: [(league: League, key: String, dates: String)], _ quietly: Bool) async {
-        let now = Date()
-        let due = wanted.filter { item in
-            guard let last = fetched[item.key] else { return missed[item.key].map { now.timeIntervalSince($0) > 25 } ?? true }
-            let games = boards[item.key] ?? []
+    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour,
+    /// and so does everything while scores are hidden.
+    private func ask(_ wanted: [String], _ quietly: Bool) async {
+        let now = Date(), hides = hidesScores
+        // What has begun since then is on, also without asking.
+        if hides { dropScores() }
+        let due = wanted.filter { key in
+            guard let last = fetched[key] else { return missed[key].map { now.timeIntervalSince($0) > (hides ? 300 : 25) } ?? true }
+            if hides { return now.timeIntervalSince(last) > 3600 }
+            let games = boards[key] ?? []
             let busy = games.contains { $0.state == .live || $0.state == .upcoming && $0.start < now.addingTimeInterval(120) }
             // Most leagues are out of season most of the time.
             return now.timeIntervalSince(last) > (busy ? 25 : quietly ? 3600 : games.isEmpty ? 1800 : 300)
         }
         guard !due.isEmpty else { return }
-        let keys = Set(due.map(\.key))
+        let keys = Set(due)
         underway.formUnion(keys)
         defer { underway.subtract(keys) }
         if !quietly { loading = true }
-        if Self.usesServer {
-            await askServer(wanted, due: due, quietly)
-            return
-        }
-        var worked = 0, arrived: [String: [Game]] = [:], shown = Date(), failed: [(league: League, key: String, dates: String)] = []
-        let resting = espnRests > now
-        // A week of several leagues is dozens of answers. Pages redraw for a handful of them at a time, not for each.
-        func show() {
-            shown = Date()
-            guard !arrived.isEmpty else { return }
-            boards.merge(arrived) { _, new in new }
-            arrived = [:]
-        }
-        func take(_ item: (league: League, key: String, dates: String), _ games: [Game]) {
-            worked += 1
-            fetched[item.key] = Date()
-            missed[item.key] = nil
-            if boards[item.key] != games { arrived[item.key] = games }
-            if Date().timeIntervalSince(shown) > 0.3 { show() }
-        }
-        if resting { failed = due } else {
-            await withTaskGroup(of: (Int, [Game]?).self) { group in
-                // With everything switched on there are a hundred to ask for. A few at a time keeps ESPN friendly.
-                var waiting = due.indices.makeIterator()
-                func ask() {
-                    guard let i = waiting.next() else { return }
-                    let item = due[i]
-                    group.addTask { (i, await Self.espn(item.league, item.dates)) }
-                }
-                for _ in 0..<12 { ask() }
-                for await (i, games) in group {
-                    guard !Task.isCancelled else { continue }
-                    ask()
-                    if let games { take(due[i], games) } else { failed.append(due[i]) }
-                }
-            }
-            show()
-            guard !Task.isCancelled else { if !quietly { loading = false }; return }
-            // One league without an answer is that league's trouble. None at all is ESPN's.
-            if worked == 0, due.count > 2 { espnRests = Date().addingTimeInterval(180) }
-        }
-        // Days to come can wait until ESPN is back.
-        let gaps = quietly ? [] : failed.filter { BackupScores.covers($0.league) }
-        if !gaps.isEmpty {
-            await withTaskGroup(of: (Int, [Game]?).self) { group in
-                for (i, item) in gaps.enumerated() {
-                    let day = item.key.split(separator: "|").last.map(String.init) ?? ""
-                    group.addTask { (i, await self.backup(item.league, day: day)) }
-                }
-                for await (i, games) in group {
-                    guard !Task.isCancelled else { continue }
-                    if let games { take(gaps[i], games) }
-                }
-            }
-            show()
-        }
-        for item in failed where fetched[item.key].map({ $0 < now }) ?? true { missed[item.key] = Date() }
-        if !quietly, !Task.isCancelled {
-            let borrowed = !gaps.isEmpty && worked > 0 && failed.count > due.count / 2
-            if onBackup != borrowed { onBackup = borrowed }
-        }
-        if !quietly { loading = false }
-        if !Task.isCancelled, !quietly { unreachable = worked == 0 && wanted.allSatisfy { boards[$0.key] == nil } }
-    }
-
-    // MARK: Thor's own server
-
-    /// A day comes with every league in it, so one answer settles all that is wanted of it.
-    private func askServer(_ wanted: [(league: League, key: String, dates: String)], due: [(league: League, key: String, dates: String)], _ quietly: Bool) async {
+        // A day comes with every league in it, so one answer settles all that is wanted of it.
         func day(_ key: String) -> String { key.split(separator: "|").last.map(String.init) ?? "" }
-        for stamp in Set(due.map { day($0.key) }).sorted() {
+        for stamp in Set(due.map { day($0) }).sorted() {
             guard !Task.isCancelled else { break }
             let worked = await takeDay(stamp), now = Date()
             guard !Task.isCancelled else { break }
-            for item in wanted where day(item.key) == stamp {
-                if worked { fetched[item.key] = now; missed[item.key] = nil } else { missed[item.key] = now }
+            for key in wanted where day(key) == stamp {
+                if worked { fetched[key] = now; missed[key] = nil } else { missed[key] = now }
             }
             // The rest of the week won't answer either.
             if !worked { break }
         }
         if !quietly { loading = false }
-        if !Task.isCancelled, !quietly { unreachable = misses > 0 && wanted.allSatisfy { boards[$0.key] == nil } }
+        if !Task.isCancelled, !quietly { unreachable = misses > 0 && wanted.allSatisfy { boards[$0] == nil } }
     }
+
+    // MARK: Thor's own server
 
     /// Fetches one day. When that fails, the games stay, or come from the last time, and only their scores go.
     @discardableResult private func takeDay(_ stamp: String) async -> Bool {
@@ -324,20 +252,22 @@ final class SportsModel {
 
     private func put(_ day: ScoresFeed.Day, on stamp: String) {
         let now = Date()
-        var next = boards
+        // Thor can stay open for weeks. Days long gone don't have to stay with it.
+        let oldest = Self.stamp(now.addingTimeInterval(-4 * 86_400))
+        var next = boards.filter { ($0.key.split(separator: "|").last ?? "") >= oldest }
         for league in League.all {
             let games = day.games[league.path] ?? []
-            next["\(league.path)|\(stamp)"] = scoresDown ? games.map { $0.withoutScore(at: now) } : games
+            next["\(league.path)|\(stamp)"] = scoresDown || hidesScores ? games.map { $0.withoutScore(at: now, patient: hidesScores) } : games
         }
         if next != boards { boards = next }
     }
 
     private func dropScores() {
-        let now = Date(), next = boards.mapValues { $0.map { $0.withoutScore(at: now) } }
+        let now = Date(), next = boards.mapValues { $0.map { $0.withoutScore(at: now, patient: hidesScores) } }
         if next != boards { boards = next }
     }
 
-    /// Whoever picked their teams while they came from ESPN keeps them.
+    /// Whoever picked their teams while Thor had another source keeps them.
     private func adoptTeams() async {
         guard ScoresFeed.isOn, !Demo.isOn, !choices.outdated.isEmpty, Date().timeIntervalSince(adopted) > 3600 else { return }
         adopted = Date()
@@ -360,61 +290,23 @@ final class SportsModel {
 
     // MARK: Tables and teams
 
+    func findTables() async {
+        guard withTable == nil, let data = try? await Self.fetchFromServer("v1/tables.json"), let found = try? ScoresFeed.tables(data) else { return }
+        withTable = found
+    }
+
     func table(_ league: League) async throws -> Standings {
         if let hit = tables[league.path], Date().timeIntervalSince(hit.fetched) < 900 { return hit.table }
-        if Self.usesServer {
-            let table = try ScoresFeed.table(try await Self.fetchFromServer("v1/table/\(league.path).json"), league: league)
-            tables[league.path] = (Date(), table)
-            return table
-        }
-        let data = try await Self.fetch("apis/v2/sports/\(league.path)/standings")
-        let table = try await Task.detached { try Standings.parse(data, league: league) }.value
+        let table = try ScoresFeed.table(try await Self.fetchFromServer("v1/table/\(league.path).json"), league: league)
         tables[league.path] = (Date(), table)
         return table
     }
 
     func teams(_ league: League) async throws -> [Team] {
         if let hit = teamLists[league.path] { return hit }
-        if Self.usesServer {
-            let list = try ScoresFeed.teams(try await Self.fetchFromServer("v1/teams/\(league.path).json"), league: league.path).map(\.team).sorted { $0.name < $1.name }
-            teamLists[league.path] = list
-            return list
-        }
-        let data = try await Self.fetch("apis/site/v2/sports/\(league.path)/teams?limit=1000"), path = league.path
-        let list = try await Task.detached { try TeamList.parse(data, league: path) }.value
+        let list = try ScoresFeed.teams(try await Self.fetchFromServer("v1/teams/\(league.path).json"), league: league.path).map(\.team).sorted { $0.name < $1.name }
         teamLists[league.path] = list
         return list
-    }
-
-    private nonisolated static func espn(_ league: League, _ dates: String) async -> [Game]? {
-        let extra = league.query.isEmpty ? "limit=200" : league.query
-        guard let data = try? await fetch("apis/site/v2/sports/\(league.path)/scoreboard?\(dates)&\(extra)") else { return nil }
-        return try? Scoreboard.parse(data, league: league).games
-    }
-
-    /// One league's day from the other feed, fitted onto what is known here.
-    private func backup(_ league: League, day: String) async -> [Game]? {
-        guard !Demo.isOn, let url = BackupScores.address(league, day: day) else { return nil }
-        let games = boards.filter { $0.key.hasPrefix(league.path + "|") }.flatMap(\.value)
-        var seen = Set<String>()
-        let teams = (choices.teams.filter { $0.league == league.path } + (teamLists[league.path] ?? []) + games.flatMap(\.sides).map(\.team))
-            .filter { seen.insert($0.id).inserted }
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return await Task.detached { try? BackupScores.parse(data, league: league, teams: teams, games: games) }.value
-    }
-
-    private nonisolated static func fetch(_ path: String) async throws -> Data {
-        // The second address has the same feed, for when the first turns this network away.
-        for host in ["site.api.espn.com", "site.web.api.espn.com"] {
-            guard let url = URL(string: "https://\(host)/\(path)") else { throw URLError(.badURL) }
-            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode
-            if code == 200 { return data }
-            guard code == 403 || code == 429 else { break }
-        }
-        throw URLError(.badServerResponse)
     }
 
     private static func stamp(_ date: Date) -> String { written(date, Calendar(identifier: .gregorian)) }

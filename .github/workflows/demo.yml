@@ -1,0 +1,29 @@
+name: Demo playlist
+
+# Keeps the playlist for Apple's reviewers working, with a guide that is never older than a week. It lies beside the releases,
+# under the tag "demo". The schedule runs from the stable branch only.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  push:
+    branches: [dev]
+    paths: [demo/**, .github/workflows/demo.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 demo/make.py build/demo
+      - run: |
+          gh release view demo > /dev/null 2>&1 || gh release create demo --prerelease --target "$GITHUB_SHA" --title "Demo playlist" \
+            --notes "A playlist of free films for trying Thor without a TV provider. This is not a version of Thor. Films by Blender Studio, Creative Commons Attribution. The Open Movies channel is by [iReplay.tv](https://ireplay.tv)."
+          gh release upload demo build/demo/thor.m3u build/demo/guide.xml --clobber

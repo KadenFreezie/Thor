@@ -21,7 +21,7 @@ targets:
     sources: [EnginePlayer.swift]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.engine
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.thor.engine
         TARGETED_DEVICE_FAMILY: '3'
         # Lets the app use this framework without knowing the libraries behind it.
         BUILD_LIBRARY_FOR_DISTRIBUTION: YES

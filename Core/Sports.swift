@@ -6,8 +6,6 @@ struct League: Identifiable, Hashable {
     let path: String
     let name: String
     var style = Style.teams
-    /// Extra query, for leagues whose feed otherwise lists only the biggest games.
-    var query = ""
     /// Words that mark a broadcast of this sport in a guide.
     var words: [String] = []
     /// Columns of its table, as (heading, stat name). Empty when it has no table.
@@ -19,19 +17,13 @@ struct League: Identifiable, Hashable {
 
     private static func cols(_ pairs: [(String, String)]) -> [Column] { pairs.map { Column(heading: $0.0, stat: $0.1) } }
     private static let football = cols([("W", "wins"), ("L", "losses"), ("T", "ties"), ("PCT", "winpercent"), ("PF", "pointsfor"), ("PA", "pointsagainst"), ("STRK", "streak")])
+    /// A conference is decided by the games within it, so those come first.
+    private static let college = cols([("CONF", "conference"), ("W", "wins"), ("L", "losses"), ("PCT", "winpercent"), ("PF", "pointsfor"), ("PA", "pointsagainst"), ("STRK", "streak")])
     private static let court = cols([("W", "wins"), ("L", "losses"), ("PCT", "winpercent"), ("GB", "gamesbehind"), ("STRK", "streak")])
     private static let ice = cols([("GP", "gamesplayed"), ("W", "wins"), ("L", "losses"), ("OTL", "otlosses"), ("PTS", "points"), ("STRK", "streak")])
     private static let soccer = cols([("GP", "gamesplayed"), ("W", "wins"), ("D", "ties"), ("L", "losses"), ("GD", "pointdifferential"), ("PTS", "points")])
 
-    static let all: [League] = {
-        guard ScoresFeed.isOn else { return usual + more }
-        return (usual + more).filter { !ScoresFeed.missing.contains($0.path) }.map { league in
-            // Only soccer has tables there.
-            var league = league
-            if !league.path.hasPrefix("soccer/") { league.columns = [] }
-            return league
-        }
-    }()
+    static let all: [League] = usual + more
 
     /// On from the start. The others wait to be switched on, under Sports > Leagues.
     static let usual: [League] = [
@@ -39,11 +31,10 @@ struct League: Identifiable, Hashable {
         League(path: "basketball/nba", name: "NBA", words: ["nba"], columns: court),
         League(path: "hockey/nhl", name: "NHL", words: ["nhl"], columns: ice),
         League(path: "baseball/mlb", name: "MLB", words: ["mlb"], columns: court),
-        League(path: "football/college-football", name: "College Football", query: "groups=80&limit=300", words: ["college football", "ncaaf"]),
-        League(path: "basketball/mens-college-basketball", name: "Men's College Basketball", query: "groups=50&limit=400", words: ["college basketball", "ncaab"]),
-        League(path: "basketball/womens-college-basketball", name: "Women's College Basketball", query: "groups=50&limit=400",
+        League(path: "football/college-football", name: "College Football", words: ["college football", "ncaaf"], columns: college),
+        League(path: "basketball/mens-college-basketball", name: "Men's College Basketball", words: ["college basketball", "ncaab"]),
+        League(path: "basketball/womens-college-basketball", name: "Women's College Basketball",
                words: ["women's college basketball", "women's basketball", "ncaaw"]),
-        League(path: "baseball/college-softball", name: "College Softball", query: "groups=31&limit=400", words: ["softball"]),
         League(path: "basketball/wnba", name: "WNBA", words: ["wnba"], columns: court),
         League(path: "soccer/usa.1", name: "MLS", words: ["mls"], columns: soccer),
         League(path: "soccer/eng.1", name: "Premier League", words: ["premier league", "epl"], columns: soccer),
@@ -64,24 +55,18 @@ struct League: Identifiable, Hashable {
         League(path: "soccer/\(slug)", name: name, words: words, columns: table ? soccer : [])
     }
 
-    /// College sports without a group come back as a short list of the big games. More than 500 games asked for come back as 25.
     private static let more: [League] = [
         League(path: "football/ufl", name: "UFL", words: ["ufl"], columns: football),
         League(path: "football/cfl", name: "CFL", words: ["cfl"], columns: football),
         League(path: "basketball/nba-development", name: "NBA G League", words: ["g league"], columns: court),
         League(path: "basketball/nbl", name: "NBL Australia", words: ["nbl"], columns: court),
         League(path: "basketball/fiba", name: "FIBA Basketball World Cup", words: ["fiba"]),
-        League(path: "baseball/college-baseball", name: "College Baseball", query: "groups=26&limit=400", words: ["college baseball"]),
         League(path: "baseball/world-baseball-classic", name: "World Baseball Classic", words: ["world baseball classic"]),
-        League(path: "baseball/llb", name: "Little League World Series", words: ["little league"]),
         League(path: "baseball/caribbean-series", name: "Caribbean Series", words: ["caribbean series", "serie del caribe"]),
         League(path: "hockey/pwhl", name: "PWHL", words: ["pwhl"], columns: ice),
-        League(path: "hockey/mens-college-hockey", name: "Men's College Hockey", query: "limit=400", words: ["college hockey"]),
-        League(path: "hockey/womens-college-hockey", name: "Women's College Hockey", query: "limit=400", words: ["women's college hockey"]),
+        League(path: "hockey/mens-college-hockey", name: "Men's College Hockey", words: ["college hockey"]),
 
         club("usa.nwsl", "NWSL", ["nwsl"]),
-        club("usa.ncaa.m.1", "Men's College Soccer", ["college soccer"], table: false),
-        club("usa.ncaa.w.1", "Women's College Soccer", ["women's college soccer"], table: false),
         club("concacaf.leagues.cup", "Leagues Cup", ["leagues cup"], table: false),
         club("concacaf.champions", "CONCACAF Champions Cup", ["concacaf champions"], table: false),
         club("concacaf.gold", "Gold Cup", ["gold cup"], table: false),
@@ -131,12 +116,8 @@ struct League: Identifiable, Hashable {
         League(path: "tennis/atp", name: "ATP Tennis", style: .event, words: ["atp", "tennis"]),
         League(path: "tennis/wta", name: "WTA Tennis", style: .event, words: ["wta", "tennis"]),
 
-        League(path: "lacrosse/pll", name: "Premier Lacrosse League", words: ["pll", "lacrosse"]),
-        League(path: "lacrosse/nll", name: "National Lacrosse League", words: ["nll", "lacrosse"]),
-        League(path: "lacrosse/mens-college-lacrosse", name: "Men's College Lacrosse", query: "groups=90&limit=400", words: ["college lacrosse"]),
-        League(path: "lacrosse/womens-college-lacrosse", name: "Women's College Lacrosse", query: "groups=90&limit=400", words: ["women's college lacrosse", "college lacrosse"]),
-        League(path: "volleyball/womens-college-volleyball", name: "Women's College Volleyball", query: "groups=90&limit=400", words: ["women's college volleyball", "college volleyball"]),
-        League(path: "volleyball/mens-college-volleyball", name: "Men's College Volleyball", query: "groups=90&limit=400", words: ["men's college volleyball"]),
+        League(path: "lacrosse/pll", name: "Premier Lacrosse League", words: ["pll", "lacrosse"], columns: court),
+        League(path: "lacrosse/nll", name: "National Lacrosse League", words: ["nll", "lacrosse"], columns: court),
         League(path: "rugby/164205", name: "Rugby World Cup", words: ["rugby world cup"]),
         League(path: "rugby/180659", name: "Six Nations", words: ["six nations"]),
         League(path: "rugby/244293", name: "The Rugby Championship", words: ["rugby championship"]),
@@ -154,9 +135,6 @@ struct League: Identifiable, Hashable {
         League(path: "cricket/21275", name: "SA20 Cricket", words: ["sa20"]),
         League(path: "cricket/8623", name: "Caribbean Premier League", words: ["caribbean premier league"]),
         League(path: "australian-football/afl", name: "AFL Australian Football", words: ["afl"]),
-        League(path: "field-hockey/womens-college-field-hockey", name: "College Field Hockey", query: "limit=400", words: ["field hockey"]),
-        League(path: "water-polo/mens-college-water-polo", name: "Men's College Water Polo", query: "limit=400", words: ["water polo"]),
-        League(path: "water-polo/womens-college-water-polo", name: "Women's College Water Polo", query: "limit=400", words: ["women's water polo"]),
     ]
 
     private static let paths = Dictionary(all.map { ($0.path, $0) }) { a, _ in a }
@@ -166,6 +144,22 @@ struct League: Identifiable, Hashable {
 
     var isUsual: Bool { Self.usualPaths.contains(path) }
 
+    /// A row of its table where there is room for one value: wins and losses, or the points where those decide.
+    func brief(_ values: [String]) -> String {
+        func value(_ heading: String) -> String? {
+            guard let i = columns.firstIndex(where: { $0.heading == heading }), i < values.count, values[i] != "-" else { return nil }
+            return values[i]
+        }
+        if path.hasPrefix("soccer/") { return value("PTS") ?? "-" }
+        guard let won = value("W"), let lost = value("L") else { return "-" }
+        // A tie is rare enough to leave out while there is none.
+        let third = value("OTL") ?? value("T").flatMap { $0 == "0" ? nil : $0 }
+        let all = ([won, lost] + (third.map { [$0] } ?? [])).joined(separator: "-")
+        return value("CONF").map { "\($0) · \(all)" } ?? all
+    }
+
+    var briefHeading: String { path.hasPrefix("soccer/") ? "PTS" : columns.first?.heading == "CONF" ? "CONF · ALL" : columns.contains { $0.heading == "OTL" } ? "W-L-OT" : "W-L" }
+
     /// Here a nickname belongs to one team only. Elsewhere there are several Tigers and more than one United.
     var hasOwnNicknames: Bool { ["football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"].contains(path) }
 
@@ -173,7 +167,7 @@ struct League: Identifiable, Hashable {
         switch path.prefix(while: { $0 != "/" }) {
         case "football": return "Football"
         case "basketball": return "Basketball"
-        case "baseball": return "Baseball and Softball"
+        case "baseball": return "Baseball"
         case "hockey": return "Hockey"
         case "soccer": return "Soccer"
         case "mma": return "Fighting"
@@ -181,9 +175,9 @@ struct League: Identifiable, Hashable {
         case "golf": return "Golf"
         case "tennis": return "Tennis"
         case "lacrosse": return "Lacrosse"
-        case "volleyball": return "Volleyball"
         case "rugby", "rugby-league": return "Rugby"
         case "cricket": return "Cricket"
+        case "australian-football": return "Australian Football"
         default: return "More Sports"
         }
     }
@@ -225,18 +219,23 @@ struct Team: Codable, Hashable, Identifiable {
         self.color = color
     }
 
-    init?(_ c: KeyedDecodingContainer<AnyKey>, league: String) {
-        guard let id = c.string("id"), let name = c.string("displayName", "name") else { return nil }
-        self.league = league
-        teamID = id
-        self.name = name
-        short = c.string("shortDisplayName") ?? name
-        others = [c.string("location"), c.string("name"), c.string("nickname")].compactMap { $0 }
-        code = c.string("abbreviation")
-        color = c.string("color")?.replacingOccurrences(of: "#", with: "")
+    /// Its short name in large letters. There is room for "Norfolk State" instead of "Norfolk St".
+    var headline: String {
+        if name.hasPrefix(short + " ") || name.hasSuffix(" " + short) { return short }
+        return others.filter { name.hasPrefix($0 + " ") }.max { $0.count < $1.count } ?? short
     }
 
-    /// What its badge says. Thor shows no logos: those belong to the teams.
+    /// What its full name adds to that: "Volunteers" for Tennessee, "Cincinnati" for the Bengals.
+    var rest: String? {
+        let short = headline
+        if name == short { return nil }
+        if name.hasPrefix(short + " ") { return String(name.dropFirst(short.count + 1)) }
+        if name.hasSuffix(" " + short) { return String(name.dropLast(short.count + 1)) }
+        // "Norfolk St" is no part of "Norfolk State Spartans".
+        return name
+    }
+
+    /// Short enough for anywhere.
     var letters: String {
         if let code, !code.isEmpty { return String(code.prefix(4)).uppercased() }
         let words = short.split { !$0.isLetter && !$0.isNumber }
@@ -248,7 +247,6 @@ struct Side: Hashable {
     let team: Team
     let score: String?
     let record: String?
-    let rank: Int?
     let winner: Bool
     /// Points per quarter, period, half or inning.
     let periods: [String]
@@ -287,185 +285,6 @@ struct Game: Identifiable, Hashable {
     }
 }
 
-struct Scoreboard {
-    let games: [Game]
-
-    static func parse(_ data: Data, league: League) throws -> Scoreboard {
-        let decoder = JSONDecoder()
-        decoder.userInfo[key] = league
-        return Scoreboard(games: try decoder.decode(Root.self, from: data).games)
-    }
-
-    private static let key = CodingUserInfoKey(rawValue: "league")!
-
-    private struct Root: Decodable {
-        let games: [Game]
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            guard c.contains(AnyKey("events")) else {
-                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "No events"))
-            }
-            games = ((try? c.decode(LossyList<Event>.self, forKey: AnyKey("events")))?.items ?? []).flatMap(\.games)
-        }
-    }
-
-    private struct Event: Decodable {
-        let games: [Game]
-        init(from decoder: Decoder) throws {
-            guard let league = decoder.userInfo[Scoreboard.key] as? League else { games = []; return }
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            let id = c.string("id") ?? UUID().uuidString
-            let name = c.string("name", "shortName") ?? league.name
-            let parts = (try? c.decode(LossyList<Contest>.self, forKey: AnyKey("competitions")))?.items ?? []
-            if league.style == .teams {
-                games = parts.prefix(1).compactMap { part in
-                    guard let start = part.date ?? Scoreboard.date(c.string("date")) else { return nil }
-                    let sides = part.sides.compactMap { $0.side(league.path) }
-                    let home = part.sides.first { $0.home }?.side(league.path) ?? sides.last
-                    let away = part.sides.first { !$0.home }?.side(league.path) ?? sides.first
-                    guard sides.count >= 2 else { return nil }
-                    return Game(league: league, eventID: id, title: name, start: start, state: part.state, status: part.detail,
-                                away: away, home: home, networks: part.networks, venue: part.venue, note: part.note)
-                }
-            } else if parts.count > 1, parts.allSatisfy({ $0.kind != nil && $0.date != nil }), Set(parts.compactMap(\.date)).count > 1 {
-                // A race weekend: each session is its own entry.
-                games = parts.compactMap { part in
-                    guard let start = part.date, let kind = part.kind else { return nil }
-                    return Game(league: league, eventID: "\(id)-\(kind)", title: name, start: start, state: part.state, status: part.detail,
-                                away: nil, home: nil, networks: part.networks, venue: part.venue, note: Scoreboard.session(kind))
-                }
-            } else {
-                // A fight card or a tournament: one entry, running until its last part is over.
-                guard let start = Scoreboard.date(c.string("date")) ?? parts.compactMap(\.date).min() else { games = []; return }
-                let whole = c.object("status").map(Contest.status)
-                let state: Game.State = parts.contains { $0.state == .live } ? .live
-                    : parts.isEmpty ? whole?.state ?? .upcoming
-                    : parts.allSatisfy { $0.state == .final } ? .final
-                    : parts.contains { $0.state == .final } ? .live : .upcoming
-                games = [Game(league: league, eventID: id, title: name, start: start, state: state,
-                              status: parts.first { $0.state == .live }?.detail ?? whole?.detail ?? parts.last?.detail ?? "",
-                              away: nil, home: nil, networks: parts.map(\.networks).first { !$0.isEmpty } ?? [],
-                              venue: parts.compactMap(\.venue).first, note: nil)]
-            }
-        }
-    }
-
-    private struct Contest: Decodable {
-        let date: Date?
-        let kind: String?
-        let state: Game.State
-        let detail: String
-        let sides: [Competitor]
-        let networks: [String]
-        let venue: String?
-        let note: String?
-
-        static func status(_ s: KeyedDecodingContainer<AnyKey>) -> (state: Game.State, detail: String) {
-            let type = s.object("type")
-            let state = type?.string("state").flatMap(Game.State.init) ?? .upcoming
-            let detail = type?.string("shortDetail", "detail", "description") ?? ""
-            // The feed's words can lag behind: a game that is on is no longer "Scheduled".
-            return (state, state == .live && detail.lowercased().contains("scheduled") ? "" : detail)
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            date = Scoreboard.date(c.string("date", "startDate"))
-            kind = c.object("type")?.string("abbreviation")
-            (state, detail) = c.object("status").map(Self.status) ?? (.upcoming, "")
-            sides = (try? c.decode(LossyList<Competitor>.self, forKey: AnyKey("competitors")))?.items ?? []
-            let wide = (try? c.decode(LossyList<Wide>.self, forKey: AnyKey("geoBroadcasts")))?.items ?? []
-            let listed = ((try? c.decode(LossyList<Listed>.self, forKey: AnyKey("broadcasts")))?.items ?? []).flatMap(\.names)
-            var ranks: [String: Int] = [:]
-            for one in wide { if let name = one.name?.lowercased() { ranks[name] = min(one.rank, ranks[name] ?? one.rank) } }
-            var seen = Set<String>()
-            // What a TV has first: the whole country's channels, then a team's own, and apps and season passes last.
-            let names = (listed + wide.compactMap(\.name)).filter { seen.insert($0.lowercased()).inserted }
-            var ordered: [(rank: Int, at: Int, name: String)] = []
-            for (at, name) in names.enumerated() { ordered.append((ranks[name.lowercased()] ?? Wide.guess(name), at, name)) }
-            networks = ordered.filter { $0.rank != Wide.radio }.sorted { ($0.rank, $0.at) < ($1.rank, $1.at) }.map(\.name)
-            let place = c.object("venue")
-            let city = place?.object("address")?.string("city")
-            venue = place?.string("fullName").map { name in city.map { "\(name), \($0)" } ?? name }
-            note = (try? c.decode(LossyList<Headline>.self, forKey: AnyKey("notes")))?.items.first?.headline
-        }
-    }
-
-    private struct Headline: Decodable { let headline: String }
-    private struct Listed: Decodable { let names: [String] }
-    private struct Wide: Decodable {
-        static let radio = 9
-        let name: String?
-        let rank: Int
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            name = c.object("media")?.string("shortName")
-            switch c.object("type")?.string("shortName")?.lowercased() ?? "tv" {
-            case "radio": rank = Self.radio
-            case "tv": rank = ["home", "away"].contains(c.object("market")?.string("type")?.lowercased()) ? 1 : 0
-            default: rank = 3
-            }
-        }
-
-        /// For a name the feed says nothing more about.
-        static func guess(_ name: String) -> Int { name.lowercased().hasSuffix("league pass") ? 3 : 2 }
-    }
-
-    private struct Competitor: Decodable {
-        let home: Bool
-        private let make: (String) -> Side?
-        func side(_ league: String) -> Side? { make(league) }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            home = c.string("homeAway") == "home"
-            // Cricket adds the overs: "161/5 (18/20 ov, target 156)".
-            let score = (c.string("score") ?? c.object("score")?.string("displayValue"))?.components(separatedBy: " (").first
-            let winner = (try? c.decode(Bool.self, forKey: AnyKey("winner"))) ?? (c.string("winner") == "true")
-            let record = (try? c.decode(LossyList<Record>.self, forKey: AnyKey("records")))?.items.first?.summary
-            let rank = c.object("curatedRank")?.int("current").flatMap { (1...25).contains($0) ? $0 : nil }
-            let periods = ((try? c.decode(LossyList<Period>.self, forKey: AnyKey("linescores")))?.items ?? []).map(\.text)
-            let team = c.object("team")
-            make = { league in
-                guard let team, let parsed = Team(team, league: league) else { return nil }
-                return Side(team: parsed, score: score, record: record, rank: rank, winner: winner, periods: periods)
-            }
-        }
-    }
-
-    private struct Record: Decodable { let summary: String }
-    private struct Period: Decodable {
-        let text: String
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            text = c.string("displayValue") ?? c.int("value").map(String.init) ?? "-"
-        }
-    }
-
-    /// The feed writes "2026-12-26T21:30Z", without seconds, which Foundation's own parser rejects.
-    static func date(_ text: String?) -> Date? {
-        guard let text else { return nil }
-        let full = text.count == 17 && text.hasSuffix("Z") ? text.dropLast() + ":00Z" : Substring(text)
-        return clock.date(from: String(full))
-    }
-
-    /// Making one takes longer than using it, and a day of games has hundreds of dates.
-    private static let clock = ISO8601DateFormatter()
-
-    static func session(_ short: String) -> String {
-        switch short.lowercased() {
-        case "fp1": return "Practice 1"
-        case "fp2": return "Practice 2"
-        case "fp3": return "Practice 3"
-        case "qual": return "Qualifying"
-        case "ss", "sq": return "Sprint qualifying"
-        case "sr", "sprint": return "Sprint"
-        default: return short
-        }
-    }
-}
-
 struct Standings {
     struct Row: Identifiable, Hashable {
         let team: Team
@@ -479,79 +298,6 @@ struct Standings {
     }
 
     let groups: [Group]
-
-    static func parse(_ data: Data, league: League) throws -> Standings {
-        let decoder = JSONDecoder()
-        decoder.userInfo[key] = league
-        return Standings(groups: try decoder.decode(Node.self, from: data).groups)
-    }
-
-    private static let key = CodingUserInfoKey(rawValue: "league")!
-
-    /// Conferences may hold divisions, which hold the table; soccer has a single level.
-    private struct Node: Decodable {
-        let groups: [Group]
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            guard let league = decoder.userInfo[Standings.key] as? League else { groups = []; return }
-            let below = ((try? c.decode(LossyList<Node>.self, forKey: AnyKey("children")))?.items ?? []).flatMap(\.groups)
-            if !below.isEmpty { groups = below; return }
-            let entries = (try? c.object("standings")?.decode(LossyList<Entry>.self, forKey: AnyKey("entries")))?.items ?? []
-            let rows = entries.enumerated().sorted { ($0.element.place ?? $0.offset + 1, $0.offset) < ($1.element.place ?? $1.offset + 1, $1.offset) }
-                .compactMap { _, entry -> Row? in
-                    guard let team = entry.team(league.path) else { return nil }
-                    return Row(team: team, values: league.columns.map { entry.stats[$0.stat] ?? "-" })
-                }
-            groups = rows.isEmpty ? [] : [Group(name: c.string("name") ?? league.name, rows: rows)]
-        }
-    }
-
-    private struct Entry: Decodable {
-        let stats: [String: String]
-        let place: Int?
-        private let make: (String) -> Team?
-        func team(_ league: String) -> Team? { make(league) }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            var stats: [String: String] = [:]
-            for stat in (try? c.decode(LossyList<Stat>.self, forKey: AnyKey("stats")))?.items ?? [] where stats[stat.name] == nil {
-                stats[stat.name] = stat.value
-            }
-            self.stats = stats
-            place = (stats["rank"] ?? stats["playoffseed"]).flatMap(Int.init)
-            let team = c.object("team")
-            make = { league in team.flatMap { Team($0, league: league) } }
-        }
-    }
-
-    private struct Stat: Decodable {
-        let name: String
-        let value: String
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyKey.self)
-            name = (c.string("name", "type") ?? "").lowercased()
-            value = c.string("displayValue") ?? c.string("value") ?? "-"
-        }
-    }
-}
-
-enum TeamList {
-    static func parse(_ data: Data, league: String) throws -> [Team] {
-        struct Wrapped: Decodable {
-            let make: (String) -> Team?
-            init(from decoder: Decoder) throws {
-                let team = try decoder.container(keyedBy: AnyKey.self).object("team")
-                make = { league in team.flatMap { Team($0, league: league) } }
-            }
-        }
-        struct LeagueNode: Decodable { let teams: LossyList<Wrapped> }
-        struct SportNode: Decodable { let leagues: LossyList<LeagueNode> }
-        struct Root: Decodable { let sports: LossyList<SportNode> }
-        return try JSONDecoder().decode(Root.self, from: data).sports.items
-            .flatMap(\.leagues.items).flatMap(\.teams.items).compactMap { $0.make(league) }
-            .sorted { $0.name < $1.name }
-    }
 }
 
 // MARK: - Finding a game on the user's own channels
@@ -560,7 +306,32 @@ struct ChannelMatch: Identifiable, Hashable {
     enum Certainty: Int { case maybe, showing }
     let channel: Playable
     let certainty: Certainty
+    /// "ESPN", when it is one of those the game is announced for.
+    var network: String?
     var id: String { channel.id }
+}
+
+/// Where a game can be seen, in a few words for its card.
+struct WhereToWatch: Equatable {
+    let text: String
+    /// Whether it is in the user's own list.
+    let have: Bool
+
+    /// `searched` once the user's channels have been looked through. `feed` is a service such as ESPN+ whose channels are in
+    /// the list, without one of them naming this game yet.
+    static func of(_ game: Game, matches: [ChannelMatch], searched: Bool, feed: String? = nil, now: Date = Date()) -> WhereToWatch? {
+        let sure = matches.filter { $0.certainty == .showing }, announced = game.networks.first.map(GameFinder.fullName)
+        if game.state != .final {
+            if let network = sure.lazy.compactMap(\.network).first { return WhereToWatch(text: network, have: true) }
+            let own = matches.lazy.compactMap(\.network).first, named = sure.first.map { GameFinder.short($0.channel.title) }
+            // Days ahead the guide has nothing yet, so the network says more than a channel from abroad that names the game.
+            let soon = game.start < now.addingTimeInterval(24 * 3600)
+            if let best = soon ? named ?? own ?? feed : own ?? feed ?? named { return WhereToWatch(text: best, have: true) }
+            if searched, let announced { return WhereToWatch(text: "\(announced) · not in your playlist", have: false) }
+            if searched, game.state == .upcoming { return WhereToWatch(text: "No channel announced yet", have: false) }
+        }
+        return announced.map { WhereToWatch(text: $0, have: false) }
+    }
 }
 
 /// Finds which channels carry a game: first those whose guide or name says so, then those of the listed networks.
@@ -574,6 +345,8 @@ struct GameFinder {
         /// The same without a leading "US:".
         let bare: [UInt8]
         let simple: String
+        /// Without its country and quality, wherever in the name those are.
+        let mark: ChannelFold.Mark?
     }
 
     private struct Listing {
@@ -589,15 +362,19 @@ struct GameFinder {
     private let listings: [Listing]
     /// The text of every listing, end to end.
     private let text: [UInt8]
+    /// The services with channels for single games, such as "espn+", by their key.
+    private let feeds: Set<String>
 
     init(channels: [Playable], guide: GuideFile?) {
         var entries: [Entry] = []
         var byGuideID: [String: [Int]] = [:]
         entries.reserveCapacity(channels.count)
+        var feeds = Set<String>()
         for channel in channels {
             let simple = GuideFile.simplify(channel.title)
             // Groups are often marked by lines such as "##### USA #####".
             guard !simple.isEmpty, !channel.title.hasPrefix("#") else { continue }
+            feeds.formUnion(Self.services(in: channel.title))
             if let guide {
                 let own = channel.guideID?.lowercased()
                 if let id = own.flatMap({ guide.channels[$0] == nil ? nil : $0 }) ?? guide.names[simple] {
@@ -605,7 +382,7 @@ struct GameFinder {
                 }
             }
             entries.append(Entry(channel: channel, words: Self.words(channel.title),
-                                 bare: Self.words(GuideFile.withoutRegion(channel.title)), simple: simple))
+                                 bare: Self.words(GuideFile.withoutRegion(channel.title)), simple: simple, mark: ChannelFold.Mark(channel)))
         }
 
         var owners: [[Int]] = [], listings: [Listing] = [], text: [UInt8] = []
@@ -625,6 +402,44 @@ struct GameFinder {
         self.owners = owners
         self.listings = listings
         self.text = text
+        self.feeds = feeds
+    }
+
+    /// The network of a game that the user has as a service with a channel for each game. Which of those it will be on
+    /// shows only once the provider puts the teams in its name, mostly on the day itself.
+    func feed(for game: Game) -> String? {
+        game.networks.map(Self.fullName).first { network in Self.services(of: network).contains { feeds.contains($0) } }
+    }
+
+    /// Everyone writes these differently: "SEC Network+", "SECN+ 012", "SEC Plus 3" and "US (SEC+ 04) | Kentucky at Florida" are one service.
+    static func services(in title: String) -> Set<String> {
+        let plain = GuideFile.plain(title)
+        guard ["+", "plus", "extra", "accnx", "peacock", "prime", "flo", "espn3", "espn 3"].contains(where: { plain.contains($0) }) else { return [] }
+        return Set(plain.split { "|:()[]".contains($0) }.map { key(String($0)) }.filter { !$0.isEmpty })
+    }
+
+    /// A name with its spelling evened out, and without a number at the end.
+    private static func key(_ name: String) -> String {
+        let short = ["network": "n", "net": "n", "network+": "n+", "net+": "n+", "plus": "+", "extra": "x", "extra+": "x", "amazon": "", "premium": "", "live": "", "event": "", "events": "", "ppv": ""]
+        let noise: Set<String> = ["us", "usa", "hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "raw", "vip", "1080p", "720p", "60fps", "backup"]
+        var text = GuideFile.plain(name).split { !$0.isLetter && !$0.isNumber && $0 != "+" }.map(String.init).filter { !noise.contains($0) }.map { short[$0] ?? $0 }.joined()
+        while let last = text.last, last.isNumber { text.removeLast() }
+        return text
+    }
+
+    /// What to look for when a game is on `network`. ESPN+ also carries the college networks' extra games.
+    private static func services(of network: String) -> [String] {
+        switch key(network) {
+        case "secn+", "sec+": return ["secn+", "sec+", "secnx", "secx", "espn+"]
+        case "accnx", "accx", "accn+", "acc+": return ["accnx", "accx", "accn+", "acc+", "espn+"]
+        case "espn+", "espnunlmtd", "espnunlimited": return ["espn+"]
+        case "b1g+", "bigten+", "btn+": return ["b1g+", "bigten+", "btn+", "big+"]
+        case "peacock": return ["peacock", "peacocktv", "peacocksports"]
+        case "paramount+": return ["paramount+"]
+        case "primevideo", "prime": return ["primevideo", "prime", "primesports", "primevideosports"]
+        case "flohoops", "flosports", "flofootball", "flocollege": return ["flohoops", "flosports", "flofootball", "flocollege", "flo"]
+        default: return []
+        }
     }
 
     /// The sharpest first, with `favourites` ahead among equals. `seen` is how many lines a channel's picture had.
@@ -642,7 +457,10 @@ struct GameFinder {
             }
         }
 
-        let networks = game.networks.flatMap(Self.aliases)
+        let networks = game.networks.map { (name: Self.fullName($0), aliases: Self.aliases($0)) }
+        func network(_ entry: Entry) -> String? {
+            networks.first { $0.aliases.contains { Self.carries(entry.simple, entry.mark?.name, entry.bare, $0) } }?.name
+        }
         let teams = game.sides.map { Self.words($0.team.name) }
         for (i, entry) in entries.enumerated() where found[i] == nil {
             let named = entry.words.withUnsafeBytes { bytes -> ChannelMatch.Certainty? in
@@ -651,23 +469,32 @@ struct GameFinder {
             }
             if let named {
                 found[i] = named
-            } else if networks.contains(where: { entry.simple == $0.simple || $0.broadcast && Self.isLocal(entry.bare, of: $0.words) }) {
+            } else if network(entry) != nil {
                 found[i] = .maybe
             }
         }
 
         // The guide may know only one copy of a channel. If that one is showing the game, so are the others.
-        let sure = found.filter { $0.value == .showing }.compactMap { ChannelFold.Mark(entries[$0.key].channel) }
+        let sure = found.filter { $0.value == .showing }.compactMap { entries[$0.key].mark }
         for (i, certainty) in found where certainty == .maybe {
-            guard let mark = ChannelFold.Mark(entries[i].channel) else { continue }
+            guard let mark = entries[i].mark else { continue }
             if sure.contains(where: { $0.name == mark.name && ($0.region == mark.region || $0.region == nil || mark.region == nil) }) { found[i] = .showing }
         }
 
         var ranks: [String: Int] = [:]
         for i in found.keys { let one = entries[i].channel; ranks[one.id] = ChannelFold.rank(one.title, lines: seen[one.id]) }
-        return found.map { ChannelMatch(channel: entries[$0.key].channel, certainty: $0.value) }
+        // Among those that may have it, first its own network, and that one's American channel before one from abroad.
+        var close: [String: Int] = [:]
+        let all = found.map { i, certainty -> ChannelMatch in
+            let entry = entries[i], name = network(entry)
+            if certainty == .maybe, name != nil { close[entry.channel.id] = ["us", nil].contains(entry.mark?.region) ? 2 : 1 }
+            return ChannelMatch(channel: entry.channel, certainty: certainty, network: name)
+        }
+        return all
             .sorted {
                 if $0.certainty != $1.certainty { return $0.certainty.rawValue > $1.certainty.rawValue }
+                let near = close[$0.id] ?? 0, far = close[$1.id] ?? 0
+                if near != far { return near > far }
                 let q = ranks[$0.id] ?? 0, r = ranks[$1.id] ?? 0
                 if q != r { return q > r }
                 let a = favourites.contains($0.id), b = favourites.contains($1.id)
@@ -686,14 +513,36 @@ struct GameFinder {
         if let first = named.first { return first }
 
         // Otherwise its network may have only one, as long as the guide doesn't say something else is on.
-        let simple = GuideFile.simplify(channel.title), bare = words(GuideFile.withoutRegion(channel.title))
+        let simple = GuideFile.simplify(channel.title), bare = words(GuideFile.withoutRegion(channel.title)), mark = ChannelFold.Mark(channel)?.name
         let carried = live.filter { game in
-            guard game.networks.flatMap(aliases).contains(where: { simple == $0.simple || $0.broadcast && isLocal(bare, of: $0.words) }) else { return false }
+            guard game.networks.flatMap(aliases).contains(where: { carries(simple, mark, bare, $0) }) else { return false }
             guard let programme else { return true }
             let sport = game.league.path.split(separator: "/").first.map(String.init) ?? ""
             return names(programme.title, Wanted(groups: [(game.league.words + [sport]).map(words)]))
         }
         return carried.count == 1 ? carried[0] : nil
+    }
+
+    /// Whether a channel is this network, going by its name.
+    private static func carries(_ simple: String, _ mark: String?, _ bare: [UInt8], _ network: Alias) -> Bool {
+        if simple == network.simple || mark == network.simple || simple == network.simple + "us" { return true }
+        if network.broadcast { return isLocal(bare, of: network.words) }
+        // "Prime Video 02": a service without a channel of its own gets a few numbered ones.
+        guard network.numbered, let mark, mark.hasPrefix(network.simple) else { return false }
+        let rest = mark.dropFirst(network.simple.count)
+        return rest.count <= 2 && rest.allSatisfy(\.isNumber)
+    }
+
+    /// "CA (TSN+ 045) | NCAA Men's Basketball: Vanderbilt vs Tennessee" is TSN+ 045, and "US: ESPN" is ESPN.
+    static func short(_ title: String) -> String {
+        guard let cut = title.firstIndex(where: { $0 == "|" || $0 == ":" }) else { return title }
+        let front = title[..<cut].trimmingCharacters(in: .whitespaces)
+        if front.hasSuffix(")"), let open = front.firstIndex(of: "("), front.distance(from: front.startIndex, to: open) <= 5 {
+            let inside = front[front.index(after: open)...].dropLast().trimmingCharacters(in: .whitespaces)
+            if !inside.isEmpty { return inside }
+        }
+        let rest = title[title.index(after: cut)...].trimmingCharacters(in: .whitespaces)
+        return front.count <= 3 && front.allSatisfy(\.isLetter) && !rest.isEmpty ? rest : title
     }
 
     /// "FOX 5 New York" is a FOX station; "FOX News" is another channel altogether.
@@ -722,8 +571,9 @@ struct GameFinder {
 
     /// Guides like to write "Man Utd".
     private static func spellings(_ name: String) -> [String] {
-        let short = name.replacingOccurrences(of: "United", with: "Utd")
-        return short == name ? [name] : [name, short]
+        var all = [name]
+        for (long, short) in [("United", "Utd"), (" State", " St")] where name.contains(long) { all.append(name.replacingOccurrences(of: long, with: short)) }
+        return all
     }
 
     private struct Wanted {
@@ -782,8 +632,13 @@ struct GameFinder {
         "nfl net": ["NFL Network"], "nba tv": ["NBA TV"], "usa net": ["USA Network", "USA"], "fs1": ["FS1", "Fox Sports 1"],
         "fs2": ["FS2", "Fox Sports 2"], "cbssn": ["CBS Sports Network"], "nhl net": ["NHL Network"], "mlbn": ["MLB Network"],
         "btn": ["Big Ten Network", "BTN"], "secn": ["SEC Network"], "accn": ["ACC Network"], "espnu": ["ESPNU"],
-        "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video"],
-        "peacock": ["Peacock"], "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"], "tele": ["Telemundo"], "nbcsn": ["NBCSN", "NBC Sports Network"],
+        "espn deportes": ["ESPN Deportes"], "golf": ["Golf Channel"], "trutv": ["truTV"], "prime video": ["Prime Video", "Amazon Prime Video", "Amazon Prime", "Prime Video Sports", "Thursday Night Football"],
+        "amazon prime video": ["Prime Video", "Amazon Prime Video", "Amazon Prime"], "amazon prime": ["Prime Video", "Amazon Prime Video", "Amazon Prime"],
+        "peacock": ["Peacock", "Peacock TV", "Peacock Sports"], "espn+": ["ESPN+", "ESPN Plus"], "espn unlmtd": ["ESPN Unlimited"],
+        "secn+": ["SEC Network+", "SEC Network Plus", "SECN+"], "sec network+": ["SEC Network+", "SEC Network Plus", "SECN+"], "accnx": ["ACC Network Extra", "ACCNX"],
+        "b1g+": ["B1G+", "Big Ten Plus", "Big Ten+"], "paramount+": ["Paramount+", "Paramount Plus"], "apple tv+": ["Apple TV+", "Apple TV"],
+        "nfl network": ["NFL Network", "NFL Net"], "big ten network": ["Big Ten Network", "BTN"], "sec network": ["SEC Network", "SECN"], "acc network": ["ACC Network", "ACCN"],
+        "tnt": ["TNT"], "sky sports": ["Sky Sports Main Event"], "tele": ["Telemundo"], "nbcsn": ["NBCSN", "NBC Sports Network"],
         "ion": ["ION", "ION Television"], "cw": ["The CW", "CW"], "the cw": ["The CW", "CW"], "cw network": ["The CW", "CW"], "the cw network": ["The CW", "CW"],
         "chsn": ["Chicago Sports Network", "CHSN"], "mnmt": ["Monumental Sports Network", "MNMT"], "marquee sports net": ["Marquee Sports Network", "Marquee"],
         "spectrum sports net": ["Spectrum SportsNet"], "yes": ["YES Network", "YES"], "sny": ["SNY", "SportsNet New York"], "msg": ["MSG", "MSG Network"],
@@ -794,10 +649,20 @@ struct GameFinder {
     /// "USA Net" is short for "USA Network".
     static func fullName(_ network: String) -> String { known[network.lowercased()]?.first ?? network }
 
-    /// All that a network may be called. `broadcast` ones have local stations: "FOX 5 New York".
-    private static func aliases(_ network: String) -> [(simple: String, words: String, broadcast: Bool)] {
+    private struct Alias {
+        let simple: String
+        let words: String
+        /// Has local stations: "FOX 5 New York".
+        let broadcast: Bool
+        let numbered: Bool
+    }
+
+    /// All that a network may be called.
+    private static func aliases(_ network: String) -> [Alias] {
         let locals: Set<String> = ["abc", "cbs", "nbc", "fox", "cw", "the cw", "telemundo", "univision", "ion"]
-        return (known[network.lowercased()] ?? [network]).map { (GuideFile.simplify($0), $0.lowercased(), locals.contains($0.lowercased())) }
+        return (known[network.lowercased()] ?? [network]).map {
+            Alias(simple: GuideFile.simplify($0), words: $0.lowercased(), broadcast: locals.contains($0.lowercased()), numbered: fullName(network) == "Prime Video")
+        }
     }
 }
 

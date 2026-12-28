@@ -412,7 +412,7 @@ private struct FollowPanel: View {
         var body: some View {
             Button(action: action) {
                 HStack(spacing: 20) {
-                    TeamBadge(team: team, size: 50)
+                    TeamLine(team: team, height: 38)
                     Text(team.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: on ? "star.fill" : "star").font(.system(size: 26))

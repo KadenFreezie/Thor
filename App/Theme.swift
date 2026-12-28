@@ -316,9 +316,16 @@ struct RowStyle: ButtonStyle {
     }
 }
 
+private struct FieldBase: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content.focused($focused).background(Color.white.opacity(0.1), in: Capsule()).rainbow(focused, Capsule())
+    }
+}
+
 extension View {
     /// Lifts a text field off the page: on black, the system's own fill all but disappears.
-    func fieldBase() -> some View { background(Color.white.opacity(0.1), in: Capsule()) }
+    func fieldBase() -> some View { modifier(FieldBase()) }
 
     func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
 
@@ -329,6 +336,12 @@ extension View {
     func besideMenu() -> some View { modifier(BesideMenu()) }
 
     func cardFrame() -> some View { modifier(CardFrame()) }
+
+    /// Glass mirrors what is right above it in its edge: a page's title looks like half a line of text there. This doesn't.
+    func solidPanel(radius: CGFloat = Theme.panelRadius) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Color(white: 0.086), in: shape).overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).allowsHitTesting(false))
+    }
 
     func glassPanel(radius: CGFloat = Theme.panelRadius) -> some View {
         glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))

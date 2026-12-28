@@ -92,6 +92,82 @@ class Teams(unittest.TestCase):
         self.assertEqual(on((us, "NBC (WCAU Philadelphia only)"), (us, "ESPN +")), ["NBC", "ESPN+"])
 
 
+def ended(number, home, away, at="2026-10-01T20:00:00", status="FT", stage="1", teams=(("1", "Houston Texans"), ("2", "Tennessee Titans"))):
+    """A game that is over, as a season lists it."""
+    (h, hn), (a, an) = teams
+    return {"idEvent": number, "idHomeTeam": h, "strHomeTeam": hn, "idAwayTeam": a, "strAwayTeam": an, "intHomeScore": str(home), "intAwayScore": str(away),
+            "strStatus": status, "intRound": stage, "strTimestamp": at}
+
+
+class Records(unittest.TestCase):
+    NOW = ts.when("2026-12-27T00:00:00")
+
+    def tally(self, path, *events):
+        return ts.tally(path, [r for r in (ts.result(e, self.NOW) for e in events) if r])
+
+    def test_what_counts(self):
+        nfl = self.tally("football/nfl", ended("1", 20, 3, stage="500"), ended("2", 20, 3), ended("3", 10, 10, "2026-10-08T20:00:00", "AOT"), ended("4", 3, 9, "2026-10-15T20:00:00"),
+                         ended("5", 30, 0, "2026-10-22T20:00:00", stage="160"), ended("6", 0, 0, status="PST"), {**ended("7", 0, 0), "intHomeScore": None}, ended("8", 9, 0, status="Q3"))
+        self.assertEqual((ts.record_text("football/nfl", nfl["1"]), ts.record_text("football/nfl", nfl["2"])), ("1-1-1", "1-1-1"))
+        self.assertEqual((nfl["1"]["for"], nfl["1"]["run"]), (33, ["L", 1]))
+        # A bowl game counts for a college.
+        college = self.tally("football/college-football", ended("1", 20, 3), ended("2", 20, 3, stage="160"))
+        self.assertEqual(ts.record_text("football/college-football", college["1"]), "2-0")
+        ice = self.tally("hockey/nhl", ended("1", 2, 1, status="AOT"), ended("2", 1, 2, status="AP"), ended("3", 1, 4))
+        self.assertEqual([ts.record_text("hockey/nhl", ice[n]) for n in "12"], ["1-1-1", "2-0-1"])
+        self.assertEqual(self.tally("basketball/nba", ended("1", 90, 90)), {})
+        ball = self.tally("soccer/eng.2", ended("1", 1, 1), ended("2", 2, 0))
+        self.assertEqual(ts.record_text("soccer/eng.2", ball["1"]), "1-1-0")
+
+    def test_divisions(self):
+        nfl = {"1": "Houston Texans", "2": "Tennessee Titans", "3": "Buffalo Bills", "4": "Green Bay Packers"}
+        events = [ended(str(i), 20, 10, f"2026-10-{i:02}T20:00:00", teams=((h, nfl[h]), (a, nfl[a]))) for i, (h, a) in enumerate((("1", "2"), ("1", "3"), ("3", "4"), ("2", "4")), 1)]
+        groups = ts.tally_groups("football/nfl", self.tally("football/nfl", *events), {}, nfl)
+        self.assertEqual([g["name"] for g in groups], ["AFC East", "AFC South", "NFC North"])
+        south = groups[1]["rows"]
+        self.assertEqual([r["team"]["short"] for r in south], ["Texans", "Titans"])
+        self.assertEqual({k: south[1]["stats"][k] for k in ("wins", "losses", "winpercent", "gamesbehind", "streak", "pointsfor")},
+                         {"wins": "1", "losses": "1", "winpercent": ".500", "gamesbehind": "1", "streak": "W1", "pointsfor": "30"})
+        self.assertEqual((south[0]["stats"]["winpercent"], south[0]["stats"]["gamesbehind"]), ("1.000", "-"))
+        # A team nobody has heard of: better one long list than a team left out.
+        odd = {**nfl, "4": "London Monarchs"}
+        with self.assertLogs(ts.log):
+            self.assertEqual([g["name"] for g in ts.tally_groups("football/nfl", self.tally("football/nfl", *events), {}, odd)], ["NFL"])
+        self.assertEqual((ts.season_before("2026-2027"), ts.season_before("2026")), ("2025-2026", "2025"))
+
+
+    def test_listed_twice(self):
+        games = [ts.result(ended(str(i), 20, 3, at), START + 200 * 86400) for i, at in enumerate(("2026-10-10T20:00:00", "2026-10-11T00:30:00", "2026-11-21T20:00:00"))]
+        self.assertEqual(len(ts.once(ts.COLLEGE, games)), 2)
+        # In baseball the same two play three days in a row.
+        self.assertEqual(len(ts.once("baseball/mlb", games)), 3)
+
+    def test_one_table_for_a_cup(self):
+        cup = "soccer/uefa.champions"
+        games = [ts.result(ended(str(i), 2, 1, at), START + 300 * 86400) for i, at in enumerate(("2026-07-14T18:00:00", "2026-08-26T19:00:00", "2026-09-08T19:00:00", "2027-01-27T20:00:00", "2027-02-17T20:00:00"))]
+        self.assertEqual(ts.record_text(cup, ts.tally(cup, games)["1"]), "2-0-0")
+        # Level on points and on the difference: whoever scored more comes first.
+        level = ts.tally(cup, [[START, "1", "2", 3, 3, False, 1], [START, "3", "4", 1, 1, False, 1]])
+        self.assertEqual([r["team"]["id"] for r in ts.tally_groups(cup, level, {}, {n: n for n in "1234"})[0]["rows"]], ["t1", "t2", "t3", "t4"])
+
+    def test_conferences(self):
+        teams = {ts.COLLEGE: {f"t{n}": {"id": f"t{n}", "name": name, "short": name} for n, name in {"1": "Tennessee", "2": "Texas", "3": "Notre Dame", "4": "Furman", "5": "Texas A&M"}.items()}}
+        season = [ended("1", 20, 3, "2026-10-10T20:00:00"), ended("2", 20, 3, "2026-10-17T20:00:00"), ended("3", 20, 3, "2026-12-05T20:00:00")]
+        for event, (home, away) in zip(season, (("2", "1"), ("1", "4"), ("1", "2"))):
+            event.update(idHomeTeam=home, idAwayTeam=away)
+        season.append({**ended("4", 20, 3, "2026-09-12T20:00:00"), "idHomeTeam": "3", "idAwayTeam": "5"})
+        results = [ts.result(e, START + 200 * 86400) for e in season]
+        with self.assertLogs(ts.log):
+            groups = ts.tally_groups(ts.COLLEGE, ts.tally(ts.COLLEGE, results), teams, {}, results)
+        self.assertEqual([g["name"] for g in groups], ["SEC", "Independents"])
+        sec = [(r["team"]["name"], r["stats"]["conference"], r["stats"]["wins"], r["stats"]["losses"]) for r in groups[0]["rows"]]
+        # The title game counts for the season and not for the conference. Furman plays a level below.
+        self.assertEqual(sec, [("Texas", "1-0", "1", "1"), ("Tennessee", "0-1", "2", "1"), ("Texas A&M", None, "0", "1")])
+        self.assertIsNone(groups[1]["rows"][0]["stats"]["conference"])
+        members = [m.strip() for group in ts.CONFERENCES.values() for m in group.split(",")]
+        self.assertEqual((len(members), len(set(members))), (138, 138))
+
+
 class Fake:
     """TheSportsDB, as far as the store can tell."""
     free, calls, resting = False, [], 0
@@ -107,9 +183,11 @@ class Fake:
     def day(self, day, sport):
         return self.answer([event()] if (day.isoformat(), sport) == ("2026-10-04", "American Football") else [])
 
-    def tv(self, day): return self.answer([{"idEvent": "1", "strCountry": "United States", "strChannel": "CBS"}] if day.isoformat() == "2026-10-04" else [])
+    def tv(self, day, sport): return self.answer([{"idEvent": "1", "strCountry": "United States", "strChannel": "CBS"}] if (day.isoformat(), sport) == ("2026-10-04", "American Football") else [])
     def live(self): return self.answer([{**event(), "strStatus": "Q2", "strProgress": "", "intHomeScore": "7", "intAwayScore": "3"}])
     def teams(self, path): return self.answer([{"idTeam": "134926", "strTeam": "Houston Texans", "strTeamShort": "HOU", "strColour1": "#03202F"}] if path == "football/nfl" else [])
+    def season_name(self, path): return self.answer("2026" if path == "football/nfl" else None)
+    def season(self, path, name): return self.answer([ended("50", 7, 3, "2026-09-10T20:00:00")] if name == "2026" else [])
     def table(self, path): return self.answer([{"idTeam": "9", "strTeam": "Arsenal", "intRank": "1", "intGoalDifference": "4", "intPoints": "12"}] if path == "soccer/eng.1" else [])
 
 
@@ -131,6 +209,7 @@ class Keeping(unittest.TestCase):
         self.assertEqual((day["scores"], one["status"], one["tv"], one["home"]["code"], one["home"]["score"]), ("ok", "Q2", ["CBS"], "HOU", "7"))
         self.assertEqual(self.page("/v1/teams/football/nfl.json")["teams"][0]["name"], "Houston Texans")
         self.assertEqual(self.page("/v1/table/soccer/eng.1.json")["groups"][0]["rows"][0]["stats"]["pointdifferential"], "+4")
+        self.assertIn("soccer/eng.1", self.page("/v1/tables.json")["tables"])
         self.assertEqual(self.page("/v1/day/20261012.json")["leagues"], {})
 
     def test_losing_the_source(self):
@@ -159,6 +238,65 @@ class Keeping(unittest.TestCase):
         self.assertEqual((day["scores"], day["notice"], len(day["leagues"])), ("down", "Back at 5", 1))
         self.assertLess(again.refresh(), 5)
 
+    def test_every_team_of_a_league(self):
+        source = ts.Source("a-paid-key")
+        source.v1 = lambda name, **query: [{"idTeam": "1", "strTeam": "Tuskegee", "idLeague": "4479", "strColour1": "", "strTeamAlternate": "Golden Tigers"}]
+        source.v2 = lambda path: [{"idTeam": "1", "strTeam": "Tuskegee", "strColour1": "#990000"}, {"idTeam": "2", "strTeam": "Texas A and M"}] if path == "list/teams/4479" else []
+        found = {t["idTeam"]: t for t in source.teams("football/college-football")}
+        self.assertEqual((found["1"]["strColour1"], found["1"]["strTeamAlternate"]), ("#990000", "Golden Tigers"))
+        self.assertEqual(ts.team_record("football/college-football", "2", found["2"]["strTeam"])["name"], "Texas A&M")
+
+    def test_colleges(self):
+        made = lambda path, name, more=None: ts.team_record(path, "1", name, more)
+        self.assertEqual(made("football/college-football", "Tennessee")["color"], "ff8200")
+        self.assertEqual(made("football/college-football", "Clemson", {"strColour1": "#F56601"})["color"], "f56601")
+        women = made("basketball/womens-college-basketball", "Texas A and M Women")
+        self.assertEqual((women["name"], women["color"]), ("Texas A&M", "660000"))
+        self.assertEqual(made("basketball/mens-college-basketball", "North Carolina A and T")["name"], "North Carolina A&T")
+        self.assertNotIn("color", made("soccer/usa.1", "Tennessee"))
+        self.assertTrue(all(re.fullmatch("[0-9a-f]{6}", c) for c in ts.SCHOOLS.values()))
+
+    def test_records_on_the_cards(self):
+        self.store.refresh()
+        self.store.write()
+        self.assertEqual(self.store.results["football/nfl"]["50"][3:5], [7, 3])
+        table = self.page("/v1/table/football/nfl.json")["groups"]
+        self.assertEqual([r["team"]["name"] for r in table[0]["rows"]], ["Houston Texans", "Tennessee Titans"])
+        self.assertEqual(self.page("/v1/table/soccer/eng.1.json")["groups"][0]["rows"][0]["team"]["name"], "Arsenal")
+        home = event()["idHomeTeam"]
+        self.store.note("football/nfl", [ended("51", 1, 0, teams=((home, "Houston Texans"), ("2", "Tennessee Titans")))])
+        self.store.write()
+        self.assertEqual(self.page("/v1/day/20261004.json")["leagues"]["football/nfl"][0]["home"]["rec"], "1-0")
+
+    def test_paid_key_asks_again(self):
+        self.store.refresh()
+        self.store.save()
+        kept = Path(self.folder.name) / "kept.json"
+        saved = json.loads(kept.read_text())
+        self.assertFalse(saved["free"])
+        self.assertTrue(ts.Store(self.source, self.folder.name, lambda: self.now).asked)
+        # What was saved with the free key, or by a version that didn't note which, is asked for again. The games stay meanwhile.
+        for before in ({**saved, "free": True}, {k: v for k, v in saved.items() if k != "free"}):
+            kept.write_text(json.dumps(before))
+            again = ts.Store(self.source, self.folder.name, lambda: self.now)
+            self.assertEqual(again.asked, {})
+            self.assertTrue(again.days)
+
+    def test_teams_made_anew(self):
+        self.store.refresh()
+        self.store.save()
+        kept = Path(self.folder.name) / "kept.json"
+        kept.write_text(json.dumps({**json.loads(kept.read_text()), "teams_by": 0}))
+        again = ts.Store(self.source, self.folder.name, lambda: self.now)
+        self.assertFalse([k for k in again.asked if k.startswith("teams ") or k == "live"])
+        self.assertIn("season football/nfl", again.asked)
+
+    def test_one_odd_answer(self):
+        self.source.tv = lambda day, sport: ["not a record"]
+        self.store.refresh()
+        self.assertIn("tv 2026-10-04 Basketball", self.store.failed)
+        self.assertTrue(self.store.teams)
+
     def test_answers(self):
         self.store.refresh()
         self.store.write()
@@ -185,11 +323,9 @@ class Asking(unittest.TestCase):
         self.assertEqual(len(ts.PATHS), len(ts.LEAGUES))
 
     def test_the_same_leagues_as_the_app(self):
-        core = Path(__file__).parent.parent / "Core"
-        sports, feed = (core / "Sports.swift").read_text(), (core / "ScoresFeed.swift").read_text()
+        sports = (Path(__file__).parent.parent / "Core" / "Sports.swift").read_text()
         known = set(re.findall(r'League\(path: "([^"\\]+)"', sports)) | {"soccer/" + c for c in re.findall(r'club\("([^"]+)"', sports)}
-        missing = set(re.findall(r'"([a-z-]+/[^"]+)"', feed.split("static let missing")[1].split("]")[0]))
-        self.assertEqual(known - missing, set(ts.LEAGUES))
+        self.assertEqual(known, set(ts.LEAGUES))
 
     def test_the_key_stays_out_of_messages(self):
         source = ts.Source("secret99", base="http://127.0.0.1:9")

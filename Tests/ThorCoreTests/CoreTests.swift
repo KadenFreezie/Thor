@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import ThorCore
 
 final class CoreTests: XCTestCase {
@@ -125,73 +128,23 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(p.autoplayNext)
     }
 
-    private static let nfl = """
-    {"leagues":[{"id":"28","name":"National Football League"}],"events":[{"id":"401","uid":"s:20","date":"2026-12-26T21:30Z","name":"Cincinnati Bengals at Indianapolis Colts","shortName":"CIN @ IND",
-    "competitions":[{"id":"401","date":"2026-12-26T21:30Z","venue":{"id":"1","fullName":"Lucas Oil Stadium","address":{"city":"Indianapolis","state":"IN"}},
-    "competitors":[{"id":"11","homeAway":"home","winner":false,"score":"17","curatedRank":{"current":99},"records":[{"name":"overall","summary":"4-10"}],"linescores":[{"value":7.0,"displayValue":"7","period":1},{"value":10.0}],
-      "team":{"id":"11","location":"Indianapolis","name":"Colts","abbreviation":"IND","displayName":"Indianapolis Colts","shortDisplayName":"Colts","color":"003b75"}},
-     {"id":"4","homeAway":"away","score":"21","records":[{"summary":"9-5"}],"linescores":[{"displayValue":"14"},{"displayValue":"7"}],
-      "team":{"id":"4","location":"Cincinnati","name":"Bengals","displayName":"Cincinnati Bengals","shortDisplayName":"Bengals","color":"fb4f14"}}],
-    "broadcasts":[{"market":"national","names":["NFL Net"]}],"geoBroadcasts":[{"type":{"shortName":"TV"},"media":{"shortName":"NFL Net"}}],"notes":[],
-    "status":{"clock":252.0,"displayClock":"4:12","period":3,"type":{"id":"2","state":"in","completed":false,"detail":"4:12 - 3rd Quarter","shortDetail":"4:12 - 3rd"}}}]},
-    {"id":"bad"}]}
-    """
-
     private func game() throws -> Game {
-        try Scoreboard.parse(Data(Self.nfl.utf8), league: League.at("football/nfl")!).games[0]
+        func side(_ city: String, _ nick: String) -> Side {
+            Side(team: Team(league: "football/nfl", teamID: nick, name: "\(city) \(nick)", short: nick, others: [city, nick]), score: nil, record: nil, winner: false, periods: [])
+        }
+        return Game(league: try XCTUnwrap(League.at("football/nfl")), eventID: "401", title: "Cincinnati Bengals at Indianapolis Colts", start: day("2026-12-26T21:30:00Z"),
+                    state: .live, status: "4:12 - 3rd", away: side("Cincinnati", "Bengals"), home: side("Indianapolis", "Colts"), networks: ["NFL Net"], venue: nil, note: nil)
     }
 
-    func testScoreboard() throws {
-        let all = try Scoreboard.parse(Data(Self.nfl.utf8), league: League.at("football/nfl")!).games
-        XCTAssertEqual(all.count, 1)
-        let g = all[0]
-        XCTAssertEqual(g.away?.team.name, "Cincinnati Bengals")
-        XCTAssertEqual(g.home?.score, "17")
-        XCTAssertEqual(g.home?.periods, ["7", "10"])
-        XCTAssertNil(g.home?.rank)
-        XCTAssertEqual(g.state, .live)
-        XCTAssertEqual(g.status, "4:12 - 3rd")
-        XCTAssertEqual(g.networks, ["NFL Net"])
-        XCTAssertEqual(g.venue, "Lucas Oil Stadium, Indianapolis")
-        XCTAssertEqual(g.start, day("2026-12-26T21:30:00Z"))
-        XCTAssertThrowsError(try Scoreboard.parse(Data("{}".utf8), league: League.all[0]))
-        XCTAssertTrue(try Scoreboard.parse(Data(#"{"events":[]}"#.utf8), league: League.all[0]).games.isEmpty)
-    }
-
-    func testRaceWeekendAndFightCard() throws {
-        let f1 = """
-        {"events":[{"id":"9","date":"2026-12-04T09:30Z","name":"Abu Dhabi Grand Prix","competitions":[
-        {"type":{"abbreviation":"FP1"},"date":"2026-12-04T09:30Z","status":{"type":{"state":"post","shortDetail":"Final"}},"broadcasts":[{"names":["Apple TV"]}],"competitors":[{"id":"1","athlete":{"fullName":"A"}}]},
-        {"type":{"abbreviation":"Race"},"date":"2026-12-06T13:00Z","status":{"type":{"state":"pre","shortDetail":"12/6"}},"competitors":[]}]}]}
-        """
-        let race = try Scoreboard.parse(Data(f1.utf8), league: League.at("racing/f1")!).games
-        XCTAssertEqual(race.map(\.note), ["Practice 1", "Race"])
-        XCTAssertEqual(race.map(\.state), [.final, .upcoming])
-        let ufc = """
-        {"events":[{"id":"7","date":"2026-12-27T01:00Z","name":"UFC 323: One vs. Two","competitions":[
-        {"type":{"abbreviation":"LW"},"date":"2026-12-27T01:00Z","status":{"type":{"state":"post"}},"competitors":[]},
-        {"type":{"abbreviation":"HW"},"date":"2026-12-27T01:00Z","status":{"type":{"state":"pre"}},"competitors":[]}]}]}
-        """
-        let card = try Scoreboard.parse(Data(ufc.utf8), league: League.at("mma/ufc")!).games
-        XCTAssertEqual(card.count, 1)
-        XCTAssertEqual(card[0].state, .live)
-    }
-
-    func testStandingsAndTeams() throws {
-        let table = """
-        {"name":"NFL","children":[{"name":"AFC","standings":{"entries":[
-        {"team":{"id":"4","displayName":"Cincinnati Bengals"},"stats":[{"name":"playoffSeed","displayValue":"2"},{"name":"wins","displayValue":"9"}]},
-        {"team":{"id":"2","displayName":"Buffalo Bills","abbreviation":"BUF"},"stats":[{"name":"playoffSeed","displayValue":"1"},{"name":"wins","displayValue":"12"},{"name":"winPercent","displayValue":".857"}]}]}}]}
-        """
-        let s = try Standings.parse(Data(table.utf8), league: League.at("football/nfl")!)
-        XCTAssertEqual(s.groups.map(\.name), ["AFC"])
-        XCTAssertEqual(s.groups[0].rows.map(\.team.name), ["Buffalo Bills", "Cincinnati Bengals"])
-        XCTAssertEqual(s.groups[0].rows[0].values, ["12", "-", "-", ".857", "-", "-", "-"])
-        XCTAssertEqual(s.groups[0].rows[0].team.letters, "BUF")
-        let list = #"{"sports":[{"leagues":[{"teams":[{"team":{"id":"22","displayName":"Arizona Cardinals","location":"Arizona","name":"Cardinals","color":"a40227"}}]}]}]}"#
-        let teams = try TeamList.parse(Data(list.utf8), league: "football/nfl")
-        XCTAssertEqual(teams.map(\.id), ["football/nfl|22"])
-        XCTAssertEqual(teams[0].others, ["Arizona", "Cardinals"])
+    func testBriefRecords() throws {
+        func brief(_ path: String, _ values: [String]) throws -> String { try XCTUnwrap(League.at(path)).brief(values) }
+        XCTAssertEqual(try brief("football/nfl", ["10", "5", "0", ".667", "1", "2", "W1"]), "10-5")
+        XCTAssertEqual(try brief("football/nfl", ["5", "9", "1", ".367", "1", "2", "L1"]), "5-9-1")
+        XCTAssertEqual(try brief("football/college-football", ["7-1", "11", "3", ".786", "1", "2", "W1"]), "7-1 · 11-3")
+        XCTAssertEqual(try brief("football/college-football", ["-", "10", "2", ".833", "1", "2", "W1"]), "10-2")
+        XCTAssertEqual(try brief("hockey/nhl", ["37", "24", "9", "4", "52", "W2"]), "24-9-4")
+        XCTAssertEqual(try brief("soccer/eng.1", ["18", "12", "3", "3", "+20", "39"]), "39")
+        XCTAssertEqual(try brief("basketball/nba", ["-", "-", "-", "-", "-"]), "-")
     }
 
     func testFindsChannels() throws {
@@ -239,16 +192,66 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(found), ["US: FOX 5 New York", "ESPN FHD"])
     }
 
-    func testNetworksInTheOrderOfATV() throws {
-        func networks(_ parts: String) throws -> [String] {
-            let event = #"{"events":[{"id":"1","date":"2026-12-27T20:30Z","competitions":[{"competitors":[{"homeAway":"home","team":{"id":"1","displayName":"A"}},{"homeAway":"away","team":{"id":"2","displayName":"B"}}],"# + parts + "}]}]}"
-            return try XCTUnwrap(Scoreboard.parse(Data(event.utf8), league: XCTUnwrap(League.at("basketball/nba"))).games.first).networks
+    func testTheRestOfAName() {
+        func rest(_ name: String, _ short: String) -> String? { Team(league: "x", teamID: "1", name: name, short: short).rest }
+        let norfolk = Team(league: "x", teamID: "1", name: "Norfolk State Spartans", short: "Norfolk St", others: ["Norfolk State", "Spartans", "Norfolk St"])
+        XCTAssertEqual([norfolk.headline, norfolk.rest], ["Norfolk State", "Spartans"])
+        XCTAssertEqual(rest("Tennessee Volunteers", "Tennessee"), "Volunteers")
+        XCTAssertEqual(rest("Cincinnati Bengals", "Bengals"), "Cincinnati")
+        XCTAssertEqual(rest("Norfolk State Spartans", "Norfolk St"), "Norfolk State Spartans")
+        XCTAssertNil(rest("Arsenal", "Arsenal"))
+    }
+
+    func testNetworkInTheList() {
+        let now = Date(timeIntervalSince1970: 1_798_400_000)
+        func game(_ networks: [String], days: Double = 4, _ state: Game.State = .upcoming) -> Game {
+            func side(_ name: String) -> Side { Side(team: Team(league: "football/nfl", teamID: name, name: name, short: name), score: nil, record: nil, winner: false, periods: []) }
+            return Game(league: League.all[0], eventID: "1", title: "", start: now.addingTimeInterval(days * 86400), state: state, status: "", away: side("Ravens"), home: side("Bengals"),
+                        networks: networks, venue: nil, note: nil)
         }
-        func wide(_ name: String, _ type: String, _ market: String) -> String { #"{"type":{"shortName":"\#(type)"},"market":{"type":"\#(market)"},"media":{"shortName":"\#(name)"}}"# }
-        XCTAssertEqual(try networks(#""broadcasts":[{"names":["NBA League Pass","DAZN MEM"]},{"names":["Spectrum Sports Net"]},{"names":["NBA TV"]}],"geoBroadcasts":["#
-            + [wide("DAZN MEM", "Streaming", "Away"), wide("Spectrum Sports Net", "TV", "Home"), wide("NBA TV", "TV", "National"), wide("ERADM", "Radio", "National")].joined(separator: ",") + "]"),
-            ["NBA TV", "Spectrum Sports Net", "NBA League Pass", "DAZN MEM"])
-        XCTAssertEqual(try networks(#""broadcasts":[{"names":["ESPN","ABC"]}]"#), ["ESPN", "ABC"])
+        func look(_ game: Game, _ names: String...) -> (first: String?, place: WhereToWatch?) {
+            let list = names.enumerated().map { Playable(kind: .live, streamID: $0.offset, title: $0.element, fileExtension: "ts") }
+            let found = GameFinder(channels: list, guide: nil).channels(for: game)
+            return (found.first?.channel.title, WhereToWatch.of(game, matches: found, searched: true, now: now))
+        }
+        // The guide doesn't reach that far yet, but the network is in the list, whatever it is called there.
+        for name in ["US: ESPN HD", "USA ESPN FHD", "ESPN (US)", "US | ESPN ᴴᴰ"] {
+            XCTAssertEqual(look(game(["ESPN"]), "ESPN2", "US: ESPN News", name).first, name)
+            XCTAssertEqual(look(game(["ESPN"]), name).place, WhereToWatch(text: "ESPN", have: true))
+        }
+        XCTAssertEqual(look(game(["ESPN"]), "AU: ESPN 4K", "US: ESPN HD").first, "US: ESPN HD")
+        XCTAssertEqual(look(game(["Prime Video"]), "US: Amazon Prime Video 02").place, WhereToWatch(text: "Prime Video", have: true))
+        XCTAssertEqual(look(game(["Prime Video"]), "US: ESPN", "Prime Video Movies").place, WhereToWatch(text: "Prime Video · not in your playlist", have: false))
+        // ESPN+ is not ESPN.
+        XCTAssertNil(look(game(["ESPN+"]), "US: ESPN HD").first)
+        XCTAssertEqual(look(game([]), "US: ESPN HD").place, WhereToWatch(text: "No channel announced yet", have: false))
+        // One that names the game: behind the network days ahead, before it on the day.
+        let abroad = "CA (TSN+ 045) | NFL: Ravens vs Bengals"
+        XCTAssertEqual(look(game(["ESPN"]), abroad, "US: ESPN").place, WhereToWatch(text: "ESPN", have: true))
+        XCTAssertEqual(look(game(["ESPN"], days: 0.1), abroad, "US: ESPN").place, WhereToWatch(text: "TSN+ 045", have: true))
+        XCTAssertEqual(look(game([]), abroad).place, WhereToWatch(text: "TSN+ 045", have: true))
+        XCTAssertEqual(WhereToWatch.of(game(["ESPN"], days: -1, .final), matches: [], searched: true, now: now), WhereToWatch(text: "ESPN", have: false))
+        XCTAssertEqual(["US: ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"].map(GameFinder.short), ["ESPN FHD", "NFL 05 | Ravens @ Bengals", "WCPO 9", "NBA 4: Boston"])
+    }
+
+    func testServicesByAnyName() {
+        func game(_ network: String) -> Game {
+            Game(league: League.all[0], eventID: "1", title: "", start: Date().addingTimeInterval(4 * 86400), state: .upcoming, status: "", away: nil, home: nil, networks: [network], venue: nil, note: nil)
+        }
+        func feed(_ network: String, _ title: String) -> String? {
+            GameFinder(channels: [Playable(kind: .live, streamID: 1, title: title, fileExtension: "ts")], guide: nil).feed(for: game(network))
+        }
+        for title in ["US (SEC+ 012) | No event", "SECN+ 04", "US: SEC Network Plus 3 HD", "SEC NETWORK+ 01: Kentucky at Florida", "USA | SEC PLUS 12", "US (ESPN+ 045) | Hockey", "ESPN Plus 7", "SEC Network Extra"] {
+            XCTAssertEqual(feed("SECN+", title), "SEC Network+", title)
+        }
+        for title in ["US: SEC Network HD", "US: ESPN 2", "CA (TSN+ 045) | Hockey", "ESPN"] { XCTAssertNil(feed("SEC Network+", title), title) }
+        XCTAssertEqual(feed("Prime Video", "US (Prime 03) | NFL"), "Prime Video")
+        XCTAssertEqual(feed("ACCNX", "ACC Extra 2"), "ACC Network Extra")
+        XCTAssertNil(feed("ESPN", "ESPN+ 02"))
+        XCTAssertEqual(WhereToWatch.of(game("SECN+"), matches: [], searched: true, feed: "SEC Network+"), WhereToWatch(text: "SEC Network+", have: true))
+    }
+
+    func testNamesOfNetworks() {
         XCTAssertEqual(GameFinder.fullName("USA Net"), "USA Network")
         XCTAssertEqual(GameFinder.fullName("Tele"), "Telemundo")
         XCTAssertEqual(GameFinder.fullName("ESPN"), "ESPN")
@@ -256,7 +259,7 @@ final class CoreTests: XCTestCase {
 
     func testSameCitiesInTwoSports() throws {
         func side(_ league: League, _ city: String, _ nick: String) -> Side {
-            Side(team: Team(league: league.path, teamID: nick, name: "\(city) \(nick)", short: nick, others: [city, nick]), score: nil, record: nil, rank: nil, winner: false, periods: [])
+            Side(team: Team(league: league.path, teamID: nick, name: "\(city) \(nick)", short: nick, others: [city, nick]), score: nil, record: nil, winner: false, periods: [])
         }
         func match(_ path: String, _ away: (String, String), _ home: (String, String)) throws -> Game {
             let league = try XCTUnwrap(League.at(path))
@@ -304,21 +307,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(old.shown, League.usual)
     }
 
-    func testOtherSports() throws {
-        // A tournament without a list of matches where the others have one.
-        let tennis = Data(#"{"events":[{"id":"1","name":"US Open","date":"2026-08-24T04:00Z","endDate":"2026-09-14T03:59Z","groupings":[{"competitions":[]}],"status":{"period":1,"type":{"state":"in","shortDetail":"In Progress"}}}]}"#.utf8)
-        let open = try XCTUnwrap(Scoreboard.parse(tennis, league: XCTUnwrap(League.at("tennis/atp"))).games.first)
-        XCTAssertEqual(open.title, "US Open")
-        XCTAssertEqual(open.state, .live)
-        XCTAssertTrue(open.sides.isEmpty)
-
-        let cricket = Data(##"{"events":[{"id":"9","name":"Bengaluru v Gujarat","date":"2026-05-31T14:00Z","competitions":[{"date":"2026-05-31T14:00Z","status":{"type":{"state":"post","detail":"Final"}},"competitors":[{"homeAway":"home","score":"161/5 (18/20 ov, target 156)","winner":"true","team":{"id":"335970","displayName":"Royal Challengers Bengaluru","shortDisplayName":"RCB","color":"#f10920"}},{"homeAway":"away","score":"155/8","winner":"false","team":{"id":"1298769","displayName":"Gujarat Titans","shortDisplayName":"GT"}}]}]}]}"##.utf8)
-        let final = try XCTUnwrap(Scoreboard.parse(cricket, league: XCTUnwrap(League.at("cricket/8048"))).games.first)
-        XCTAssertEqual(final.sides.map(\.score), ["155/8", "161/5"])
-        XCTAssertEqual(final.sides.map(\.winner), [false, true])
-        XCTAssertEqual(final.home?.team.color, "f10920")
-    }
-
     func testLibrary() {
         var lib = Library()
         let film = Playable(kind: .movie, streamID: 1, title: "F", fileExtension: "mkv")
@@ -335,6 +323,12 @@ final class CoreTests: XCTestCase {
         lib.setHidden(false, channel: film); XCTAssertFalse(lib.isHidden(channel: film))
         XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: JSONEncoder().encode(lib)), lib)
         XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: Data("{}".utf8)), Library())
+        // One entry that can't be read doesn't cost the others.
+        lib.toggleFavourite(film)
+        if let whole = try? JSONEncoder().encode(lib), var parts = (try? JSONSerialization.jsonObject(with: whole)) as? [String: Any], let list = parts["favourites"] as? [Any] {
+            parts["favourites"] = [["kind": "hologram"]] + list
+            XCTAssertEqual((try? JSONSerialization.data(withJSONObject: parts)).flatMap { try? JSONDecoder().decode(Library.self, from: $0) }?.favourites, [film])
+        } else { XCTFail("No library to read") }
         XCTAssertEqual(Clock.text(3725), "1:02:05")
         XCTAssertEqual((1...6).map(Reconnect.delay), [1, 2, 4, 8, 8, 8])
     }
@@ -616,36 +610,34 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(League.all.count, 90)
         XCTAssertEqual(League.bySport.map(\.leagues.count).reduce(0, +), League.all.count)
         XCTAssertEqual(League.bySport.first?.sport, "Football")
-        // Above 500 the feed quietly hands out 25.
-        XCTAssertTrue(League.all.allSatisfy { $0.query.components(separatedBy: "limit=").last.flatMap { Int($0) }.map { $0 <= 500 } ?? $0.query.isEmpty })
         XCTAssertEqual(Set(League.all.map(\.path)).count, League.all.count)
         XCTAssertEqual(Set(League.all.map(\.name)).count, League.all.count)
-        let court = try XCTUnwrap(League.at("basketball/womens-college-basketball")), field = try XCTUnwrap(League.at("baseball/college-softball"))
+        let court = try XCTUnwrap(League.at("basketball/womens-college-basketball")), ice = try XCTUnwrap(League.at("hockey/mens-college-hockey"))
         func live(_ league: League, _ id: String, _ away: String, _ home: String, _ score: (Int, Int)) -> Game {
             func side(_ name: String, _ points: Int) -> Side {
-                Side(team: Team(league: league.path, teamID: name, name: name, short: name), score: "\(points)", record: nil, rank: nil, winner: false, periods: [])
+                Side(team: Team(league: league.path, teamID: name, name: name, short: name), score: "\(points)", record: nil, winner: false, periods: [])
             }
             return Game(league: league, eventID: id, title: "", start: Date(), state: .live, status: "", away: side(away, score.0), home: side(home, score.1), networks: ["ESPN"], venue: nil, note: nil)
         }
         // Both are on ESPN's own list. The guide says which of them this channel has.
-        let games = [live(court, "1", "LSU", "Texas", (40, 41)), live(field, "2", "Oklahoma", "Alabama", (2, 3))]
+        let games = [live(court, "1", "LSU", "Texas", (40, 41)), live(ice, "2", "Oklahoma", "Alabama", (2, 3))]
         let espn = Playable(kind: .live, streamID: 1, title: "US: ESPN HD", fileExtension: "ts")
         func on(_ title: String) -> String? { GameFinder.game(on: espn, showing: Programme(title: title, summary: nil, start: Date(), end: Date().addingTimeInterval(7200)), of: games)?.eventID }
         XCTAssertEqual(on("Women\u{2019}s College Basketball"), "1")
-        XCTAssertEqual(on("College Softball"), "2")
+        XCTAssertEqual(on("College Hockey"), "2")
         XCTAssertEqual(on("Oklahoma at Alabama"), "2")
 
         var log = BigPlays()
-        log.take(live(field, "2", "Oklahoma", "Alabama", (2, 3)), now: 100)
-        log.take(live(field, "2", "Oklahoma", "Alabama", (4, 3)), now: 200)
-        XCTAssertEqual(log.all.map(\.title), ["Oklahoma 2 runs"])
+        log.take(live(ice, "2", "Oklahoma", "Alabama", (2, 3)), now: 100)
+        log.take(live(ice, "2", "Oklahoma", "Alabama", (3, 3)), now: 200)
+        XCTAssertEqual(log.all.map(\.title), ["Oklahoma goal"])
     }
 
     func testScoresFeed() throws {
         let data = Data("""
         {"v":1,"scores":"ok","leagues":{"football/nfl":[
           {"id":"t1","name":"Houston Texans vs Dallas Cowboys","start":1791133200,"state":"in","status":"Q3 4:12","tv":["CBS"],"venue":"NRG Stadium, Houston, TX",
-           "home":{"id":"t26","name":"Houston Texans","short":"Texans","code":"HOU","color":"03202f","others":["Houston","Texans"],"score":"17","line":["10","7"]},
+           "home":{"id":"t26","name":"Houston Texans","short":"Texans","code":"HOU","color":"03202f","others":["Houston","Texans"],"score":"17","line":["10","7"],"rec":"10-5"},
            "away":{"id":"t34","name":"Dallas Cowboys","short":"Cowboys","code":"DAL","score":"10"}},
           {"id":"t2","name":"A vs B","start":1791147600,"state":"pre","home":{"id":"t3","name":"Buffalo Bills","short":"Bills"},"away":{"id":"t4","name":"New York Jets","short":"Jets"}},
           {"name":"broken"}],
@@ -663,8 +655,15 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(one.sides.map(\.score), ["10", "17"])
         XCTAssertEqual(one.home?.team.letters, "HOU")
         XCTAssertEqual(one.home?.periods, ["10", "7"])
+        XCTAssertEqual(one.sides.map(\.record), [nil, "10-5"])
         XCTAssertEqual(one.networks, ["CBS"])
         XCTAssertEqual(one.state, .live)
+        let nfl = try XCTUnwrap(League.at("football/nfl"))
+        let table = try ScoresFeed.table(Data(#"{"v":1,"groups":[{"name":"AFC North","rows":[{"team":{"id":"t23","name":"Cincinnati Bengals","short":"Bengals"},"stats":{"wins":"10","losses":"5","ties":"0","winpercent":".667","streak":"W2"}}]}]}"#.utf8), league: nfl)
+        XCTAssertEqual(table.groups.map(\.name), ["AFC North"])
+        XCTAssertEqual(nfl.brief(table.groups[0].rows[0].values), "10-5")
+        XCTAssertEqual(try ScoresFeed.tables(Data(#"{"v":1,"tables":["football/nfl","soccer/eng.1"]}"#.utf8)), ["football/nfl", "soccer/eng.1"])
+        XCTAssertFalse(League.bySport.map(\.sport).contains("More Sports"))
         // A tournament's day is a day wherever the viewer lives.
         let open = try XCTUnwrap(day.games["golf/pga"]?.first)
         XCTAssertEqual(open.start, Calendar.current.startOfDay(for: open.start))
@@ -680,13 +679,12 @@ final class CoreTests: XCTestCase {
             XCTAssertNil(ScoresFeed.parse(home), home)
         }
         XCTAssertEqual(ScoresFeed.parse(" https://scores.example.com ")?.host, "scores.example.com")
-        XCTAssertTrue(ScoresFeed.missing.isSubset(of: League.all.map(\.path)))
     }
 
     func testWithoutScores() throws {
         let nfl = try XCTUnwrap(League.at("football/nfl")), now = Date()
         func game(_ state: Game.State, _ hours: Double) -> Game {
-            let side = Side(team: Team(league: nfl.path, teamID: "t1", name: "Buffalo Bills", short: "Bills"), score: "7", record: "3-1", rank: nil, winner: false, periods: ["7"])
+            let side = Side(team: Team(league: nfl.path, teamID: "t1", name: "Buffalo Bills", short: "Bills"), score: "7", record: "3-1", winner: false, periods: ["7"])
             return Game(league: nfl, eventID: "1", title: "", start: now.addingTimeInterval(hours * 3600), state: state, status: "Q1", away: side, home: side, networks: ["CBS"], venue: nil, note: nil)
         }
         let live = game(.live, -1).withoutScore(at: now)
@@ -699,13 +697,16 @@ final class CoreTests: XCTestCase {
         // It began while nobody could say so, and by the time it must be over it no longer counts as on.
         XCTAssertEqual(game(.upcoming, -0.5).withoutScore(at: now).state, .live)
         XCTAssertEqual(game(.live, -9).withoutScore(at: now).state, .final)
+        // While scores are only hidden, the server still says when it is over.
+        XCTAssertEqual(game(.live, -4).withoutScore(at: now, patient: true).state, .live)
+        XCTAssertEqual(game(.live, -9).withoutScore(at: now, patient: true).state, .final)
         // What was over and what is still to come stay as they are.
         XCTAssertEqual(game(.final, -5).withoutScore(at: now), game(.final, -5))
         XCTAssertEqual(game(.upcoming, 2).withoutScore(at: now), game(.upcoming, 2))
 
         // When they are back, what happened in between isn't a big play.
         func at(_ home: String?) -> Game {
-            func side(_ id: String, _ score: String?) -> Side { Side(team: Team(league: nfl.path, teamID: id, name: id, short: id), score: score, record: nil, rank: nil, winner: false, periods: []) }
+            func side(_ id: String, _ score: String?) -> Side { Side(team: Team(league: nfl.path, teamID: id, name: id, short: id), score: score, record: nil, winner: false, periods: []) }
             return Game(league: nfl, eventID: "9", title: "", start: now, state: .live, status: "", away: side("t1", home == nil ? nil : "0"), home: side("t2", home), networks: [], venue: nil, note: nil)
         }
         var plays = BigPlays()
@@ -732,63 +733,6 @@ final class CoreTests: XCTestCase {
         let table = try ScoresFeed.table(Data(#"{"v":1,"groups":[{"name":"Premier League","rows":[{"team":{"id":"t1","name":"Arsenal"},"stats":{"gamesplayed":"5","wins":"4","ties":null,"points":"12"}}]}]}"#.utf8), league: epl)
         XCTAssertEqual(table.groups[0].rows[0].values, ["5", "4", "-", "-", "-", "12"])
         XCTAssertEqual(table.groups[0].rows[0].team.letters, "ARS")
-    }
-
-    func testBackupScores() throws {
-        let nfl = try XCTUnwrap(League.at("football/nfl")), college = try XCTUnwrap(League.at("football/college-football"))
-        XCTAssertEqual(BackupScores.address(nfl, day: "20261227")?.absoluteString,
-                       "https://api.thescore.com/nfl/events?game_date.in=2026-12-27T05:00:00Z,2026-12-28T04:59:59Z&rpp=-1")
-        XCTAssertNil(BackupScores.address(try XCTUnwrap(League.at("racing/f1")), day: "20261227"))
-        XCTAssertNil(BackupScores.address(nfl, day: "now"))
-
-        let data = Data("""
-        [{"id":2462797,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"in_progress","stadium":"Paycor Stadium",
-          "away_team":{"id":12,"full_name":"Indianapolis Colts","abbreviation":"IND","medium_name":"Colts"},
-          "home_team":{"id":7,"full_name":"Cincinnati Bengals","abbreviation":"CIN","medium_name":"Bengals"},
-          "box_score":{"score":{"away":{"score":10},"home":{"score":17}},"progress":{"clock_label":"4:12 3rd"}}},
-         {"id":5,"game_date":"Sun, 27 Dec 2026 21:25:00 -0000","status":"pre_game","box_score":null,
-          "away_team":{"id":1,"full_name":"New York Jets"},"home_team":{"id":2,"full_name":"Miami Dolphins"}},
-         {"id":6,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"final",
-          "away_team":{"id":3,"full_name":"Buffalo Bills"},"home_team":{"id":4,"full_name":"Boston Patriots"},
-          "box_score":{"score":{"away":{"score":"20"},"home":{"score":"3"}},"progress":{"clock_label":"Final"}}},
-         {"id":7,"status":"pre_game"}]
-        """.utf8)
-        let bengals = Team(league: nfl.path, teamID: "4", name: "Cincinnati Bengals", short: "Bengals"), colts = Team(league: nfl.path, teamID: "11", name: "Indianapolis Colts", short: "Colts")
-        // Moved to another city, but a nickname is still a nickname.
-        let patriots = Team(league: nfl.path, teamID: "17", name: "New England Patriots", short: "Patriots")
-        let start = try XCTUnwrap(BackupScores.date("Sun, 27 Dec 2026 18:00:00 -0000"))
-        XCTAssertEqual(start, Scoreboard.date("2026-12-27T18:00Z"))
-        let old = Game(league: nfl, eventID: "401", title: "Indianapolis Colts at Cincinnati Bengals", start: start, state: .upcoming, status: "1:00 PM",
-                       away: Side(team: colts, score: "0", record: "8-7", rank: nil, winner: false, periods: []),
-                       home: Side(team: bengals, score: "0", record: "9-6", rank: nil, winner: false, periods: []),
-                       networks: ["CBS"], venue: "Paycor Stadium, Cincinnati", note: nil)
-        let games = try BackupScores.parse(data, league: nfl, teams: [bengals, colts, patriots], games: [old])
-        XCTAssertEqual(games.count, 3)
-        // The same game as before, only further on.
-        XCTAssertEqual(games[0].id, old.id)
-        XCTAssertEqual(games[0].state, .live)
-        XCTAssertEqual(games[0].status, "4:12 3rd")
-        XCTAssertEqual(games[0].sides.map(\.score), ["10", "17"])
-        XCTAssertEqual(games[0].home?.record, "9-6")
-        XCTAssertEqual(games[0].networks, ["CBS"])
-        XCTAssertTrue(games[0].involves([bengals.id]))
-        // A game and teams nobody has heard of yet.
-        XCTAssertEqual(games[1].eventID, "s5")
-        XCTAssertEqual(games[1].state, .upcoming)
-        XCTAssertNil(games[1].home?.score)
-        XCTAssertEqual(games[1].title, "New York Jets at Miami Dolphins")
-        XCTAssertEqual(games[2].home?.team.id, patriots.id)
-        XCTAssertEqual(games[2].away?.winner, true)
-        XCTAssertEqual(games[2].home?.winner, false)
-        // Colleges share nicknames, so there only the whole name counts.
-        let tigers = Team(league: college.path, teamID: "99", name: "LSU Tigers", short: "Tigers")
-        let auburn = Data(#"{"events":[{"id":1,"game_date":"Sun, 27 Dec 2026 18:00:00 -0000","status":"half_over","away_team":{"id":1,"full_name":"Auburn Tigers"},"home_team":{"id":2,"full_name":"LSU Tigers"}}]}"#.utf8)
-        let one = try XCTUnwrap(BackupScores.parse(auburn, league: college, teams: [tigers], games: []).first)
-        XCTAssertEqual(one.away?.team.teamID, "s1")
-        XCTAssertEqual(one.home?.team.teamID, "99")
-        XCTAssertEqual(one.status, "Halftime")
-        XCTAssertThrowsError(try BackupScores.parse(Data(#"{"error":{"code":404}}"#.utf8), league: nfl, teams: [], games: []))
-        XCTAssertEqual(try BackupScores.parse(Data("[]".utf8), league: nfl, teams: [], games: []), [])
     }
 
     func testScreenRate() {
@@ -1133,13 +1077,13 @@ final class CoreTests: XCTestCase {
     }
 
     /// A broadcast of packets that hold only a clock, one every tenth of a second, with a picture to start from every second.
-    private func broadcast(seconds: ClosedRange<Double>, from clock: Double = 0) -> Data {
+    private func broadcast(seconds: ClosedRange<Double>, from clock: Double = 0, pid: UInt8 = 0) -> Data {
         var all = Data()
         for step in Int((seconds.lowerBound * 10).rounded())..<Int((seconds.upperBound * 10).rounded()) {
             var ticks = Int64((clock + Double(step) / 10) * 90_000)
             ticks &= (1 << 33) - 1
             let key = step % 10 == 0
-            var p: [UInt8] = [0x47, key ? 0x41 : 0x01, 0x00, 0x30, 7, key ? 0x50 : 0x10]
+            var p: [UInt8] = [0x47, key ? 0x41 : 0x01, pid, 0x30, 7, key ? 0x50 : 0x10]
             p += [UInt8(ticks >> 25 & 255), UInt8(ticks >> 17 & 255), UInt8(ticks >> 9 & 255), UInt8(ticks >> 1 & 255), UInt8(ticks & 1) << 7, 0]
             if key { p += [0, 0, 1, 0xE0] }
             p += [UInt8](repeating: UInt8(step & 0x3F), count: 188 - p.count)
@@ -1147,6 +1091,63 @@ final class CoreTests: XCTestCase {
         }
         return all
     }
+
+    func testClockMovesToAnotherPart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let buffer = try LiveBuffer(folder: folder, limit: 1 << 20)
+        defer { buffer.close() }
+        // Two programmes in one stream: the first one's clock counts, whatever the other says.
+        let one = broadcast(seconds: 0...20), two = broadcast(seconds: 0...20, from: 7000, pid: 9)
+        for at in stride(from: 0, to: one.count, by: 188) { buffer.append(one.subdata(in: at..<at + 188) + two.subdata(in: at..<at + 188)) }
+        XCTAssertEqual(buffer.status.end, 19.9, accuracy: 0.01)
+        // The provider numbers everything anew. Time goes on, less the moment it takes to be sure.
+        buffer.append(broadcast(seconds: 0...60, from: 300, pid: 5))
+        XCTAssertGreaterThan(buffer.status.end, 65)
+        XCTAssertLessThan(buffer.status.end, 80)
+    }
+
+    func testLongRecordingKeepsFewFilesOpen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let buffer = try LiveBuffer(folder: folder, limit: 1 << 22, piece: 188 * 10 + 3)
+        let all = broadcast(seconds: 0...100)
+        for at in stride(from: 0, to: all.count, by: 700) { buffer.append(all.subdata(in: at..<min(all.count, at + 700))) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 100)
+        XCTAssertLessThanOrEqual(buffer.openFiles, 6)
+        // Someone far back and someone at the front, in turn.
+        var back: Int64 = 0, whole = Data()
+        while whole.count < all.count {
+            var front = Int64(all.count - 188)
+            XCTAssertEqual(buffer.read(from: &front, most: 60).map { all.suffix(188).starts(with: $0) }, true)
+            whole += try XCTUnwrap(buffer.read(from: &back, most: 1500))
+        }
+        XCTAssertEqual(whole, all)
+        XCTAssertLessThanOrEqual(buffer.openFiles, 6)
+        buffer.append(broadcast(seconds: 0...10))
+        XCTAssertEqual(buffer.status.bytes, Int64(all.count + 188 * 100))
+        buffer.close()
+    }
+
+#if canImport(Glibc)
+    /// A row that scrolled by doesn't keep the provider busy.
+    func testRequestEndsWithItsTask() async throws {
+        // Takes the call and never says anything.
+        let door = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        defer { _ = Glibc.close(door) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(door, $0, size) + listen(door, 5) + getsockname(door, $0, &size) } }
+        XCTAssertEqual(bound, 0)
+        let account = try XCTUnwrap(Account.parse(server: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))", username: "a", password: "b"))
+        let client = XtreamClient(account: account, session: URLSession(configuration: .ephemeral), patience: 30)
+        let began = Date(), task = Task { try await client.guide(channel: 1) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("It can't have an answer") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
+#endif
 
     func testLiveBuffer() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1251,7 +1252,7 @@ final class CoreTests: XCTestCase {
 
     private func match(_ league: String, _ away: Int, _ home: Int, id: String = "1", state: Game.State = .live, networks: [String] = []) -> Game {
         func side(_ name: String, _ short: String, _ score: Int) -> Side {
-            Side(team: Team(league: league, teamID: short, name: name, short: short), score: "\(score)", record: nil, rank: nil, winner: false, periods: [])
+            Side(team: Team(league: league, teamID: short, name: name, short: short), score: "\(score)", record: nil, winner: false, periods: [])
         }
         return Game(league: League.at(league)!, eventID: id, title: "", start: Date(), state: state, status: "", away: side("Cincinnati Bengals", "Bengals", away),
                     home: side("Indianapolis Colts", "Colts", home), networks: networks, venue: nil, note: nil)

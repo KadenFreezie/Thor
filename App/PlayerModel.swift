@@ -192,7 +192,8 @@ final class PlayerModel {
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                self?.tick()
+                guard let self else { return }
+                self.tick()
             }
         }
     }
@@ -605,7 +606,7 @@ final class PlayerModel {
         // Without the small picture in the guide nothing plays, or holds on to a stream, once the player is closed.
         guard app.preferences.preview else { return }
         // Only the guide has a place for the picture. On any other page it would just be heard for a moment.
-        let running = cast == nil && aether == nil && (app.preferences.toGuide || app.page == .live)
+        let running = cast == nil && aether == nil && (app.leavesToGuide || app.page == .live)
         guard running || recorder != nil else { return }
         dropAim()
         if paused, rewindable { paused = false; if running { vlc.play() } }

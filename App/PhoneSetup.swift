@@ -231,11 +231,14 @@ struct PhoneCode: View {
         .onDisappear { phone.disappear() }
     }
 
+    /// Costly to make, and the pages with a code redraw often.
+    private static let pen = CIContext()
+
     static func draw(_ text: String) -> UIImage? {
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
         filter.setValue(Data(text.utf8), forKey: "inputMessage")
         filter.setValue("M", forKey: "inputCorrectionLevel")
-        guard let picture = filter.outputImage, let image = CIContext().createCGImage(picture, from: picture.extent) else { return nil }
+        guard let picture = filter.outputImage, let image = pen.createCGImage(picture, from: picture.extent) else { return nil }
         return UIImage(cgImage: image)
     }
 }

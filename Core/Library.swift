@@ -34,19 +34,19 @@ struct Library: Codable, Equatable {
     init() {}
 
     init(from decoder: Decoder) throws {
-        // Each part on its own, so one from an older version never costs the rest.
+        // Each part on its own, and each entry too, so one that can't be read never costs the rest.
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        favourites = (try? c.decode([Playable].self, forKey: .favourites)) ?? []
-        recentChannels = (try? c.decode([Playable].self, forKey: .recentChannels)) ?? []
-        resume = (try? c.decode([ResumePoint].self, forKey: .resume)) ?? []
+        favourites = (try? c.decode(LossyList<Playable>.self, forKey: .favourites))?.items ?? []
+        recentChannels = (try? c.decode(LossyList<Playable>.self, forKey: .recentChannels))?.items ?? []
+        resume = (try? c.decode(LossyList<ResumePoint>.self, forKey: .resume))?.items ?? []
         hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
-        hiddenChannels = (try? c.decode([Playable].self, forKey: .hiddenChannels)) ?? []
+        hiddenChannels = (try? c.decode(LossyList<Playable>.self, forKey: .hiddenChannels))?.items ?? []
         allowedGroups = try? c.decode(Set<String>.self, forKey: .allowedGroups)
         groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
-        reminders = (try? c.decode([Reminder].self, forKey: .reminders)) ?? []
+        reminders = (try? c.decode(LossyList<Reminder>.self, forKey: .reminders))?.items ?? []
         guides = (try? c.decode([String: String].self, forKey: .guides)) ?? [:]
-        picks = (try? c.decode([Playable].self, forKey: .picks)) ?? []
+        picks = (try? c.decode(LossyList<Playable>.self, forKey: .picks))?.items ?? []
         splits = (try? c.decode(Set<String>.self, forKey: .splits)) ?? []
         joined = (try? c.decode(Set<String>.self, forKey: .joined)) ?? []
     }

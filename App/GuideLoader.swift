@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// Fetches guide files, keeps them on disk for eight hours and reads them off the main thread.
@@ -40,18 +41,17 @@ enum GuideLoader {
         if old { stale = true }
         if way == .kept, changed == nil { return nil }
         if way == .fresh || way == .normal && old {
-            do {
-                try await XtreamClient.download(url, to: file, .shared)
-                try unpack(file)
-                try files.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
-            } catch {
-                // An older guide is better than none.
-                guard files.fileExists(atPath: file.path) else { return nil }
+            // It takes the old one's place only once it has turned out to be a guide. Until then, and if it isn't one, the old one is better than none.
+            let new = files.temporaryDirectory.appendingPathComponent("guide-\(UUID().uuidString)")
+            defer { try? files.removeItem(at: new) }
+            if (try? await XtreamClient.download(url, to: new, .shared)) != nil, (try? unpack(new)) != nil, let guide = parse(new) {
+                try? files.setAttributes([.modificationDate: Date()], ofItemAtPath: new.path)
+                rename(new.path, file.path)
+                return guide
             }
+            guard files.fileExists(atPath: file.path) else { return nil }
         }
-        let now = Date()
-        let guide = try? GuideFile(contentsOf: file, window: now.addingTimeInterval(-2 * 3600)...now.addingTimeInterval(32 * 3600))
-        guard let guide, !guide.channels.isEmpty else {
+        guard let guide = parse(file) else {
             try? files.removeItem(at: file)
             stale = true
             return nil
@@ -59,11 +59,29 @@ enum GuideLoader {
         return guide
     }
 
-    /// Guide links often point at .xml.gz files.
+    /// Nil when there is nothing in it for today.
+    private static func parse(_ file: URL) -> GuideFile? {
+        let now = Date()
+        let guide = try? GuideFile(contentsOf: file, window: now.addingTimeInterval(-2 * 3600)...now.addingTimeInterval(32 * 3600))
+        return guide.flatMap { $0.channels.isEmpty ? nil : $0 }
+    }
+
+    /// Guide links often point at .xml.gz files. A piece at a time: some hold hundreds of megabytes, more than an app may have in memory.
     private static func unpack(_ file: URL) throws {
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard let body = GuideFile.gzipBody(data) else { return }
-        let plain = try (body as NSData).decompressed(using: .zlib) as Data
-        try plain.write(to: file)
+        guard let body = GuideFile.gzipBody(try Data(contentsOf: file, options: .mappedIfSafe)) else { return }
+        let plain = file.appendingPathExtension("plain")
+        defer { try? FileManager.default.removeItem(at: plain) }
+        guard FileManager.default.createFile(atPath: plain.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        let out = try FileHandle(forWritingTo: plain)
+        defer { try? out.close() }
+        let filter = try OutputFilter(.decompress, using: .zlib) { part in if let part { try out.write(contentsOf: part) } }
+        var at = body.startIndex
+        while at < body.endIndex {
+            let next = min(at + 1 << 18, body.endIndex)
+            try autoreleasepool { try filter.write(body[at..<next]) }
+            at = next
+        }
+        try filter.finalize()
+        guard rename(plain.path, file.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 }

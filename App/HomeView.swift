@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(\.pageInset) private var inset
     @State private var shelves: [Shelf] = []
     @State private var liveNow: [Playable] = []
+    /// Whose lists these are.
+    @State private var loaded: String?
 
     struct Shelf: Identifiable {
         let id: String
@@ -85,10 +87,15 @@ struct HomeView: View {
     }
 
     private func load() async {
-        shelves = []
-        liveNow = []
+        // What is there stays until the new lists are, unless they are somebody else's: emptying the page moves the highlight.
+        let whose = "\(model.lineup)|\(model.profile.id)", first = loaded != whose
+        if first { shelves = []; liveNow = [] }
+        loaded = whose
+        var found: [Shelf] = []
         if let first = try? await model.groups(.live).first(where: { $0.id != AppModel.favoritesGroup.id }) {
-            liveNow = Array(((try? await model.channels(first.id)) ?? []).prefix(20))
+            let list = Array(((try? await model.channels(first.id)) ?? []).prefix(20))
+            if Task.isCancelled { return }
+            if list != liveNow { liveNow = list }
         }
         // Providers list the same film in several categories. Each title appears once on this page.
         var seen = Set(model.library.favourites.map(\.id) + model.library.resume.map(\.id))
@@ -103,8 +110,10 @@ struct HomeView: View {
                 guard !fresh.isEmpty else { continue }
                 // Movies and series can both have a "Drama".
                 let name = names.insert(category.name.lowercased()).inserted ? category.name : "\(category.name) series"
-                shelves.append(Shelf(id: "\(section.rawValue)-\(category.id)", name: name, titles: fresh))
+                found.append(Shelf(id: "\(section.rawValue)-\(category.id)", name: name, titles: fresh))
+                if first { shelves = found }
             }
         }
+        if !Task.isCancelled { shelves = found }
     }
 }
