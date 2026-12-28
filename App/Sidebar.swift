@@ -269,7 +269,7 @@ struct Sidebar: View {
         ZStack(alignment: .leading) {
             Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: folded))
             HStack {
-                Text("Thor").font(.system(size: 38, weight: .heavy))
+                ThorName(look: model.preferences.nameLook, turns: !compact)
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text(context.date.formatted(date: .omitted, time: .shortened))

@@ -102,6 +102,21 @@ enum MenuStyle: String, Codable, CaseIterable {
     var hides: Bool { self != .strip }
 }
 
+/// Thor's name at the top of the left menu. Fill colours the letters. With the other two they stay white and get a line around them.
+enum NameLook: String, Codable, CaseIterable {
+    case white, fill, outline, rainbow
+    var name: String {
+        switch self {
+        case .white: return "White"
+        case .fill: return "Fill"
+        case .outline: return "Outline"
+        case .rainbow: return "Rainbow"
+        }
+    }
+    /// What the search in Settings knows it by: other things there are called Fill and Outline too.
+    var row: String { "\(name) name" }
+}
+
 struct Preferences: Codable, Equatable {
     /// Copies of a channel as one entry.
     var fold = true
@@ -129,6 +144,7 @@ struct Preferences: Codable, Equatable {
     var accent = "White"
     /// The accent as a thin line around the highlight, instead of filling it.
     var accentOutline = false
+    var nameLook = NameLook.white
     /// The launch animation, at every start.
     var intro = true
     /// The sound that goes with it.
@@ -195,6 +211,7 @@ struct Preferences: Codable, Equatable {
         rainbow = (try? c.decode(Bool.self, forKey: .rainbow)) ?? false
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
         accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false
+        nameLook = (try? c.decode(NameLook.self, forKey: .nameLook)) ?? .white
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic

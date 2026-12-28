@@ -312,9 +312,8 @@ struct SettingsView: View {
         PanelHeading(text: "Start with")
         pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
         PanelHeading(text: "Look")
-        PanelRow(title: "Accent color", note: "The highlight and the timeline", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
+        PanelRow(title: "Accent color", note: "Fill or outline, and Thor's name in the menu", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
             .focused($focus, equals: .accent)
-        toggle("Accent outline", note: "A thin line around whatever is selected, instead of filling it", \.accentOutline)
         toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
         toggle("Launch animation", note: still ? held : "The hammer, every time you open Thor", \.intro)

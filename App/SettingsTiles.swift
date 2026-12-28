@@ -81,7 +81,8 @@ struct SettingsTiles: View {
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
         case "Accent color": return Accent.named(p.accent).name
-        case "Accent outline": return on(p.accentOutline)
+        case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
+        case "Thor's name in the menu": return p.nameLook.name
         case "Animations": return on(p.animations)
         case "Rainbow outline": return on(p.rainbow)
         case "Launch animation": return on(p.intro)
