@@ -37,7 +37,11 @@ final class LiveBuffer: @unchecked Sendable {
     private var others: [Mark] = []
     private var end: Int64 = 0
     private var start: Int64 = 0
+    /// The pieces that are open. An app may only have so many files open at once, and an hour of recording is hundreds of pieces.
     private var files: [Int64: Int32] = [:]
+    /// Those pieces, the one that was needed last at the end.
+    private var recent: [Int64] = []
+    private static let mostOpen = 6
     private var closed = false
     private var broken = false
 
@@ -67,23 +71,32 @@ final class LiveBuffer: @unchecked Sendable {
         var done = 0
         while done < data.count {
             let index = end / piece, inside = end % piece, size = min(data.count - done, Int(piece - inside))
-            guard let file = file(index, make: true) else { broken = true; return }
             let from = done
-            let wrote = data.withUnsafeBytes { pwrite(file, $0.baseAddress! + from, size, off_t(inside)) }
-            guard wrote > 0 else { broken = true; return }
+            let wrote = file(index, make: true).map { file in data.withUnsafeBytes { pwrite(file, $0.baseAddress! + from, size, off_t(inside)) } } ?? -1
+            guard wrote > 0 else {
+                // Most likely the Apple TV is full. The oldest piece makes room, as long as there is an older one.
+                if start / piece < index { dropOldest(); continue }
+                broken = true
+                return
+            }
             done += wrote
             end += Int64(wrote)
         }
         // Whole files go at once, oldest first.
-        while end - start > limit {
-            let index = start / piece
-            if let old = files.removeValue(forKey: index) { _ = Self.shut(old) }
-            unlink(path(index))
-            start = (index + 1) * piece
-        }
+        while end - start > limit { dropOldest() }
         keys.removeFirst(keys.firstIndex { $0.offset >= start } ?? keys.count)
         others.removeFirst(others.firstIndex { $0.offset >= start } ?? others.count)
     }
+
+    private func dropOldest() {
+        let index = start / piece
+        shut(index)
+        unlink(path(index))
+        start = (index + 1) * piece
+    }
+
+    /// How many files are open right now.
+    var openFiles: Int { lock.lock(); defer { lock.unlock() }; return files.count }
 
     /// Ends all reading and removes the files.
     func close() {
@@ -92,6 +105,7 @@ final class LiveBuffer: @unchecked Sendable {
         closed = true
         for file in files.values { _ = Self.shut(file) }
         files = [:]
+        recent = []
         lock.broadcast()
         lock.unlock()
         if !was { try? FileManager.default.removeItem(at: folder) }
@@ -107,12 +121,23 @@ final class LiveBuffer: @unchecked Sendable {
     }
 
     private func file(_ index: Int64, make: Bool) -> Int32? {
-        if let open = files[index] { return open }
-        guard make else { return nil }
-        let new = open(path(index), O_RDWR | O_CREAT | O_TRUNC, 0o600)
+        if let open = files[index] {
+            if recent.last != index { recent.removeAll { $0 == index }; recent.append(index) }
+            return open
+        }
+        // A piece is made when its first byte comes. After that it is only ever opened again.
+        let fresh = make && end % piece == 0
+        let new = open(path(index), fresh ? O_RDWR | O_CREAT | O_TRUNC : O_RDWR, 0o600)
         guard new >= 0 else { return nil }
         files[index] = new
+        recent.append(index)
+        while recent.count > Self.mostOpen { shut(recent[0]) }
         return new
+    }
+
+    private func shut(_ index: Int64) {
+        recent.removeAll { $0 == index }
+        if let old = files.removeValue(forKey: index) { _ = Self.shut(old) }
     }
 
     // MARK: Reading
@@ -148,14 +173,16 @@ final class LiveBuffer: @unchecked Sendable {
 
 /// Follows a broadcast's own clock, and notes where playing can start.
 struct BroadcastClock {
-    var time: Double { Double(ticks) / 90_000 }
+    var time: Double { Double(passed) / 90_000 }
     private(set) var isBroadcast: Bool?
-    private var ticks: Int64 = 0
+    private var passed: Int64 = 0
     /// Packets in a row that were where they should be.
     private var steady = 0
     private var rest = Data()
     private var pid: Int?
     private var last: Int64?
+    /// Clocks of other parts of the stream since this one was last heard.
+    private var strangers = 0
 
     mutating func read(_ data: Data, at offset: Int64) -> [(mark: LiveBuffer.Mark, key: Bool)] {
         var marks: [(mark: LiveBuffer.Mark, key: Bool)] = []
@@ -177,14 +204,22 @@ struct BroadcastClock {
                 let p = UnsafeRawBufferPointer(rebasing: all[used..<used + 188])
                 if p[3] & 0x20 != 0, p[4] > 0 {
                     let from = Int(p[1] & 0x1F) << 8 | Int(p[2])
-                    if p[5] & 0x10 != 0, p[4] >= 7, pid == nil || pid == from {
+                    let ticks = p[5] & 0x10 != 0 && p[4] >= 7
+                    if ticks, let own = pid, own != from {
+                        // Another programme in the same stream, or this one after a break in which the provider numbered everything anew.
+                        // Then the old clock is never heard again, and time would stand still.
+                        strangers += 1
+                        if strangers > 100 { pid = nil; last = nil }
+                    }
+                    if ticks, pid == nil || pid == from {
                         pid = from
+                        strangers = 0
                         let now = Int64(p[6]) << 25 | Int64(p[7]) << 17 | Int64(p[8]) << 9 | Int64(p[9]) << 1 | Int64(p[10]) >> 7
                         if let last {
                             var step = now - last
                             if step < -(1 << 32) { step += 1 << 33 } // Starts over every 26 hours.
                             // Anything else is a cut in the broadcast, which takes no time.
-                            if step > 0, step < 10 * 90_000 { ticks += step }
+                            if step > 0, step < 10 * 90_000 { passed += step }
                         }
                         last = now
                         marks.append((LiveBuffer.Mark(time: time, offset: base + Int64(used)), false))

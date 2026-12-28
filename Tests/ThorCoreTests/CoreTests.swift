@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import ThorCore
 
 final class CoreTests: XCTestCase {
@@ -320,6 +323,12 @@ final class CoreTests: XCTestCase {
         lib.setHidden(false, channel: film); XCTAssertFalse(lib.isHidden(channel: film))
         XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: JSONEncoder().encode(lib)), lib)
         XCTAssertEqual(try? JSONDecoder().decode(Library.self, from: Data("{}".utf8)), Library())
+        // One entry that can't be read doesn't cost the others.
+        lib.toggleFavourite(film)
+        if let whole = try? JSONEncoder().encode(lib), var parts = (try? JSONSerialization.jsonObject(with: whole)) as? [String: Any], let list = parts["favourites"] as? [Any] {
+            parts["favourites"] = [["kind": "hologram"]] + list
+            XCTAssertEqual((try? JSONSerialization.data(withJSONObject: parts)).flatMap { try? JSONDecoder().decode(Library.self, from: $0) }?.favourites, [film])
+        } else { XCTFail("No library to read") }
         XCTAssertEqual(Clock.text(3725), "1:02:05")
         XCTAssertEqual((1...6).map(Reconnect.delay), [1, 2, 4, 8, 8, 8])
     }
@@ -1068,13 +1077,13 @@ final class CoreTests: XCTestCase {
     }
 
     /// A broadcast of packets that hold only a clock, one every tenth of a second, with a picture to start from every second.
-    private func broadcast(seconds: ClosedRange<Double>, from clock: Double = 0) -> Data {
+    private func broadcast(seconds: ClosedRange<Double>, from clock: Double = 0, pid: UInt8 = 0) -> Data {
         var all = Data()
         for step in Int((seconds.lowerBound * 10).rounded())..<Int((seconds.upperBound * 10).rounded()) {
             var ticks = Int64((clock + Double(step) / 10) * 90_000)
             ticks &= (1 << 33) - 1
             let key = step % 10 == 0
-            var p: [UInt8] = [0x47, key ? 0x41 : 0x01, 0x00, 0x30, 7, key ? 0x50 : 0x10]
+            var p: [UInt8] = [0x47, key ? 0x41 : 0x01, pid, 0x30, 7, key ? 0x50 : 0x10]
             p += [UInt8(ticks >> 25 & 255), UInt8(ticks >> 17 & 255), UInt8(ticks >> 9 & 255), UInt8(ticks >> 1 & 255), UInt8(ticks & 1) << 7, 0]
             if key { p += [0, 0, 1, 0xE0] }
             p += [UInt8](repeating: UInt8(step & 0x3F), count: 188 - p.count)
@@ -1082,6 +1091,63 @@ final class CoreTests: XCTestCase {
         }
         return all
     }
+
+    func testClockMovesToAnotherPart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let buffer = try LiveBuffer(folder: folder, limit: 1 << 20)
+        defer { buffer.close() }
+        // Two programmes in one stream: the first one's clock counts, whatever the other says.
+        let one = broadcast(seconds: 0...20), two = broadcast(seconds: 0...20, from: 7000, pid: 9)
+        for at in stride(from: 0, to: one.count, by: 188) { buffer.append(one.subdata(in: at..<at + 188) + two.subdata(in: at..<at + 188)) }
+        XCTAssertEqual(buffer.status.end, 19.9, accuracy: 0.01)
+        // The provider numbers everything anew. Time goes on, less the moment it takes to be sure.
+        buffer.append(broadcast(seconds: 0...60, from: 300, pid: 5))
+        XCTAssertGreaterThan(buffer.status.end, 65)
+        XCTAssertLessThan(buffer.status.end, 80)
+    }
+
+    func testLongRecordingKeepsFewFilesOpen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let buffer = try LiveBuffer(folder: folder, limit: 1 << 22, piece: 188 * 10 + 3)
+        let all = broadcast(seconds: 0...100)
+        for at in stride(from: 0, to: all.count, by: 700) { buffer.append(all.subdata(in: at..<min(all.count, at + 700))) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 100)
+        XCTAssertLessThanOrEqual(buffer.openFiles, 6)
+        // Someone far back and someone at the front, in turn.
+        var back: Int64 = 0, whole = Data()
+        while whole.count < all.count {
+            var front = Int64(all.count - 188)
+            XCTAssertEqual(buffer.read(from: &front, most: 60).map { all.suffix(188).starts(with: $0) }, true)
+            whole += try XCTUnwrap(buffer.read(from: &back, most: 1500))
+        }
+        XCTAssertEqual(whole, all)
+        XCTAssertLessThanOrEqual(buffer.openFiles, 6)
+        buffer.append(broadcast(seconds: 0...10))
+        XCTAssertEqual(buffer.status.bytes, Int64(all.count + 188 * 100))
+        buffer.close()
+    }
+
+#if canImport(Glibc)
+    /// A row that scrolled by doesn't keep the provider busy.
+    func testRequestEndsWithItsTask() async throws {
+        // Takes the call and never says anything.
+        let door = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        defer { _ = Glibc.close(door) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(door, $0, size) + listen(door, 5) + getsockname(door, $0, &size) } }
+        XCTAssertEqual(bound, 0)
+        let account = try XCTUnwrap(Account.parse(server: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))", username: "a", password: "b"))
+        let client = XtreamClient(account: account, session: URLSession(configuration: .ephemeral), patience: 30)
+        let began = Date(), task = Task { try await client.guide(channel: 1) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        task.cancel()
+        do { _ = try await task.value; XCTFail("It can't have an answer") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
+#endif
 
     func testLiveBuffer() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
