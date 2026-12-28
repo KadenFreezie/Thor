@@ -40,7 +40,7 @@ AetherEngine and use their own version with Thor. That takes its source and what
 1. **Kaden:** create `KadenFreezie/thor-app`, public. Create a fine-grained token that can only reach `thor-app`,
    with Contents set to read and write, and add it to this repository as the Actions secret `PUBLIC_REPO_TOKEN`.
    Note when it expires: releases stop on that day.
-2. **Kaden:** a contact address that isn't on kadenfreezie.com, because that domain leads to the home server.
+2. **Kaden:** a contact address that isn't public anywhere else.
    Cloudflare's Email Routing can forward one at vesprsecurity.com.
 3. **Fill the public repository:** a workflow `public.yml` here copies the files in the table on every push to stable.
    The demo and the library sources are published there once by hand. Nothing in Thor changes yet.
