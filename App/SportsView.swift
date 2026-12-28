@@ -68,7 +68,7 @@ struct SportsView: View {
                 }
                 // Not a page like the others: it opens the panel with the teams and leagues to follow.
                 Capsule().fill(.white.opacity(0.2)).frame(width: 2, height: 42).padding(.horizontal, 6).accessibilityHidden(true)
-                Button { model.drawer = .follow(nil) } label: { Label("Teams", systemImage: "star.fill") }
+                Button("Teams") { model.drawer = .follow(nil) }
                     .buttonStyle(PillStyle())
                     .accessibilityLabel("Pick teams and leagues")
             }
