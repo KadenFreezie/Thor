@@ -10,6 +10,9 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: false
     # Where the scores server is, see server/README.md. The build gets it from a variable of the GitHub repository.
     SCORES_URL: ''
+    # Unchanged from the app's first name, so new versions install over a sideloaded one and keep its login.
+    # In builds for Apple it is com.kadenfreezie.thor, see .github/workflows/apple.yml.
+    THOR_ID: com.kadenfreezie.odintv
 targets:
   Thor:
     type: application
@@ -46,8 +49,7 @@ targets:
       - sdk: AVKit.framework
     settings:
       base:
-        # Unchanged from the app's first name, so new versions install over the old one and keep its login.
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv
+        PRODUCT_BUNDLE_IDENTIFIER: $(THOR_ID)
         # Only counts when Xcode signs, as for Apple. The sideloaded app isn't signed here and gets placeholder.entitlements.
         CODE_SIGN_ENTITLEMENTS: store/Thor.entitlements
         TARGETED_DEVICE_FAMILY: '3'
@@ -61,7 +63,7 @@ targets:
         NSHumanReadableCopyright: © 2026 Kaden Ward
         # Items on the home screen open the app through this.
         CFBundleURLTypes:
-          - CFBundleURLName: com.kadenfreezie.odintv
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleURLSchemes: [thortv]
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
@@ -77,7 +79,7 @@ targets:
     sources: [HomeRow, Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.homerow
+        PRODUCT_BUNDLE_IDENTIFIER: $(THOR_ID).homerow
         CODE_SIGN_ENTITLEMENTS: store/HomeRow.entitlements
         TARGETED_DEVICE_FAMILY: '3'
         SKIP_INSTALL: YES
@@ -103,7 +105,7 @@ targets:
       - target: Thor
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv.tour
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.thor.tour
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   Thor:

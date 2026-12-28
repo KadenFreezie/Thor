@@ -50,16 +50,17 @@ jobs:
           else upload=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "upload=$upload" >> "$GITHUB_OUTPUT"
+          # A rehearsal takes the code as it is now. An upload takes the version that was tried on the TV, not what dev has by now.
+          echo "ref=$([ "$upload" = true ] && echo "v$version" || echo "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
           echo "Thor $version, upload: $upload"
-      # The version that was tried on the TV, not what dev has by now.
       - uses: actions/checkout@v7
         with:
-          ref: v${{ steps.what.outputs.version }}
+          ref: ${{ steps.what.outputs.ref }}
       - name: Get ready
         id: tools
         run: |
           set -euo pipefail
-          [ -f store/Thor.entitlements ] || { echo "::error::Versions before 4.0.100 can't go to Apple."; exit 1; }
+          grep -q THOR_ID project.yml || { echo "::error::This version is too old for Apple. Take a newer one."; exit 1; }
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
@@ -88,7 +89,7 @@ jobs:
           # Apple wants another build number for each upload, also when the version is the same.
           xcodebuild archive -workspace Thor.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build/apple -archivePath build/Thor.xcarchive \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" THOR_ID=com.kadenfreezie.thor \
             CODE_SIGNING_ALLOWED=NO | tee build/apple.log | grep -E 'error:|ARCHIVE'
       # Nothing may change after signing, so the GPL part goes out of VLC first.
       # The signature here is a stand-in that carries the entitlements: the upload signs again and takes them from it.
@@ -104,7 +105,11 @@ jobs:
           codesign --force --sign - --timestamp=none --entitlements store/Thor.entitlements "$app"
           codesign --verify --deep --strict "$app"
           for part in "$app" "$app/PlugIns/HomeRow.appex"; do
-            codesign --display --entitlements - --xml "$part" 2>/dev/null | grep -q group.com.kadenfreezie.odintv || { echo "::error::$part has no App Group"; exit 1; }
+            codesign --display --entitlements - --xml "$part" 2>/dev/null | grep -q group.com.kadenfreezie.thor || { echo "::error::$part has no App Group"; exit 1; }
+          done
+          # The first upload fixes this name for good.
+          for pair in "$app:com.kadenfreezie.thor" "$app/PlugIns/HomeRow.appex:com.kadenfreezie.thor.homerow"; do
+            [ "$(plutil -extract CFBundleIdentifier raw "${pair%%:*}/Info.plist")" = "${pair##*:}" ] || { echo "::error::${pair%%:*} has the wrong ID"; exit 1; }
           done
           plutil -p "$app/Info.plist" | grep -E 'CFBundle(ShortVersionString|Version|Identifier)"'
       - name: Sign it and upload it to TestFlight

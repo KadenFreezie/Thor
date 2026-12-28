@@ -8,7 +8,7 @@ Everything App Store Connect asks for, ready to paste. Nothing here is part of t
 - [ ] The scores server has a paid key and answers through its tunnel
 - [ ] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
 - [ ] The steps in `GOING_PRIVATE.md` are done, and the addresses below lead to the public repository
-- [ ] The App Group `group.com.kadenfreezie.odintv` is on for both app IDs, and the home screen row shows in TestFlight
+- [ ] The App Group `group.com.kadenfreezie.thor` is on for both app IDs, and the home screen row shows in TestFlight
 - [ ] The demo playlist plays on a real Apple TV
 - [ ] Pause and rewind, HDR, and backup and restore were tried on a real Apple TV
 - [ ] The privacy policy names a contact that isn't public
@@ -20,10 +20,10 @@ It has no Mac or certificate to look after: Apple holds the certificate, and the
 
 Once, after the developer account is active:
 
-1. On developer.apple.com, under Identifiers, add the App Group `group.com.kadenfreezie.odintv`.
-2. Add the App IDs `com.kadenfreezie.odintv` and `com.kadenfreezie.odintv.homerow`, and switch on that App Group for both.
+1. On developer.apple.com, under Identifiers, add the App Group `group.com.kadenfreezie.thor`.
+2. Add the App IDs `com.kadenfreezie.thor` and `com.kadenfreezie.thor.homerow`, and switch on that App Group for both.
    The first one can't be changed anymore after the first upload.
-3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.odintv`.
+3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.thor`.
 4. In App Store Connect, under Users and Access > Integrations, make a team key with the role Admin. A lower role can't sign.
    Its file can be downloaded only once.
 5. Here on GitHub, under Settings > Secrets and variables > Actions > Secrets, add `ASC_KEY_ID`, `ASC_ISSUER_ID`,

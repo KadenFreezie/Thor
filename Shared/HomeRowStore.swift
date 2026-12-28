@@ -103,7 +103,7 @@ enum HomeRowStore {
     // MARK: Shared folder
 
     /// Thor's own, in builds that go through Apple. It has to be the same in store/Thor.entitlements and store/HomeRow.entitlements.
-    private static let ownFolder = "group.com.kadenfreezie.odintv"
+    private static let ownFolder = "group.com.kadenfreezie.thor"
 
     /// Sideloading tools give the app whatever folders the certificate names, so look those up when our own isn't there.
     private static let folder: URL? = {
