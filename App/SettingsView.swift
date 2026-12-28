@@ -468,14 +468,18 @@ struct SettingsView: View {
 
     @ViewBuilder private var home: some View {
         toggle("Channels and games above your apps", note: "Shown while Thor is highlighted in the top row", \.homeRow)
-        if model.preferences.homeRow {
+        if model.preferences.homeRow, AppModel.isFromApple {
+            Text("Keep Thor in the top row of the home screen and highlight it to see your favorite channels and games.")
+                .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+        } else if model.preferences.homeRow {
+            // What can go wrong when Thor is sideloaded.
             let seen = HomeRowStore.lastReport()
             PanelHeading(text: "How it's going")
             PanelRow(title: "Ready to show", note: model.homeRowWay == "" ? "This certificate lets Thor share nothing with the home screen" : model.homeRowWay.map { "Shared by \($0)" } ?? "Being prepared",
                      value: "\(model.homeRowCount)") {}
             PanelRow(title: "Last asked for", note: seen.map { "The home screen \($0.text)" } ?? "The home screen hasn't started Thor's extension yet",
                      value: seen.map { $0.at.formatted(date: .omitted, time: .shortened) } ?? "Never") {}
-            Text((AppModel.isFromApple ? nil : HomeRowStore.obstacle()) ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
+            Text(HomeRowStore.obstacle() ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
                 .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
         }
     }

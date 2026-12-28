@@ -102,10 +102,13 @@ enum HomeRowStore {
 
     // MARK: Shared folder
 
-    /// Sideloading tools give the app whatever folders the certificate names, so look those up rather than expect our own.
+    /// Thor's own, in builds that go through Apple. It has to be the same in store/Thor.entitlements and store/HomeRow.entitlements.
+    private static let ownFolder = "group.com.kadenfreezie.odintv"
+
+    /// Sideloading tools give the app whatever folders the certificate names, so look those up when our own isn't there.
     private static let folder: URL? = {
-        guard let file = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let data = try? Data(contentsOf: file) else { return nil }
-        for name in groups(inProfile: data) {
+        let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
+        for name in [ownFolder] + (profile.map { groups(inProfile: $0) } ?? []) {
             if let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) {
                 // The only part of it that a real Apple TV lets anyone write to.
                 return root.appendingPathComponent("Library/Caches/ThorHomeRow", isDirectory: true)

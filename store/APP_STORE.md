@@ -7,6 +7,8 @@ Everything App Store Connect asks for, ready to paste. Nothing here is part of t
 - [x] ESPN and theScore are out of the app
 - [ ] The scores server has a paid key and answers through its tunnel
 - [ ] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
+- [ ] The steps in `GOING_PRIVATE.md` are done, and the addresses below lead to the public repository
+- [ ] The App Group `group.com.kadenfreezie.odintv` is on for both app IDs, and the home screen row shows in TestFlight
 - [ ] The demo playlist plays on a real Apple TV
 - [ ] Pause and rewind, HDR, and backup and restore were tried on a real Apple TV
 - [ ] The privacy policy names a contact that isn't public

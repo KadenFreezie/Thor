@@ -36,6 +36,7 @@ enum HomeRowWriter {
         for game in games { pictures["game|\(game.id)"] = plain(game.sides.map(\.team.short).joined(separator: " at ")) }
         model.homeRowWay = HomeRowStore.save(row, pictures: pictures) ?? ""
         model.homeRowCount = row.count
+        testLog("Home screen row: \(row.count) cards, ways to the home screen: \(model.homeRowWay ?? "")")
         written = row
         announce()
 
