@@ -39,10 +39,10 @@ zimg 3.0.6
   By Sekrit-Twc. WTFPL: zimg.WTFPL.txt.
 
 
-Launch sounds
+Launch sound
 
-"Sword slash with metal shield impact" and "Sword slash with metallic impact" by David Dumais Audio, from
-https://pixabay.com, under the Pixabay Content License. Timed to the launch animations.
+"Sword slash with metallic impact" by David Dumais Audio, from https://pixabay.com, under the Pixabay Content
+License. Mixed to 5.1 and timed to the launch animations.
 
 
 Source code

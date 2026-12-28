@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// What is heard with the launch animation. Each has its own, in 5.1: Resources/launch-behind.m4a and launch-letter.m4a.
+/// What is heard with both launch animations: Resources/launch.m4a, in 5.1.
 /// A soundbar or TV with fewer speakers gets it mixed down.
 @MainActor
 enum LaunchSound {
@@ -23,9 +23,9 @@ enum LaunchSound {
     static var busy: Bool { state != .idle }
 
     /// Gets everything ready, and returns once it is or when `limit` seconds are over. It then goes on beside the picture.
-    static func prepare(_ look: LaunchLook, within limit: Double) async {
+    static func prepare(within limit: Double) async {
         guard state == .idle else { return }
-        guard let file = Bundle.main.url(forResource: "launch-\(look.rawValue)", withExtension: "m4a") else { report = "The sound file is missing"; return }
+        guard let file = Bundle.main.url(forResource: "launch", withExtension: "m4a") else { report = "The sound file is missing"; return }
         testLog("Sound: getting ready")
         state = .loading
         round += 1

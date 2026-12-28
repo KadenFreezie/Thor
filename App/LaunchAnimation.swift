@@ -43,7 +43,7 @@ struct LaunchAnimation: View {
             testLog("Animation \(look.rawValue)\(brief ? " (short)" : ""): \(run ? "Thor is in front, starting" : "waiting for Thor to be in front"), sound \(sound ? "on" : "off")")
             guard run else { clock.going = false; return }
             // The picture waits a moment for the sound. The screen is black until then, as it is while Thor loads.
-            if sound, clock.time == 0 { await LaunchSound.prepare(look, within: 1.5) }
+            if sound, clock.time == 0 { await LaunchSound.prepare(within: 1.5) }
             guard !Task.isCancelled else { return }
             clock.going = true
             // On its own, because it goes on after the picture is done.
