@@ -131,7 +131,7 @@ Without its number a service isn't shown, so Apple never sees a page that doesn'
 
 1. Trakt: connect GitHub on https://app.trakt.tv/settings/apps/api and create an app called Thor, with `https://github.com/KadenFreezie/Thor` as the redirect URI. It starts as a Development app, for you and 16 people you invite.
 2. Simkl: create an app on https://simkl.com/settings/developer/ with the type "TV, devices & command line". The type can't be changed later.
-3. Put both client IDs in `project.yml` as `TRAKT_ID` and `SIMKL_ID`.
+3. Put both client IDs in `project.yml` as `TRAKT_ID` and `SIMKL_ID`. Done, with the Development one for Trakt.
 4. Before the App Store, and before TestFlight for more than those 16: choose **Request Production access** at Trakt. It asks for the privacy policy and a page with the line about Trakt, which `docs/GUIDE.md` has. The Production app has a client ID of its own, which replaces the first one. Everyone connects again once.
 5. When Thor is live, ask Simkl to verify the app.
 

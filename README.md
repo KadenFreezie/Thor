@@ -42,6 +42,7 @@ Everyone gets their own favorites, order and teams. A kids profile shows only wh
 - HDR10, HLG and Dolby Vision for live channels, and frame rate matching (both optional)
 - 28 accent colors
 - Movies and series, hidden until you switch them on
+- What you watch there added to your Trakt and Simkl profiles, if you connect them
 
 ## Install
 
