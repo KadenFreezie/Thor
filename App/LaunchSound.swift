@@ -1,6 +1,7 @@
 import AVFoundation
 
-/// What is heard with the launch animation: Resources/launch.m4a, in 5.1. A soundbar or TV with fewer speakers gets it mixed down.
+/// What is heard with the launch animation. Each has its own, in 5.1: Resources/launch-behind.m4a and launch-letter.m4a.
+/// A soundbar or TV with fewer speakers gets it mixed down.
 @MainActor
 enum LaunchSound {
     private enum State { case idle, loading, ready, playing }
@@ -10,7 +11,7 @@ enum LaunchSound {
     private static var player: AVAudioPlayer?
     /// Tells one opening's sound from the next one's.
     private static var round = 0
-    /// Up to here it still joins in, late: the crowd goes on for a while after the hit.
+    /// Up to here it still joins in, late: it goes on for a while after the shield has landed.
     private static let latest = 1.9
 
     /// How the last one went, for Settings. There is no Mac to look at logs with.
@@ -22,9 +23,9 @@ enum LaunchSound {
     static var busy: Bool { state != .idle }
 
     /// Gets everything ready, and returns once it is or when `limit` seconds are over. It then goes on beside the picture.
-    static func prepare(within limit: Double) async {
+    static func prepare(_ look: LaunchLook, within limit: Double) async {
         guard state == .idle else { return }
-        guard let file = Bundle.main.url(forResource: "launch", withExtension: "m4a") else { report = "The sound file is missing"; return }
+        guard let file = Bundle.main.url(forResource: "launch-\(look.rawValue)", withExtension: "m4a") else { report = "The sound file is missing"; return }
         testLog("Sound: getting ready")
         state = .loading
         round += 1

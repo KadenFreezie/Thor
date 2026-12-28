@@ -39,6 +39,13 @@ zimg 3.0.6
   By Sekrit-Twc. WTFPL: zimg.WTFPL.txt.
 
 
+Launch sounds
+
+Mixed from recordings in the public domain (CC0) on https://opengameart.org: Medieval sound effects (weapon impacts,
+weapon textures), Fantasy weapons and apparel, 35 wooden cracks/hits/destructions, Battle at sea, Metal clang sounds,
+Chain winch sounds, Tree creaking.
+
+
 Source code
 
 The source of VLCKit, VLC, the libraries inside VLCKit, FFmpeg and libzvbi, at the versions used here, can be
