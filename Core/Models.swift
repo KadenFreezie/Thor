@@ -5,7 +5,10 @@ struct Account: Codable, Equatable, Identifiable {
     var id: String { isList ? "m3u-\(Backup.fingerprint(server))" : "\(username)@\(server)" }
     /// A plain M3U link rather than a login. The link is then in `server`.
     var isList: Bool { username.isEmpty && password.isEmpty }
-    var name: String { URLComponents(string: server)?.host ?? server }
+    var name: String { server == Self.demo ? "Demo" : URLComponents(string: server)?.host ?? server }
+
+    /// Free films and a guide, for trying Thor without a provider: "demo" typed as the server. Made by demo/make.py.
+    static let demo = "https://github.com/KadenFreezie/Thor/releases/download/demo/thor.m3u"
 
     var server: String
     var username: String
@@ -17,6 +20,7 @@ struct Account: Codable, Equatable, Identifiable {
     static func parse(server rawServer: String, username: String, password: String) -> Account? {
         var raw = rawServer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
+        if raw.lowercased() == "demo", username.isEmpty, password.isEmpty { return Account(server: demo, username: "", password: "") }
         if !raw.lowercased().hasPrefix("http://") && !raw.lowercased().hasPrefix("https://") {
             raw = "http://" + raw
         }

@@ -688,7 +688,7 @@ final class PlayerModel {
 
     /// Starts one of the two players on an address, which may be the recording's.
     private func run(_ url: URL, at start: Int?, cache: Int? = nil) {
-        if item.isLive, url.pathExtension != "m3u8", wantsHDR {
+        if item.isLive, !url.isPieces, wantsHDR {
             beginCast(url, lead: cache)
             return
         }

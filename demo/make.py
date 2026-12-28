@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """A playlist for trying Thor without a TV provider, for Apple's reviewers above all: python3 demo/make.py FOLDER
 
-It holds only video that anyone may use, and a guide for the next three weeks. A stream that doesn't answer is left out.
+It holds only video that anyone may use, and a guide for the next three weeks. A stream that doesn't play is left out.
 """
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urljoin
 from xml.sax.saxutils import escape, quoteattr
 
 HOME = "https://github.com/KadenFreezie/Thor/releases/download/demo"
@@ -23,12 +24,20 @@ CHANNELS = [
 
 
 def answers(address):
+    """Follows the stream down to its first piece of video. A list can still be there after the film behind it is gone."""
+    here = address
     try:
-        with urllib.request.urlopen(urllib.request.Request(address, headers={"User-Agent": "Thor/1.0"}), timeout=20) as answer:
-            return answer.read(7) == b"#EXTM3U"
-    except OSError as error:
-        print(f"{address}: {error}")
-        return False
+        for _ in range(4):
+            with urllib.request.urlopen(urllib.request.Request(here, headers={"User-Agent": "Thor/1.0"}), timeout=20) as answer:
+                start = answer.read(1 << 20)
+                if not start.startswith(b"#EXTM3U"):
+                    # The first answer has to be a list, the last one has to be video.
+                    return here != address and len(start) > 1000 and not start.lstrip().startswith(b"<")
+                lines = [line.strip() for line in start.decode("utf-8", "replace").splitlines()]
+                here = urljoin(answer.geturl(), next(line for line in lines if line and not line.startswith("#")))
+    except (OSError, ValueError, StopIteration) as error:
+        print(f"{address}: {error!r}")
+    return False
 
 
 def main(folder, check=answers, now=None):

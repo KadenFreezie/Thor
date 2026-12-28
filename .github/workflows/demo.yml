@@ -1,10 +1,10 @@
 name: Demo playlist
 
-# Keeps the playlist for Apple's reviewers working, with a guide that is never older than a week. It lies beside the releases,
+# Keeps the playlist for Apple's reviewers working, with a guide that is never older than a day. It lies beside the releases,
 # under the tag "demo". The schedule runs from the stable branch only.
 on:
   schedule:
-    - cron: '17 9 * * 1'
+    - cron: '17 9 * * *'
   push:
     branches: [dev]
     paths: [demo/**, .github/workflows/demo.yml]

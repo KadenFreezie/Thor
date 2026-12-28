@@ -83,7 +83,7 @@ extension AppModel {
     func hasRoom(_ item: Playable) -> Bool { (streamLimit(item) ?? 1) > 1 }
 
     /// Whether a channel can be kept while it plays.
-    func canKeep(_ item: Playable, _ url: URL) -> Bool { preferences.rewind && item.isLive && url.pathExtension != "m3u8" && !unkept.contains(item.id) }
+    func canKeep(_ item: Playable, _ url: URL) -> Bool { preferences.rewind && item.isLive && !url.isPieces && !unkept.contains(item.id) }
 }
 
 /// Shows a view that can move from one screen to another while it plays.

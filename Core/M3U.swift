@@ -18,6 +18,11 @@ protocol TVProvider {
     func streamURL(_ item: Playable, attempt: Int, format: StreamFormat) -> URL?
 }
 
+extension URL {
+    /// A stream that comes as a list of short pieces. Some addresses end in "/.m3u8", which has no pathExtension.
+    var isPieces: Bool { path.lowercased().hasSuffix(".m3u8") }
+}
+
 /// A channel list in a text file: a line about each channel, and its address on the next.
 struct M3UList {
     private(set) var channels: [Playable] = []

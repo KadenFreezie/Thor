@@ -18,6 +18,18 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Account.parse(server: "", username: "u", password: "p"))
     }
 
+    func testDemo() {
+        let demo = Account.parse(server: " Demo ", username: "", password: "")
+        XCTAssertEqual(demo?.server, Account.demo)
+        XCTAssertEqual(demo?.isList, true)
+        XCTAssertEqual(demo?.name, "Demo")
+        // Somebody's own server by that name still works.
+        XCTAssertEqual(Account.parse(server: "demo", username: "u", password: "p")?.server, "http://demo")
+        for (link, pieces) in [("https://h/a.ism/.m3u8", true), ("https://h/a.M3U8?key=1", true), ("http://h/live/u/p/1.ts", false), ("http://h/u/p/1", false)] {
+            XCTAssertEqual(URL(string: link)?.isPieces, pieces, link)
+        }
+    }
+
     func testURLsEscapeCredentials() {
         let c = XtreamClient(account: Account(server: "http://h:80", username: "a b", password: "p+/&"))
         XCTAssertEqual(c.apiURL("get_series", ["category_id": "4"])?.absoluteString,
