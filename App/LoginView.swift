@@ -55,6 +55,14 @@ struct LoginView: View {
                     }
                     .buttonStyle(PillStyle(primary: true))
                     .disabled(busy)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("No playlist? Try the demo").font(.system(size: 28, weight: .semibold))
+                        Text("Type \(Text("demo").bold().foregroundStyle(.white)) as the server, leave the rest empty and choose Sign in. It has free films and made-up games.")
+                            .font(.system(size: 24))
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)

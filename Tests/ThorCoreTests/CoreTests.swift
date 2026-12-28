@@ -23,11 +23,74 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(demo?.server, Account.demo)
         XCTAssertEqual(demo?.isList, true)
         XCTAssertEqual(demo?.name, "Demo")
-        // Somebody's own server by that name still works.
-        XCTAssertEqual(Account.parse(server: "demo", username: "u", password: "p")?.server, "http://demo")
+        // Some people fill in all three.
+        XCTAssertEqual(Account.parse(server: "demo", username: "demo", password: "demo"), demo)
         for (link, pieces) in [("https://h/a.ism/.m3u8", true), ("https://h/a.M3U8?key=1", true), ("http://h/live/u/p/1.ts", false), ("http://h/u/p/1", false)] {
             XCTAssertEqual(URL(string: link)?.isPieces, pieces, link)
         }
+    }
+
+    func testSampleGames() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        func stamp(_ date: Date) -> String {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d%02d%02d", c.year!, c.month!, c.day!)
+        }
+        for minutes in stride(from: 0, to: 24 * 60, by: 95) {
+            let now = Date(timeIntervalSince1970: 1_798_480_000 + Double(minutes) * 60)
+            var games: [Game] = []
+            for day in -1...6 {
+                let page = try ScoresFeed.day(SampleGames.reply("/v1/day/\(stamp(now.addingTimeInterval(Double(day) * 86_400))).json", now: now))
+                XCTAssertFalse(page.scoresDown)
+                games += page.games.values.flatMap { $0 }
+            }
+            XCTAssertEqual(Set(games.map(\.id)).count, games.count)
+            let live = games.filter { $0.state == .live }
+            XCTAssertEqual(Set(live.map(\.league.path)), Set(SampleGames.series.map(\.path)))
+            XCTAssertEqual(live.count, 4)
+            // Nobody plays twice at once.
+            XCTAssertEqual(Set(live.flatMap(\.sides).map(\.team.teamID)).count, 8)
+            XCTAssertGreaterThan(games.filter { $0.state == .upcoming }.count, 40)
+            for game in games {
+                XCTAssertEqual(game.state == .upcoming, game.start > now)
+                XCTAssertEqual(game.note, SampleGames.note)
+                for side in game.sides where game.state != .upcoming {
+                    XCTAssertEqual(side.score.flatMap(Int.init), side.periods.compactMap(Int.init).reduce(0, +))
+                }
+            }
+
+            // The demo's own channel shows it, going by its guide.
+            let one = try XCTUnwrap(live.first { $0.league.path == "football/nfl" })
+            let channel = Playable(kind: .live, streamID: 1, title: "Summit Sports", fileExtension: "m3u8", guideID: "summit.sports")
+            let shown = Programme(title: "NFL: \(one.title)", summary: nil, start: one.start, end: one.start + SampleGames.length)
+            XCTAssertEqual(GameFinder.game(on: channel, showing: shown, of: live), one)
+        }
+        for number in 0..<400 {
+            for league in 0..<3 {
+                let end = SampleGames.score(league, number, 1)
+                XCTAssertNotEqual(end.away.reduce(0, +), end.home.reduce(0, +))
+                let half = SampleGames.score(league, number, 0.5)
+                XCTAssertLessThanOrEqual(half.home.reduce(0, +), end.home.reduce(0, +))
+            }
+        }
+        XCTAssertEqual(try ScoresFeed.tables(SampleGames.reply("/v1/tables.json")).count, 4)
+        for one in SampleGames.series {
+            let league = try XCTUnwrap(League.at(one.path))
+            XCTAssertEqual(league.name, one.name)
+            let table = try ScoresFeed.table(SampleGames.reply("v1/table/\(one.path).json"), league: league)
+            XCTAssertEqual(table.groups.flatMap(\.rows).count, 8)
+            XCTAssertFalse(table.groups.flatMap(\.rows).contains { $0.values.contains("-") && league.path.hasPrefix("soccer") })
+            XCTAssertEqual(try ScoresFeed.teams(SampleGames.reply("v1/teams/\(one.path).json"), league: one.path).count, 8)
+        }
+        XCTAssertTrue(SampleGames.choices.outdated.isEmpty)
+
+        // The guide of the demo playlist is written elsewhere, and has to hold the same games.
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("demo/make.py")
+        let text = try String(contentsOf: script, encoding: .utf8)
+        let clubs = SampleGames.clubs.map { "\"\($0.0) \($0.1)\"" }.joined(separator: ", ")
+        let series = SampleGames.series.map { "(\"\($0.name)\", \"\($0.network)\", \($0.pair.0), \($0.pair.1))" }.joined(separator: ", ")
+        XCTAssertTrue(text.contains("CLUBS = [\(clubs)]"))
+        XCTAssertTrue(text.contains("SERIES = [\(series)]"))
     }
 
     func testURLsEscapeCredentials() {
@@ -997,6 +1060,7 @@ final class CoreTests: XCTestCase {
         new.startPage = .sports
         new.menuOff = ["search"]
         new.controlsTime = 10
+        new.nameLook = .rainbow
         XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(new), as: UTF8.self)) as Preferences, new)
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
@@ -1014,6 +1078,8 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(names("launch sound").first == "Launch sound")
         XCTAssertEqual(names("  "), [])
         XCTAssertEqual(names("zebra"), [])
+        XCTAssertTrue(names("outline").contains("Accent fill or outline"))
+        XCTAssertTrue(names("logo").contains("Thor's name in the menu"))
         XCTAssertEqual(Set(SettingsIndex.all.map(\.id)).count, SettingsIndex.all.count)
     }
 
@@ -1370,6 +1436,8 @@ final class CoreTests: XCTestCase {
         calm.intro = false
         XCTAssertFalse(calm.introduces(still: false))
         XCTAssertFalse(Preferences().accentOutline)
+        XCTAssertEqual(Preferences().nameLook, .white)
+        XCTAssertEqual((try? decode(#"{"nameLook":"plaid"}"#) as Preferences)?.nameLook, .white)
     }
 
     func testLivePlace() {

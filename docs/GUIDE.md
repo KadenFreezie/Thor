@@ -22,7 +22,7 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Playlists
 
-Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films and a guide.
+Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.
 
 With more than one playlist, **Settings > Playlist > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
@@ -42,7 +42,7 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 ## Look, storage and updates
 
-**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, an option to outline the selection instead of filling it, and a rainbow outline.
+**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, a choice between filling the selection and outlining it, and a rainbow outline. **Accent color** there also sets how Thor's name looks in the left menu: white, in the accent color, or white with a thin line around it in the accent color or as a rainbow.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
 

@@ -62,7 +62,7 @@ struct RootView: View {
         .environment(\.rainbow, model.preferences.rainbow)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
-        .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
+        .onChange(of: "\(model.profile.id)|\(model.restores)|\(model.isDemo)", initial: true) { _, _ in sports.use(profile: model.profile.id, samples: model.isDemo) }
         .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {

@@ -34,7 +34,7 @@ Once, after the developer account is active:
 Until the secrets are there the upload stops at its first step and says which one is missing.
 
 Then, for each version: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
-Take 4.0.107 or newer: older ones lack the privacy files Apple wants for the video players.
+Take 4.0.108 or newer: older ones lack the sample games, or the privacy files Apple wants for the video players.
 
 ## TestFlight
 
@@ -58,12 +58,12 @@ TestFlight > Internal Testing > add a group. Start with only yourself and go thr
 >
 > - Change channels in the guide, open one full screen and go back
 > - Pause a live channel, then swipe back on the remote (not with the demo)
-> - Open Sports, press Teams and follow a few
+> - Open Sports, press Teams and follow a few (with the demo, all games there are made up)
 > - Add Thor to the top row of the home screen and highlight it: your favorite channels should show above
 >
 > If something goes wrong, open Settings > Help, scan the code and send the log along. It holds no logins or addresses.
 
-**Beta app review:** your name, phone number and email. Sign-in required: no. For the notes, use "Notes for the reviewer" below.
+**Beta app review:** your name, phone number and email. Sign-in required: no. If it insists on a login, enter demo as the username and as the password: Thor takes that too. For the notes, use "Notes for the reviewer" below.
 
 ## Names
 
@@ -139,12 +139,13 @@ The answer is given in your name, so read Apple's "Complying with Encryption Exp
 
 > Thor is a player for the user's own live TV playlist. It contains no channels, and has no list of providers, links to any or way to buy one.
 >
-> TO TRY IT: On the first screen, type demo in the Server box, leave the other two empty and choose Sign in.
-> It adds a few channels of films by Blender Studio under Creative Commons, and a TV guide. No account is needed.
+> TO TRY IT: On the first screen, type demo in the Server box and choose Sign in. Username and password can stay empty. The screen says so too.
+> No account is needed. It adds a few channels of films by Blender Studio under Creative Commons, a TV guide, and sample games in Sports.
+> The sample games have made-up teams and scores, and the app says so on Home, in Sports and on each game's page. Their channels play films.
 > The same list by its full address: https://github.com/KadenFreezie/Thor/releases/download/demo/thor.m3u
 > Pausing and rewinding live TV needs a provider that sends plain MPEG-TS, which these free channels don't.
 >
-> SCORES: Schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
+> SCORES: With a real playlist, schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
 >
 > CONNECTIONS WITHOUT ENCRYPTION: Thor allows them because users enter the address of their own TV server, and many of those only offer HTTP. Our own server uses HTTPS.
 >

@@ -27,6 +27,7 @@ struct HomeView: View {
             Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
+                    if sports.samples, model.preferences.homeGames { SportsNews() }
                     if model.preferences.homeGames, let lead = games.first {
                         FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge)
                     }

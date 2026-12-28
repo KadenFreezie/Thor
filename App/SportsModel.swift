@@ -15,7 +15,10 @@ final class SportsModel {
     /// Nobody wants to see them, so nobody asks for them either. Games, times and channels still come, once an hour.
     var hidesScores: Bool { choices.hideScores }
     /// One line for the pages with scores, while something is the matter.
-    var news: String? { notice ?? (scoresDown && !hidesScores && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
+    var news: String? { samples ? SampleGames.about : notice ?? (scoresDown && !hidesScores && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
+
+    /// The demo playlist is in use, so the games are made up. Nothing is asked for or kept then.
+    private(set) var samples = false
 
     /// The leagues the server has a table for, once it has said so.
     private(set) var withTable: Set<String>?
@@ -42,9 +45,19 @@ final class SportsModel {
     static func key(_ profile: String) -> String { "sports" + (profile == Household.first ? "" : "|\(profile)") }
 
     /// Every profile follows its own teams.
-    func use(profile id: String) {
+    func use(profile id: String, samples made: Bool) {
         guard !Demo.isOn else { return }
         profile = id
+        let changed = made != samples
+        if changed {
+            // Made-up games and real ones never meet.
+            samples = made
+            fetched = [:]; missed = [:]; tables = [:]; teamLists = [:]; withTable = nil
+            misses = 0; scoresDown = false; unreachable = false; notice = nil
+            boards = [:]
+            if made { choices = SampleGames.choices }
+        }
+        if made { return }
         choices = UserDefaults.standard.data(forKey: Self.key(id)).flatMap { try? JSONDecoder().decode(SportsChoices.self, from: $0) } ?? SportsChoices()
     }
 
@@ -54,7 +67,7 @@ final class SportsModel {
         if hidesScores, !hid { dropScores() }
         // The scores that weren't asked for meanwhile are wanted right away.
         if hid, !hidesScores { fetched = [:]; missed = [:] }
-        guard !Demo.isOn, let data = try? JSONEncoder().encode(choices) else { return }
+        guard !Demo.isOn, !samples, let data = try? JSONEncoder().encode(choices) else { return }
         UserDefaults.standard.set(data, forKey: Self.key(profile))
     }
 
@@ -141,7 +154,7 @@ final class SportsModel {
     /// One game as it is this moment.
     func fresh(_ game: Game) async -> Game? {
         // A day there is a day on the American east coast.
-        let day = Self.eastern(game.start)
+        let day = samples ? Self.stamp(game.start) : Self.eastern(game.start)
         await takeDay(day)
         return Task.isCancelled ? nil : boards["\(game.league.path)|\(day)"]?.first { $0.id == game.id }
     }
@@ -180,7 +193,7 @@ final class SportsModel {
     /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour,
     /// and so does everything while scores are hidden.
     private func ask(_ wanted: [String], _ quietly: Bool) async {
-        let now = Date(), hides = hidesScores
+        let now = Date(), hides = hidesScores, made = samples
         // What has begun since then is on, also without asking.
         if hides { dropScores() }
         let due = wanted.filter { key in
@@ -201,7 +214,7 @@ final class SportsModel {
         for stamp in Set(due.map { day($0) }).sorted() {
             guard !Task.isCancelled else { break }
             let worked = await takeDay(stamp), now = Date()
-            guard !Task.isCancelled else { break }
+            guard !Task.isCancelled, made == samples else { break }
             for key in wanted where day(key) == stamp {
                 if worked { fetched[key] = now; missed[key] = nil } else { missed[key] = now }
             }
@@ -209,24 +222,24 @@ final class SportsModel {
             if !worked { break }
         }
         if !quietly { loading = false }
-        if !Task.isCancelled, !quietly { unreachable = misses > 0 && wanted.allSatisfy { boards[$0] == nil } }
+        if !Task.isCancelled, !quietly, made == samples { unreachable = misses > 0 && wanted.allSatisfy { boards[$0] == nil } }
     }
 
     // MARK: Thor's own server
 
     /// Fetches one day. When that fails, the games stay, or come from the last time, and only their scores go.
     @discardableResult private func takeDay(_ stamp: String) async -> Bool {
-        let shelf = "scores|\(Self.shelf(stamp))"
-        if let data = try? await Self.fetchFromServer("v1/day/\(stamp).json"), let day = await Task.detached(operation: { try? ScoresFeed.day(data) }).value {
-            guard !Task.isCancelled else { return false }
+        let shelf = "scores|\(Self.shelf(stamp))", made = samples
+        if let data = try? await Self.fetchFromServer("v1/day/\(stamp).json", made), let day = await Task.detached(operation: { try? ScoresFeed.day(data) }).value {
+            guard !Task.isCancelled, made == samples else { return false }
             misses = 0
             if notice != day.notice { notice = day.notice }
             if scoresDown != day.scoresDown { scoresDown = day.scoresDown }
             put(day, on: stamp)
-            if !Demo.isOn { Task.detached { Kept.shelf.write(KeptDay(stamp: stamp, data: data), shelf) } }
+            if !Demo.isOn, !made { Task.detached { Kept.shelf.write(KeptDay(stamp: stamp, data: data), shelf) } }
             return true
         }
-        guard !Task.isCancelled else { return false }
+        guard !Task.isCancelled, made == samples else { return false }
         misses += 1
         if !boards.keys.contains(where: { $0.hasSuffix("|" + stamp) }),
            let day = await Task.detached(operation: { Self.kept(shelf, stamp) }).value {
@@ -269,17 +282,18 @@ final class SportsModel {
 
     /// Whoever picked their teams while Thor had another source keeps them.
     private func adoptTeams() async {
-        guard ScoresFeed.isOn, !Demo.isOn, !choices.outdated.isEmpty, Date().timeIntervalSince(adopted) > 3600 else { return }
+        guard ScoresFeed.isOn, !Demo.isOn, !samples, !choices.outdated.isEmpty, Date().timeIntervalSince(adopted) > 3600 else { return }
         adopted = Date()
         let whose = profile
         for path in choices.outdated.sorted() {
-            guard let data = try? await Self.fetchFromServer("v1/teams/\(path).json"), let known = try? ScoresFeed.teams(data, league: path) else { continue }
-            guard profile == whose else { adopted = .distantPast; return }
+            guard let data = try? await Self.fetchFromServer("v1/teams/\(path).json", false), let known = try? ScoresFeed.teams(data, league: path) else { continue }
+            guard profile == whose, !samples else { adopted = .distantPast; return }
             edit { $0.adopt(known) }
         }
     }
 
-    private nonisolated static func fetchFromServer(_ path: String) async throws -> Data {
+    private nonisolated static func fetchFromServer(_ path: String, _ made: Bool) async throws -> Data {
+        if made { return SampleGames.reply(path) }
         guard let base = Demo.isOn ? URL(string: "http://scores.invalid") : ScoresFeed.address else { throw URLError(.badURL) }
         // Asks whether anything changed, and costs next to nothing when not.
         let request = URLRequest(url: base.appendingPathComponent(path), cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 12)
@@ -291,21 +305,24 @@ final class SportsModel {
     // MARK: Tables and teams
 
     func findTables() async {
-        guard withTable == nil, let data = try? await Self.fetchFromServer("v1/tables.json"), let found = try? ScoresFeed.tables(data) else { return }
+        let made = samples
+        guard withTable == nil, let data = try? await Self.fetchFromServer("v1/tables.json", made), let found = try? ScoresFeed.tables(data), made == samples else { return }
         withTable = found
     }
 
     func table(_ league: League) async throws -> Standings {
         if let hit = tables[league.path], Date().timeIntervalSince(hit.fetched) < 900 { return hit.table }
-        let table = try ScoresFeed.table(try await Self.fetchFromServer("v1/table/\(league.path).json"), league: league)
-        tables[league.path] = (Date(), table)
+        let made = samples
+        let table = try ScoresFeed.table(try await Self.fetchFromServer("v1/table/\(league.path).json", made), league: league)
+        if made == samples { tables[league.path] = (Date(), table) }
         return table
     }
 
     func teams(_ league: League) async throws -> [Team] {
         if let hit = teamLists[league.path] { return hit }
-        let list = try ScoresFeed.teams(try await Self.fetchFromServer("v1/teams/\(league.path).json"), league: league.path).map(\.team).sorted { $0.name < $1.name }
-        teamLists[league.path] = list
+        let made = samples
+        let list = try ScoresFeed.teams(try await Self.fetchFromServer("v1/teams/\(league.path).json", made), league: league.path).map(\.team).sorted { $0.name < $1.name }
+        if made == samples { teamLists[league.path] = list }
         return list
     }
 

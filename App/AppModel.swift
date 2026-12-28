@@ -289,6 +289,8 @@ final class AppModel {
     var info: AccountInfo? { account.flatMap { infos[$0.id] } }
     /// The playlists used along with the main one.
     var others: [Account] { preferences.together && account != nil ? accounts.filter { $0.id != account?.id } : [] }
+    /// Only the demo playlist is in use.
+    var isDemo: Bool { account?.server == Account.demo && others.isEmpty }
     /// Changes with the playlists in use.
     var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
 

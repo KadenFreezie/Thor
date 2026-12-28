@@ -20,7 +20,8 @@ struct Account: Codable, Equatable, Identifiable {
     static func parse(server rawServer: String, username: String, password: String) -> Account? {
         var raw = rawServer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }
-        if raw.lowercased() == "demo", username.isEmpty, password.isEmpty { return Account(server: demo, username: "", password: "") }
+        // Whatever is in the other two boxes: some people fill in all three.
+        if raw.lowercased() == "demo" { return Account(server: demo, username: "", password: "") }
         if !raw.lowercased().hasPrefix("http://") && !raw.lowercased().hasPrefix("https://") {
             raw = "http://" + raw
         }
