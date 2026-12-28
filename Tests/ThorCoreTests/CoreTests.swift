@@ -532,6 +532,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(request.query, ["id": "1", "name": "A&B"])
         XCTAssertEqual(request.type, "image/gif")
         XCTAssertEqual(request.body, Data("hello".utf8))
+        // A GIF of 26 MB, in pieces the size a network brings.
+        var large = WebInbox(), whole = false
+        let piece = Data(repeating: 7, count: 16_000), pieces = 1640
+        XCTAssertEqual(large.add(Data("POST /abc/photo?id=1 HTTP/1.1\r\nContent-Length: \(piece.count * pieces)\r\n\r\n".utf8)), .waiting)
+        for i in 1...pieces {
+            if case .ready(let request) = large.add(piece) { whole = i == pieces && request.body.count == piece.count * pieces }
+        }
+        XCTAssertTrue(whole)
         func one(_ text: String) -> WebInbox.Progress { var b = WebInbox(); return b.add(Data(text.utf8)) }
         XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n"), .refused(413))
         XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: -5\r\n\r\n"), .refused(400))

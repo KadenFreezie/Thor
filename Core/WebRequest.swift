@@ -17,7 +17,8 @@ struct WebInbox {
     enum Progress: Equatable { case waiting, ready(WebRequest), refused(Int) }
 
     static let longestHead = 16_384
-    static let largestBody = 25 * 1024 * 1024
+    /// A little more than the phone page lets through (Resources/setup.html).
+    static let largestBody = 64 * 1024 * 1024
 
     private var data = Data()
     private var head: (method: String, target: String, type: String, length: Int, start: Int)?

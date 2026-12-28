@@ -238,7 +238,7 @@ function mark() {
 
 /** Photos are cut square and made small here, whatever their format. Animations go to the TV whole. */
 async function prepare(file) {
-  if (file.size > 24 * 1024 * 1024) throw new Error("That file is over 24 MB. Try a smaller one.");
+  if (file.size > 60 * 1024 * 1024) throw new Error("That file is over 60 MB. Try a smaller one.");
   // Read it now: the phone may withdraw its access to the original later.
   let bytes;
   try { bytes = await file.arrayBuffer(); } catch { throw new Error("The phone didn't hand over that picture. Pick it again."); }
