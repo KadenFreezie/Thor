@@ -13,6 +13,25 @@ Everything App Store Connect asks for, ready to paste. Nothing here is part of t
 - [ ] Pause and rewind, HDR, and backup and restore were tried on a real Apple TV
 - [ ] The privacy policy names a contact that isn't public
 
+## Uploading
+
+`.github/workflows/apple.yml` takes a published version, takes the GPL part out of VLC, signs it and uploads it to TestFlight.
+It has no Mac or certificate to look after: Apple holds the certificate, and the key below lets the workflow use it.
+
+Once, after the developer account is active:
+
+1. On developer.apple.com, under Identifiers, add the App Group `group.com.kadenfreezie.odintv`.
+2. Add the App IDs `com.kadenfreezie.odintv` and `com.kadenfreezie.odintv.homerow`, and switch on that App Group for both.
+   The first one can't be changed anymore after the first upload.
+3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.odintv`.
+4. In App Store Connect, under Users and Access > Integrations, make a team key with the role Admin. A lower role can't sign.
+   Its file can be downloaded only once.
+5. Here on GitHub, under Settings > Secrets and variables > Actions > Secrets, add `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+   `ASC_KEY` (everything in the .p8 file) and `APPLE_TEAM_ID`. They never go in a file or a chat.
+
+Then, for each version: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
+The button is there once this workflow has reached stable.
+
 ## Names
 
 **Name** (30 at most): `Thor`
