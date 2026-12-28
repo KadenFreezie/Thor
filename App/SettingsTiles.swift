@@ -138,8 +138,8 @@ struct SettingsTiles: View {
         case .reminders: return p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case .channels: return "Order, groups and hiding"
         case .titles: return p.movies && p.series ? "Both on" : p.movies ? "Movies on" : p.series ? "Series on" : "Off"
-        case .look: return "\(Accent.named(p.accent).name), starts on \(p.startPage.name)"
-        case .menu: return p.menuStyle.name
+        case .start: return p.openLast ? "Opens the last channel" : "Opens \(p.startPage.name)"
+        case .look: return "Colors, launch, left menu"
         case .homePage:
             let on = [(p.homeGames, "games"), (p.homeFavorites, "favorites"), (p.homeRecent, "recent")].filter { $0.0 }.map { $0.1 }.joined(separator: ", ")
             return on.isEmpty ? "Nothing picked" : on.prefix(1).uppercased() + on.dropFirst()

@@ -25,7 +25,6 @@ enum SettingsIndex {
     }
 
     static let all: [Entry] = [
-        Entry("Open on the last channel", "playback", "Playback", "start startup resume autoplay"),
         Entry("Pause and rewind live TV", "playback", "Playback", "recording record dvr timeshift buffer back"),
         Entry("Big plays on the timeline", "playback", "Playback", "scores goals touchdowns marks highlights"),
         Entry("Match the frame rate", "playback", "Playback", "fps hz refresh judder stutter smooth motion"),
@@ -57,22 +56,24 @@ enum SettingsIndex {
         Entry("Show series", "titles", "Movies and Series", "shows tv vod"),
         Entry("Trakt and Simkl", "tracking", "Movies and Series", "scrobble scrobbling sync watched history track tracker tracking connect account", row: "Trakt"),
 
-        Entry("Always ask who's watching", "look", "Look and Start", "profiles account choose picker start"),
-        Entry("Start with", "look", "Look and Start", "first page home opens startup launch", row: StartPage.home.name),
-        Entry("Accent color", "accent", "Look and Start", "color colour theme highlight red blue green purple"),
-        Entry("Accent fill or outline", "accent", "Look and Start", "color colour border theme highlight selection", row: "Fill"),
-        Entry("Thor's name in the menu", "accent", "Look and Start", "logo title word sidebar color colour white fill outline rainbow rgb", row: NameLook.white.row),
-        Entry("Animations", "look", "Look and Start", "motion moving effects"),
-        Entry("Rainbow outline", "look", "Look and Start", "rgb border color colour highlight selection"),
-        Entry("Launch animation", "look", "Look and Start", "intro hammer start opening splash"),
-        Entry("Which launch animation", "look", "Look and Start", "intro start opening splash style choose", row: LaunchLook.behind.name),
-        Entry("Launch sound", "look", "Look and Start", "intro audio start opening"),
-        Entry("Leagues in Sports", "look", "Look and Start", "columns tiles layout", row: LeagueLook.columns.name),
-        Entry("Compact guide", "look", "Look and Start", "epg rows smaller size more channels"),
+        Entry("Always ask who's watching", "start", "Starting Up", "profiles account choose picker"),
+        Entry("Open on the last channel", "start", "Starting Up", "startup resume autoplay"),
+        Entry("Start with", "start", "Starting Up", "first page home opens startup launch", row: StartPage.home.name),
 
-        Entry("How the left menu opens and closes", "menu", "Menu", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
-        Entry("Shield in the left menu", "menu", "Menu", "logo icon name title sidebar picture half", row: ShieldLook.behind.name),
-        Entry("Pages in the left menu", "menu", "Menu", "sidebar show hide sports favorites search movies series", row: "Sports"),
+        Entry("Accent color", "accent", "Look and Feel", "color colour theme highlight red blue green purple", row: "Fill"),
+        Entry("Accent fill or outline", "accent", "Look and Feel", "color colour border theme highlight selection", row: "Fill"),
+        Entry("Rainbow outline", "accent", "Look and Feel", "rgb border color colour highlight selection"),
+        Entry("Launch animation", "launch", "Look and Feel", "intro start opening splash"),
+        Entry("Which launch animation", "launch", "Look and Feel", "intro start opening splash style choose", row: LaunchLook.behind.name),
+        Entry("Launch sound", "launch", "Look and Feel", "intro audio start opening"),
+        Entry("Shield in the left menu", "menu", "Look and Feel", "logo icon name title sidebar picture half", row: ShieldLook.behind.name),
+        Entry("Thor's name in the menu", "menu", "Look and Feel", "logo title word sidebar color colour white fill outline rainbow rgb", row: NameLook.white.row),
+        Entry("How the left menu opens and closes", "menu", "Look and Feel", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
+        Entry("Pages in the left menu", "menu", "Look and Feel", "sidebar show hide sports favorites search movies series", row: "Sports"),
+        Entry("Animations", "look", "Look and Feel", "motion moving effects"),
+        Entry("Compact guide", "look", "Look and Feel", "epg rows smaller size more channels"),
+        Entry("Leagues in Sports", "look", "Look and Feel", "columns tiles layout", row: LeagueLook.columns.name),
+
         Entry("What Home shows", "homePage", "Home Page", "games favorites favourites recent channels rows", row: "Games"),
         Entry("Apple TV home screen row", "home", "Home Page", "top shelf above apps channels", row: "Channels and games above your apps"),
 

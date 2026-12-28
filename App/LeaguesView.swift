@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Sports > Leagues: which ones show. Two looks, picked in Settings > Look and Start.
+/// Sports > Leagues: which ones show. Two looks, picked in Settings > Look and Feel.
 /// What is off isn't asked for either, so fewer leagues also load faster.
 struct LeaguesView: View {
     @Environment(AppModel.self) private var model

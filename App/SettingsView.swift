@@ -23,22 +23,24 @@ struct SettingsView: View {
 
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
-        case look, accent, menu, homePage
+        case start, look, accent, launch, menu, homePage
         case order, groups, titles, movies, series, tracking
         case home, playlist, storage, news, log, about, licenses, privacy
         case channels, people, community
 
         /// The first page, row by row.
-        static let tiles: [Section] = [.playback, .player, .guide, .scores, .reminders, .channels, .titles, .look,
-                                       .menu, .homePage, .people, .playlist, .storage, .community, .log, .about]
+        static let tiles: [Section] = [.playback, .player, .guide, .scores, .reminders, .channels, .titles, .homePage,
+                                       .look, .start, .people, .playlist, .storage, .community, .log, .about]
 
         var name: String {
             switch self {
             case .playback: return "Playback"
             case .player: return "Player"
-            case .look: return "Look and Start"
-            case .accent: return "Accent Color"
-            case .menu: return "Menu"
+            case .start: return "Starting Up"
+            case .look: return "Look and Feel"
+            case .accent: return "Colors"
+            case .launch: return "Launch"
+            case .menu: return "Left Menu"
             case .homePage: return "Home Page"
             case .scores: return "Live Scores"
             case .guide: return "TV Guide"
@@ -67,8 +69,10 @@ struct SettingsView: View {
             switch self {
             case .playback: return "play.fill"
             case .player: return "slider.horizontal.3"
-            case .look: return "sparkles"
+            case .start: return "power"
+            case .look: return "paintbrush.fill"
             case .accent: return "paintpalette.fill"
+            case .launch: return "sparkles"
             case .menu: return "sidebar.left"
             case .homePage: return "house.fill"
             case .scores: return "trophy.fill"
@@ -96,7 +100,7 @@ struct SettingsView: View {
         var parent: Section? {
             switch self {
             case .movies, .series, .tracking: return .titles
-            case .accent: return .look
+            case .accent, .launch, .menu: return .look
             case .order, .groups: return .channels
             case .home: return .homePage
             case .licenses, .news, .privacy: return .about
@@ -244,7 +248,9 @@ struct SettingsView: View {
                     switch section {
                     case .playback: playback
                     case .player: playerRows
+                    case .start: start
                     case .look: look
+                    case .launch: launch
                     case .accent: AccentGrid()
                     case .menu: menuRows
                     case .homePage: homePage
@@ -309,32 +315,49 @@ struct SettingsView: View {
         pick([("Never stop", 0), ("2 hours", 2), ("4 hours", 4), ("6 hours", 6)], \.idleHours)
     }
 
-    @ViewBuilder private var look: some View {
+    @ViewBuilder private var start: some View {
         PanelHeading(text: "Every time Thor opens")
         toggle("Always ask who's watching", note: "Goes to the profiles after the launch animation, even with only one", \.askProfile)
+        toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
         PanelHeading(text: "Start with")
         pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
-        PanelHeading(text: "Look")
-        PanelRow(title: "Accent color", note: "Fill or outline, and Thor's name in the menu", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
+    }
+
+    /// Everything about how Thor looks and moves starts here.
+    @ViewBuilder private var look: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "Style")
+        PanelRow(title: "Colors", note: "The accent color, and what is selected", value: Accent.named(preferences.accent).name, icon: "chevron.right") { open(.accent) }
             .focused($focus, equals: .accent)
+        PanelRow(title: "Launch", note: "The animation and its sound", value: preferences.intro ? preferences.launchLook.name : "Off", icon: "chevron.right") { open(.launch) }
+            .focused($focus, equals: .launch)
+        PanelRow(title: "Left menu", note: "Shield, Thor's name, opening and pages", value: preferences.menuStyle.name, icon: "chevron.right") { open(.menu) }
+            .focused($focus, equals: .menu)
+        PanelHeading(text: "Motion")
         toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
-        toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
-        toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
-        if model.preferences.intro { pick(LaunchLook.allCases.map { ($0.name, $0) }, \.launchLook) }
-        if model.preferences.intro { toggle("Launch sound", note: "In 5.1, with the animation", \.introSound) }
-        if model.preferences.intro {
-            // Also says how the last one went, for finding out why nothing is heard.
-            PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
-        }
-        PanelHeading(text: "Leagues in Sports")
-        pick(LeagueLook.allCases.map { ($0.name, $0) }, \.leagueLook)
         PanelHeading(text: "Guide")
         toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
+        PanelHeading(text: "Leagues in Sports")
+        pick(LeagueLook.allCases.map { ($0.name, $0) }, \.leagueLook)
+    }
+
+    @ViewBuilder private var launch: some View {
+        PanelHeading(text: "When Thor opens")
+        toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
+        if model.preferences.intro {
+            toggle("Launch sound", note: "In 5.1, with the animation", \.introSound)
+            // Also says how the last one went, for finding out why nothing is heard.
+            PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
+            PanelHeading(text: "Animation")
+            pick(LaunchLook.allCases.map { ($0.name, $0) }, \.launchLook)
+        }
     }
 
     @ViewBuilder private var menuRows: some View {
         PanelHeading(text: "Shield by Thor's name")
         ShieldPicker()
+        PanelHeading(text: "Thor's name")
+        ThorNamePicker()
         PanelHeading(text: "Opening and closing")
         ForEach(MenuStyle.allCases, id: \.self) { style in
             PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
@@ -364,7 +387,6 @@ struct SettingsView: View {
 
     @ViewBuilder private var playback: some View {
         let preferences = model.preferences
-        toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
         toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel", \.rewind)
         if preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays) }
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)

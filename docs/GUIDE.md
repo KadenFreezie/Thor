@@ -14,7 +14,7 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Playback
 
-**Settings > Playback** can start Thor on the last channel, and can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+**Settings > Starting Up** can open Thor on the last channel, and **Settings > Playback** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
 **Settings > Playback > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
@@ -32,7 +32,7 @@ If a channel shows no guide or the wrong one, hold the click on it in the guide 
 
 ## Sports
 
-**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Live Scores > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Start**.
+**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Live Scores > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Feel**.
 
 Scores come from TheSportsDB. When live scores are down, a line on the Sports page says so. Games, channels and reminders go on without them. Team names belong to their owners.
 
@@ -48,13 +48,15 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## Look, storage and updates
 
-**Settings > Look and Start** has 28 accent colors for the highlight and the timeline, a choice between filling the selection and outlining it, and a rainbow outline. **Accent color** there also sets how Thor's name looks in the left menu: white, in the accent color, or white with a thin line around it in the accent color or as a rainbow.
+**Settings > Look and Feel** has everything about how Thor looks:
 
-**Settings > Look and Start** has two launch animations to choose from: the shield behind Thor's name, or the shield as the O.
+- **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
+- **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
+- **Left menu:** the shield, the look of Thor's name, six ways to open and close, and the pages it shows.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
 
-The left menu opens when you press left at the edge of a page, or Back. **Settings > Menu** has six ways for it to open and close. All but the icon strip leave the whole screen to the page.
+The left menu opens when you press left at the edge of a page, or Back. All but the icon strip leave the whole screen to the page.
 
 **Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
 
@@ -70,7 +72,7 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
-**Settings > Look and Start > Always ask who's watching** starts Thor at the profiles every time.
+**Settings > Starting Up > Always ask who's watching** starts Thor at the profiles every time.
 
 Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 

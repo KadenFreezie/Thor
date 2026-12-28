@@ -1,7 +1,7 @@
 import CoreText
 import SwiftUI
 
-/// "Thor" at the top of the left menu, the way it was picked in Settings > Look and Start > Accent Color.
+/// "Thor" at the top of the left menu, the way it was picked in Settings > Look and Feel > Left Menu.
 struct ThorName: View {
     let look: NameLook
     var size: CGFloat = 38
