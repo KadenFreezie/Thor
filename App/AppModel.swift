@@ -1193,10 +1193,13 @@ final class AppModel {
     /// The highlight moved. In the first moments it does that by itself, back to the page behind the player.
     func stir() { if dozing, Date().timeIntervalSince(dozedAt) > 4 { dozing = false } }
 
+    /// Whether closing a channel leads to the guide. One that was opened from Sports always leads back to Sports.
+    var leavesToGuide: Bool { preferences.toGuide && page != .sports }
+
     /// Closes the player. Live TV goes back to the guide, at the channel that was on, unless Settings says otherwise.
     func leave(_ item: Playable?) {
         playing = nil
-        if let item, item.isLive, !dozing, preferences.toGuide { showInGuide(item) }
+        if let item, item.isLive, !dozing, leavesToGuide { showInGuide(item) }
     }
 
     func setPlayer(_ edit: (inout PlayerSettings) -> Void) { setPreferences { edit(&$0.player) } }

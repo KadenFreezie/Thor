@@ -299,6 +299,7 @@ struct SettingsView: View {
         pick([("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
         PanelHeading(text: "Leaving a channel goes to")
         pick([("The guide, at that channel", true), ("The page you came from", false)], \.toGuide)
+        Text("Games you open from Sports always go back to Sports.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 22)
         PanelHeading(text: "Subtitles")
         toggle("Switch on by themselves", note: "When a stream has them", \.captions)
         PanelHeading(text: "Stop when nobody presses anything for")
