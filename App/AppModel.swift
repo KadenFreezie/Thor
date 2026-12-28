@@ -255,12 +255,26 @@ final class AppModel {
     }
 
     private static func stored<T: Decodable>(_ key: String) -> T? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: opened($0)) }
     }
 
     private static func store<T: Encodable>(_ value: T, _ key: String) {
         guard !Demo.isOn, let data = try? JSONEncoder().encode(value) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+        UserDefaults.standard.set(packed(data), forKey: key)
+    }
+
+    /// An Apple TV closes any app whose settings add up to more than a megabyte. Long lists of favorites and channel orders,
+    /// for each profile and each playlist, could get there, so large ones are kept compressed. JSON never starts like this.
+    private static let packedMark = Data("THOR1".utf8)
+
+    private static func packed(_ data: Data) -> Data {
+        guard data.count > 65_536, let small = try? (data as NSData).compressed(using: .lzfse) else { return data }
+        return packedMark + (small as Data)
+    }
+
+    private static func opened(_ data: Data) -> Data {
+        guard data.starts(with: packedMark), let whole = try? (Data(data.dropFirst(packedMark.count)) as NSData).decompressed(using: .lzfse) else { return data }
+        return whole as Data
     }
 
     /// Each playlist keeps its own favourites, because channel numbers mean nothing to another provider, and so does each profile.
@@ -688,6 +702,7 @@ final class AppModel {
 
     func detail(_ title: Title) async throws -> TitleDetail {
         if let hit = detailCache[title.id] { return hit }
+        let round = generation
         let result: TitleDetail
         switch title {
         case .movie(let movie):
@@ -699,7 +714,7 @@ final class AppModel {
             result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast,
                                  backdrop: d.backdrop, seasons: d.seasons)
         }
-        detailCache[title.id] = result
+        if round == generation { detailCache[title.id] = result }
         return result
     }
 
@@ -927,12 +942,12 @@ final class AppModel {
             }
         }
         // Its networks are often announced later.
-        let key = "\(game.id)|\(game.networks)"
+        let key = "\(game.id)|\(game.networks)", from = finder?.version
         if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
         let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
         let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
-        matchCache[key] = found
+        if finder?.version == from { matchCache[key] = found }
         return found
     }
 
@@ -1096,12 +1111,13 @@ final class AppModel {
         var listing = guideCache[channel.id].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
         // One that just failed isn't asked again at once: a slow provider would hold up every row that scrolls by.
         if listing == nil, guideMissed[channel.id].map({ now.timeIntervalSince($0) > 120 }) ?? true {
+            let round = generation
             do {
                 listing = try await client(channel.source).guide(channel: channel.streamID, limit: 40)
-                guideMissed[channel.id] = nil
-            } catch { if !Task.isCancelled { guideMissed[channel.id] = Date() } }
+                if round == generation { guideMissed[channel.id] = nil }
+            } catch { if !Task.isCancelled, round == generation { guideMissed[channel.id] = Date() } }
             // Remember empty answers too, so a channel without a guide is asked once, not on every pass.
-            if let listing { guideCache[channel.id] = (now, listing) }
+            if let listing, round == generation { guideCache[channel.id] = (now, listing) }
         }
         if let hit = usable(listing) { return hit }
         for file in files { if let hit = usable(file.programmes(id: channel.guideID, name: channel.title)) { return hit } }
@@ -1136,22 +1152,43 @@ final class AppModel {
         guideVersion += 1
     }
 
+    /// The guide on its way: a start, the Update button and Settings can all ask for it at the same moment. It goes on when a page is left.
+    @ObservationIgnored private var guideLoad: (key: String, force: Bool, task: Task<Void, Never>)?
+    /// What the guide in memory was loaded for.
+    @ObservationIgnored private var shownGuide: String?
+    private var guideKey: String { "\(lineup)|\(preferences.extraGuide)" }
+
     func loadGuide(force: Bool = false) async {
+        let key = guideKey
+        if let running = guideLoad, running.key == key, running.force || !force { return await running.task.value }
+        let task = Task { await self.fetchGuide(force) }
+        guideLoad = (key, force, task)
+        await task.value
+        if guideLoad?.task == task { guideLoad = nil }
+    }
+
+    private func fetchGuide(_ force: Bool) async {
         guard let account else { return }
         guard !Demo.isOn else { guideStatus = "Updated just now"; return }
         guideStatus = "Updating…"
-        let now = lineup
+        let now = guideKey
         let sources = [(mark: String?.none, provider: provider(account))] + others.map { (mark: String?.some(Playlist.mark($0)), provider: provider($0)) }
         if !force, guideFiles.isEmpty {
             // Whatever is on disk first, so the guide isn't empty while a new one downloads.
             let early = await GuideLoader.load(sources, extra: preferences.extraGuide, .kept)
-            guard lineup == now else { return }
-            if !early.stale || !early.providers.isEmpty || early.extra != nil { show(early) }
+            guard guideKey == now else { return }
+            if !early.stale || !early.providers.isEmpty || early.extra != nil { shownGuide = now; show(early) }
             if !early.stale { return }
             guideStatus = "Updating…"
         }
         let result = await GuideLoader.load(sources, extra: preferences.extraGuide, force ? .fresh : .normal)
-        guard lineup == now else { return }
+        guard guideKey == now else { return }
+        if result.providers.isEmpty, result.extra == nil, shownGuide == now, !guideFiles.isEmpty || extraFile != nil {
+            // The provider is down and nothing is left on disk. What is in memory is still better than nothing.
+            guideStatus = "Couldn't update just now. This is the guide from before."
+            return
+        }
+        shownGuide = now
         show(result)
     }
 
@@ -1249,12 +1286,19 @@ enum Keychain {
     }
 
     static func save(_ accounts: [Account]) {
-        SecItemDelete(query as CFDictionary)
-        UserDefaults.standard.removeObject(forKey: standby)
-        guard !accounts.isEmpty, !Demo.isOn, let data = try? JSONEncoder().encode(accounts) else { return }
-        var q = query
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        if SecItemAdd(q as CFDictionary, nil) != errSecSuccess { UserDefaults.standard.set(data, forKey: standby) }
+        guard !accounts.isEmpty else {
+            SecItemDelete(query as CFDictionary)
+            UserDefaults.standard.removeObject(forKey: standby)
+            return
+        }
+        guard !Demo.isOn, let data = try? JSONEncoder().encode(accounts) else { return }
+        // Changed in place: with the old ones deleted first, losing power in between would sign everyone out.
+        let new: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        var saved = SecItemUpdate(query as CFDictionary, new as CFDictionary) == errSecSuccess
+        if !saved {
+            SecItemDelete(query as CFDictionary)
+            saved = SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil) == errSecSuccess
+        }
+        if saved { UserDefaults.standard.removeObject(forKey: standby) } else { UserDefaults.standard.set(data, forKey: standby) }
     }
 }
