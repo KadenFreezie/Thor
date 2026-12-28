@@ -7,6 +7,7 @@ struct SettingsTiles: View {
     let open: (SettingsView.Section) -> Void
     let find: (SettingsIndex.Entry) -> Void
     @Environment(AppModel.self) private var model
+    @Environment(SportsModel.self) private var sports
 
     private static let across = 4
     private let all = SettingsView.Section.tiles.filter { $0 != .community || Community.isShown }
@@ -58,7 +59,7 @@ struct SettingsTiles: View {
         switch title {
         case "Open on the last channel": return on(p.openLast)
         case "Pause and rewind live TV": return on(p.rewind)
-        case "Big plays on the timeline": return on(p.rewind && p.bigPlays)
+        case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
         case "Preferred language": return p.player.language.name
@@ -72,7 +73,8 @@ struct SettingsTiles: View {
         case "Play channels as you highlight them": return on(p.preview)
         case "Preview sound": return on(p.preview && p.previewSound)
         case "Guide times are off": return p.guideShift == 0 ? "On time" : String(format: "%+d h", p.guideShift)
-        case "Live scores in the player": return p.scores.title
+        case "Hide all scores": return on(sports.hidesScores)
+        case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
         case "When reminders come": return now(.reminders)
         case "Show movies": return on(p.movies)
         case "Show series": return on(p.series)
@@ -128,7 +130,7 @@ struct SettingsTiles: View {
         case .playback: return "\(p.engine.name), \(p.buffer.name.lowercased()) buffer"
         case .player: return "Controls stay \(p.controlsTime) seconds"
         case .guide: return p.preview ? "Plays as you highlight" : "Plays when you click"
-        case .scores: return p.scores.title
+        case .scores: return sports.hidesScores ? "All hidden" : p.scores.title
         case .reminders: return p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case .channels: return "Order, groups and hiding"
         case .titles: return p.movies && p.series ? "Both on" : p.movies ? "Movies on" : p.series ? "Series on" : "Off"

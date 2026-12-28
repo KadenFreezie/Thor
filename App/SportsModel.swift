@@ -12,8 +12,10 @@ final class SportsModel {
     private(set) var scoresDown = false
     /// What the server has to say to everyone.
     private var notice: String?
+    /// Nobody wants to see them, so nobody asks for them either. Games, times and channels still come, once an hour.
+    var hidesScores: Bool { choices.hideScores }
     /// One line for the pages with scores, while something is the matter.
-    var news: String? { notice ?? (scoresDown && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
+    var news: String? { notice ?? (scoresDown && !hidesScores && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
 
     /// The leagues the server has a table for, once it has said so.
     private(set) var withTable: Set<String>?
@@ -47,7 +49,11 @@ final class SportsModel {
     }
 
     func edit(_ change: (inout SportsChoices) -> Void) {
+        let hid = hidesScores
         change(&choices)
+        if hidesScores, !hid { dropScores() }
+        // The scores that weren't asked for meanwhile are wanted right away.
+        if hid, !hidesScores { fetched = [:]; missed = [:] }
         guard !Demo.isOn, let data = try? JSONEncoder().encode(choices) else { return }
         UserDefaults.standard.set(data, forKey: Self.key(profile))
     }
@@ -171,11 +177,15 @@ final class SportsModel {
         if !Task.isCancelled { await ask(wanted.filter { others.contains($0) }, quietly) }
     }
 
-    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour.
+    /// Asks again every half minute while a league has a game on, otherwise every five. Days to come hardly change, so those wait an hour,
+    /// and so does everything while scores are hidden.
     private func ask(_ wanted: [String], _ quietly: Bool) async {
-        let now = Date()
+        let now = Date(), hides = hidesScores
+        // What has begun since then is on, also without asking.
+        if hides { dropScores() }
         let due = wanted.filter { key in
-            guard let last = fetched[key] else { return missed[key].map { now.timeIntervalSince($0) > 25 } ?? true }
+            guard let last = fetched[key] else { return missed[key].map { now.timeIntervalSince($0) > (hides ? 300 : 25) } ?? true }
+            if hides { return now.timeIntervalSince(last) > 3600 }
             let games = boards[key] ?? []
             let busy = games.contains { $0.state == .live || $0.state == .upcoming && $0.start < now.addingTimeInterval(120) }
             // Most leagues are out of season most of the time.
@@ -245,13 +255,13 @@ final class SportsModel {
         var next = boards
         for league in League.all {
             let games = day.games[league.path] ?? []
-            next["\(league.path)|\(stamp)"] = scoresDown ? games.map { $0.withoutScore(at: now) } : games
+            next["\(league.path)|\(stamp)"] = scoresDown || hidesScores ? games.map { $0.withoutScore(at: now, patient: hidesScores) } : games
         }
         if next != boards { boards = next }
     }
 
     private func dropScores() {
-        let now = Date(), next = boards.mapValues { $0.map { $0.withoutScore(at: now) } }
+        let now = Date(), next = boards.mapValues { $0.map { $0.withoutScore(at: now, patient: hidesScores) } }
         if next != boards { boards = next }
     }
 

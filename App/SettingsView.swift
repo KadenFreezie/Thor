@@ -385,9 +385,17 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var scores: some View {
-        PanelHeading(text: "Show over the picture")
-        ForEach(ScoresBar.allCases, id: \.self) { choice in
-            PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
+        PanelHeading(text: "Scores")
+        PanelRow(title: "Hide all scores", note: "Games and channels stay. Thor stops checking for live scores.", value: sports.hidesScores ? "On" : "Off") {
+            sports.edit { $0.hideScores.toggle() }
+        }
+        if !sports.hidesScores {
+            PanelHeading(text: "Show over the picture")
+            ForEach(ScoresBar.allCases, id: \.self) { choice in
+                PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
+            }
+        } else {
+            Text("Scores over the picture and big plays on the timeline are off too.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
         if let news = sports.news {
             Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)

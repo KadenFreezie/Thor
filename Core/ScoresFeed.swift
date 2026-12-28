@@ -120,10 +120,11 @@ enum ScoresFeed {
 
 extension Game {
     /// The same game without a score that may be long out of date. What is over stays as it ended, and what has begun since then is on.
-    func withoutScore(at now: Date) -> Game {
+    /// `patient` when somebody still says now and then whether it is over, so that a long game isn't called off early.
+    func withoutScore(at now: Date, patient: Bool = false) -> Game {
         guard state == .live || state == .upcoming && start <= now else { return self }
         func bare(_ side: Side?) -> Side? { side.map { Side(team: $0.team, score: nil, record: $0.record, winner: false, periods: []) } }
-        return Game(league: league, eventID: eventID, title: title, start: start, state: now < end ? .live : .final, status: "",
+        return Game(league: league, eventID: eventID, title: title, start: start, state: now < end.addingTimeInterval(patient ? 5400 : 0) ? .live : .final, status: "",
                     away: bare(away), home: bare(home), networks: networks, venue: venue, note: note)
     }
 }

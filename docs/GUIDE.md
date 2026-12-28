@@ -32,7 +32,7 @@ If a channel shows no guide or the wrong one, hold the click on it in the guide 
 
 ## Sports
 
-**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. The eye button hides scores. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Start**.
+**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Live Scores > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Start**.
 
 Scores come from TheSportsDB. When live scores are down, a line on the Sports page says so. Games, channels and reminders go on without them. Team names belong to their owners.
 

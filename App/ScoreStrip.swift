@@ -6,7 +6,6 @@ struct ScoreStrip: View {
     var focus: FocusState<PlayerTarget?>.Binding
     let watch: ([ChannelMatch]) -> Void
     @Environment(AppModel.self) private var app
-    @Environment(SportsModel.self) private var sports
     @State private var missing: String?
 
     var body: some View {
@@ -30,7 +29,7 @@ struct ScoreStrip: View {
             } else {
                 side(game.away)
                 side(game.home)
-                if !sports.choices.hideScores, !game.status.isEmpty {
+                if !game.status.isEmpty {
                     Text(game.status).font(.system(size: 19, weight: .semibold)).opacity(0.65)
                 }
             }
@@ -44,7 +43,7 @@ struct ScoreStrip: View {
             TeamLine(team: side?.team, height: 32)
             // Whole names for two games. Four have to fit next to each other.
             Text((games.count > 2 ? side?.team.letters : side?.team.short) ?? "–").font(.system(size: 24, weight: .bold))
-            if !sports.choices.hideScores { Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)).pop(side?.score) }
+            Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)).pop(side?.score)
         }
     }
 

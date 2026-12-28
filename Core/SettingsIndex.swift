@@ -46,6 +46,7 @@ enum SettingsIndex {
         Entry("Guide times are off", "guide", "TV Guide", "epg shift hours earlier later wrong time zone offset", row: "Earlier"),
         Entry("Extra guide link", "guide", "TV Guide", "xmltv epg url source", row: "Refresh now"),
 
+        Entry("Hide all scores", "scores", "Live Scores", "spoilers eye sports results games off"),
         Entry("Live scores in the player", "scores", "Live Scores", "sports game overlay show hide", row: ScoresBar.off.title),
         Entry("When reminders come", "reminders", "Reminders", "notify notification alert minutes before", row: "When it starts"),
         Entry("Test a game reminder", "reminders", "Reminders", "notification alert try"),

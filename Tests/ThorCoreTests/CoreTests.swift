@@ -688,6 +688,9 @@ final class CoreTests: XCTestCase {
         // It began while nobody could say so, and by the time it must be over it no longer counts as on.
         XCTAssertEqual(game(.upcoming, -0.5).withoutScore(at: now).state, .live)
         XCTAssertEqual(game(.live, -9).withoutScore(at: now).state, .final)
+        // While scores are only hidden, the server still says when it is over.
+        XCTAssertEqual(game(.live, -4).withoutScore(at: now, patient: true).state, .live)
+        XCTAssertEqual(game(.live, -9).withoutScore(at: now, patient: true).state, .final)
         // What was over and what is still to come stay as they are.
         XCTAssertEqual(game(.final, -5).withoutScore(at: now), game(.final, -5))
         XCTAssertEqual(game(.upcoming, 2).withoutScore(at: now), game(.upcoming, 2))
