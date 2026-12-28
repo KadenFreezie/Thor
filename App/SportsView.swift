@@ -66,12 +66,9 @@ struct SportsView: View {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button(item.rawValue) { tab = item }.buttonStyle(PillStyle(primary: item == shown))
                 }
-                Button { sports.edit { $0.hideScores.toggle() } } label: {
-                    Image(systemName: sports.choices.hideScores ? "eye.slash" : "eye")
-                }
-                .buttonStyle(PillStyle())
-                .accessibilityLabel(sports.choices.hideScores ? "Show scores" : "Hide scores")
-                Button { model.drawer = .follow(nil) } label: { Image(systemName: "plus") }
+                // Not a page like the others: it opens the panel with the teams and leagues to follow.
+                Capsule().fill(.white.opacity(0.2)).frame(width: 2, height: 42).padding(.horizontal, 6).accessibilityHidden(true)
+                Button { model.drawer = .follow(nil) } label: { Label("Teams", systemImage: "star.fill") }
                     .buttonStyle(PillStyle())
                     .accessibilityLabel("Pick teams and leagues")
             }
