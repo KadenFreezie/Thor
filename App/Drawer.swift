@@ -3,6 +3,8 @@ import SwiftUI
 /// The glass panel on the right: the categories of a page, and what can be done with them.
 struct DrawerView: View {
     let drawer: Drawer
+    /// The league opened last, for the way back to the list.
+    @State private var league: String?
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -12,7 +14,7 @@ struct DrawerView: View {
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group, let start): ArrangePanel(section: section, group: group, start: start)
-                case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
+                case .follow(let path): FollowPanel(league: path.flatMap(League.at), last: $league).id(path)
                 case .leagues(let sport): LeagueList(sport: sport, grabs: true)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
@@ -356,51 +358,85 @@ private struct GuidePickPanel: View {
 /// Leagues first; opening one lists its teams.
 private struct FollowPanel: View {
     let league: League?
+    @Binding var last: String?
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @State private var teams: [Team] = []
     @State private var failed = false
+    @FocusState private var focus: String?
+
+    /// The league just left, or else the first row.
+    private var start: String? {
+        if let league { return league.path }
+        return last ?? sports.choices.teams.first?.id ?? leagues.first?.path
+    }
+
+    private var leagues: [League] {
+        let followed = Set(sports.choices.needed)
+        return League.all.filter { sports.choices.shows($0) || followed.contains($0) }
+    }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if let league {
-                    let whole = sports.choices.leagues.contains(league.path)
-                    PanelHeading(text: league.name)
-                    PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
-                    if !teams.isEmpty { PanelHeading(text: "Teams") }
-                    ForEach(teams) { team in
-                        TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
-                    }
-                    if league.style == .teams, teams.isEmpty {
-                        if failed {
-                            Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity).padding(60)
+        ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if let league {
+                        let whole = sports.choices.leagues.contains(league.path)
+                        PanelHeading(text: league.name)
+                        PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
+                            .focused($focus, equals: league.path)
+                        if !teams.isEmpty { PanelHeading(text: "Teams") }
+                        ForEach(teams) { team in
+                            TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
+                                .focused($focus, equals: team.id)
                         }
-                    }
-                } else {
-                    if !sports.choices.teams.isEmpty {
-                        PanelHeading(text: "Your teams")
-                        ForEach(sports.choices.teams) { team in
-                            TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
+                        if league.style == .teams, teams.isEmpty {
+                            if failed {
+                                Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
+                            } else {
+                                ProgressView().frame(maxWidth: .infinity).padding(60)
+                            }
                         }
+                    } else {
+                        if !sports.choices.teams.isEmpty {
+                            PanelHeading(text: "Your teams")
+                            ForEach(sports.choices.teams) { team in
+                                TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
+                                    .focused($focus, equals: team.id)
+                            }
+                        }
+                        PanelHeading(text: "Leagues")
+                        ForEach(leagues) { item in
+                            PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
+                                     icon: "chevron.right") {
+                                last = item.path
+                                model.drawer = .follow(item.path)
+                            }
+                            .focused($focus, equals: item.path)
+                            .id(item.path)
+                        }
+                        Text("There are more to switch on under Leagues, on the Sports page.")
+                            .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                     }
-                    PanelHeading(text: "Leagues")
-                    let followed = Set(sports.choices.needed)
-                    ForEach(League.all.filter { sports.choices.shows($0) || followed.contains($0) }) { item in
-                        PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
-                                 icon: "chevron.right") { model.drawer = .follow(item.path) }
-                    }
-                    Text("There are more to switch on under Leagues, on the Sports page.")
-                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                 }
+                .padding(36)
             }
-            .padding(36)
+            .task { await highlight(scroll) }
         }
         .task {
             guard let league, league.style == .teams else { return }
             do { teams = try await sports.teams(league) } catch { failed = !Task.isCancelled }
+        }
+    }
+
+    /// The highlight doesn't come along from the page by itself, and the panel can't take it before it is on screen.
+    private func highlight(_ scroll: ScrollViewProxy) async {
+        guard let start else { return }
+        if league == nil, last != nil { scroll.scrollTo(start, anchor: .center) }
+        for (turn, wait) in [60, 200, 300, 300].enumerated() {
+            try? await Task.sleep(for: .milliseconds(wait))
+            if Task.isCancelled { return }
+            if turn == 0 || focus == nil { focus = start }
         }
     }
 
