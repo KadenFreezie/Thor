@@ -41,7 +41,7 @@ enum SettingsIndex {
         Entry("Stop when nobody presses anything", "player", "Player", "sleep timer idle hours asleep off", row: "Never stop"),
 
         Entry("Play channels as you highlight them", "guide", "TV Guide", "preview autoplay video picture epg"),
-        Entry("Preview sound", "guide", "TV Guide", "audio mute volume epg", row: "With their sound"),
+        Entry("Preview sound", "guide", "TV Guide", "audio mute volume epg", row: "Sound for every channel"),
         Entry("Refresh the guide", "guide", "TV Guide", "epg update reload schedule", row: "Refresh now"),
         Entry("Guide times are off", "guide", "TV Guide", "epg shift hours earlier later wrong time zone offset", row: "Earlier"),
         Entry("Extra guide link", "guide", "TV Guide", "xmltv epg url source", row: "Refresh now"),

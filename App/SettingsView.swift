@@ -406,7 +406,7 @@ struct SettingsView: View {
         let shift = model.preferences.guideShift
         PanelHeading(text: "Moving through the guide")
         toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel", \.preview)
-        if model.preferences.preview { toggle("With their sound", \.previewSound) }
+        if model.preferences.preview { toggle("Sound for every channel", note: "When off, you only hear the channel you just watched", \.previewAllSound) }
         PanelHeading(text: "Guide data")
         PanelRow(title: "Refresh now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
         HStack(spacing: 10) {

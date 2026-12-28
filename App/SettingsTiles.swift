@@ -71,7 +71,7 @@ struct SettingsTiles: View {
         case "Subtitles": return on(p.captions)
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
-        case "Preview sound": return on(p.preview && p.previewSound)
+        case "Preview sound": return on(p.preview && p.previewAllSound)
         case "Guide times are off": return p.guideShift == 0 ? "On time" : String(format: "%+d h", p.guideShift)
         case "Hide all scores": return on(sports.hidesScores)
         case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title

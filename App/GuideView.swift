@@ -133,6 +133,7 @@ struct GuideView: View {
         .onDisappear {
             remember()
             preview.stop(model, keep: true)
+            model.heard = nil
             if model.stepPage == .live { model.stepPage = nil }
         }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.

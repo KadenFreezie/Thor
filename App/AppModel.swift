@@ -180,6 +180,8 @@ final class AppModel {
     var versionNotes: [String] = []
     /// A live channel between two screens.
     @ObservationIgnored var carried: Carried?
+    /// The live channel that was just watched, which the guide goes on playing with its sound.
+    @ObservationIgnored var heard: Playable?
     /// The top of the guide as it was left.
     @ObservationIgnored var guideMemory: GuideMemory?
     /// Channels that come in parts, which can't be kept.
@@ -1235,6 +1237,7 @@ final class AppModel {
 
     /// Closes the player. Live TV goes back to the guide, at the channel that was on, unless Settings says otherwise.
     func leave(_ item: Playable?) {
+        heard = dozing ? nil : item.flatMap { $0.isLive ? $0 : nil }
         playing = nil
         if let item, item.isLive, !dozing, leavesToGuide { showInGuide(item) }
     }

@@ -15,8 +15,7 @@ final class GuidePreview {
 
     /// Made when first needed: SwiftUI makes and drops this object every time the page around the guide is redrawn.
     @ObservationIgnored private var vlc: VLCMediaPlayer?
-    /// It was opened without sound, which can't be added later.
-    @ObservationIgnored private var silent = false
+    @ObservationIgnored private var muted = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
     /// The entry in the guide, and the copy of the channel that plays for it.
     @ObservationIgnored private var channel: String?
@@ -60,12 +59,10 @@ final class GuidePreview {
         tries = 0
         item = found?.item ?? entry
         if Demo.isOn { quality = "1080p"; return }
-        let sound = app.preferences.previewSound
-        if sound {
-            LaunchSound.stop()
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try? AVAudioSession.sharedInstance().setActive(true)
-        }
+        muted = !app.preferences.previewAllSound && !isHeard(entry, app)
+        LaunchSound.stop()
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
         Trail.mark(.preview)
         if let found {
             kept = true
@@ -77,9 +74,7 @@ final class GuidePreview {
                 vlc = running
                 surface = view
                 local = found.local
-                silent = false
-                let audio: VLCAudio? = running.audio
-                audio?.isMuted = !sound
+                mix(running)
                 watch(app)
             } else if let recorder { listen(to: recorder, app) }
             return
@@ -105,7 +100,7 @@ final class GuidePreview {
     /// Always called before the full player opens: the channel goes over as it is, or ends to free its stream.
     func handOver(_ entry: Playable, to app: AppModel) {
         guard channel == entry.id, let item, !Demo.isOn else { stop(app, keep: app.hasRoom(entry)); return }
-        let running = vlc != nil && !silent && quality != nil
+        let running = vlc != nil && quality != nil
         guard running || recorder != nil else { end(); return }
         let next = Carried(item, recorder: recorder, local: local, place: place, log: log, picture: running ? (vlc!, surface) : nil)
         next.entry = entry.id
@@ -136,6 +131,18 @@ final class GuidePreview {
     }
 
     // MARK: Playing
+
+    /// The channel that was just watched, or a copy of it.
+    private func isHeard(_ entry: Playable, _ app: AppModel) -> Bool {
+        guard let heard = app.heard else { return false }
+        return heard.id == entry.id || heard.id == item?.id || app.versions(of: entry).contains { $0.id == heard.id }
+    }
+
+    /// Muted rather than opened without sound, so that the player can take the picture over as it is.
+    private func mix(_ vlc: VLCMediaPlayer) {
+        let audio: VLCAudio? = vlc.audio
+        audio?.isMuted = muted
+    }
 
     private func listen(to recorder: LiveRecorder, _ app: AppModel) {
         watcher = Task { [weak self] in
@@ -179,8 +186,6 @@ final class GuidePreview {
         // What the player uses, since it may get this picture.
         media.addOption(":network-caching=\(app.preferences.buffer.milliseconds)")
         if local == nil { media.addOption(":http-reconnect") }
-        silent = !app.preferences.previewSound
-        if silent { media.addOption(":no-audio") }
         if let codes = app.preferences.player.language.codes {
             media.addOption(":audio-language=\(codes)")
             media.addOption(":sub-language=\(codes)")
@@ -189,6 +194,7 @@ final class GuidePreview {
         self.vlc = vlc
         vlc.drawable = surface
         vlc.media = media
+        mix(vlc)
         vlc.play()
         watch(app)
     }

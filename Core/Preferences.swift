@@ -140,7 +140,8 @@ struct Preferences: Codable, Equatable {
     var guideShift = 0
     /// Play the highlighted channel in the guide's corner.
     var preview = true
-    var previewSound = true
+    /// Every channel in that corner is heard. Otherwise only the one that was just watched is.
+    var previewAllSound = false
     /// An extra XMLTV guide, used for channels the provider has no guide for.
     var extraGuide = ""
     /// Live TV and sports are the app. Films and series stay out of sight until switched on in Settings.
@@ -201,7 +202,7 @@ struct Preferences: Codable, Equatable {
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         preview = (try? c.decode(Bool.self, forKey: .preview)) ?? true
-        previewSound = (try? c.decode(Bool.self, forKey: .previewSound)) ?? true
+        previewAllSound = (try? c.decode(Bool.self, forKey: .previewAllSound)) ?? false
         extraGuide = (try? c.decode(String.self, forKey: .extraGuide)) ?? ""
         movies = (try? c.decode(Bool.self, forKey: .movies)) ?? false
         series = (try? c.decode(Bool.self, forKey: .series)) ?? false
