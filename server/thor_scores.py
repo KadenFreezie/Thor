@@ -519,6 +519,20 @@ def result(event, now):
     return [start, home, away, int(hs), int(as_), status in ("AOT", "AET", "AP", "PEN"), int(stage) if stage.isdigit() else 0]
 
 
+def once(path, results):
+    """Some football games are listed twice, mostly with another kickoff. No two teams play each other again within days."""
+    if LEAGUES[path][2] != "American Football":
+        return list(results)
+    kept, last = [], {}
+    for one in sorted(results):
+        pair = frozenset(one[1:3])
+        if pair in last and one[0] - last[pair] < 5 * 86400:
+            continue
+        last[pair] = one[0]
+        kept.append(one)
+    return kept
+
+
 def tally(path, results):
     """What each team has won and lost, by its number."""
     sport, teams = LEAGUES[path][2], {}
@@ -926,13 +940,14 @@ class Store:
                     if not self.past.get(path) and text(event.get("idLeague")) == str(LEAGUES[path][0]) and (one := result(event, now)):
                         ended[text(event.get("idEvent"))] = one
                         names[one[1]], names[one[2]] = text(event.get("strHomeTeam")) or "?", text(event.get("strAwayTeam")) or "?"
-            tallied = tally(path, ended.values())
+            ended = once(path, ended.values())
+            tallied = tally(path, ended)
             if not tallied:
                 continue
             if not self.past.get(path):
                 records[path] = {number: record_text(path, t) for number, t in tallied.items()}
             if "college" not in path or path in DIVISIONS:
-                tables[path] = tally_groups(path, tallied, self.teams, names, ended.values())
+                tables[path] = tally_groups(path, tallied, self.teams, names, ended)
         return records, tables
 
     def ask_table(self, path):

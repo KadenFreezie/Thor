@@ -136,6 +136,12 @@ class Records(unittest.TestCase):
         self.assertEqual((ts.season_before("2026-2027"), ts.season_before("2026")), ("2025-2026", "2025"))
 
 
+    def test_listed_twice(self):
+        games = [ts.result(ended(str(i), 20, 3, at), START + 200 * 86400) for i, at in enumerate(("2026-10-10T20:00:00", "2026-10-11T00:30:00", "2026-11-21T20:00:00"))]
+        self.assertEqual(len(ts.once(ts.COLLEGE, games)), 2)
+        # In baseball the same two play three days in a row.
+        self.assertEqual(len(ts.once("baseball/mlb", games)), 3)
+
     def test_conferences(self):
         teams = {ts.COLLEGE: {f"t{n}": {"id": f"t{n}", "name": name, "short": name} for n, name in {"1": "Tennessee", "2": "Texas", "3": "Notre Dame", "4": "Furman", "5": "Texas A&M"}.items()}}
         season = [ended("1", 20, 3, "2026-10-10T20:00:00"), ended("2", 20, 3, "2026-10-17T20:00:00"), ended("3", 20, 3, "2026-12-05T20:00:00")]
