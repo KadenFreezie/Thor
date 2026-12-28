@@ -8,7 +8,7 @@ until then everything keeps working as it does today.
 | What | Where it is used |
 |---|---|
 | Privacy policy and support addresses | `store/APP_STORE.md`, the contact in `docs/PRIVACY.md` |
-| Demo playlist and its guide for Apple's reviewer | `demo/make.py`, `.github/workflows/demo.yml`, `store/APP_STORE.md` |
+| Demo playlist and its guide for Apple's reviewer and testers | `Account.demo` in `Core/Models.swift`, `demo/make.py`, `.github/workflows/demo.yml`, `store/APP_STORE.md` |
 | What's New, and the update notice in sideloaded versions | `App/NewVersionPage.swift` |
 | "Report a problem" | `Core/TestLog.swift`, `.github/ISSUE_TEMPLATE/` |
 | The source of the LGPL libraries | `Licenses/NOTICE.txt`, `App/LicenseRows.swift`, `.github/workflows/sources.yml` |

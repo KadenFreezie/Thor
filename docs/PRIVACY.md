@@ -1,6 +1,6 @@
 # Thor Privacy Policy
 
-Last updated December 27, 2026
+Last updated December 28, 2026
 
 Thor is a TV player for Apple TV, made by Kaden Ward. It has no accounts, no ads, no analytics and no tracking. Kaden Ward doesn't receive your login, your playlists or what you watch.
 
@@ -24,7 +24,7 @@ Addresses in your playlist, such as those of the TV guide and channel logos.
 
 Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
-GitHub, to show what is new in your version.
+GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
 
 ## Setup from your phone
 
@@ -33,6 +33,8 @@ When you scan the code on the TV, your phone talks to the Apple TV directly over
 ## Sharing
 
 Thor's maker doesn't collect, sell or share personal data. If you report a problem on GitHub, what you write there is public.
+
+If you test Thor through TestFlight, Apple passes crash reports, how often you opened it and any feedback you send on to Thor's maker. If you were invited by email, your name and address too. Apple's own privacy policy covers how that works.
 
 ## Deleting your data
 
