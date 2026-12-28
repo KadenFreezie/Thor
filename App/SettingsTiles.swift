@@ -87,6 +87,7 @@ struct SettingsTiles: View {
         case "Animations": return on(p.animations)
         case "Rainbow outline": return on(p.rainbow)
         case "Launch animation": return on(p.intro)
+        case "Which launch animation": return p.launchLook.name
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
         case "Compact guide": return on(p.compactGuide)

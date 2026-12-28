@@ -319,7 +319,8 @@ struct SettingsView: View {
             .focused($focus, equals: .accent)
         toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
         toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
-        toggle("Launch animation", note: still ? held : "The hammer, every time you open Thor", \.intro)
+        toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
+        if model.preferences.intro { pick(LaunchLook.allCases.map { ($0.name, $0) }, \.launchLook) }
         if model.preferences.intro { toggle("Launch sound", note: "In 5.1, with the animation", \.introSound) }
         if model.preferences.intro {
             // Also says how the last one went, for finding out why nothing is heard.

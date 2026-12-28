@@ -65,6 +65,7 @@ enum SettingsIndex {
         Entry("Animations", "look", "Look and Start", "motion moving effects"),
         Entry("Rainbow outline", "look", "Look and Start", "rgb border color colour highlight selection"),
         Entry("Launch animation", "look", "Look and Start", "intro hammer start opening splash"),
+        Entry("Which launch animation", "look", "Look and Start", "intro start opening splash style choose", row: LaunchLook.behind.name),
         Entry("Launch sound", "look", "Look and Start", "intro audio start opening"),
         Entry("Leagues in Sports", "look", "Look and Start", "columns tiles layout", row: LeagueLook.columns.name),
         Entry("Compact guide", "look", "Look and Start", "epg rows smaller size more channels"),

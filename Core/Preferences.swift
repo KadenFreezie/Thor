@@ -114,6 +114,12 @@ enum NameLook: String, Codable, CaseIterable {
     var row: String { "\(name) name" }
 }
 
+/// How Thor opens. Both have the shield and Thor's name in them.
+enum LaunchLook: String, Codable, CaseIterable {
+    case behind, letter
+    var name: String { self == .behind ? "Shield behind the name" : "Shield as the O" }
+}
+
 /// The shield from Thor's icon beside its name in the left menu. There is only ever half of it.
 enum ShieldLook: String, Codable, CaseIterable {
     case behind, edge, front, none
@@ -160,6 +166,7 @@ struct Preferences: Codable, Equatable {
     var intro = true
     /// The sound that goes with it.
     var introSound = true
+    var launchLook = LaunchLook.behind
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
@@ -226,6 +233,7 @@ struct Preferences: Codable, Equatable {
         shieldLook = (try? c.decode(ShieldLook.self, forKey: .shieldLook)) ?? .edge
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
+        launchLook = (try? c.decode(LaunchLook.self, forKey: .launchLook)) ?? .behind
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true

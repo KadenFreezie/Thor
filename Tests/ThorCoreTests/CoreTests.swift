@@ -1581,6 +1581,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Accent.named("Something old").name, "White")
         XCTAssertEqual(Preferences().accent, "White")
         XCTAssertTrue(Preferences().introSound)
+        XCTAssertEqual((try? decode(#"{"launchLook":"wheel"}"#) as Preferences)?.launchLook, .behind)
+        XCTAssertEqual((try? decode(#"{"launchLook":"letter"}"#) as Preferences)?.launchLook, .letter)
         // Switching Animations off leaves the launch animation alone.
         var calm = Preferences()
         calm.animations = false

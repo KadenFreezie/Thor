@@ -44,7 +44,7 @@ struct RootView: View {
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
             if model.playing == nil { introduction }
-            if model.entering { LaunchAnimation(brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
+            if model.entering { LaunchAnimation(look: model.preferences.launchLook, brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
@@ -57,6 +57,7 @@ struct RootView: View {
         // Switching one of them on in Settings shows what it is.
         .onChange(of: model.preferences.intro) { _, on in if on { open() } }
         .onChange(of: model.preferences.introSound) { _, on in if on { open() } }
+        .onChange(of: model.preferences.launchLook) { _, _ in open() }
         .onChange(of: model.introShows) { _, _ in open() }
         .environment(\.moves, model.preferences.animations && !still)
         .environment(\.rainbow, model.preferences.rainbow)
@@ -125,7 +126,7 @@ struct RootView: View {
 
     @ViewBuilder private var introduction: some View {
         if model.opening, introduces {
-            LaunchAnimation(sound: model.preferences.introSound, run: front) { model.opening = false }
+            LaunchAnimation(look: model.preferences.launchLook, sound: model.preferences.introSound, run: front) { model.opening = false }
                 .id(openings).transition(.identity).zIndex(1)
         }
     }

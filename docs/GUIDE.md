@@ -50,6 +50,8 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 
 **Settings > Look and Start** has 28 accent colors for the highlight and the timeline, a choice between filling the selection and outlining it, and a rainbow outline. **Accent color** there also sets how Thor's name looks in the left menu: white, in the accent color, or white with a thin line around it in the accent color or as a rainbow.
 
+**Settings > Look and Start** has two launch animations to choose from: the shield behind Thor's name, or the shield as the O.
+
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
 
 The left menu opens when you press left at the edge of a page, or Back. **Settings > Menu** has six ways for it to open and close. All but the icon strip leave the whole screen to the page.
