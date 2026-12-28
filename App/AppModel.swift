@@ -107,6 +107,7 @@ struct TitleDetail {
     var duration: String?
     var year: String?
     var backdrop: String?
+    var tmdb: Int?
     var seasons: [Season] = []
 }
 
@@ -118,6 +119,8 @@ final class AppModel {
     private(set) var infos: [String: AccountInfo] = [:]
     private(set) var library: Library
     private(set) var preferences: Preferences
+    /// Trakt and Simkl.
+    let tracker = Tracker()
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
     var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
@@ -704,6 +707,9 @@ final class AppModel {
         return visible(list)
     }
 
+    /// The year at the start of "2010-07-16".
+    private static func year(_ date: String?) -> String? { date.map { String($0.prefix(4)) }.flatMap { Int($0) == nil ? nil : $0 } }
+
     func detail(_ title: Title) async throws -> TitleDetail {
         if let hit = detailCache[title.id] { return hit }
         let round = generation
@@ -712,14 +718,22 @@ final class AppModel {
         case .movie(let movie):
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
-                                 year: d.released.map { String($0.prefix(4)) }, backdrop: d.backdrop)
+                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
-            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast,
-                                 backdrop: d.backdrop, seasons: d.seasons)
+            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, year: Self.year(d.released),
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons)
         }
         if round == generation { detailCache[title.id] = result }
         return result
+    }
+
+    /// What to call something at Trakt and Simkl. Nil for live TV.
+    func watched(as item: Playable) async -> Watched? {
+        // Episodes bring everything along. For a film the provider is asked, unless its page was just open.
+        guard item.kind == .movie, item.tmdb == nil else { return Watched(item) }
+        let more = try? await detail(.movie(item))
+        return Watched(item, tmdb: more?.tmdb, year: more?.year.flatMap { Int($0) }.flatMap { $0 > 1870 ? $0 : nil })
     }
 
     // MARK: Profiles
@@ -857,6 +871,7 @@ final class AppModel {
         guard household.remove(id) else { return false }
         for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id)) }
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
+        tracker.forget(profile: id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
@@ -1040,6 +1055,7 @@ final class AppModel {
         }
         household = home
         saveHousehold()
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id) }
         let link = preferences.extraGuide
         setPreferences {
             $0 = backup.preferences

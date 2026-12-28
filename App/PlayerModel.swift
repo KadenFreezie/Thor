@@ -217,6 +217,7 @@ final class PlayerModel {
         guard queue.indices.contains(newIndex), newIndex != index else { return }
         if !backups { tried = [] }
         save()
+        tell(.stopped)
         // Nobody wants to go back to a copy that didn't work.
         if item.isLive, byViewer { previous = (queue, index, backups) }
         index = newIndex
@@ -227,6 +228,7 @@ final class PlayerModel {
     func load(_ channels: [Playable], at newIndex: Int = 0, backups: Bool = false) {
         guard channels.indices.contains(newIndex) else { return }
         save()
+        tell(.stopped)
         if item.isLive, item.id != channels[newIndex].id { previous = (queue, index, self.backups) }
         tried = []
         queue = channels
@@ -286,7 +288,7 @@ final class PlayerModel {
             if item.isLive { open(at: nil) } else { vlc.play() }
         } else {
             paused = true
-            if item.isLive { halt() } else { vlc.pause(); save() }
+            if item.isLive { halt() } else { vlc.pause(); save(); tell(.paused) }
         }
     }
 
@@ -482,8 +484,10 @@ final class PlayerModel {
             guard !paused || recorder != nil || aether != nil else { return }
             paused = true
             halt()
-        } else if !paused {
-            togglePause()
+        } else {
+            if !paused { togglePause() }
+            // Nobody knows whether they come back, so whatever was seen to the end counts now.
+            tell(.stopped)
         }
     }
 
@@ -492,6 +496,7 @@ final class PlayerModel {
         closed = true
         if app.playing == nil { Trail.mark(.leaving); Trail.mark(.browsing, after: 5) }
         save()
+        tell(.stopped)
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
@@ -1172,6 +1177,7 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             if seekTarget == nil, time > 0 { note(\.seconds, Int(time / 1000)) }
             if let length = vlc.media?.length.intValue, length > 0 { note(\.duration, Int(length / 1000)) }
+            tell(.playing)
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { pictured() }
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
@@ -1266,6 +1272,7 @@ final class PlayerModel {
     private func leaveOut() { if !hasPicture { app.unwatched(item) } }
 
     private func advance() {
+        tell(.stopped, at: duration)
         app.forget(item)
         if hasNext && app.preferences.autoplayNext { switchTo(index + 1) } else { finished = true }
     }
@@ -1273,6 +1280,12 @@ final class PlayerModel {
     private func save() {
         lastSave = Date()
         app.progress(item, seconds: seconds, duration: duration)
+    }
+
+    /// For Trakt and Simkl, which only hear about films and episodes.
+    private func tell(_ state: TrackSession.State, at place: Int? = nil) {
+        guard !item.isLive, !Demo.isOn else { return }
+        app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
 
     /// Going back starts the stream anew, which would forget what the viewer picked.

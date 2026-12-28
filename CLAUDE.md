@@ -56,6 +56,8 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
   Many plans allow one stream: ask makeRoom and hasRoom before opening a second.
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
+- Core/Tracking.swift and App/Tracker.swift: Trakt and Simkl, for movies and episodes only. The player reports to
+  app.tracker, which picks the moments to send. No client secret, ever. Keys stay on the Apple TV and out of backups.
 - App/SportsModel.swift: ESPN's unofficial feed. It takes one day per request,
   not a range, and turns away whoever asks too often.
 - App/Trail.swift: what Thor was doing when it crashed, and what to switch off

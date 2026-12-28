@@ -30,7 +30,7 @@ struct SettingsTiles: View {
     private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ViewBuilder private var results: some View {
-        let hits = SettingsIndex.find(query).filter { $0.section != "community" || Community.isShown }
+        let hits = SettingsIndex.find(query).filter { ($0.section != "community" || Community.isShown) && ($0.section != "tracking" || !TrackService.offered.isEmpty) }
         VStack(alignment: .leading, spacing: 22) {
             Text(hits.isEmpty ? "No setting found" : hits.count == 1 ? "1 setting" : "\(hits.count) settings")
                 .font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary)
@@ -78,6 +78,7 @@ struct SettingsTiles: View {
         case "When reminders come": return now(.reminders)
         case "Show movies": return on(p.movies)
         case "Show series": return on(p.series)
+        case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
         case "Accent color": return Accent.named(p.accent).name

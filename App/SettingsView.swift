@@ -24,7 +24,7 @@ struct SettingsView: View {
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
         case look, accent, menu, homePage
-        case order, groups, titles, movies, series
+        case order, groups, titles, movies, series, tracking
         case home, playlist, storage, news, log, about, licenses, privacy
         case channels, people, community
 
@@ -48,6 +48,7 @@ struct SettingsView: View {
             case .titles: return "Movies and Series"
             case .movies: return "Movie Categories"
             case .series: return "Series Categories"
+            case .tracking: return "Trakt and Simkl"
             case .home: return "Apple TV Home Screen"
             case .playlist: return "Playlist"
             case .storage: return "Storage"
@@ -76,6 +77,7 @@ struct SettingsView: View {
             case .order: return "arrow.up.arrow.down"
             case .groups: return "eye"
             case .titles, .movies, .series: return "film"
+            case .tracking: return "checkmark"
             case .home: return "square.grid.2x2.fill"
             case .playlist: return "list.bullet"
             case .storage: return "internaldrive"
@@ -93,7 +95,7 @@ struct SettingsView: View {
         /// Where Back leads.
         var parent: Section? {
             switch self {
-            case .movies, .series: return .titles
+            case .movies, .series, .tracking: return .titles
             case .accent: return .look
             case .order, .groups: return .channels
             case .home: return .homePage
@@ -250,6 +252,7 @@ struct SettingsView: View {
                     case .guide: guide
                     case .reminders: reminders
                     case .titles: titles
+                    case .tracking: TrackingRows()
                     case .home: home
                     case .playlist: playlist
                     case .storage: storage
@@ -462,6 +465,11 @@ struct SettingsView: View {
         if model.preferences.series {
             link(.series)
             toggle("Play the next episode automatically", \.autoplayNext)
+        }
+        if !TrackService.offered.isEmpty {
+            PanelHeading(text: "What you've watched")
+            PanelRow(title: Section.tracking.name, note: "Add what you watch to your profile there", value: model.tracker.summary(model.profile.id), icon: "chevron.right") { open(.tracking) }
+                .focused($focus, equals: .tracking)
         }
     }
 

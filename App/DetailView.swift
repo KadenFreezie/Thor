@@ -91,7 +91,7 @@ struct DetailView: View {
     }
 
     private func queue(_ series: Series) -> [Playable] {
-        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series) }
+        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series, tmdb: detail?.tmdb, year: detail?.year.flatMap { Int($0) }) }
     }
 
     /// The latest half-watched episode, or the first one.

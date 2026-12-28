@@ -10,6 +10,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: false
     # Where the scores server is, see server/README.md. The build gets it from a variable of the GitHub repository.
     SCORES_URL: ''
+    # Thor's public numbers at Trakt and Simkl ("client ID", never a secret). A service without one isn't offered in Settings.
+    # See store/APP_STORE.md, "Trakt and Simkl".
+    TRAKT_ID: ''
+    SIMKL_ID: ''
     # Unchanged from the app's first name, so new versions install over a sideloaded one and keep its login.
     # In builds for Apple it is com.kadenfreezie.thor, see .github/workflows/apple.yml.
     THOR_ID: com.kadenfreezie.odintv
@@ -69,6 +73,8 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         ThorScores: $(SCORES_URL)
+        ThorTrakt: $(TRAKT_ID)
+        ThorSimkl: $(SIMKL_ID)
         NSLocalNetworkUsageDescription: To reach a TV server on your home network.
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:

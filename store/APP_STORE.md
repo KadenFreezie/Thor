@@ -107,15 +107,35 @@ Everyone gets a profile with their own favorites and teams. A kids profile shows
 EASY TO SET UP
 Scan a code and type your login on your phone.
 
-No accounts, no ads and no tracking.
+KEEP TRACK
+Connect Trakt or Simkl, and the movies and episodes you watch are added to your profile there.
 
-Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider.
+No Thor account, no ads and no tracking.
+
+Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider. Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## App privacy
 
-**Do you or your third-party partners collect data from this app?** No.
+**Do you or your third-party partners collect data from this app?** Without the Trakt and Simkl numbers in `project.yml`: No. With them: Yes, and only this:
 
-Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Look at this again whenever Thor starts talking to something new.
+| Data | Used for | Linked to the user | Tracking |
+|---|---|---|---|
+| Usage Data > Product Interaction | App Functionality | Yes | No |
+
+Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
+
+## Trakt and Simkl
+
+Thor needs a public number (client ID) at each. Neither gives an app like this a secret, and none may ever go in here.
+Without its number a service isn't shown, so Apple never sees a page that doesn't work.
+
+1. Trakt: connect GitHub on https://app.trakt.tv/settings/apps/api and create an app called Thor, with `https://github.com/KadenFreezie/Thor` as the redirect URI. It starts as a Development app, for you and 16 people you invite.
+2. Simkl: create an app on https://simkl.com/settings/developer/ with the type "TV, devices & command line". The type can't be changed later.
+3. Put both client IDs in `project.yml` as `TRAKT_ID` and `SIMKL_ID`.
+4. Before the App Store, and before TestFlight for more than those 16: choose **Request Production access** at Trakt. It asks for the privacy policy and a page with the line about Trakt, which `docs/GUIDE.md` has. The Production app has a client ID of its own, which replaces the first one. Everyone connects again once.
+5. When Thor is live, ask Simkl to verify the app.
+
+Trakt deletes an app that nobody used for 30 days. Simkl is free until Thor earns $150 a month. Trakt doesn't allow apps that promote piracy, so keep it that way in every text about Thor.
 
 ## Age rating
 
@@ -148,6 +168,8 @@ The answer is given in your name, so read Apple's "Complying with Encryption Exp
 > SCORES: With a real playlist, schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
 >
 > CONNECTIONS WITHOUT ENCRYPTION: Thor allows them because users enter the address of their own TV server, and many of those only offer HTTP. Our own server uses HTTPS.
+>
+> TRAKT AND SIMKL: Optional, under Settings, Movies and Series. The user signs in on the service's own page with a phone, and can disconnect in the same place. Thor then adds the movies and episodes they play to their own profile there. Nothing in Thor needs it. The keys are stored only on the Apple TV.
 >
 > LOCAL NETWORK: Some users have a TV server at home. Setup from a phone also runs over the local network, only while its code is on screen.
 >

@@ -2,11 +2,13 @@
 
 Last updated December 28, 2026
 
-Thor is a TV player for Apple TV, made by Kaden Ward. It has no accounts, no ads, no analytics and no tracking. Kaden Ward doesn't receive your login, your playlists or what you watch.
+Thor is a TV player for Apple TV, made by Kaden Ward. It needs no account, and has no ads, no analytics and no tracking. Kaden Ward doesn't receive your login, your playlists or what you watch.
 
 ## What stays on your Apple TV
 
 Your TV provider's address and your login are stored in the Apple TV's keychain. In a version you installed yourself, where the keychain may not be available, they are stored in the app instead.
+
+If you connect Trakt or Simkl, the keys to that account are stored in the same way. They are not part of a backup.
 
 Profiles, photos, favorites, watch history, teams, reminders and settings are stored in the app.
 
@@ -24,6 +26,8 @@ Addresses in your playlist, such as those of the TV guide and channel logos.
 
 Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
+Trakt and Simkl, only if you connect your account there under Settings, Movies and Series. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
+
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
 
 ## Setup from your phone
@@ -38,7 +42,7 @@ If you test Thor through TestFlight, Apple passes crash reports, how often you o
 
 ## Deleting your data
 
-Remove your playlists under Settings, Playlist, and then delete the app. Do it in that order, because an Apple TV can keep logins in its keychain after an app is deleted.
+Remove your playlists under Settings, Playlist, disconnect Trakt and Simkl if you use them, and then delete the app. Do it in that order, because an Apple TV can keep logins in its keychain after an app is deleted.
 
 ## Children
 

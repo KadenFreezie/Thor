@@ -55,6 +55,7 @@ enum SettingsIndex {
         Entry("Hide groups and channels", "groups", "Channels", "remove show categories filter"),
         Entry("Show movies", "titles", "Movies and Series", "films vod"),
         Entry("Show series", "titles", "Movies and Series", "shows tv vod"),
+        Entry("Trakt and Simkl", "tracking", "Movies and Series", "scrobble scrobbling sync watched history track tracker tracking connect account", row: "Trakt"),
 
         Entry("Always ask who's watching", "look", "Look and Start", "profiles account choose picker start"),
         Entry("Start with", "look", "Look and Start", "first page home opens startup launch", row: StartPage.home.name),

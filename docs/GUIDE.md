@@ -40,6 +40,12 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
+**Settings > Movies and Series > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
+
+Films are recognized by the number your provider sends along, or else by name and year. When neither is clear, Thor leaves it out rather than add the wrong one, and the line under the service says so.
+
+Thor uses Trakt but is not endorsed or certified by Trakt.
+
 ## Look, storage and updates
 
 **Settings > Look and Start** has 28 accent colors for the highlight and the timeline, a choice between filling the selection and outlining it, and a rainbow outline. **Accent color** there also sets how Thor's name looks in the left menu: white, in the accent color, or white with a thin line around it in the accent color or as a rainbow.

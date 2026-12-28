@@ -120,6 +120,9 @@ struct Playable: Codable, Identifiable, Hashable {
     var source: String?
     /// The address, for things from an M3U list. May hold a login, so it stays out of backups.
     var link: String?
+    /// The show's number at The Movie Database and its year, for episodes. Films are looked up when they are needed.
+    var tmdb: Int?
+    var year: Int?
 
     var id: String { "\(kind.rawValue)-\(streamID)" + (source.map { "@\($0)" } ?? "") }
     var isLive: Bool { kind == .live }
@@ -195,8 +198,10 @@ struct MovieDetail: Decodable {
     let duration: String?
     let released: String?
     let backdrop: String?
+    /// Its number at The Movie Database.
+    let tmdb: Int?
 
-    init() { plot = nil; genre = nil; cast = nil; duration = nil; released = nil; backdrop = nil }
+    init() { plot = nil; genre = nil; cast = nil; duration = nil; released = nil; backdrop = nil; tmdb = nil }
 
     init(from decoder: Decoder) throws {
         let info = try decoder.container(keyedBy: AnyKey.self).object("info")
@@ -206,6 +211,7 @@ struct MovieDetail: Decodable {
         duration = info?.string("duration")
         released = info?.string("releasedate", "release_date")
         backdrop = info?.string("backdrop_path", "cover_big", "movie_image")
+        tmdb = info?.int("tmdb_id", "tmdb").flatMap { $0 > 0 ? $0 : nil }
     }
 }
 
@@ -235,10 +241,10 @@ struct Episode: Decodable, Identifiable, Hashable {
         fileExtension = c.string("container_extension") ?? "mp4"
     }
 
-    func playable(of series: Series) -> Playable {
+    func playable(of series: Series, tmdb: Int? = nil, year: Int? = nil) -> Playable {
         Playable(kind: .episode, streamID: id, title: series.title,
                  subtitle: "S\(season) E\(number) · \(title)", art: series.art ?? art,
-                 fileExtension: fileExtension, rating: nil, source: series.source)
+                 fileExtension: fileExtension, rating: nil, source: series.source, tmdb: tmdb, year: year)
     }
 }
 
@@ -253,6 +259,9 @@ struct SeriesDetail: Decodable {
     let genre: String?
     let cast: String?
     let backdrop: String?
+    let released: String?
+    /// The show's number at The Movie Database.
+    let tmdb: Int?
     let seasons: [Season]
 
     init(from decoder: Decoder) throws {
@@ -262,6 +271,8 @@ struct SeriesDetail: Decodable {
         genre = info?.string("genre")
         cast = info?.string("cast")
         backdrop = info?.string("backdrop_path", "cover")
+        released = info?.string("releaseDate", "releasedate", "release_date")
+        tmdb = info?.int("tmdb", "tmdb_id").flatMap { $0 > 0 ? $0 : nil }
         // Either {"1": [...], "2": [...]} or [[...], [...]].
         let groups = (try? c.decode(LossyList<LossyList<Episode>>.self, forKey: AnyKey("episodes")))?.items ?? []
         seasons = Dictionary(grouping: groups.flatMap(\.items), by: \.season)

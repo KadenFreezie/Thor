@@ -1080,7 +1080,159 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(names("zebra"), [])
         XCTAssertTrue(names("outline").contains("Accent fill or outline"))
         XCTAssertTrue(names("logo").contains("Thor's name in the menu"))
+        XCTAssertEqual(names("simkl"), ["Trakt and Simkl"])
         XCTAssertEqual(Set(SettingsIndex.all.map(\.id)).count, SettingsIndex.all.count)
+    }
+
+    // MARK: Trakt and Simkl
+
+    func testTitleNames() {
+        let names: [(String, String, Int?)] = [
+            ("Inception", "Inception", nil), ("EN - Inception (2010) 4K", "Inception", 2010), ("|EN| Inception [2010]", "Inception", 2010),
+            ("4K-EN - Dune (2021)", "Dune", 2021), ("[FR] Le Samouraï (1967)", "Le Samouraï", 1967), ("US | The Office (US)", "The Office", nil),
+            ("Blade Runner 2049", "Blade Runner 2049", nil), ("Blade Runner 2049 (2017)", "Blade Runner 2049", 2017), ("1917 - 2019", "1917", 2019),
+            ("IT: Welcome to Derry", "IT: Welcome to Derry", nil), ("[REC] (2007)", "[REC]", 2007), ("2012 (2009) (1080p)", "2012", 2009),
+            ("(2012)", "(2012)", nil), ("X-Men (2000)", "X-Men", 2000), ("Heat 1080p", "Heat", nil), ("4K", "4K", nil), ("CSI: Miami", "CSI: Miami", nil),
+            ("Spider-Man: No Way Home (2021) [MULTI] HDR", "Spider-Man: No Way Home", 2021), ("EN - 4K - Up (2009)", "Up", 2009),
+        ]
+        for (raw, title, year) in names {
+            let name = Watched.name(raw)
+            XCTAssertEqual(name.title, title, raw)
+            XCTAssertEqual(name.year, year, raw)
+        }
+        XCTAssertEqual(Watched.plain("Law & Order"), Watched.plain("Law and Order"))
+        XCTAssertEqual(Watched.plain("Schitt\u{2019}s Creek"), "schitts creek")
+        XCTAssertEqual(TrackService.searchable("Mission: Impossible (Part 1)"), "Mission Impossible Part 1")
+    }
+
+    func testWatched() throws {
+        let film = Playable(kind: .movie, streamID: 1, title: "EN - Heat (1995)", fileExtension: "mkv")
+        let heat = try XCTUnwrap(Watched(film, tmdb: 949, year: 2000))
+        XCTAssertEqual([heat.year, heat.tmdb], [1995, 949])
+        let detail: SeriesDetail = try decode(#"{"info":{"tmdb":"1396","releaseDate":"2008-01-20"},"episodes":{"2":[{"id":9,"episode_num":5,"season":2,"title":"Breakage"}]}}"#)
+        XCTAssertEqual([detail.tmdb.map(String.init), detail.released], ["1396", "2008-01-20"])
+        let show = Series(id: 3, title: "Breaking Bad", art: nil)
+        let episode = detail.seasons[0].episodes[0].playable(of: show, tmdb: detail.tmdb, year: 2008)
+        let watched = try XCTUnwrap(Watched(episode))
+        XCTAssertEqual(watched.kind, .episode(season: 2, number: 5))
+        XCTAssertEqual([watched.year, watched.tmdb], [2008, 1396])
+        XCTAssertNil(Watched(Playable(kind: .live, streamID: 1, title: "ABC", fileExtension: "ts")))
+        XCTAssertNil(Watched(Playable(kind: .episode, streamID: 1, title: "X", subtitle: "Part 1", fileExtension: "ts")))
+        let none: MovieDetail = try decode(#"{"info":{"tmdb_id":"0"}}"#), some: MovieDetail = try decode(#"{"info":{"tmdb_id":949}}"#)
+        XCTAssertEqual([none.tmdb, some.tmdb], [nil, 949])
+        // Saved by an older version.
+        let old: Playable = try decode(#"{"kind":"movie","streamID":7,"title":"A","fileExtension":"mp4"}"#)
+        XCTAssertNil(old.tmdb)
+    }
+
+    func testTrackSession() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var s = TrackSession()
+        func say(_ state: TrackSession.State, _ seconds: Int, _ at: Double, _ key: String = "a") -> String? {
+            s.report(key, state, seconds: seconds, duration: 1000, now: t + at).map { "\($0.action.rawValue) \($0.progress)" }
+        }
+        // Looking in for a moment leaves no trace.
+        XCTAssertNil(say(.playing, 0, 0))
+        XCTAssertNil(say(.playing, 10, 10))
+        XCTAssertNil(say(.stopped, 10, 10))
+        XCTAssertNil(say(.playing, 0, 100, "b"))
+        XCTAssertEqual(say(.playing, 21, 121, "b"), "start 2.1")
+        XCTAssertNil(say(.playing, 22, 122, "b"))
+        XCTAssertEqual(say(.paused, 300, 400, "b"), "pause 30.0")
+        XCTAssertNil(say(.paused, 300, 410, "b"))
+        XCTAssertNil(say(.stopped, 300, 420, "b"), "The pause has left the place there")
+        XCTAssertEqual(say(.playing, 300, 500, "b"), "start 30.0")
+        XCTAssertEqual(say(.paused, 900, 1100, "b"), "pause 90.0")
+        XCTAssertEqual(say(.stopped, 900, 1101, "b"), "stop 90.0", "Only a stop counts as watched")
+        XCTAssertNil(say(.stopped, 900, 1102, "b"))
+        XCTAssertNil(s.report("c", .playing, seconds: 5, duration: 0, now: t))
+    }
+
+    func testTrackQueue() {
+        func job(_ action: TrackEvent.Action, _ id: Int, _ progress: Double) -> TrackQueue.Job {
+            TrackQueue.Job(event: TrackEvent(action: action, progress: progress), item: Playable(kind: .movie, streamID: id, title: "", fileExtension: ""), profile: "main")
+        }
+        var q = TrackQueue()
+        for one in [job(.start, 1, 1), job(.pause, 1, 2), job(.stop, 1, 90), job(.start, 1, 90), job(.start, 2, 1)] { q.add(one) }
+        XCTAssertEqual(q.jobs, [job(.stop, 1, 90), job(.start, 1, 90), job(.start, 2, 1)])
+        XCTAssertEqual(q.next(), job(.stop, 1, 90))
+    }
+
+    func testTrackConnecting() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func data(_ text: String) -> Data { Data(text.utf8) }
+        let trakt = try TrackService.code(data(#"{"device_code":"d","user_code":"5055CC52","verification_url":"https://auth.trakt.tv/activate","expires_in":600,"interval":5}"#))
+        XCTAssertEqual([trakt.user, trakt.link], ["5055CC52", "https://auth.trakt.tv/activate"])
+        let simkl = try TrackService.code(data(#"{"device_code":"d","user_code":"BDWP-HQPK","verification_uri":"https://simkl.com/pin","verification_uri_complete":"https://simkl.com/pin?user_code=BDWP-HQPK","expires_in":900,"interval":5}"#))
+        XCTAssertEqual(simkl.link, "https://simkl.com/pin?user_code=BDWP-HQPK")
+        XCTAssertThrowsError(try TrackService.code(data("[]")))
+
+        XCTAssertEqual([400, 410, 418, 429, 403].map { TrackService.trakt.reply(Data(), $0) }, [.waiting, .expired, .denied, .slower, .broken(403)])
+        XCTAssertEqual(["authorization_pending", "slow_down", "expired_token", "invalid_client"].map { TrackService.simkl.reply(data(#"{"error":"\#($0)"}"#), 400) },
+                       [.waiting, .slower, .expired, .broken(400)])
+        let keys = TrackKeys(access: "a", refresh: "r", expires: now + 604_800)
+        XCTAssertEqual(TrackService.trakt.reply(data(#"{"access_token":"a","refresh_token":"r","expires_in":604800,"scope":"public"}"#), 200, now: now), .granted(keys))
+        XCTAssertEqual(TrackService.simkl.reply(data(#"{"access_token":"a","refresh_token":"r","scope":"media:read"}"#), 200, now: now), .readOnly)
+        XCTAssertEqual(TrackService.keys(data(#"{"access_token":"b"}"#), old: keys, now: now)?.refresh, "r")
+        XCTAssertFalse(keys.isOld(at: now))
+        XCTAssertTrue(keys.isOld(at: now + 6.5 * 86_400))
+
+        // Neither gets a secret: there is none that an app could keep.
+        for service in TrackService.allCases {
+            for request in [service.askForCode(client: "id", version: "4"), service.askForKeys(trakt, client: "id", version: "4"),
+                            service.renew(keys, client: "id", version: "4"), service.revoke(keys, client: "id", version: "4")] {
+                XCTAssertEqual(request.httpMethod, "POST")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Thor/4")
+                let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                XCTAssertTrue(body.contains("client_id") && !body.contains("secret"), body)
+            }
+        }
+        XCTAssertEqual(TrackService.simkl.askForCode(client: "id", version: "4").httpBody, data("client_id=id&scope=media%3Aread%20media%3Awrite"))
+    }
+
+    func testTrackTelling() throws {
+        let keys = TrackKeys(access: "key", refresh: "r", expires: Date()), stop = TrackEvent(action: .stop, progress: 92.5)
+        func body(_ request: URLRequest?) -> String { String(decoding: request?.httpBody ?? Data(), as: UTF8.self) }
+        let film = try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: "Heat (1995)", fileExtension: ""), tmdb: 949))
+        let episode = try XCTUnwrap(Watched(Playable(kind: .episode, streamID: 1, title: "Dark", subtitle: "S1 E2 · Lies", fileExtension: "", tmdb: 70523)))
+        let vague = try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: "Crash", fileExtension: "")))
+
+        let one = TrackService.trakt.tell(stop, film, keys: keys, client: "id", version: "4")
+        XCTAssertEqual(one?.url?.absoluteString, "https://api.trakt.tv/scrobble/stop")
+        XCTAssertEqual(one?.value(forHTTPHeaderField: "Authorization"), "Bearer key")
+        XCTAssertEqual(one?.value(forHTTPHeaderField: "trakt-api-key"), "id")
+        XCTAssertEqual(body(one), #"{"movie":{"ids":{"tmdb":949},"title":"Heat","year":1995},"progress":92.5}"#)
+        XCTAssertNil(TrackService.trakt.tell(stop, episode, keys: keys, client: "id", version: "4"))
+        XCTAssertEqual(body(TrackService.trakt.tell(stop, episode, trakt: 7, keys: keys, client: "id", version: "4")),
+                       #"{"episode":{"ids":{"trakt":7}},"progress":92.5}"#)
+
+        let two = TrackService.simkl.tell(stop, episode, keys: keys, client: "id", version: "4")
+        XCTAssertEqual(two?.url?.absoluteString, "https://api.simkl.com/scrobble/stop?client_id=id&app-name=thor&app-version=4")
+        XCTAssertEqual(body(two), #"{"episode":{"number":2,"season":1},"progress":92.5,"show":{"ids":{"tmdb":70523},"title":"Dark"}}"#)
+        // There are many films called Crash.
+        XCTAssertNil(TrackService.simkl.tell(stop, vague, keys: keys, client: "id", version: "4"))
+        XCTAssertNil(TrackService.trakt.tell(stop, vague, keys: keys, client: "id", version: "4"))
+
+        XCTAssertEqual([201, 409, 401, 404, 422, 0, 503].map { TrackService.outcome($0, Data()) }, [.done, .done, .locked, .unknown, .refused(422), .later(15), .later(15)])
+        XCTAssertEqual(TrackService.outcome(429, Data(), wait: "3"), .later(3))
+        XCTAssertEqual(TrackService.outcome(400, Data(#"{"error":"RATE_LIMIT"}"#.utf8)), .later(20))
+    }
+
+    func testTraktSearch() throws {
+        let found = Data(#"[{"type":"movie","score":9,"movie":{"title":"Crash","year":2005,"ids":{"trakt":1}}},{"type":"movie","movie":{"title":"Crash","year":1996,"ids":{"trakt":2}}},{"type":"movie","movie":{"title":"Crash Landing","year":1996,"ids":{"trakt":3}}},{"odd":true}]"#.utf8)
+        func pick(_ title: String) throws -> Int? {
+            TrackService.pick(found, for: try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: title, fileExtension: ""))))
+        }
+        XCTAssertEqual(try pick("Crash (2004)"), 1)
+        XCTAssertEqual(try pick("CRASH (1996)"), 2)
+        XCTAssertNil(try pick("Crash"), "Two of them, and no telling which")
+        XCTAssertNil(try pick("Crash (2015)"))
+        XCTAssertEqual(try pick("Crash Landing"), 3)
+        XCTAssertEqual(TrackService.looked(up: Data(#"[{"type":"show","show":{"title":"Dark","ids":{"trakt":5}}}]"#.utf8)), 5)
+        XCTAssertNil(TrackService.looked(up: Data("[]".utf8)))
+        XCTAssertEqual(TrackService.episode(Data(#"{"season":1,"number":2,"title":"Lies","ids":{"trakt":8,"tvdb":1}}"#.utf8)), 8)
+        let request = TrackService.find("search/movie", [("query", "Fast & Furious")], keys: TrackKeys(access: "a", refresh: "r", expires: Date()), client: "id", version: "4")
+        XCTAssertEqual(request.url?.absoluteString, "https://api.trakt.tv/search/movie?query=Fast%20%26%20Furious")
     }
 
     func testTrialReminder() {
