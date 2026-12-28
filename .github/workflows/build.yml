@@ -23,7 +23,7 @@ concurrency:
 
 env:
   VERSION: 4.0.${{ github.run_number }}
-  SCORES_URL: ${{ vars.SCORES_URL || secrets.SCORES_URL }}
+  SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
 
 jobs:
   # Beside the build rather than before it, so it holds nothing up. Nothing is published unless both pass.
