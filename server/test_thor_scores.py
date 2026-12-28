@@ -142,6 +142,14 @@ class Records(unittest.TestCase):
         # In baseball the same two play three days in a row.
         self.assertEqual(len(ts.once("baseball/mlb", games)), 3)
 
+    def test_one_table_for_a_cup(self):
+        cup = "soccer/uefa.champions"
+        games = [ts.result(ended(str(i), 2, 1, at), START + 300 * 86400) for i, at in enumerate(("2026-07-14T18:00:00", "2026-08-26T19:00:00", "2026-09-08T19:00:00", "2027-01-27T20:00:00", "2027-02-17T20:00:00"))]
+        self.assertEqual(ts.record_text(cup, ts.tally(cup, games)["1"]), "2-0-0")
+        # Level on points and on the difference: whoever scored more comes first.
+        level = ts.tally(cup, [[START, "1", "2", 3, 3, False, 1], [START, "3", "4", 1, 1, False, 1]])
+        self.assertEqual([r["team"]["id"] for r in ts.tally_groups(cup, level, {}, {n: n for n in "1234"})[0]["rows"]], ["t1", "t2", "t3", "t4"])
+
     def test_conferences(self):
         teams = {ts.COLLEGE: {f"t{n}": {"id": f"t{n}", "name": name, "short": name} for n, name in {"1": "Tennessee", "2": "Texas", "3": "Notre Dame", "4": "Furman", "5": "Texas A&M"}.items()}}
         season = [ended("1", 20, 3, "2026-10-10T20:00:00"), ended("2", 20, 3, "2026-10-17T20:00:00"), ended("3", 20, 3, "2026-12-05T20:00:00")]

@@ -467,7 +467,10 @@ def table_rows(rows, path, teams):
 
 # Leagues where everyone plays everyone. In a cup or a season in two halves, a plain count would be wrong.
 ROUND_ROBIN = {"soccer/" + slug for slug in ("usa.1", "usa.nwsl", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "eng.2", "eng.3", "eng.4", "ger.2", "ned.1", "por.1", "tur.1", "ksa.1", "bra.1", "jpn.1", "aus.1")}
-TALLIED = [path for path, (_, _, sport) in LEAGUES.items() if path in ROUND_ROBIN or sport in ("American Football", "Basketball", "Ice Hockey", "Baseball", "Lacrosse")
+# UEFA's cups open with one table for everyone. The qualifying before it is listed with the same round numbers, so the months tell them apart.
+LEAGUE_PHASE = {"soccer/uefa.champions": (9, 10, 11, 12, 1), "soccer/uefa.europa": (9, 10, 11, 12, 1), "soccer/uefa.europa.conf": (9, 10, 11, 12),
+                "soccer/uefa.wchampions": (10, 11, 12)}
+TALLIED = [path for path, (_, _, sport) in LEAGUES.items() if path in ROUND_ROBIN or path in LEAGUE_PHASE or sport in ("American Football", "Basketball", "Ice Hockey", "Baseball", "Lacrosse")
            and path not in ("basketball/fiba", "baseball/world-baseball-classic", "baseball/caribbean-series",
                             # Too many games are missing or wrong there. On 27 December 2026 it had Tennessee at 9-4 instead of 10-3.
                             "basketball/mens-college-basketball", "basketball/womens-college-basketball")]
@@ -540,6 +543,8 @@ def tally(path, results):
         # A college's record counts every game of the season. A professional table ends with the regular one.
         if stage in (QUALIFIER, PRESEASON) or stage in KNOCKOUT and "college" not in path:
             continue
+        if path in LEAGUE_PHASE and datetime.fromtimestamp(start, timezone.utc).month not in LEAGUE_PHASE[path]:
+            continue
         if hs == as_ and sport in ("Basketball", "Baseball"):
             continue  # There is no such thing.
         for me, mine, theirs in ((home, hs, as_), (away, as_, hs)):
@@ -588,7 +593,7 @@ def tally_groups(path, tallied, teams, names, results=()):
         gap = t["for"] - t["against"]
         rows.append((known, t, games, share, points, gap))
     by_points = sport in ("Soccer", "Ice Hockey")
-    rows.sort(key=lambda r: ((-r[4], -r[5]) if by_points else (-r[3], -r[1]["w"], -r[5]), r[0]["name"]))
+    rows.sort(key=lambda r: ((-r[4], -r[5], -r[1]["for"]) if by_points else (-r[3], -r[1]["w"], -r[5]), r[0]["name"]))
     divisions, groups, own = DIVISIONS.get(path, {}), {}, {}
     if path == COLLEGE:
         rows = [r for r in rows if r[0]["short"].lower() in divisions]
