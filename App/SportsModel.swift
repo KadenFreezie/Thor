@@ -15,6 +15,9 @@ final class SportsModel {
     /// One line for the pages with scores, while something is the matter.
     var news: String? { notice ?? (scoresDown && !unreachable ? "Live scores are down right now. Games and channels still work." : nil) }
 
+    /// The leagues the server has a table for, once it has said so.
+    private(set) var withTable: Set<String>?
+
     /// The day's answers that failed in a row.
     @ObservationIgnored private var misses = 0
     /// Followed teams were last looked up under their new numbers.
@@ -274,6 +277,11 @@ final class SportsModel {
     }
 
     // MARK: Tables and teams
+
+    func findTables() async {
+        guard withTable == nil, let data = try? await Self.fetchFromServer("v1/tables.json"), let found = try? ScoresFeed.tables(data) else { return }
+        withTable = found
+    }
 
     func table(_ league: League) async throws -> Standings {
         if let hit = tables[league.path], Date().timeIntervalSince(hit.fetched) < 900 { return hit.table }

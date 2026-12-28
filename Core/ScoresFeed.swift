@@ -44,6 +44,12 @@ enum ScoresFeed {
         try JSONDecoder().decode(TeamsPage.self, from: data).teams.items.map { Known(team: $0.team(league), was: $0.was) }
     }
 
+    /// The leagues that have a table.
+    static func tables(_ data: Data) throws -> Set<String> {
+        struct Page: Decodable { let tables: [String] }
+        return Set(try JSONDecoder().decode(Page.self, from: data).tables)
+    }
+
     static func table(_ data: Data, league: League) throws -> Standings {
         Standings(groups: try JSONDecoder().decode(TablePage.self, from: data).groups.map { group in
             Standings.Group(name: group.name, rows: group.rows.items.map { row in

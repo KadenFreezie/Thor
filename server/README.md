@@ -42,7 +42,7 @@ Put it after `SPORTSDB_KEY=`. It starts with the free key, which gives 3 games p
 
 ## Records and tables
 
-TheSportsDB has tables for the big soccer leagues only, and no records such as 11-3. With a paid key the server reads each league's season twice a day and counts them itself, by division for the NFL, NBA, NHL and MLB. Teams that are level may stand in another order than in the official table, which has more rules for that. Games of the last days count within minutes.
+TheSportsDB has tables for the big soccer leagues only, and no records such as 11-3. With a paid key the server reads each league's season twice a day and counts them itself, by division for the NFL, NBA, NHL and MLB, and by conference for college football. The conferences are written down in `CONFERENCES` and need a look before each season. Teams that are level may stand in another order than in the official table, which has more rules for that. Games of the last days count within minutes.
 
 ## Tell Thor where it is
 

@@ -17,6 +17,8 @@ struct League: Identifiable, Hashable {
 
     private static func cols(_ pairs: [(String, String)]) -> [Column] { pairs.map { Column(heading: $0.0, stat: $0.1) } }
     private static let football = cols([("W", "wins"), ("L", "losses"), ("T", "ties"), ("PCT", "winpercent"), ("PF", "pointsfor"), ("PA", "pointsagainst"), ("STRK", "streak")])
+    /// A conference is decided by the games within it, so those come first.
+    private static let college = cols([("CONF", "conference"), ("W", "wins"), ("L", "losses"), ("PCT", "winpercent"), ("PF", "pointsfor"), ("PA", "pointsagainst"), ("STRK", "streak")])
     private static let court = cols([("W", "wins"), ("L", "losses"), ("PCT", "winpercent"), ("GB", "gamesbehind"), ("STRK", "streak")])
     private static let ice = cols([("GP", "gamesplayed"), ("W", "wins"), ("L", "losses"), ("OTL", "otlosses"), ("PTS", "points"), ("STRK", "streak")])
     private static let soccer = cols([("GP", "gamesplayed"), ("W", "wins"), ("D", "ties"), ("L", "losses"), ("GD", "pointdifferential"), ("PTS", "points")])
@@ -29,7 +31,7 @@ struct League: Identifiable, Hashable {
         League(path: "basketball/nba", name: "NBA", words: ["nba"], columns: court),
         League(path: "hockey/nhl", name: "NHL", words: ["nhl"], columns: ice),
         League(path: "baseball/mlb", name: "MLB", words: ["mlb"], columns: court),
-        League(path: "football/college-football", name: "College Football", words: ["college football", "ncaaf"]),
+        League(path: "football/college-football", name: "College Football", words: ["college football", "ncaaf"], columns: college),
         League(path: "basketball/mens-college-basketball", name: "Men's College Basketball", words: ["college basketball", "ncaab"]),
         League(path: "basketball/womens-college-basketball", name: "Women's College Basketball",
                words: ["women's college basketball", "women's basketball", "ncaaw"]),
@@ -114,8 +116,8 @@ struct League: Identifiable, Hashable {
         League(path: "tennis/atp", name: "ATP Tennis", style: .event, words: ["atp", "tennis"]),
         League(path: "tennis/wta", name: "WTA Tennis", style: .event, words: ["wta", "tennis"]),
 
-        League(path: "lacrosse/pll", name: "Premier Lacrosse League", words: ["pll", "lacrosse"]),
-        League(path: "lacrosse/nll", name: "National Lacrosse League", words: ["nll", "lacrosse"]),
+        League(path: "lacrosse/pll", name: "Premier Lacrosse League", words: ["pll", "lacrosse"], columns: court),
+        League(path: "lacrosse/nll", name: "National Lacrosse League", words: ["nll", "lacrosse"], columns: court),
         League(path: "rugby/164205", name: "Rugby World Cup", words: ["rugby world cup"]),
         League(path: "rugby/180659", name: "Six Nations", words: ["six nations"]),
         League(path: "rugby/244293", name: "The Rugby Championship", words: ["rugby championship"]),
@@ -152,10 +154,11 @@ struct League: Identifiable, Hashable {
         guard let won = value("W"), let lost = value("L") else { return "-" }
         // A tie is rare enough to leave out while there is none.
         let third = value("OTL") ?? value("T").flatMap { $0 == "0" ? nil : $0 }
-        return ([won, lost] + (third.map { [$0] } ?? [])).joined(separator: "-")
+        let all = ([won, lost] + (third.map { [$0] } ?? [])).joined(separator: "-")
+        return value("CONF").map { "\($0) · \(all)" } ?? all
     }
 
-    var briefHeading: String { path.hasPrefix("soccer/") ? "PTS" : columns.contains { $0.heading == "OTL" } ? "W-L-OT" : "W-L" }
+    var briefHeading: String { path.hasPrefix("soccer/") ? "PTS" : columns.first?.heading == "CONF" ? "CONF · ALL" : columns.contains { $0.heading == "OTL" } ? "W-L-OT" : "W-L" }
 
     /// Here a nickname belongs to one team only. Elsewhere there are several Tigers and more than one United.
     var hasOwnNicknames: Bool { ["football/nfl", "basketball/nba", "basketball/wnba", "hockey/nhl", "baseball/mlb"].contains(path) }
@@ -164,7 +167,7 @@ struct League: Identifiable, Hashable {
         switch path.prefix(while: { $0 != "/" }) {
         case "football": return "Football"
         case "basketball": return "Basketball"
-        case "baseball": return "Baseball and Softball"
+        case "baseball": return "Baseball"
         case "hockey": return "Hockey"
         case "soccer": return "Soccer"
         case "mma": return "Fighting"
@@ -172,9 +175,9 @@ struct League: Identifiable, Hashable {
         case "golf": return "Golf"
         case "tennis": return "Tennis"
         case "lacrosse": return "Lacrosse"
-        case "volleyball": return "Volleyball"
         case "rugby", "rugby-league": return "Rugby"
         case "cricket": return "Cricket"
+        case "australian-football": return "Australian Football"
         default: return "More Sports"
         }
     }

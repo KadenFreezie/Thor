@@ -137,6 +137,8 @@ final class CoreTests: XCTestCase {
         func brief(_ path: String, _ values: [String]) throws -> String { try XCTUnwrap(League.at(path)).brief(values) }
         XCTAssertEqual(try brief("football/nfl", ["10", "5", "0", ".667", "1", "2", "W1"]), "10-5")
         XCTAssertEqual(try brief("football/nfl", ["5", "9", "1", ".367", "1", "2", "L1"]), "5-9-1")
+        XCTAssertEqual(try brief("football/college-football", ["7-1", "11", "3", ".786", "1", "2", "W1"]), "7-1 · 11-3")
+        XCTAssertEqual(try brief("football/college-football", ["-", "10", "2", ".833", "1", "2", "W1"]), "10-2")
         XCTAssertEqual(try brief("hockey/nhl", ["37", "24", "9", "4", "52", "W2"]), "24-9-4")
         XCTAssertEqual(try brief("soccer/eng.1", ["18", "12", "3", "3", "+20", "39"]), "39")
         XCTAssertEqual(try brief("basketball/nba", ["-", "-", "-", "-", "-"]), "-")
@@ -651,6 +653,8 @@ final class CoreTests: XCTestCase {
         let table = try ScoresFeed.table(Data(#"{"v":1,"groups":[{"name":"AFC North","rows":[{"team":{"id":"t23","name":"Cincinnati Bengals","short":"Bengals"},"stats":{"wins":"10","losses":"5","ties":"0","winpercent":".667","streak":"W2"}}]}]}"#.utf8), league: nfl)
         XCTAssertEqual(table.groups.map(\.name), ["AFC North"])
         XCTAssertEqual(nfl.brief(table.groups[0].rows[0].values), "10-5")
+        XCTAssertEqual(try ScoresFeed.tables(Data(#"{"v":1,"tables":["football/nfl","soccer/eng.1"]}"#.utf8)), ["football/nfl", "soccer/eng.1"])
+        XCTAssertFalse(League.bySport.map(\.sport).contains("More Sports"))
         // A tournament's day is a day wherever the viewer lives.
         let open = try XCTUnwrap(day.games["golf/pga"]?.first)
         XCTAssertEqual(open.start, Calendar.current.startOfDay(for: open.start))

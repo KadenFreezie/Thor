@@ -7,6 +7,7 @@ TheSportsDB is asked just as often for one viewer as for ten thousand. Needs Pyt
     GET /v1/day/20261227.json                 every league's games on that day, on the American east coast
     GET /v1/teams/football/nfl.json           the teams of a league
     GET /v1/table/soccer/eng.1.json           its table
+    GET /v1/tables.json                       the leagues that have one
     GET /status                               how it is doing, for the server itself only
 
 Settings come from the environment, which on Ubuntu is /etc/thor-scores.env. See README.md.
@@ -472,7 +473,23 @@ TALLIED = [path for path, (_, _, sport) in LEAGUES.items() if path in ROUND_ROBI
                             "basketball/mens-college-basketball", "basketball/womens-college-basketball")]
 QUALIFIER, PRESEASON, KNOCKOUT = 400, 500, {125, 150, 160, 170, 180, 200}
 
+# Conferences as of the 2026 season. The FCS isn't in here, and so isn't in the table.
+CONFERENCES = {
+    "SEC": "Alabama, Arkansas, Auburn, Florida, Georgia, Kentucky, LSU, Mississippi State, Missouri, Oklahoma, Ole Miss, South Carolina, Tennessee, Texas, Texas A&M, Vanderbilt",
+    "Big Ten": "Illinois, Indiana, Iowa, Maryland, Michigan, Michigan State, Minnesota, Nebraska, Northwestern, Ohio State, Oregon, Penn State, Purdue, Rutgers, UCLA, USC, Washington, Wisconsin",
+    "Big 12": "Arizona, Arizona State, Baylor, BYU, Cincinnati, Colorado, Houston, Iowa State, Kansas, Kansas State, Oklahoma State, TCU, Texas Tech, UCF, Utah, West Virginia",
+    "ACC": "Boston College, California, Clemson, Duke, Florida State, Georgia Tech, Louisville, Miami (FL), NC State, North Carolina, Pittsburgh, SMU, Stanford, Syracuse, Virginia, Virginia Tech, Wake Forest",
+    "Pac-12": "Boise State, Colorado State, Fresno State, Oregon State, San Diego State, Texas State, Utah State, Washington State",
+    "American": "Army, Charlotte, East Carolina, Florida Atlantic, Memphis, Navy, North Texas, Rice, South Florida, Temple, Tulane, Tulsa, UAB, UTSA",
+    "Mountain West": "Air Force, Hawaii, Nevada, New Mexico, North Dakota State, Northern Illinois, San Jose State, UNLV, UTEP, Wyoming",
+    "Sun Belt": "Appalachian State, Arkansas State, Coastal Carolina, Georgia Southern, Georgia State, James Madison, Louisiana, Louisiana Tech, Louisiana-Monroe, Marshall, Old Dominion, South Alabama, Southern Miss, Troy",
+    "Conference USA": "Delaware, FIU, Jacksonville State, Kennesaw State, Liberty, Middle Tennessee, Missouri State, New Mexico State, Sam Houston State, Western Kentucky",
+    "MAC": "Akron, Ball State, Bowling Green, Buffalo, Central Michigan, Eastern Michigan, Kent State, Miami (OH), Ohio, Sacramento State, Toledo, UMass, Western Michigan",
+    "Independents": "Notre Dame, UConn",
+}
+COLLEGE = "football/college-football"
 DIVISIONS = {path: {nick.strip().lower(): name for name, nicks in groups.items() for nick in nicks.split(",")} for path, groups in {
+    COLLEGE: CONFERENCES,
     "football/nfl": {
         "AFC East": "Bills, Dolphins, Patriots, Jets", "AFC North": "Bengals, Browns, Ravens, Steelers", "AFC South": "Texans, Colts, Jaguars, Titans", "AFC West": "Broncos, Chiefs, Raiders, Chargers",
         "NFC East": "Cowboys, Giants, Eagles, Commanders", "NFC North": "Bears, Lions, Packers, Vikings", "NFC South": "Falcons, Panthers, Saints, Buccaneers", "NFC West": "Cardinals, Rams, 49ers, Seahawks"},
@@ -522,6 +539,18 @@ def tally(path, results):
     return teams
 
 
+def within(results, group_of):
+    """What each team has won and lost against its own conference. The title game in December and the bowls don't count for that."""
+    teams = {}
+    for start, home, away, hs, as_, *_ in results:
+        group = group_of.get(home)
+        if group in (None, "Independents") or group != group_of.get(away) or datetime.fromtimestamp(start, EAST).month in (12, 1):
+            continue
+        for me, won in ((home, hs > as_), (away, as_ > hs)):
+            teams.setdefault(me, [0, 0])[0 if won else 1] += 1
+    return teams
+
+
 def record_text(path, t):
     if LEAGUES[path][2] == "Soccer":
         return f"{t['w']}-{t['t']}-{t['l']}"
@@ -530,7 +559,7 @@ def record_text(path, t):
     return f"{t['w']}-{t['l']}" + (f"-{t['t']}" if t["t"] else "")
 
 
-def tally_groups(path, tallied, teams, names):
+def tally_groups(path, tallied, teams, names, results=()):
     """The table, by division where a league has them."""
     sport, rows = LEAGUES[path][2], []
     played = lambda t: t["w"] + t["l"] + t["t"] + t["otl"]
@@ -546,7 +575,14 @@ def tally_groups(path, tallied, teams, names):
         rows.append((known, t, games, share, points, gap))
     by_points = sport in ("Soccer", "Ice Hockey")
     rows.sort(key=lambda r: ((-r[4], -r[5]) if by_points else (-r[3], -r[1]["w"], -r[5]), r[0]["name"]))
-    divisions, groups = DIVISIONS.get(path, {}), {}
+    divisions, groups, own = DIVISIONS.get(path, {}), {}, {}
+    if path == COLLEGE:
+        rows = [r for r in rows if r[0]["short"].lower() in divisions]
+        lost = set(divisions) - {r[0]["short"].lower() for r in rows}
+        if lost:
+            log.warning("%s: nothing of %s", path, sorted(lost))
+        own = within(results, {r[0]["id"][1:]: divisions[r[0]["short"].lower()] for r in rows})
+        rows.sort(key=lambda r: -(lambda w, l: w / (w + l) if w + l else 0)(*own.get(r[0]["id"][1:], (0, 0))))
     if divisions and not all((r[0].get("short") or "").lower() in divisions for r in rows):
         log.warning("%s: no division for %s", path, [r[0]["name"] for r in rows if (r[0].get("short") or "").lower() not in divisions])
         divisions = {}
@@ -558,11 +594,12 @@ def tally_groups(path, tallied, teams, names):
         top = groups[name][0][1]
         lines = []
         for known, t, games, share, points, gap in groups[name]:
+            inside = own.get(known["id"][1:])
             behind = ((top["w"] - t["w"]) + (t["l"] - top["l"])) / 2
             lines.append({"team": {k: v for k, v in known.items() if k != "was"},
                           "stats": {"gamesplayed": str(games), "wins": str(t["w"]), "losses": str(t["l"]), "ties": str(t["t"]), "otlosses": str(t["otl"]), "points": str(points),
                                     "winpercent": f"{share:.3f}".removeprefix("0"), "pointsfor": str(t["for"]), "pointsagainst": str(t["against"]),
-                                    "pointdifferential": f"{gap:+d}" if gap else "0", "gamesbehind": f"{behind:g}" if behind else "-", "streak": f"{t['run'][0]}{t['run'][1]}"}})
+                                    "pointdifferential": f"{gap:+d}" if gap else "0", "gamesbehind": f"{behind:g}" if behind else "-", "streak": f"{t['run'][0]}{t['run'][1]}", "conference": f"{inside[0]}-{inside[1]}" if inside else None}})
         out.append({"name": name, "rows": lines})
     return out
 
@@ -894,8 +931,8 @@ class Store:
                 continue
             if not self.past.get(path):
                 records[path] = {number: record_text(path, t) for number, t in tallied.items()}
-            if "college" not in path:
-                tables[path] = tally_groups(path, tallied, self.teams, names)
+            if "college" not in path or path in DIVISIONS:
+                tables[path] = tally_groups(path, tallied, self.teams, names, ended.values())
         return records, tables
 
     def ask_table(self, path):
@@ -954,7 +991,9 @@ class Store:
             for path, teams in self.teams.items():
                 pages[f"/v1/teams/{path}.json"] = {"v": 1, "teams": sorted(teams.values(), key=lambda t: t["name"])}
             for path, groups in tables.items():
-                pages[f"/v1/table/{path}.json"] = {"v": 1, "groups": groups}
+                if groups:
+                    pages[f"/v1/table/{path}.json"] = {"v": 1, "groups": groups}
+            pages["/v1/tables.json"] = {"v": 1, "tables": sorted(path for path, groups in tables.items() if groups)}
             self.pages = {address: self.packed(address, page) for address, page in pages.items()}
 
     def packed(self, address, page):

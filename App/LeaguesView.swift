@@ -17,7 +17,7 @@ private func symbol(_ sport: String) -> String {
     switch sport {
     case "Football": return "football.fill"
     case "Basketball": return "basketball.fill"
-    case "Baseball and Softball": return "baseball.fill"
+    case "Baseball": return "baseball.fill"
     case "Hockey": return "hockey.puck.fill"
     case "Soccer": return "soccerball"
     case "Fighting": return "figure.boxing"
@@ -25,9 +25,9 @@ private func symbol(_ sport: String) -> String {
     case "Golf": return "figure.golf"
     case "Tennis": return "tennisball.fill"
     case "Lacrosse": return "figure.lacrosse"
-    case "Volleyball": return "volleyball.fill"
     case "Rugby": return "figure.rugby"
     case "Cricket": return "cricket.ball.fill"
+    case "Australian Football": return "figure.australian.football"
     default: return "sportscourt.fill"
     }
 }

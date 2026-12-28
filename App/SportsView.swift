@@ -46,7 +46,8 @@ struct SportsView: View {
                 switch shown {
                 case .mine: await sports.loadMine()
                 case .all: await sports.load(day: day)
-                case .tables, .leagues: return
+                case .tables: await sports.findTables(); return
+                case .leagues: return
                 }
                 try? await Task.sleep(for: .seconds(30))
             }
@@ -182,7 +183,8 @@ struct SportsView: View {
     private var followed: Set<String> { Set(sports.choices.needed.map(\.path)) }
 
     /// Those with a table that are switched on or followed.
-    private var tableLeagues: [League] { League.all.filter { !$0.columns.isEmpty && (sports.choices.shows($0) || followed.contains($0.path)) } }
+    /// All that have one, also those whose games are switched off.
+    private var tableLeagues: [League] { League.all.filter { !$0.columns.isEmpty && sports.withTable?.contains($0.path) ?? true } }
 
     /// The one that was picked, or else the first the user follows.
     private var shownTable: League? {

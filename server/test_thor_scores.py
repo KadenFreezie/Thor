@@ -136,6 +136,24 @@ class Records(unittest.TestCase):
         self.assertEqual((ts.season_before("2026-2027"), ts.season_before("2026")), ("2025-2026", "2025"))
 
 
+    def test_conferences(self):
+        teams = {ts.COLLEGE: {f"t{n}": {"id": f"t{n}", "name": name, "short": name} for n, name in {"1": "Tennessee", "2": "Texas", "3": "Notre Dame", "4": "Furman", "5": "Texas A&M"}.items()}}
+        season = [ended("1", 20, 3, "2026-10-10T20:00:00"), ended("2", 20, 3, "2026-10-17T20:00:00"), ended("3", 20, 3, "2026-12-05T20:00:00")]
+        for event, (home, away) in zip(season, (("2", "1"), ("1", "4"), ("1", "2"))):
+            event.update(idHomeTeam=home, idAwayTeam=away)
+        season.append({**ended("4", 20, 3, "2026-09-12T20:00:00"), "idHomeTeam": "3", "idAwayTeam": "5"})
+        results = [ts.result(e, START + 200 * 86400) for e in season]
+        with self.assertLogs(ts.log):
+            groups = ts.tally_groups(ts.COLLEGE, ts.tally(ts.COLLEGE, results), teams, {}, results)
+        self.assertEqual([g["name"] for g in groups], ["SEC", "Independents"])
+        sec = [(r["team"]["name"], r["stats"]["conference"], r["stats"]["wins"], r["stats"]["losses"]) for r in groups[0]["rows"]]
+        # The title game counts for the season and not for the conference. Furman plays a level below.
+        self.assertEqual(sec, [("Texas", "1-0", "1", "1"), ("Tennessee", "0-1", "2", "1"), ("Texas A&M", None, "0", "1")])
+        self.assertIsNone(groups[1]["rows"][0]["stats"]["conference"])
+        members = [m.strip() for group in ts.CONFERENCES.values() for m in group.split(",")]
+        self.assertEqual((len(members), len(set(members))), (138, 138))
+
+
 class Fake:
     """TheSportsDB, as far as the store can tell."""
     free, calls, resting = False, [], 0
@@ -177,6 +195,7 @@ class Keeping(unittest.TestCase):
         self.assertEqual((day["scores"], one["status"], one["tv"], one["home"]["code"], one["home"]["score"]), ("ok", "Q2", ["CBS"], "HOU", "7"))
         self.assertEqual(self.page("/v1/teams/football/nfl.json")["teams"][0]["name"], "Houston Texans")
         self.assertEqual(self.page("/v1/table/soccer/eng.1.json")["groups"][0]["rows"][0]["stats"]["pointdifferential"], "+4")
+        self.assertIn("soccer/eng.1", self.page("/v1/tables.json")["tables"])
         self.assertEqual(self.page("/v1/day/20261012.json")["leagues"], {})
 
     def test_losing_the_source(self):
