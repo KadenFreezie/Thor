@@ -363,20 +363,23 @@ extension ChannelCard {
 }
 
 struct Rail<Content: View>: View {
-    let title: String
+    /// Nil where the cards say enough by themselves.
+    let title: String?
     var viewAll: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.pageInset) private var inset
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            HStack {
-                Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                if let viewAll { Button("View all", action: viewAll).buttonStyle(LinkStyle()) }
+            if let title {
+                HStack {
+                    Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
+                    Spacer()
+                    if let viewAll { Button("View all", action: viewAll).buttonStyle(LinkStyle()) }
+                }
+                .padding(.leading, inset)
+                .padding(.trailing, Theme.edge)
             }
-            .padding(.leading, inset)
-            .padding(.trailing, Theme.edge)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 34) { content() }
             }
