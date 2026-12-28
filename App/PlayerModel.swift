@@ -192,7 +192,8 @@ final class PlayerModel {
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                self?.tick()
+                guard let self else { return }
+                self.tick()
             }
         }
     }

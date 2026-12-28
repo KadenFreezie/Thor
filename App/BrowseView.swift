@@ -70,7 +70,8 @@ struct BrowseView: View {
         loading = true
         do {
             let list = try await model.titles(section, chosen)
-            guard !Task.isCancelled else { return }
+            // Another category may have been picked while this one was slow to come.
+            guard !Task.isCancelled, chosen == self.chosen else { return }
             titles = list
         } catch is CancellationError {
             return

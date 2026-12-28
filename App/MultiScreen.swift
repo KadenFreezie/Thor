@@ -29,7 +29,8 @@ final class MultiTile: Identifiable {
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
-                self?.tick()
+                guard let self else { return }
+                self.tick()
             }
         }
     }
@@ -389,7 +390,10 @@ struct ChannelPicker: View {
         group = item
         channels = []
         Task {
-            channels = (try? await app.channels(item.id)) ?? []
+            let found = (try? await app.channels(item.id)) ?? []
+            // Another group may have been opened while this one was slow to come.
+            guard group == item else { return }
+            channels = found
             await Task.yield()
             focus = channels.first?.id
         }

@@ -252,7 +252,9 @@ final class SportsModel {
 
     private func put(_ day: ScoresFeed.Day, on stamp: String) {
         let now = Date()
-        var next = boards
+        // Thor can stay open for weeks. Days long gone don't have to stay with it.
+        let oldest = Self.stamp(now.addingTimeInterval(-4 * 86_400))
+        var next = boards.filter { ($0.key.split(separator: "|").last ?? "") >= oldest }
         for league in League.all {
             let games = day.games[league.path] ?? []
             next["\(league.path)|\(stamp)"] = scoresDown || hidesScores ? games.map { $0.withoutScore(at: now, patient: hidesScores) } : games
