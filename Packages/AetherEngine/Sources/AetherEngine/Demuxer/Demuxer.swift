@@ -650,6 +650,11 @@ public final class Demuxer: @unchecked Sendable {
     // Memory probe: compare against RSS growth; 0 for file:// sources.
     var avioBytesFetched: Int64 { avioProvider?.cumulativeBytesFetched ?? 0 }
 
+    /// Added for Thor, see `AVIOReader.endSilentLiveConnection`. Other sources look after their own connections.
+    func endSilentLiveConnection(after seconds: TimeInterval) -> Bool {
+        (avioProvider as? AVIOReader)?.endSilentLiveConnection(after: seconds) ?? false
+    }
+
     /// Measured throughput of recent source reads in bytes per second, or 0 when unavailable.
     var measuredBytesPerSecond: Double { avioProvider?.measuredBytesPerSecond ?? 0 }
 

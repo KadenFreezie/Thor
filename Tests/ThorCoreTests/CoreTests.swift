@@ -1634,14 +1634,14 @@ final class CoreTests: XCTestCase {
     }
 
     func testEngine() throws {
-        XCTAssertEqual(Preferences().engine, .automatic)
-        XCTAssertFalse(PlayEngine.automatic.usesAether)
+        XCTAssertEqual(Preferences().engine, .aether)
+        XCTAssertTrue(PlayEngine.aether.usesAether && !PlayEngine.vlc.usesAether)
         var chosen = Preferences()
-        chosen.engine = .aether
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .aether)
+        chosen.engine = .vlc
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .vlc)
         // Settings from before there was a choice, and from a version with more to choose from.
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .automatic)
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"other"}"#.utf8)).engine, .automatic)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .aether)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"automatic"}"#.utf8)).engine, .aether)
         XCTAssertEqual(["h264", "hevc", "mpeg2video", "ac3", "eac3", "mp2"].map(StreamFacts.codec(named:)),
                        ["H.264", "HEVC", "MPEG-2", "Dolby Digital", "Dolby Digital Plus", "MPEG audio"])
     }

@@ -3736,6 +3736,10 @@ public final class HLSVideoEngine: @unchecked Sendable {
     var demuxerBytesFetched: Int64 {
         (subsystemSnapshot().demuxer?.avioBytesFetched ?? 0) + retiredTotals().demuxerBytes
     }
+    /// Added for Thor, see `AVIOReader.endSilentLiveConnection`.
+    func endSilentLiveConnection(after seconds: TimeInterval) -> Bool {
+        subsystemSnapshot().demuxer?.endSilentLiveConnection(after: seconds) ?? false
+    }
     var demuxerMeasuredBytesPerSecond: Double {
         subsystemSnapshot().demuxer?.measuredBytesPerSecond ?? 0
     }

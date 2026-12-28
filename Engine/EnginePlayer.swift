@@ -96,6 +96,8 @@ public final class EnginePlayer {
     public func go(to seconds: Double) { core.go(to: seconds) }
     public func goLive() { core.go(to: nil) }
     public func choose(sound id: Int) { core.engine.selectAudioTrack(index: id) }
+    /// Replaces the connection if the channel has sent nothing for so long. The channel goes on where it is.
+    public func renew(ifSilentFor seconds: Double) -> Bool { core.engine.renewSilentLiveSource(after: seconds) }
     public func shift(sound seconds: Double) { core.engine.setAudioDelay(seconds) }
     public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
     public var status: Status { core.status }

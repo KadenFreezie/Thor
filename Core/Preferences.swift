@@ -38,22 +38,19 @@ enum Buffer: String, Codable, CaseIterable {
 
 /// What plays the live channels. All of them play inside Thor.
 enum PlayEngine: String, Codable, CaseIterable {
-    case automatic, aether, vlc
+    case aether, vlc
     var name: String {
         switch self {
-        case .automatic: return "Automatic"
         case .aether: return "AetherEngine"
         case .vlc: return "VLC"
         }
     }
     var note: String {
         switch self {
-        case .automatic: return "Thor picks. For now that is VLC"
-        case .aether: return "New: HDR, Dolby Atmos and smoother 1080i"
-        case .vlc: return "Plays almost anything"
+        case .aether: return "HDR, Dolby Atmos and smoother 1080i. VLC steps in if needed"
+        case .vlc: return "Has subtitles, picture looks and volume boost"
         }
     }
-    /// Automatic moves over once AetherEngine has proven itself on a real Apple TV.
     var usesAether: Bool { self == .aether }
 }
 
@@ -189,7 +186,7 @@ struct Preferences: Codable, Equatable {
     var bigPlays = true
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
-    var engine = PlayEngine.automatic
+    var engine = PlayEngine.aether
     /// With several playlists: use them as one.
     var together = true
     /// Start with the channel watched last.
@@ -244,7 +241,8 @@ struct Preferences: Codable, Equatable {
         rewind = (try? c.decode(Bool.self, forKey: .rewind)) ?? true
         bigPlays = (try? c.decode(Bool.self, forKey: .bigPlays)) ?? true
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
-        engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .automatic
+        // Up to 4.0.110 there was "automatic" too, which was VLC.
+        engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false

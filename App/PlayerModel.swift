@@ -820,6 +820,11 @@ final class PlayerModel {
             if steadySince != nil, hasPicture { stops += 1 }
             steadySince = nil
         }
+        // The provider stopped sending without hanging up. By itself the engine would wait 20 seconds for more.
+        if still > 2, hasPicture, let aether, Date().timeIntervalSince(nudged) > 6, aether.renew(ifSilentFor: 4) {
+            nudged = Date()
+            testLog("Player: \(item.title) went silent, asking for it again")
+        }
         // Opening takes it a little longer than VLC, and a TV that changes its mode adds to that.
         if still > (hasPicture ? patience : 15) { lostAether(hung: true, "nothing came for \(Int(still)) s") }
     }

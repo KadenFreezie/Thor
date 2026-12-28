@@ -5502,6 +5502,44 @@ final class AVIOReader: AVIOProvider, @unchecked Sendable {
             category: .demux)
     }
 
+    /// Added for Thor: ends a live connection that had been delivering and has been silent for `seconds`, so
+    /// that the read loop opens a new one right away instead of after `connStallTimeout`. The host asks for this
+    /// once its picture stands still. Silence alone is no reason: some origins send in bursts seconds apart.
+    /// One that hasn't delivered yet is left alone, because an origin may take its time to start.
+    /// Ends the generation as `checkDeliveryGap` does. Returns whether there was one to end.
+    func endSilentLiveConnection(after seconds: TimeInterval) -> Bool {
+        if isClosed { return false }
+        winCond.lock()
+        guard isLive, !connEnded, let transfer = activeTransfer, connFirstDataSeen,
+              genDeliveredBytes > Self.liveTextNoticeMaxBytes else {
+            winCond.unlock()
+            return false
+        }
+        let generation = connGeneration
+        let gap = Double(DispatchTime.now().uptimeNanoseconds - lastDeliveryAt.uptimeNanoseconds)
+            / 1_000_000_000
+        guard gap >= seconds else {
+            winCond.unlock()
+            return false
+        }
+        connEnded = true
+        activeTransfer = nil
+        let silentClaim = connClaim
+        connClaim = nil
+        deliveryGapEnds += 1
+        recordWatchdogEndLocked()
+        winCond.broadcast()
+        winCond.unlock()
+        transfer.cancelTransfer()
+        transfer.releaseOriginTicket()
+        if let silentClaim { sourceByteStore?.release(silentClaim) }
+        EngineLog.emit(
+            "[AVIOReader] \(label) gen=\(generation) silent for \(String(format: "%.1f", gap))s"
+            + " while the picture stands still; ending it",
+            category: .demux)
+        return true
+    }
+
     /// What `checkDeliveryGap` logs when it ends a trickling generation.
     private struct TrickleVerdict {
         let bytes: Int64

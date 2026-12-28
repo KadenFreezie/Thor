@@ -957,6 +957,15 @@ extension AetherEngine {
         ).clockTarget
     }
 
+    /// Added for Thor: replaces the connection to a live source that has sent nothing for `seconds`, without
+    /// starting the session over. For a host whose picture stands still. Returns whether there was one to replace.
+    @discardableResult
+    public func renewSilentLiveSource(after seconds: TimeInterval) -> Bool {
+        guard isLive else { return false }
+        return nativeVideoSession?.endSilentLiveConnection(after: seconds)
+            ?? softwareHost?.endSilentLiveConnection(after: seconds) ?? false
+    }
+
     /// Seek behind the current live edge by a caller-selected offset, clamped to
     /// retained media. Zero preserves the default edge-seek behavior. Negative or
     /// nonfinite offsets are treated as zero; choosing a safety margin belongs to the host.
