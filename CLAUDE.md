@@ -45,7 +45,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
   strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
 - Half of the icon's shield stands by Thor's name in the left menu (ShieldLook in Core/Preferences.swift, App/ThorShield.swift). Settings > Look and Feel > Left Menu previews each look.
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
-- Settings opens on tiles (SettingsTiles.swift). A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
+- Settings opens on 16 tiles, four by four (SettingsTiles.swift): keep the grid full. Everything visual goes under Look and Feel. A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
