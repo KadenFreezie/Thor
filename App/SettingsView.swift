@@ -365,7 +365,7 @@ struct SettingsView: View {
             }
         }
         PanelHeading(text: "Show in the menu")
-        ForEach([(Page.sports, "Sports"), (.favorites, "Favorites"), (.search, "Search")], id: \.0) { page, name in
+        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites")], id: \.0) { page, name in
             let off = model.preferences.menuOff.contains(page.rawValue)
             PanelRow(title: name, value: off ? "Off" : "On") {
                 model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }

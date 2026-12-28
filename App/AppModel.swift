@@ -23,7 +23,7 @@ struct GuideTarget: Equatable {
 
 enum Page: String, CaseIterable {
     /// In the menu's order.
-    case home, live, sports, favorites, search, movies, series, settings
+    case search, home, live, sports, favorites, movies, series, settings
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 

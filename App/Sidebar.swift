@@ -115,11 +115,11 @@ struct Sidebar: View {
             header.padding(.bottom, 30)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
+                    if model.inMenu(.search) { row(.search) }
                     row(.home)
                     row(.live)
                     if model.inMenu(.sports) { row(.sports) }
                     if model.inMenu(.favorites) { row(.favorites) }
-                    if model.inMenu(.search) { row(.search) }
                     if model.shows(.movie) { row(.movies) }
                     if model.shows(.series) { row(.series) }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
@@ -237,11 +237,11 @@ struct Sidebar: View {
 
     private static func place(_ item: Item) -> Int {
         switch item {
-        case .page(.home): return 1
-        case .page(.live): return 2
-        case .page(.sports): return 3
-        case .page(.favorites): return 4
-        case .page(.search): return 5
+        case .page(.search): return 1
+        case .page(.home): return 2
+        case .page(.live): return 3
+        case .page(.sports): return 4
+        case .page(.favorites): return 5
         case .page(.movies): return 6
         case .page(.series): return 7
         case .page(.settings): return 9
