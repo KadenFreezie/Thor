@@ -154,15 +154,45 @@ struct XtreamClient: TVProvider {
     }
 
     static func load(_ request: URLRequest, _ session: URLSession) async throws -> (Data, Int) {
-        try await withCheckedThrowingContinuation { done in
-            session.dataTask(with: request) { data, response, error in
-                if let error {
-                    // Never surface the URL: it contains the password.
-                    done.resume(throwing: XtreamError.unreachable(explain(error)))
-                } else {
-                    done.resume(returning: (data ?? Data(), (response as? HTTPURLResponse)?.statusCode ?? 0))
-                }
-            }.resume()
+        let call = Call()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                call.start(session.dataTask(with: request) { data, response, error in
+                    if let error {
+                        // Never surface the URL: it contains the password.
+                        done.resume(throwing: call.isOver ? CancellationError() : XtreamError.unreachable(explain(error)))
+                    } else {
+                        done.resume(returning: (data ?? Data(), (response as? HTTPURLResponse)?.statusCode ?? 0))
+                    }
+                })
+            }
+        } onCancel: { call.end() }
+    }
+
+    /// One request, which ends early when nobody is waiting for it any more: a row that scrolled by, or a page that was left.
+    /// Many providers answer only a few at a time, so the ones nobody wants would hold up the others.
+    private final class Call: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: URLSessionDataTask?
+        private var over = false
+
+        var isOver: Bool { lock.lock(); defer { lock.unlock() }; return over }
+
+        func start(_ new: URLSessionDataTask) {
+            lock.lock()
+            task = new
+            let ended = over
+            lock.unlock()
+            new.resume()
+            if ended { new.cancel() }
+        }
+
+        func end() {
+            lock.lock()
+            over = true
+            let running = task
+            lock.unlock()
+            running?.cancel()
         }
     }
 
