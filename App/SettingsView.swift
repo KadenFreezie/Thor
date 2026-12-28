@@ -332,6 +332,8 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var menuRows: some View {
+        PanelHeading(text: "Shield by Thor's name")
+        ShieldPicker()
         PanelHeading(text: "Opening and closing")
         ForEach(MenuStyle.allCases, id: \.self) { style in
             PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {

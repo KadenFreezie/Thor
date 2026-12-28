@@ -70,6 +70,7 @@ enum SettingsIndex {
         Entry("Compact guide", "look", "Look and Start", "epg rows smaller size more channels"),
 
         Entry("How the left menu opens and closes", "menu", "Menu", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
+        Entry("Shield in the left menu", "menu", "Menu", "logo icon name title sidebar picture half", row: ShieldLook.behind.name),
         Entry("Pages in the left menu", "menu", "Menu", "sidebar show hide sports favorites search movies series", row: "Sports"),
         Entry("What Home shows", "homePage", "Home Page", "games favorites favourites recent channels rows", row: "Games"),
         Entry("Apple TV home screen row", "home", "Home Page", "top shelf above apps channels", row: "Channels and games above your apps"),

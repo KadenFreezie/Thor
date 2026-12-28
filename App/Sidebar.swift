@@ -266,24 +266,14 @@ struct Sidebar: View {
     }
 
     private var header: some View {
-        ZStack(alignment: .leading) {
+        let shield = model.preferences.shieldLook
+        // As high folded as open, so that the rows below stay where they are.
+        return ZStack(alignment: .topLeading) {
             Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: folded))
-            HStack {
-                ThorName(look: model.preferences.nameLook, turns: !compact)
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    Text(context.date.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 25, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.secondary)
-                }
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 18)
-            .frame(width: 410 - Self.margin * 2)
-            .modifier(Shown(when: !folded))
+            MenuHeader(shield: shield, name: model.preferences.nameLook, turns: !compact, panel: style != .plain)
+                .modifier(Shown(when: !folded))
         }
-        .frame(width: inner, height: 56, alignment: .leading)
+        .frame(width: inner, height: MenuHeader.height(shield), alignment: .topLeading)
         .modifier(inTurn(0))
     }
 

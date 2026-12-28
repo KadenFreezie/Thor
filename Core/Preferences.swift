@@ -117,6 +117,19 @@ enum NameLook: String, Codable, CaseIterable {
     var row: String { "\(name) name" }
 }
 
+/// The shield from Thor's icon beside its name in the left menu. There is only ever half of it.
+enum ShieldLook: String, Codable, CaseIterable {
+    case behind, edge, front, none
+    var name: String {
+        switch self {
+        case .behind: return "Behind the name"
+        case .edge: return "From the edge"
+        case .front: return "In front of the name"
+        case .none: return "No shield"
+        }
+    }
+}
+
 struct Preferences: Codable, Equatable {
     /// Copies of a channel as one entry.
     var fold = true
@@ -145,6 +158,7 @@ struct Preferences: Codable, Equatable {
     /// The accent as a thin line around the highlight, instead of filling it.
     var accentOutline = false
     var nameLook = NameLook.white
+    var shieldLook = ShieldLook.edge
     /// The launch animation, at every start.
     var intro = true
     /// The sound that goes with it.
@@ -212,6 +226,7 @@ struct Preferences: Codable, Equatable {
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
         accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false
         nameLook = (try? c.decode(NameLook.self, forKey: .nameLook)) ?? .white
+        shieldLook = (try? c.decode(ShieldLook.self, forKey: .shieldLook)) ?? .edge
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic

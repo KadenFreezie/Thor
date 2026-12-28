@@ -42,7 +42,7 @@ struct ThorName: View {
 }
 
 /// The edges of the letters, in the place where Text draws them.
-private struct Letters: Shape {
+struct Letters: Shape {
     let size: CGFloat
 
     func path(in rect: CGRect) -> Path {
@@ -108,19 +108,19 @@ struct ThorNamePicker: View {
             .animation(Theme.lift, value: focused)
         }
     }
+}
 
-    /// Takes the highlight when the search in Settings leads here, as a row does.
-    private struct Sought: ViewModifier {
-        let title: String
-        @Environment(\.sought) private var sought
-        @FocusState private var here: Bool
+/// Takes the highlight when the search in Settings leads here, as a row does.
+struct Sought: ViewModifier {
+    let title: String
+    @Environment(\.sought) private var sought
+    @FocusState private var here: Bool
 
-        func body(content: Content) -> some View {
-            content.focused($here).task(id: sought) {
-                guard sought == title else { return }
-                try? await Task.sleep(for: .milliseconds(150))
-                if !Task.isCancelled { here = true }
-            }
+    func body(content: Content) -> some View {
+        content.focused($here).task(id: sought) {
+            guard sought == title else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { here = true }
         }
     }
 }

@@ -91,6 +91,7 @@ struct SettingsTiles: View {
         case "Leagues in Sports": return p.leagueLook.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name
+        case "Shield in the left menu": return p.shieldLook.name
         case "What Home shows": return now(.homePage)
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name

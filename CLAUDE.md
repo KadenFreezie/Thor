@@ -26,7 +26,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 ## Keep as is
 - Bundle id com.kadenfreezie.odintv and keychain service "OdinTV".
   Changing them signs people out.
-- The name Thor, the hammer icon, and the credit to Kaden Ward.
+- The name Thor, the shield icon, the hammer in the launch animation, and the credit to Kaden Ward.
 
 ## Design
 - Like Odin, in tvOS Liquid Glass: black, graphite, white. No clutter, no duplicates.
@@ -43,6 +43,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
 - The left menu has six styles (MenuStyle in Core/Preferences.swift, Sidebar.swift). Closed, all but the
   strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
+- Half of the icon's shield stands by Thor's name in the left menu (ShieldLook in Core/Preferences.swift, App/ThorShield.swift). Settings > Menu previews each look.
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
 - Settings opens on tiles (SettingsTiles.swift). A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
 

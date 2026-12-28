@@ -1061,6 +1061,7 @@ final class CoreTests: XCTestCase {
         new.menuOff = ["search"]
         new.controlsTime = 10
         new.nameLook = .rainbow
+        new.shieldLook = .behind
         XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(new), as: UTF8.self)) as Preferences, new)
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
@@ -1589,6 +1590,8 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(calm.introduces(still: false))
         XCTAssertFalse(Preferences().accentOutline)
         XCTAssertEqual(Preferences().nameLook, .white)
+        XCTAssertEqual((try? decode(#"{"shieldLook":"round"}"#) as Preferences)?.shieldLook, .edge)
+        XCTAssertEqual(SettingsIndex.find("shield").map(\.target), [ShieldLook.behind.name])
         XCTAssertEqual((try? decode(#"{"nameLook":"plaid"}"#) as Preferences)?.nameLook, .white)
     }
 
