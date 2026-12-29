@@ -1,12 +1,17 @@
 # To do
 
+## Waiting for Kaden
+
+- The test log (Settings > Test Log) after playing a movie on 4.0.138 or later, for the missing movie sound. The line that matters starts with "Player: sound".
+  Films are mixed down to stereo until then (`avcodec-options` in `App/PlayerModel.swift`).
+
 ## In progress: lists, and trying Discover and Home (started 2026-12-29)
 
 Done, not yet built or tried on a TV:
 - Movies and TV has no All / Movies / TV shows / Genres / Browse all on top any more. The search field shows only when the highlight goes up to it
   from the first row. Movies or TV shows alone is now "Show" among the filters.
 - Settings > Appearance > Search: what is searched, and the order of the results.
-- Discover in the menu (`TitlesView(discover: true)`): only movies and TV shows, with a big picture that goes on by itself every 9 seconds, genres and
+- Discover in the menu (`TitlesView(discover: true)`): only movies and TV shows, with a big picture that goes on by itself every few seconds, genres and
   rows. Home has the same picture (`App/Spotlight.swift`) with live games first, then titles. Kaden picked layout A for this.
 
 Look at first on a TV: that Home and Discover start on the picture's first button, that up from it shows the search, and that the highlight stays put

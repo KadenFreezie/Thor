@@ -54,7 +54,7 @@ struct SettingsView: View {
         case player, recordings, media, guide, sports, look, lists, titles, help
         case colors, agent
         case order, groups, sections, reminders
-        case accent, motion, launch, menu, home, search
+        case accent, motion, launch, menu, home, homeRows, search
         case playlist, link, storage
         case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
@@ -86,6 +86,7 @@ struct SettingsView: View {
             case .launch: return "Launch"
             case .menu: return "Left Menu"
             case .home: return "Apple TV Home Screen"
+            case .homeRows: return "Order of the Rows"
             case .search: return "Search"
             case .playlist: return "Playlist Details"
             case .link: return "Extra Guide Link"
@@ -132,6 +133,7 @@ struct SettingsView: View {
             case .launch: return "sparkles"
             case .menu: return "sidebar.left"
             case .home: return "square.grid.2x2.fill"
+            case .homeRows: return "arrow.up.arrow.down"
             case .search: return "magnifyingglass"
             case .playlist: return "list.bullet"
             case .link: return "link"
@@ -156,7 +158,7 @@ struct SettingsView: View {
             case .agent: return .player
             case .colors: return .media
             case .order, .groups, .sections, .reminders: return .guide
-            case .accent, .motion, .launch, .menu, .home, .search: return .look
+            case .accent, .motion, .launch, .menu, .home, .homeRows, .search: return .look
             case .playlist, .link, .storage: return .lists
             case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
@@ -596,11 +598,31 @@ struct SettingsView: View {
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
         toggle("Recorded shows", \.homeRecordings)
+        link("Order of the rows", .homeRows, note: "Which row comes first on Home, and which last.")
+        PanelHeading(text: "Big picture")
+        pick("Change every", note: "On Home and Discover. Left from the first button and right from the last one change it by hand.",
+             [5, 7, 9, 12, 15, 20, 30, 60].map { (name: "\($0) seconds", value: $0) } + [(name: "Only by hand", value: 0)], \.heroSeconds)
+        toggle("Games in the big picture", note: "On Home, before movies and TV shows.", \.heroGames)
+        toggle("Artwork behind rows", note: "Keeps a picture behind the posters while you move through them.", \.rowArt)
+        PanelHeading(text: "Above your apps")
         link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
         PanelHeading(text: "When Thor opens")
         pick("Start with", note: "The first page you see.", named: { $0.name }, \.startPage)
         toggle("Open on the last channel", note: "Starts with what you watched last.", \.openLast)
         toggle("Always ask who's watching", note: "Starts at the profiles every time, even with only one.", \.askProfile)
+    }
+
+    @ViewBuilder private var homeRows: some View {
+        let order = HomePart.whole(model.preferences.homeOrder)
+        ForEach(order, id: \.self) { part in
+            let now = order.firstIndex(of: part) ?? 0
+            pick(part.name, "\(now + 1)", order.indices.map { place in
+                Asking.Choice(name: place == 0 ? "Top" : place == order.count - 1 ? "Bottom" : "Place \(place + 1)", note: nil, on: place == now) {
+                    model.setPreferences { $0.homeOrder = HomePart.moved(part, to: place, in: $0.homeOrder) }
+                }
+            })
+        }
+        hint("Click a row to choose its place. Rows with nothing in them don't show. Live TV shows only while there are no favorite or recent channels.")
     }
 
     @ViewBuilder private var searching: some View {
@@ -842,6 +864,7 @@ struct SettingsView: View {
                     case .launch: launch
                     case .menu: menuRows
                     case .home: home
+                    case .homeRows: homeRows
                     case .search: searching
                     case .playlist: playlist
                     case .link: guideLink

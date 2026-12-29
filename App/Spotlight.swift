@@ -33,7 +33,9 @@ struct Spotlight: View {
 
     private struct Known { var id: String?; var detail: TitleDetail?; var extra: TitleExtra? }
 
-    private static let wait = Duration.seconds(9)
+    /// The two buttons, and beside them the unseen edges: going past a button lands there, which turns to another pick.
+    private enum Spot: Hashable { case before, first, last, after }
+    @FocusState private var spot: Spot?
 
     private var pick: Pick? { picks.first { $0.id == shown } ?? picks.first }
     private var title: Title? { if case .title(let one)? = pick { return one } else { return nil } }
@@ -60,12 +62,13 @@ struct Spotlight: View {
                 Button(action: start) { Label(action.name, systemImage: action.icon) }
                     .buttonStyle(PillStyle(primary: true))
                     .focused(focus)
+                    .focused($spot, equals: .first)
+                    .background(alignment: .leading) { edge(.before, beside: .first).offset(x: -50) }
                 Button { if let pick = meant { show(pick) } } label: { Label("Details", systemImage: "info.circle") }
                     .buttonStyle(PillStyle())
+                    .focused($spot, equals: .last)
+                    .background(alignment: .trailing) { edge(.after, beside: .last).offset(x: 50) }
                 if picks.count > 1 {
-                    Button { turns += 1; next() } label: { Image(systemName: "chevron.right") }
-                        .buttonStyle(PillStyle())
-                        .accessibilityLabel("Next")
                     HStack(spacing: 10) {
                         ForEach(picks) { one in
                             Capsule().fill(Color.white.opacity(one.id == pick?.id ? 0.9 : 0.3)).frame(width: one.id == pick?.id ? 34 : 12, height: 8)
@@ -78,7 +81,13 @@ struct Spotlight: View {
         }
         .padding(.leading, inset)
         .focusSection()
-        .task(id: "\(picks.map(\.id))|\(turns)|\(moves)") { await cycle() }
+        .onChange(of: spot) { _, now in
+            guard now == .before || now == .after else { return }
+            turns += 1
+            turn(by: now == .after ? 1 : -1)
+            spot = now == .after ? .last : .first
+        }
+        .task(id: "\(picks.map(\.id))|\(turns)|\(moves)|\(model.preferences.heroSeconds)") { await cycle() }
         .task(id: pick?.id) { await learn() }
         .task(id: "\(game?.id ?? "")|\(model.guideVersion)") {
             guard let game else { return }
@@ -90,19 +99,33 @@ struct Spotlight: View {
     // MARK: Going on
 
     private func cycle() async {
-        // Without animations it stays where it is, and the arrow goes on.
-        guard moves, picks.count > 1 else { return }
+        // Without animations it stays where it is, and only left and right go on.
+        let wait = model.preferences.heroSeconds
+        guard moves, wait > 0, picks.count > 1 else { return }
         while !Task.isCancelled {
-            try? await Task.sleep(for: Self.wait)
+            try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled else { return }
-            if !model.menuOpen, model.drawer == nil, model.playing == nil { next() }
+            if !model.menuOpen, model.drawer == nil, model.playing == nil { turn(by: 1) }
         }
     }
 
-    private func next() {
+    /// Only there while the button next to it has the highlight, so that coming from the menu or from a row never lands on it.
+    private func edge(_ place: Spot, beside button: Spot) -> some View {
+        Button {} label: { Color.white.opacity(0.02).frame(width: 30, height: 50) }
+            .buttonStyle(EdgeStyle())
+            .focused($spot, equals: place)
+            .disabled(picks.count < 2 || (spot != button && spot != place))
+            .accessibilityHidden(true)
+    }
+
+    private struct EdgeStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
+    }
+
+    private func turn(by step: Int) {
         guard let now = pick, let i = picks.firstIndex(where: { $0.id == now.id }) else { return }
         before = (id: now.id, at: Date())
-        let following = picks[(i + 1) % picks.count].id
+        let following = picks[(i + step + picks.count) % picks.count].id
         withAnimation(moves ? Animation.easeInOut(duration: 0.45) : nil) { shown = following }
     }
 

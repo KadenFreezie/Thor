@@ -88,8 +88,8 @@ struct TitlesView: View {
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if onShelves { HeroBackdrop(wide: wide, poster: art) }
-            if onDiscover, words.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(lower ? 0.25 : 1).animation(.easeOut(duration: 0.25), value: lower) }
+            if onShelves, model.preferences.rowArt { HeroBackdrop(wide: wide, poster: art) }
+            if onDiscover, words.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(!lower ? 1 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.25), value: lower) }
             layout
                 .ignoresSafeArea()
                 .besideMenu()

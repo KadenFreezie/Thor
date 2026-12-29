@@ -105,6 +105,37 @@ enum SearchPart: String, Codable, CaseIterable {
     }
 }
 
+/// The rows on Home, in the order the viewer likes.
+enum HomePart: String, Codable, CaseIterable {
+    case resume, favorites, recent, recordings, live, games, saved, lists, titles
+    var name: String {
+        switch self {
+        case .resume: return "Continue watching"
+        case .favorites: return "Favorite channels"
+        case .recent: return "Recent channels"
+        case .recordings: return "Recordings"
+        case .live: return "Live TV"
+        case .games: return "Games"
+        case .saved: return "Saved to watch"
+        case .lists: return "Lists"
+        case .titles: return "Movies and TV shows"
+        }
+    }
+
+    /// Every row once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [HomePart]) -> [HomePart] {
+        var seen = Set<HomePart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Takes one row out and puts it in a place. The others keep their order.
+    static func moved(_ part: HomePart, to place: Int, in order: [HomePart]) -> [HomePart] {
+        var out = whole(order).filter { $0 != part }
+        out.insert(part, at: max(0, min(place, out.count)))
+        return out
+    }
+}
+
 /// How Sports > Leagues looks.
 enum LeagueLook: String, Codable, CaseIterable {
     case columns, tiles
@@ -199,6 +230,13 @@ struct Preferences: Codable, Equatable {
     var homeGames = true
     var homeFavorites = true
     var homeRecent = true
+    var homeOrder: [HomePart] = HomePart.allCases
+    /// Games in the big picture on Home, before the titles.
+    var heroGames = false
+    /// Seconds until the big picture on Home and Discover goes on by itself. 0 is never.
+    var heroSeconds = 9
+    /// The artwork stays behind the rows, on Home and Discover dimmed, on Movies and TV that of the highlighted title.
+    var rowArt = false
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     /// How the guide's list of sections opens.
@@ -324,6 +362,10 @@ struct Preferences: Codable, Equatable {
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
         homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
+        homeOrder = HomePart.whole((try? c.decode([HomePart].self, forKey: .homeOrder)) ?? [])
+        heroGames = (try? c.decode(Bool.self, forKey: .heroGames)) ?? false
+        heroSeconds = max(0, (try? c.decode(Int.self, forKey: .heroSeconds)) ?? 9)
+        rowArt = (try? c.decode(Bool.self, forKey: .rowArt)) ?? false
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
         listsOff = (try? c.decode([String].self, forKey: .listsOff)) ?? []

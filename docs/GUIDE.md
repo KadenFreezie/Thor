@@ -170,6 +170,10 @@ A device that joins takes over the look of the others and adds its own favorites
 
 **Settings > Profiles and Help > Report a problem** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
 
+## Home
+
+The big picture on Home and Discover goes on by itself. Press left on its first button or right on its last one to change it yourself. **Settings > Appearance** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
+
 ## Home screen row
 
 With Thor in the top row of the home screen, your favorite channels and your teams' games show above the apps. Some signing certificates don't allow it, and **Settings** says so. If an install fails because of it, switch on **Remove extensions (Plug-ins)** in atvloadly: everything else works without it.

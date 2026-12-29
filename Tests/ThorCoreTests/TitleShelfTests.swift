@@ -38,6 +38,9 @@ final class TitleShelfTests: XCTestCase {
 
     func testOrderOfSearchResults() {
         XCTAssertEqual(SearchPart.whole([]), [.live, .movies, .series])
+        XCTAssertEqual(HomePart.whole([.games, .games]).count, HomePart.allCases.count)
+        XCTAssertEqual(HomePart.moved(.favorites, to: 99, in: []).last, .favorites)
+        XCTAssertEqual(HomePart.moved(.games, to: 0, in: []).prefix(2), [.games, .resume])
         XCTAssertEqual(SearchPart.whole([.series, .series]), [.series, .live, .movies])
         XCTAssertEqual(SearchPart.moved(.movies, to: 0, in: [.live, .movies, .series]), [.movies, .live, .series])
         XCTAssertEqual(SearchPart.moved(.live, to: 2, in: [.live, .movies, .series]), [.series, .movies, .live])

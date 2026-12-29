@@ -24,17 +24,13 @@ struct HomeView: View {
 
     var body: some View {
         let games = sports.ahead
-        let channels = model.favouriteChannels
-        let recent = model.recentChannels.filter { !model.isFavourite($0) }
-        let resume = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
-        let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         // The first game even when it is still to come, and up to two more that are on right now.
-        let leads: [Game] = model.preferences.homeGames ? Array(games.prefix(1) + games.dropFirst().filter { $0.state == .live }.prefix(2)) : []
+        let leads: [Game] = model.preferences.heroGames ? Array(games.prefix(1) + games.dropFirst().filter { $0.state == .live }.prefix(2)) : []
         let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(model.lists.rows.map(\.titles) + shelves.map(\.titles), most: 8 - leads.count)
         let more = games.filter { !leads.contains($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if !picks.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(lower ? 0.25 : 1).animation(.easeOut(duration: 0.25), value: lower) }
+            if !picks.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(!lower ? 1 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.25), value: lower) }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
                     if sports.samples, model.preferences.homeGames { SportsNews() }
@@ -45,32 +41,7 @@ struct HomeView: View {
                         }
                         .entrance(0)
                     }
-                    // Right below the picture: going on is what most visits are for.
-                    if !resume.isEmpty { resumeRail(resume).entrance(1) }
-                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites }.entrance(2) }
-                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
-                    if model.preferences.homeRecordings, !model.recordings.watchable.isEmpty {
-                        Rail(title: "Recordings", viewAll: model.inMenu(.recordings) ? { model.page = .recordings } : nil) {
-                            ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
-                        }
-                        .entrance(5)
-                    }
-                    // Something live to start with, until there is a history to show.
-                    if (channels.isEmpty || !model.preferences.homeFavorites) && (recent.isEmpty || !model.preferences.homeRecent) && !liveNow.isEmpty {
-                        channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
-                    }
-                    if model.preferences.homeGames, !more.isEmpty {
-                        Rail(title: "More games", viewAll: { model.page = .sports }) {
-                            ForEach(more.prefix(24)) { GameLink(game: $0) }
-                        }
-                        .entrance(6)
-                    }
-                    if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
-                    // A server made of catalogs can have dozens of rows, so they are only made as they come up.
-                    LazyVStack(alignment: .leading, spacing: 56) {
-                        ForEach(model.lists.rows) { ListRail(row: $0) }
-                        ForEach(shelves) { posterRail($0.name, $0.titles) }
-                    }
+                    ForEach(HomePart.whole(model.preferences.homeOrder), id: \.self) { row($0, more: more, hero: !leads.isEmpty) }
                 }
                 .padding(.top, 54)
                 .padding(.bottom, 100)
@@ -93,6 +64,55 @@ struct HomeView: View {
             }
         }
     }
+
+    /// One row, or nothing where there is nothing to show or Settings leaves it out.
+    @ViewBuilder private func row(_ part: HomePart, more: [Game], hero: Bool) -> some View {
+        let wanted = model.preferences
+        switch part {
+        case .resume:
+            let points = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
+            if !points.isEmpty { resumeRail(points).entrance(1) }
+        case .favorites:
+            if wanted.homeFavorites, !model.favouriteChannels.isEmpty {
+                channelRail("Favorite channels", model.favouriteChannels) { model.page = .favorites }.entrance(2)
+            }
+        case .recent:
+            if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
+        case .recordings:
+            if wanted.homeRecordings, !model.recordings.watchable.isEmpty {
+                Rail(title: "Recordings", viewAll: model.inMenu(.recordings) ? { model.page = .recordings } : nil) {
+                    ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
+                }
+                .entrance(5)
+            }
+        case .live:
+            // Something live to start with, until there is a history to show.
+            if (model.favouriteChannels.isEmpty || !wanted.homeFavorites) && (recent.isEmpty || !wanted.homeRecent) && !liveNow.isEmpty {
+                channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
+            }
+        case .games:
+            if wanted.homeGames, !more.isEmpty {
+                Rail(title: hero ? "More games" : "Games", viewAll: { model.page = .sports }) {
+                    ForEach(more.prefix(24)) { GameLink(game: $0) }
+                }
+                .entrance(6)
+            }
+        case .saved:
+            let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
+            if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
+        // A server made of catalogs can have dozens of rows, so they are only made as they come up.
+        case .lists:
+            if !model.lists.rows.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 56) { ForEach(model.lists.rows) { ListRail(row: $0) } }
+            }
+        case .titles:
+            if !shelves.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 56) { ForEach(shelves) { posterRail($0.name, $0.titles) } }
+            }
+        }
+    }
+
+    private var recent: [Playable] { model.recentChannels.filter { !model.isFavourite($0) } }
 
     private func resumeRail(_ points: [ResumePoint]) -> some View {
         Rail(title: "Continue watching") {
