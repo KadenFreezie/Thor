@@ -141,6 +141,7 @@ struct SettingsTiles: View {
         case "Favorite channels": return on(p.homeFavorites)
         case "Recent channels": return on(p.homeRecent)
         case "Recorded shows": return on(p.homeRecordings)
+        case "Discover in the left menu": return on(!p.menuOff.contains(Page.discover.rawValue))
         case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name

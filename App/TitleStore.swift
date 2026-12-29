@@ -101,6 +101,8 @@ struct TitleQuery: Equatable, Sendable {
     var seen = 0
     /// Every group has a row of its own, see AppModel.titlesByGroup.
     var byGroup = false
+    /// The first page of Discover has the rows and the genres.
+    var discover = false
 }
 
 struct TitleAnswer: Sendable {
@@ -138,16 +140,7 @@ struct TitleAnswer: Sendable {
             out.titles = (near + far).prefix(120).map { titles[$0] }
             return out
         }
-        switch query.look {
-        case .shelves:
-            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) }, byGroup: query.byGroup)
-                .map { Shelf(name: $0.name, filter: $0.filter, titles: $0.places.map { titles[$0] }) }
-        case .bar, .side:
-            out.titles = filter.pick(facts, seen: seen).map { titles[$0] }
-            var wide = filter
-            wide.genre = nil
-            for one in facts where wide.takes(one, seen: seen) { for genre in one.genres { out.genres[genre, default: 0] += 1 } }
-        case .tiles:
+        if query.look == .tiles || query.discover {
             // The best rated title with a picture stands for each.
             let best = TitleFilter(kind: filter.kind, sort: .rated).pick(facts).filter { titles[$0].art != nil }
             func tile(_ name: String, _ change: (inout TitleFilter) -> Void) -> Tile? {
@@ -159,6 +152,17 @@ struct TitleAnswer: Sendable {
             out.tiles = Genre.allCases.compactMap { genre in tile(genre.name) { $0.genre = genre } }
             out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
             out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = query.byGroup ? .listed : .added } }
+        }
+        switch query.look {
+        case .shelves:
+            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) }, byGroup: query.byGroup)
+                .map { Shelf(name: $0.name, filter: $0.filter, titles: $0.places.map { titles[$0] }) }
+        case .bar, .side:
+            out.titles = filter.pick(facts, seen: seen).map { titles[$0] }
+            var wide = filter
+            wide.genre = nil
+            for one in facts where wide.takes(one, seen: seen) { for genre in one.genres { out.genres[genre, default: 0] += 1 } }
+        case .tiles: break
         }
         return out
     }

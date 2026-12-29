@@ -33,6 +33,7 @@ private extension Page {
         case .favorites: return ("Favorites", "heart.fill")
         case .search: return ("Search", "magnifyingglass")
         case .recordings: return ("Recordings", "record.circle")
+        case .discover: return ("Discover", "safari")
         case .movies: return ("Movies & TV", "film")
         case .settings: return ("Settings", "gearshape")
         }
@@ -122,6 +123,7 @@ struct Sidebar: View {
                     if model.inMenu(.sports) { row(.sports) }
                     if model.inMenu(.favorites) { row(.favorites) }
                     if model.inMenu(.recordings) { row(.recordings) }
+                    if model.showsTitles, model.inMenu(.discover) { row(.discover) }
                     if model.showsTitles { row(.movies) }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
                         separator
@@ -244,7 +246,7 @@ struct Sidebar: View {
         case .page(.sports): return 4
         case .page(.favorites): return 5
         case .page(.recordings): return 6
-        case .page(.movies): return 7
+        case .page(.discover), .page(.movies): return 7
         case .page(.settings): return 10
         default: return 9
         }
@@ -254,7 +256,7 @@ struct Sidebar: View {
     /// folded that is the only row it can land on. Otherwise it lands on whatever happens to be level with where it was.
     private var landing: Item {
         switch model.page {
-        case .movies where !model.showsTitles: return .page(.home)
+        case .movies where !model.showsTitles, .discover where !model.showsTitles: return .page(.home)
         default: return .page(model.page)
         }
     }

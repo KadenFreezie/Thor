@@ -26,9 +26,12 @@ struct GuideTarget: Equatable {
 enum Page: String, CaseIterable {
     /// In the menu's order.
     /// Movies and shows share a page.
-    case search, home, live, sports, favorites, recordings, movies, settings
+    case search, home, live, sports, favorites, recordings, discover, movies, settings
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
+
+/// A title's or a game's page, asked for by a button that can't be a link because what it is about changes.
+enum Going: Equatable { case title(Title), game(Game) }
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
@@ -152,6 +155,7 @@ final class AppModel {
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
     @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?
+    var going: Going?
     var addingPlaylist = false
     /// Counts the moves from the sidebar into the page.
     var entries = 0
@@ -651,7 +655,7 @@ final class AppModel {
                 await keepUpToDate()
             }
         }
-        if page == .movies, !showsTitles { page = .home }
+        if page == .movies || page == .discover, !showsTitles { page = .home }
         Self.store(preferences, "preferences")
     }
 

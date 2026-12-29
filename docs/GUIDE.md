@@ -82,6 +82,8 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 To search in Movies and TV, press up from the first row. The search keeps looking while you type or speak, and the results are there when you close the keyboard.
 
+**Discover** in the left menu has only movies and TV shows: a big picture that moves on to the next pick by itself, the genres, and your rows. The arrow beside its buttons goes on at once. With Animations off it stays until you press it.
+
 In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
 
 A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
