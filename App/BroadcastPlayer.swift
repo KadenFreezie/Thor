@@ -184,8 +184,8 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
         // Megabytes without a single picture: not a broadcast stream after all.
         if format == nil, status.bytes > 12_000_000 { give(up: .unsuited); return }
         pump()
-        // Starts as soon as enough has arrived, not only at the next look.
-        if !done, !running, !paused { look() }
+        // Starts as soon as enough has arrived, not only at the next look. Failures are left to the look.
+        if !done, !running, !paused { begin() }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -271,6 +271,16 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
         }
     }
 
+    /// Sets the clock going once enough has arrived.
+    private func begin() {
+        guard !running, !paused, let last = lastPicture, let first = firstShown else { return }
+        let from = status.state == .stalled ? clock.currentTime().seconds : Double(first) / 90_000
+        guard Double(last) / 90_000 - from >= lead else { return }
+        running = true
+        clock.setRate(1, time: CMTime(seconds: from, preferredTimescale: 90_000))
+        update { $0.state = .playing }
+    }
+
     /// Runs five times a second: starts, waits for more, and recovers.
     private func look() {
         guard !done, let last = lastPicture, let first = firstShown else { return }
@@ -280,14 +290,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
             return
         }
         let end = Double(last) / 90_000
-        if !running, !paused {
-            let from = status.state == .stalled ? clock.currentTime().seconds : Double(first) / 90_000
-            guard end - from >= lead else { return }
-            running = true
-            clock.setRate(1, time: CMTime(seconds: from, preferredTimescale: 90_000))
-            update { $0.state = .playing }
-            return
-        }
+        if !running, !paused { begin(); return }
         let ahead = end - (running ? clock.currentTime().seconds : Double(first) / 90_000)
         if running, !paused, ahead < 0.1 {
             running = false
