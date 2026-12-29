@@ -3,6 +3,23 @@ import Foundation
 /// Names as they are searched: without accents, apostrophes and signs. "Scooby-Doo!" is found with "scooby doo", however it was typed or said.
 enum TitleWords {
     static func plain(_ text: String) -> String {
+        // Most names are plain English letters, and those are gone through byte by byte: many times quicker, and this runs over whole libraries.
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            var out: [UInt8] = []
+            out.reserveCapacity(text.utf8.count)
+            var gap = false
+            for byte in text.utf8 {
+                let low = byte | 0x20
+                if low >= 97 && low <= 122 || byte >= 48 && byte <= 57 {
+                    if gap, !out.isEmpty { out.append(32) }
+                    gap = false
+                    out.append(low >= 97 && low <= 122 ? low : byte)
+                } else if byte != 39 {
+                    gap = true
+                }
+            }
+            return String(decoding: out, as: UTF8.self)
+        }
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0 != "'" && $0 != "’" }
         return folded.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }

@@ -53,21 +53,36 @@ struct Watched: Equatable {
         while let rest = withoutTag(text) { text = rest }
         var year: Int?
         // Everything after a year in brackets is about the file.
-        if let found = text.range(of: #"[(\[](19|20)\d\d[)\]](?!.*[(\[](19|20)\d\d[)\]])"#, options: .regularExpression), found.lowerBound > text.startIndex {
+        if text.utf8.contains(where: { $0 == 40 || $0 == 91 }),
+           let found = text.range(of: #"[(\[](19|20)\d\d[)\]](?!.*[(\[](19|20)\d\d[)\]])"#, options: .regularExpression), found.lowerBound > text.startIndex {
             year = Int(text[found].dropFirst().dropLast())
             text = String(text[..<found.lowerBound])
-        } else if let found = text.range(of: #" [-–] (19|20)\d\d$"#, options: .regularExpression) {
+        } else if text.last?.isNumber == true, let found = text.range(of: #" [-–] (19|20)\d\d$"#, options: .regularExpression) {
             year = Int(text[found].suffix(4))
             text = String(text[..<found.lowerBound])
         }
         // A number at the end without a sign stays: it belongs to names such as "Blade Runner 2049".
         let extra = #"(?i) *([(\[][^()\[\]]*[)\]]|\b(4K|UHD|FHD|HD|HDR|HDR10\+?|HEVC|[xh]\.?26[45]|2160p|1080p|720p|WEB-?DL|WEBRip|BluRay|MULTI))$"#
-        while let found = text.range(of: extra, options: .regularExpression), found.lowerBound > text.startIndex { text = String(text[..<found.lowerBound]) }
+        while mayEndInExtra(text), let found = text.range(of: extra, options: .regularExpression), found.lowerBound > text.startIndex { text = String(text[..<found.lowerBound]) }
         text = text.trimmingCharacters(in: CharacterSet(charactersIn: " -–|:"))
         return (text.isEmpty ? raw.trimmingCharacters(in: .whitespaces) : text, year)
     }
 
+    /// How every ending that `name` takes off ends. Looking here first saves a pattern search for most names, and a whole library has many.
+    private static let endings = [")", "]", "4k", "hd", "hdr", "hdr10", "hdr10+", "hevc", "264", "265", "2160p", "1080p", "720p", "web-dl", "webdl",
+                                  "webrip", "bluray", "multi"]
+
+    private static func mayEndInExtra(_ text: String) -> Bool {
+        let tail = text.suffix(6).lowercased()
+        return endings.contains { tail.hasSuffix($0) }
+    }
+
     private static func withoutTag(_ text: String) -> String? {
+        // A tag begins with a sign, or with two capitals or digits. Most names begin with neither.
+        var start = text.unicodeScalars.makeIterator()
+        guard let first = start.next() else { return nil }
+        func shouts(_ c: Unicode.Scalar) -> Bool { c >= "A" && c <= "Z" || c >= "0" && c <= "9" }
+        guard "|[(┃".unicodeScalars.contains(first) || shouts(first) && start.next().map(shouts) == true else { return nil }
         // "|EN| ", "[EN] " or "(4K) ", then "EN - ", "4K-EN - " or "EN | ". A colon is part of too many names ("IT: Welcome to Derry").
         guard let found = text.range(of: #"^([|\[(┃] ?[A-Z0-9+\- /]{2,12} ?[|\])┃]|[A-Z0-9]{2,6}([-+/ ][A-Z0-9]{2,6})?( [-–] | ?[|┃▎] ?)) *"#, options: .regularExpression),
               found.upperBound < text.endIndex else { return nil }

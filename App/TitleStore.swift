@@ -75,15 +75,22 @@ final class TitleStore {
         var titles: [Title] = [], facts: [TitleFacts] = [], seen = Set<String>(), anime = Set<String>()
         titles.reserveCapacity(raw.count)
         facts.reserveCapacity(raw.count)
+        var read: [String: [Genre]] = [:]
+        func genres(_ text: String) -> [Genre] {
+            if let known = read[text] { return known }
+            let found = Genre.of(text)
+            read[text] = found
+            return found
+        }
         for title in raw where seen.insert(title.id).inserted {
             var one: TitleFacts
             switch title {
             case .movie(let m):
                 one = TitleFacts(id: title.id, title: m.title, year: m.year, genre: m.genre, rating: m.rating, added: m.added, isSeries: false, group: m.group.map { TitleFilter.mark($0, series: false) },
-                                 groupName: m.group.flatMap { names[TitleFilter.mark($0, series: false)] }, now: now)
+                                 groupName: m.group.flatMap { names[TitleFilter.mark($0, series: false)] }, now: now, genres: genres)
             case .series(let s):
                 one = TitleFacts(id: title.id, title: s.title, year: s.year, genre: s.genre, rating: s.rating, added: s.added, isSeries: true, group: s.group.map { TitleFilter.mark($0, series: true) },
-                                 groupName: s.group.flatMap { names[TitleFilter.mark($0, series: true)] }, now: now)
+                                 groupName: s.group.flatMap { names[TitleFilter.mark($0, series: true)] }, now: now, genres: genres)
             }
             if let found = spots[title.id] {
                 for spot in found { one.spots[TitleFilter.mark(spot.group, series: one.isSeries)] = spot.place }
@@ -155,8 +162,11 @@ struct TitleAnswer: Sendable {
                 return facts.contains { one.takes($0) } ? Tile(name: name, art: nil, filter: one) : nil
             }
             out.tiles = Genre.allCases.compactMap { genre in tile(genre.name) { $0.genre = genre } }
-            out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
-            out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = query.byGroup ? .listed : .added } }
+            // Discover's first page has only the genres. The others go through the whole list once per tile.
+            if query.look == .tiles {
+                out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
+                out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = query.byGroup ? .listed : .added } }
+            }
         }
         switch query.look {
         case .shelves:
