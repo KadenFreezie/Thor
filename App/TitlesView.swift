@@ -18,6 +18,8 @@ struct TitlesView: View {
     @State private var far = Far()
     @State private var tab = Tab.genres
     @FocusState private var spot: Spot?
+    /// The search field has the highlight, which is what brings it into sight.
+    @FocusState private var searching: Bool
     /// Where the highlight was before it went to the menu.
     @State private var last: Spot?
 
@@ -100,7 +102,7 @@ struct TitlesView: View {
     /// after two letters put a new one in its place, and the keyboard closed in the middle of a word.
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.top, 100)
+            header.padding(.top, 60)
             if !words.isEmpty {
                 scrolling { results }
             } else {
@@ -126,28 +128,19 @@ struct TitlesView: View {
         }
     }
 
-    /// The same on every layout, so that searching is always in one place.
+    /// The same on every layout, so that searching is always in one place. Out of sight until the highlight goes up to it from the first row.
     private var header: some View {
-        HStack(spacing: 24) {
-            TextField(prompt, text: $text)
-                .autocorrectionDisabled()
-                .fieldBase()
-                .frame(width: 640)
-            if both {
-                HStack(spacing: 6) {
-                    ForEach(TitleKind.allCases, id: \.self) { kind in chip(kind.name, filter.kind == kind) { pick(kind) } }
-                }
-            }
-            Spacer(minLength: 0)
-            if look == .shelves, words.isEmpty {
-                Button("Genres") { go(to: .tiles, "Genres", TitleFilter(kind: filter.kind)) }.buttonStyle(LinkStyle())
-                Button("Browse all") { go(to: .bar, "Everything", TitleFilter(kind: filter.kind)) }.buttonStyle(LinkStyle())
-            }
-        }
-        .frame(height: 74)
-        .padding(.leading, inset)
-        .padding(.trailing, Theme.edge)
-        .focusSection()
+        TextField(prompt, text: $text)
+            .autocorrectionDisabled()
+            .fieldBase()
+            .focused($searching)
+            .frame(width: 760)
+            // Not quite 0: what can't be seen at all can't be highlighted either.
+            .opacity(searching || !text.isEmpty ? 1 : 0.02)
+            .animation(.easeOut(duration: 0.18), value: searching)
+            .frame(maxWidth: .infinity)
+            .frame(height: 74)
+            .focusSection()
     }
 
     private var prompt: String {
@@ -174,7 +167,7 @@ struct TitlesView: View {
             HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
                 .frame(height: 344, alignment: .topLeading)
                 .padding(.leading, inset)
-                .padding(.top, 72)
+                .padding(.top, 112)
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 46) {
                     continuing
@@ -267,6 +260,7 @@ struct TitlesView: View {
     /// Sorting and the other filters, as a row of buttons or as rows of the panel.
     @ViewBuilder private func controls(rows: Bool) -> some View {
         let year = Calendar.current.component(.year, from: Date())
+        if both { TitleMenu(name: "Show", value: filter.kind.name, row: rows, options: TitleKind.allCases.map { ($0.name, $0) }, now: filter.kind) { pick($0) } }
         TitleMenu(name: "Sort", value: filter.sort.name, row: rows, options: TitleSort.allCases.filter { $0 != .listed || model.jellyfin != nil }.map { ($0.name, $0) }, now: filter.sort) { filter.sort = $0 }
         TitleMenu(name: "Year", value: filter.years?.name ?? "Any", row: rows, options: choices("Any", YearSpan.choices(now: year).map { ($0.name, $0) }), now: filter.years) { filter.years = $0 }
         TitleMenu(name: "Category", value: store.groups.first { $0.id == filter.group }?.name ?? "All", row: rows,
@@ -357,8 +351,11 @@ struct TitlesView: View {
         let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
+        let early = answer.query == nil
         answer = found
         if lit == nil { light(first) }
+        // While nothing was there yet, the hidden search field was all there was to highlight.
+        if early, searching, text.isEmpty { settle(nil) }
     }
 
     /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
