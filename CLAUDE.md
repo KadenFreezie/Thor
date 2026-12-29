@@ -34,6 +34,10 @@ Read the one that fits before changing its part, and no other: thor-ui (screens,
 thor-release (releases, failed builds, libraries, what is confirmed on the TV). thor-build is long: only for highlight and Back faults, and before pushing
 a change to the app, for its check and TV list. thor-build-shared is the same text: never load both.
 
+Mockups: the ui-motion-kit plugin, only when Kaden asks for one. Load animated-mockups alone, no other skill of the plugin.
+One screen, 1920x1080, black only (no light copy), in mockups/ (not committed), reusing mockups/motion.css and the choices in Core/Motion.swift.
+He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
+
 ## Building
 - Two branches only: dev and stable. Never make another one, and never push
   to main: it is now called stable. Never work on stable itself.
