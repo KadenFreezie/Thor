@@ -2,19 +2,13 @@
 
 ## Waiting for Kaden
 
-- Whether a movie with TrueHD 7.1 is heard now (Spider-Man: Across the Spider-Verse, source 1). On 4.0.135 VLC played it in silence, and with
-  FFmpeg's own mixing down it played nothing. Since then VLC mixes it to stereo (`App/StereoSound.swift`). If it is still silent: the test log.
-  Real surround for movies would take AetherEngine for them.
+- Whether films with TrueHD are heard now, "Trolls Band Together" and "Spider-Man: Across the Spider-Verse", source 1. VLC plays TrueHD in silence
+  (his log from 4.0.142), so Thor goes to the file's Dolby Digital by itself since the build after that. The log then says "left sound".
 
-## Later: everything through AetherEngine
+## Next: everything through AetherEngine
 
 Kaden wants to switch fully to AetherEngine (2026-12-29). Live channels use it already, movies and episodes still play with VLC, in stereo.
-- First: how it handles TrueHD 7.1 and DTS-HD, and whether 5.1 and Atmos reach a soundbar.
-- Then what the player needs from it for titles: resume and seeking, length, audio tracks, subtitles inside the file and beside it, speed, chapters
-  and skipping intros, the next episode, picking a source, headers for a Jellyfin source, and Trakt and Simkl.
-- Selectable first, default in the release after, as it went for live channels. VLC steps in where it fails, and only goes once nothing needs it.
-- Multiview, the guide's preview and recordings use VLC too: `grep -rn VLCMediaPlayer App`.
-- `App/StereoSound.swift` goes when movies no longer play with VLC.
+**The plan with all steps is in `docs/AETHER_PLAN.md`.** Nothing of it is started. Begin with step 1.
 
 ## In progress: lists, and trying Discover and Home (started 2026-12-29)
 
