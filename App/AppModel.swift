@@ -232,6 +232,8 @@ final class AppModel {
     @ObservationIgnored private var hidingChanged = false
     /// The full channel list on its way. Home, Sports, search and the guide all want it right after a start.
     @ObservationIgnored private var allChannels: (round: Int, task: Task<[Playable], Error>)?
+    /// The full lists of movies and of shows on their way.
+    @ObservationIgnored private var allTitles: [String: (round: Int, task: Task<[Title], Error>)] = [:]
     @ObservationIgnored private var finder: (version: String, finder: GameFinder)?
     @ObservationIgnored private var finderTask: (version: String, task: Task<GameFinder?, Never>)?
     @ObservationIgnored private var matchCache: [String: [ChannelMatch]] = [:]
@@ -1039,8 +1041,14 @@ final class AppModel {
         if let category {
             let (mark, id) = Playlist.split(category)
             list = marked(try await some(try client(mark), id), mark)
+        } else if let running = allTitles[key], running.round == generation {
+            list = try await running.task.value
         } else {
-            list = try await ask { try await some($0, nil) }.flatMap { marked($0.list, $0.mark) }
+            // The page and its rows ask at the same moment, and a full list is tens of megabytes: it is fetched once for all of them.
+            let task = Task<[Title], Error> { try await self.ask { try await some($0, nil) }.flatMap { marked($0.list, $0.mark) } }
+            allTitles[key] = (round, task)
+            defer { if allTitles[key]?.round == round { allTitles[key] = nil } }
+            list = try await task.value
         }
         if round == generation { titleCache[key] = list }
         return visible(list)
