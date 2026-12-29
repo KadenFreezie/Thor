@@ -781,12 +781,14 @@ struct SettingsView: View {
     @ViewBuilder private var lists: some View {
         let preferences = model.preferences
         PanelHeading(text: "Your playlists")
-        link("Playlist details", .playlist, note: "Login, end date, streams at once, and removing it.", value: model.info?.status ?? model.account?.name)
+        link("Playlist details", .playlist, note: "Login, end date, streams at once, and removing it.", value: model.info?.status ?? model.account.map { model.title(of: $0) })
         PanelRow(title: "Add another playlist", note: "An Xtream login or an M3U link.", icon: "plus") { model.addingPlaylist = true }
         if model.accounts.count > 1 {
             PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites.", value: preferences.together ? "On" : "Off") {
                 model.setTogether(!preferences.together)
             }
+            pick("Default playlist", note: "Comes first, and the guide's list opens on it.", model.defaultAccount.map { model.title(of: $0) } ?? "",
+                 model.accounts.map { one in Asking.Choice(name: model.title(of: one), on: one.id == model.defaultAccount?.id) { model.setDefault(one) } })
         }
         PanelHeading(text: "Updates")
         pick("Update playlists", note: (model.listsUpdated.map { "Last updated \(AppModel.moment($0)). " } ?? "") + "Happens while Thor is open.", named: { $0.name }, \.listRefresh)
@@ -816,11 +818,12 @@ struct SettingsView: View {
         let several = model.accounts.count > 1
         PanelHeading(text: several ? "Your playlists" : "Your playlist")
         ForEach(model.accounts) { account in
-            PlaylistCard(account: account, info: model.infos[account.id], main: several && account.id == model.account?.id,
+            PlaylistCard(account: account, name: model.title(of: account), info: model.infos[account.id],
                          first: account.id == model.accounts.first?.id) {
                 removed = account
                 removing = true
             }
+            PlaylistName(account: account)
         }
         hint("Click a playlist to remove it. Thor asks first.")
     }
@@ -986,8 +989,8 @@ struct SettingsView: View {
 /// A playlist and everything known about its subscription. A click removes it.
 private struct PlaylistCard: View {
     let account: Account
+    let name: String
     let info: AccountInfo?
-    let main: Bool
     /// The one a search result lands on.
     let first: Bool
     let remove: () -> Void
@@ -998,12 +1001,8 @@ private struct PlaylistCard: View {
         Button(action: remove) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 20) {
-                    Text(account.name).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                    Text(name).font(.system(size: 34, weight: .bold)).lineLimit(1)
                     Spacer()
-                    if main {
-                        Text("Main").font(.system(size: 21, weight: .bold)).padding(.horizontal, 12).padding(.vertical, 4)
-                            .overlay(Theme.badge.strokeBorder(lineWidth: 2))
-                    }
                     Image(systemName: "trash").font(.system(size: 28))
                 }
                 Divider()
@@ -1032,6 +1031,21 @@ private struct PlaylistCard: View {
             Text(value).font(.system(size: 26, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Where a playlist gets its name, which shows in place of its address.
+private struct PlaylistName: View {
+    let account: Account
+    @Environment(AppModel.self) private var model
+    @State private var typed = ""
+
+    var body: some View {
+        TextField("Name this playlist", text: $typed)
+            .autocorrectionDisabled()
+            .fieldBase()
+            .onSubmit { model.rename(account, to: typed) }
+            .onAppear { typed = model.preferences.playlistNames[Playlist.mark(account)] ?? "" }
     }
 }
 

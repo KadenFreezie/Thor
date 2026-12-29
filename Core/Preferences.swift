@@ -346,6 +346,10 @@ struct Preferences: Codable, Equatable {
     var filmEngine = PlayEngine.aether
     /// With several playlists: use them as one.
     var together = true
+    /// The playlist that comes first, by its mark. Empty for the main one.
+    var defaultPlaylist = ""
+    /// What the viewer calls each playlist, by its mark.
+    var playlistNames: [String: String] = [:]
     /// Start with the channel watched last.
     var openLast = false
     /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
@@ -455,6 +459,8 @@ struct Preferences: Codable, Equatable {
         // In 4.0.144 this was "titleEngine" and began as VLC, which was saved for everyone. Under a new name it starts over once.
         filmEngine = (try? c.decode(PlayEngine.self, forKey: .filmEngine)) ?? .aether
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
+        defaultPlaylist = (try? c.decode(String.self, forKey: .defaultPlaylist)) ?? ""
+        playlistNames = (try? c.decode([String: String].self, forKey: .playlistNames)) ?? [:]
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns

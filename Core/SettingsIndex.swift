@@ -124,6 +124,8 @@ enum SettingsIndex {
         Entry("Remove a playlist", "playlist", "Playlists", "delete logout sign out login account provider", row: "Remove this playlist"),
         Entry("When the subscription ends", "playlist", "Playlists", "expires expiry status connections streams username", row: "Remove this playlist"),
         Entry("Use all playlists as one", "lists", "Playlists", "together combine several"),
+        Entry("Default playlist", "lists", "Playlists", "first main start primary favorite"),
+        Entry("Name a playlist", "playlist", "Playlists", "rename title label address hide", row: "Remove this playlist"),
         Entry("Update playlists", "lists", "Playlists", "automatic auto refresh reload channels lists m3u xtream hours interval"),
         Entry("Update TV guide", "lists", "Playlists", "epg automatic auto refresh reload schedule hours interval"),
         Entry("Update everything now", "lists", "Playlists", "refresh reload channels titles guide epg provider"),

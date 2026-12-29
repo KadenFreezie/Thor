@@ -192,9 +192,12 @@ struct TitlesView: View {
                     }
                     waiting(answer.shelves.isEmpty)
                 }
-                .padding(.top, 20)
-                .padding(.bottom, 80)
+                .scrollTargetLayout()
             }
+            // The highlight alone only brings the posters into view. A row comes to rest whole, with its name.
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.top, 20, for: .scrollContent)
+            .contentMargins(.bottom, 80, for: .scrollContent)
             // The row above fades out: a hard edge would cut through the picture.
             .mask {
                 VStack(spacing: 0) {

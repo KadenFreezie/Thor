@@ -275,13 +275,16 @@ final class AppModel {
 
     init() {
         let saved = Demo.isOn ? [Demo.account] : Keychain.load()
-        let active = saved.first { $0.id == UserDefaults.standard.string(forKey: "activePlaylist") } ?? saved.first
+        let settings = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
+        // Used one at a time, Thor starts with the default. Used as one, the main one stays: what is saved is kept with it.
+        let chosen = settings.together ? nil : saved.first { Playlist.mark($0) == settings.defaultPlaylist }
+        let active = chosen ?? saved.first { $0.id == UserDefaults.standard.string(forKey: "activePlaylist") } ?? saved.first
         let home = Demo.isOn ? Demo.household : Self.stored("household") ?? Household()
         accounts = saved
         account = active
         household = home
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
-        preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
+        preferences = settings
         Agent.use(preferences.agent)
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1 || preferences.askProfile
         launching = choosingProfile
@@ -354,6 +357,49 @@ final class AppModel {
     /// Changes with the playlists in use.
     var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
 
+    /// What a playlist is called on screen. Never its address.
+    func title(of account: Account) -> String {
+        if let own = preferences.playlistNames[Playlist.mark(account)] { return own }
+        if account.server == Account.demo { return "Demo" }
+        return "Playlist \((accounts.firstIndex { $0.id == account.id } ?? 0) + 1)"
+    }
+
+    var defaultAccount: Account? { accounts.first { Playlist.mark($0) == preferences.defaultPlaylist } ?? account }
+
+    func setDefault(_ one: Account) {
+        setPreferences { $0.defaultPlaylist = Playlist.mark(one) }
+        // The guide reads its groups again, in the new order.
+        guideMemory = nil
+        listRound += 1
+    }
+
+    func rename(_ one: Account, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        setPreferences { $0.playlistNames[Playlist.mark(one)] = name.isEmpty ? nil : name }
+        categoryCache = [:]
+        guideMemory = nil
+        listRound += 1
+    }
+
+    /// The guide's list of groups, one side for each playlist when they are used as one.
+    func sides(_ groups: [Category]) -> [PlaylistSide] {
+        guard !others.isEmpty, let account else { return [PlaylistSide(mark: nil, name: "", number: 1, runs: SectionRun.of(groups))] }
+        return accounts.enumerated().map { i, one in
+            let mark = one.id == account.id ? nil : Playlist.mark(one)
+            let name = title(of: one), tail = " · \(name)"
+            // Under its own square a group needn't say whose it is.
+            let own = groups.filter { $0.id == Self.favoritesGroup.id || Playlist.split($0.id).mark == mark }
+                .map { $0.name.hasSuffix(tail) ? Category(id: $0.id, name: String($0.name.dropLast(tail.count))) : $0 }
+            return PlaylistSide(mark: mark, name: name, number: i + 1, runs: SectionRun.of(own))
+        }
+    }
+
+    /// The side that a group is on.
+    func side(of group: String?) -> String {
+        if let group, group != Self.favoritesGroup.id { return PlaylistSide.id(Playlist.split(group).mark) }
+        return PlaylistSide.id(defaultAccount.flatMap { $0.id == account?.id ? nil : Playlist.mark($0) })
+    }
+
     private func provider(_ account: Account, patience: TimeInterval = 45) -> any TVProvider {
         let session: URLSession = Demo.isOn ? Demo.session : .shared
         return account.isList ? M3UProvider(account: account, session: session) : XtreamClient(account: account, session: session, patience: patience)
@@ -371,9 +417,9 @@ final class AppModel {
     private func ask<T>(_ question: @escaping (any TVProvider) async throws -> [T]) async throws -> [(mark: String?, name: String, list: [T])] {
         let main = try client()
         guard let account, !others.isEmpty else { return [(nil, "", try await question(main))] }
-        var asked: [(mark: String?, name: String, provider: any TVProvider)] = [(nil, account.name, main)]
+        var asked: [(mark: String?, name: String, provider: any TVProvider)] = [(nil, title(of: account), main)]
         // One that is down shouldn't keep the rest waiting for long.
-        for other in others { asked.append((Playlist.mark(other), other.name, provider(other, patience: 15))) }
+        for other in others { asked.append((Playlist.mark(other), title(of: other), provider(other, patience: 15))) }
         var answers: [Int: Result<[T], Error>] = [:]
         await withTaskGroup(of: (Int, Result<[T], Error>).self) { group in
             for (i, one) in asked.enumerated() {
@@ -620,7 +666,7 @@ final class AppModel {
         do { return try await ask() } catch {
             // The provider is down. What it had last time is better than an empty page.
             guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, let old else { throw error }
-            if let account { silent.insert(account.name) }
+            if let account { silent.insert(title(of: account)) }
             return old.list
         }
     }
@@ -735,7 +781,11 @@ final class AppModel {
 
     /// What the category lists offer: the visible ones, with favorite channels first for live TV.
     func groups(_ section: Catalogue) async throws -> [Category] {
-        let visible = library.arranged(section, try await categories(section).filter { !library.isHidden(section, group: $0.id) })
+        var visible = library.arranged(section, try await categories(section).filter { !library.isHidden(section, group: $0.id) })
+        if section == .live, !others.isEmpty, let first = defaultAccount, first.id != account?.id {
+            let mark = Playlist.mark(first)
+            visible = visible.filter { Playlist.split($0.id).mark == mark } + visible.filter { Playlist.split($0.id).mark != mark }
+        }
         let starred = section == .live && library.favourites.contains(where: \.isLive)
         return starred ? [Self.favoritesGroup] + visible : visible
     }
@@ -744,10 +794,14 @@ final class AppModel {
     func categories(_ section: Catalogue) async throws -> [Category] {
         if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
         if let hit = categoryCache[section] { return hit }
-        let names: [[String]] = try await kept("groups|\(section)", isEmpty: \.isEmpty) {
+        let names: [[String]] = try await kept(groupsKey(section), isEmpty: \.isEmpty) {
             try await self.askGroups(section)
         } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
         return names.map { Category(id: $0[0], name: $0[1]) }
+    }
+
+    private func groupsKey(_ section: Catalogue) -> String {
+        "groups|\(section)" + (others.isEmpty ? "" : "|" + ([account].compactMap { $0 } + others).map { title(of: $0) }.joined(separator: "|"))
     }
 
     private func askGroups(_ section: Catalogue) async throws -> (list: [[String]], whole: Bool) {
@@ -756,7 +810,7 @@ final class AppModel {
         let lost = unanswered(parts.map(\.mark))
         if !lost.isEmpty {
             // What a playlist that didn't answer had before stays, and isn't saved over with nothing.
-            let old = Kept.shelf.read("\(lineup)|groups|\(section)", as: [[String]].self)?.list ?? []
+            let old = Kept.shelf.read("\(lineup)|\(groupsKey(section))", as: [[String]].self)?.list ?? []
             list += old.filter { Playlist.split($0[0]).mark.map(lost.contains) ?? false }
         }
         // Without the main one it isn't worth remembering.
@@ -785,9 +839,9 @@ final class AppModel {
 
     /// The marks of the playlists that gave no answer. Their names are noted, for "Update" to tell.
     private func unanswered(_ answered: [String?]) -> Set<String> {
-        if !answered.contains(nil), let account { silent.insert(account.name) }
+        if !answered.contains(nil), let account { silent.insert(title(of: account)) }
         let gone = others.filter { !answered.contains(Playlist.mark($0)) }
-        silent.formUnion(gone.map(\.name))
+        silent.formUnion(gone.map { title(of: $0) })
         return Set(gone.map(Playlist.mark))
     }
 
@@ -945,7 +999,7 @@ final class AppModel {
     /// Where a version is from: its group, and its playlist when there are several.
     func place(of channel: Playable) -> String {
         let group = categoryCache[.live]?.first { $0.id == channel.group }?.name
-        let playlist = others.isEmpty ? nil : owner(channel.source)?.name
+        let playlist = others.isEmpty ? nil : owner(channel.source).map { title(of: $0) }
         return [group, playlist].compactMap { $0 }.joined(separator: " · ")
     }
 

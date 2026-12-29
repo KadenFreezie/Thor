@@ -90,6 +90,18 @@ struct SectionShade: View {
     }
 }
 
+/// One playlist's part of the list, behind its square.
+struct PlaylistSide: Identifiable, Equatable {
+    /// Nil for the main one.
+    let mark: String?
+    let name: String
+    let number: Int
+    let runs: [SectionRun]
+    var id: String { Self.id(mark) }
+    /// Also what the highlight knows the square by.
+    static func id(_ mark: String?) -> String { "side:\(mark ?? "")" }
+}
+
 /// The guide's sections, one under the other.
 struct SectionList: View {
     /// The unseen strip along the list's right side. Going right from any row lands on it.
@@ -97,8 +109,12 @@ struct SectionList: View {
     static let edit = "edit"
 
     let groups: [Category]
-    /// The same under their headings.
-    let runs: [SectionRun]
+    /// The same under their headings, for each playlist.
+    let sides: [PlaylistSide]
+    /// The playlist on show.
+    let side: String
+    /// Nil where the viewer may not say which comes first.
+    let makeDefault: ((PlaylistSide) -> Void)?
     /// Channels in each, where they are known.
     let counts: [String: Int]
     let current: String?
@@ -110,7 +126,46 @@ struct SectionList: View {
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
 
+    private var runs: [SectionRun] { (sides.first { $0.id == side } ?? sides.first)?.runs ?? [] }
+
     var body: some View {
+        VStack(spacing: 0) {
+            if sides.count > 1 { squares }
+            list
+        }
+        .focusSection()
+        .overlay(alignment: .trailing) {
+            Button {} label: { Color.white.opacity(0.001).frame(width: 8).frame(maxHeight: .infinity) }
+                .buttonStyle(UnseenStyle())
+                .focused(focus, equals: Self.exit)
+                .accessibilityHidden(true)
+                .offset(x: 9)
+        }
+    }
+
+    private var squares: some View {
+        HStack(spacing: 14) {
+            ForEach(sides) { one in
+                Button {} label: {
+                    VStack(spacing: 4) {
+                        Text("\(one.number)").font(.system(size: 40, weight: .bold))
+                        Text(one.name).font(.system(size: 20, weight: .semibold)).opacity(0.7).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 86)
+                }
+                .buttonStyle(RowStyle(selected: one.id == side))
+                .focused(focus, equals: one.id)
+                .contextMenu {
+                    if let makeDefault { Button { makeDefault(one) } label: { Label("Make default", systemImage: "pin") } }
+                }
+            }
+        }
+        .padding([.horizontal, .top], 15)
+        .focusSection()
+    }
+
+    private var list: some View {
         ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 5) {
@@ -133,14 +188,8 @@ struct SectionList: View {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .task { if let current { scroll.scrollTo(current, anchor: .center) } }
         }
-        .focusSection()
-        .overlay(alignment: .trailing) {
-            Button {} label: { Color.white.opacity(0.001).frame(width: 8).frame(maxHeight: .infinity) }
-                .buttonStyle(UnseenStyle())
-                .focused(focus, equals: Self.exit)
-                .accessibilityHidden(true)
-                .offset(x: 9)
-        }
+        // Another playlist's list starts where it should, not where the last one was.
+        .id(side)
     }
 
     private func row(_ one: SectionRun.Row) -> some View {

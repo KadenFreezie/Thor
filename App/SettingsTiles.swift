@@ -66,6 +66,7 @@ struct SettingsTiles: View {
         case "Delete old recordings": return p.recordKeep == 0 ? "Never" : "After \(p.recordKeep) days"
         case "One entry per channel": return on(p.fold)
         case "Use all playlists as one": return on(p.together)
+        case "Default playlist": return model.defaultAccount.map { model.title(of: $0) }
         case "Play the next episode": return on(p.autoplayNext)
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)

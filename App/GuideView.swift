@@ -52,7 +52,7 @@ struct GuideView: View {
     @State private var was: Before?
     @State private var counts: [String: Int] = [:]
     /// The list's headings, worked out once and not at every step through it.
-    @State private var runs: [SectionRun] = []
+    @State private var sides: [PlaylistSide] = []
     /// The channel that was highlighted last, and since when none is.
     @State private var lastRow: String?
     @State private var away: Date?
@@ -209,7 +209,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
-        .onChange(of: groups) { _, now in runs = SectionRun.of(now) }
+        .onChange(of: groups) { _, now in sides = model.sides(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -267,7 +267,7 @@ struct GuideView: View {
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
         held = false
-        runs = SectionRun.of(groups)
+        sides = model.sides(groups)
         choosing = true
         Task { if counts.isEmpty { counts = await model.channelCounts() } }
     }
@@ -471,7 +471,7 @@ struct GuideView: View {
                 .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionColumn(groups: groups, runs: runs, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
+                SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
                               aim: { aimed = $0 }, rest: { if choosing { model.category[.live] = $0 } }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
@@ -823,7 +823,7 @@ struct GuideView: View {
 /// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
 private struct SectionColumn: View {
     let groups: [Category]
-    let runs: [SectionRun]
+    let sides: [PlaylistSide]
     let counts: [String: Int]
     let current: String?
     let start: String?
@@ -839,10 +839,15 @@ private struct SectionColumn: View {
     @Environment(AppModel.self) private var model
     @FocusState private var section: String?
     @State private var aimed: String?
+    /// The playlist whose square was passed over last.
+    @State private var side: String?
 
     var body: some View {
-        SectionList(groups: groups, runs: runs, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+        SectionList(groups: groups, sides: sides, side: side ?? model.side(of: start),
+                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
             .task {
+                // Kept from here on: resting on Favorites mustn't turn the list over to another playlist.
+                if side == nil { side = model.side(of: start) }
                 // The list can't take the highlight before it is on screen.
                 for wait in [40, 120, 250, 300] {
                     try? await Task.sleep(for: .milliseconds(wait))
@@ -850,16 +855,18 @@ private struct SectionColumn: View {
                     section = start
                 }
             }
-            .onChange(of: model.entries) { _, _ in section = aimed ?? start }
+            .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
             .onChange(of: section) { _, now in
                 held = now != nil
                 guard let now else { return }
                 model.stir()
-                if now == SectionList.exit { pick(aimed ?? start) } else if now != SectionList.edit { aimed = now; aim(now) }
+                if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
+                else if now == SectionList.exit { pick(aimed ?? start) }
+                else if now != SectionList.edit { aimed = now; aim(now) }
             }
             // What is in a section shows once the highlight rests on it.
             .task(id: section) {
-                guard let id = section, id != SectionList.exit, id != SectionList.edit, id != current else { return }
+                guard let id = section, id != SectionList.exit, id != SectionList.edit, id != current, !sides.contains(where: { $0.id == id }) else { return }
                 try? await Task.sleep(for: .milliseconds(450))
                 if !Task.isCancelled { rest(id) }
             }
