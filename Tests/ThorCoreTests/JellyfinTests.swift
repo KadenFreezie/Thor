@@ -153,15 +153,4 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(beat.next("a", .stopped, now: start + 42), .stop)
         XCTAssertNil(beat.next("a", .stopped, now: start + 43))
     }
-
-    func testMovieKey() throws {
-        MovieDatabase.own = "abc"
-        XCTAssertTrue(MovieDatabase.isOn)
-        XCTAssertEqual(MovieDatabase.key, "abc")
-        MovieDatabase.own = nil
-        XCTAssertEqual(MovieDatabase.check("abc")?.url?.absoluteString, "https://api.themoviedb.org/3/authentication?api_key=abc")
-        let long = String(repeating: "x", count: 200), asked = try XCTUnwrap(MovieDatabase.check(long))
-        XCTAssertEqual(asked.url?.absoluteString, "https://api.themoviedb.org/3/authentication")
-        XCTAssertEqual(asked.value(forHTTPHeaderField: "Authorization"), "Bearer \(long)")
-    }
 }

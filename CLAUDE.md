@@ -86,8 +86,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/TitlesView.swift and Core/TitleShelves.swift: the page with movies and TV shows, and its four layouts
-- App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY or the viewer
-  has typed in a key of their own (MovieKeyRows in App/JellyfinRows.swift).
+- App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY. The builds have
+  none, and it stays that way: Thor is to earn money, which TMDB allows only with a written agreement. A key from the viewer was left out for the same reason.
 - Core/EpisodeMarks.swift: skipping intros and the next episode, from chapters or TheIntroDB. PlayerModel.lookAhead decides, OfferCard shows it.
 - Core/Jellyfin.swift, App/JellyfinHome.swift and App/JellyfinRows.swift: the viewer's own Jellyfin server, whose movies and shows then stand in place
   of the provider's. The first asks the server, the second holds what it said and is app.jelly, the third signs in. Signed in per profile. Favorites and places

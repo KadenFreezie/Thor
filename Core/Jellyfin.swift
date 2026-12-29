@@ -698,7 +698,8 @@ struct JellyfinClient {
     func address(of text: JellyfinSource.Text) -> URL? {
         guard let url = absolute(text.address), let token, text.address.hasPrefix("/"), url.query?.lowercased().contains("api") != true else { return absolute(text.address) }
         var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        parts?.queryItems = (parts?.queryItems ?? []) + [URLQueryItem(name: "ApiKey", value: token)]
+        let asked = parts?.queryItems ?? []
+        parts?.queryItems = asked + [URLQueryItem(name: "ApiKey", value: token)]
         return parts?.url
     }
 

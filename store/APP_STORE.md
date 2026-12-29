@@ -129,16 +129,19 @@ Apple means by "collect" that data is sent off the device and kept for longer th
 
 ## The Movie Database and TheIntroDB
 
-**The Movie Database (TMDB)** adds cast photos, logos, age ratings and more to a title's page. It is off until there is a key:
+Thor is to earn money. What each service says about that, read on 2026-12-29:
 
-1. Make an account at https://www.themoviedb.org, then ask for an API key under Settings > API. It is free for an app that doesn't earn money. One that does, with a price, a subscription or ads, needs a written agreement with TMDB first.
-2. Add it on GitHub under Settings > Secrets and variables > Actions > Variables as `TMDB_KEY`, and start a new build. Everyone who has the app can read it, like any key in an app.
-3. TMDB wants its logo next to the notice in Settings > About. The notice is there, the logo isn't yet: add it before the App Store.
-4. Apple can ask for proof that Thor may show this. Attach TMDB's terms. Its posters and photos belong to others, and Apple has turned apps down over that: take no store pictures with them.
+| Service | Apps that earn money |
+|---|---|
+| [TheSportsDB](https://www.thesportsdb.com/docs_terms_of_use.php) | Allowed with any paid plan, which an app in a store needs anyway |
+| [Trakt](https://developer.trakt.tv/docs/api-use-policy) | Allowed, without asking |
+| [Simkl](https://api.simkl.org/api-rules.md) | Allowed up to $150 a month, then it needs a license |
+| [TheIntroDB](https://theintrodb.org/docs/api-terms) | Needs a written agreement: a flat fee per app, nothing owed before launch. Never part of a paid feature |
+| [TMDB](https://www.themoviedb.org/api-terms-of-use) | Needs a written agreement |
 
-**TheIntroDB** says when intros and credits are. It needs no key and is open to other apps, but no terms of use were found on 2026-12-29. Ask its makers for a line in writing before the App Store, for guideline 5.2.2.
+**TMDB** isn't used. The code is there, but does nothing without a `TMDB_KEY`, and that stays unset until there is an agreement. A Jellyfin server looks titles up itself.
 
-**A key of the viewer's own** goes in under Settings > Movies and TV > TMDB key, and works without `TMDB_KEY`. That doesn't settle the question of money: TMDB's [terms](https://www.themoviedb.org/api-terms-of-use) allow no commercial use without a written agreement, and nothing in them says that a key from the viewer changes that. As long as Thor is free and has no ads it isn't an issue. Before Thor earns anything, ask TMDB in writing.
+**TheIntroDB** says when intros and credits are, for episodes whose server or file doesn't. Before Thor costs anything: get that agreement, or take it out.
 
 Not used on purpose: Stremio's own server (Cinemeta), which has no terms that allow other apps to use it.
 

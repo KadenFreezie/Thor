@@ -129,7 +129,6 @@ enum SettingsIndex {
         Entry("Play the next episode", "titles", "Movies and TV", "autoplay automatic series binge credits up next"),
         Entry("Skip intros and recaps", "titles", "Movies and TV", "intro recap opening credits introdb automatic button"),
         Entry("Jellyfin", "titles", "Movies and TV", "server own library login sign in media home nas films quick connect"),
-        Entry("TMDB key", "titles", "Movies and TV", "the movie database themoviedb api token cast photos logos posters metadata"),
         Entry("Trakt and Simkl", "tracking", "Movies and TV", "scrobble scrobbling sync watched history track tracker tracking connect account", row: "Trakt"),
 
         Entry("Profiles", "people", "Profiles and Help", "people users accounts kids family pin photo picture gif avatar name"),

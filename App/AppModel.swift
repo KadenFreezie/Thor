@@ -276,7 +276,6 @@ final class AppModel {
         if !Demo.isOn { page = startPage }
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
-        MovieDatabase.own = Vault.load(String.self, "tmdb")
         attachJellyfin()
         fence()
         LiveRecorder.tidy()
@@ -668,13 +667,6 @@ final class AppModel {
         listRound += 1
     }
 
-    /// Another key for The Movie Database, which may know what the last one didn't get to say.
-    func useMovieKey(_ key: String?) {
-        Vault.save(key, "tmdb")
-        MovieDatabase.own = key
-        extraCache = [:]
-    }
-
     // MARK: Catalogue
 
     /// The guide group made of the user's own favorite channels.
@@ -937,7 +929,7 @@ final class AppModel {
         guard title.remote == nil, let key = MovieDatabase.key, !isDemo else { return nil }
         let round = generation
         func ask(_ url: URL?) async -> Data? {
-            guard let url, let answer = try? await URLSession.shared.data(for: MovieDatabase.request(url, key: key)),
+            guard let url, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
                   (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return answer.0
         }

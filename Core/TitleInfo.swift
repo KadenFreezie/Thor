@@ -69,29 +69,9 @@ struct TitleExtra: Equatable, Sendable {
 
 /// The Movie Database. Its key comes from the build, see store/APP_STORE.md. Without one, Thor shows what the provider sends.
 enum MovieDatabase {
-    private static let built: String? = (Bundle.main.object(forInfoDictionaryKey: "ThorTMDB") as? String)
+    static let key: String? = (Bundle.main.object(forInfoDictionaryKey: "ThorTMDB") as? String)
         .map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty || $0.hasPrefix("$") ? nil : $0 }
-    private static let lock = NSLock()
-    private static var typed: String?
-    /// The viewer's own key. It counts for more than the one from the build.
-    static var own: String? {
-        get { lock.lock(); defer { lock.unlock() }; return typed }
-        set { lock.lock(); defer { lock.unlock() }; typed = newValue }
-    }
-    static var key: String? { own ?? built }
     static var isOn: Bool { key != nil }
-
-    /// There are two kinds of key: a short one that goes into the address, and a long one that is sent along.
-    static func isLong(_ key: String) -> Bool { key.count > 60 }
-
-    static func request(_ url: URL, key: String) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        if isLong(key) { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        return request
-    }
-
-    /// Answers 200 to a key that works and 401 to one that doesn't.
-    static func check(_ key: String) -> URLRequest? { address("authentication", [], key).map { request($0, key: key) } }
     /// The words it asks for wherever its information is used.
     static let notice = "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
@@ -106,8 +86,7 @@ enum MovieDatabase {
 
     private static func address(_ path: String, _ query: [(String, String)], _ key: String) -> URL? {
         var parts = URLComponents(string: "https://api.themoviedb.org/3/" + path)
-        let all = (isLong(key) ? [] : [("api_key", key)]) + query
-        if !all.isEmpty { parts?.queryItems = all.map { URLQueryItem(name: $0.0, value: $0.1) } }
+        parts?.queryItems = ([("api_key", key)] + query).map { URLQueryItem(name: $0.0, value: $0.1) }
         return parts?.url
     }
 

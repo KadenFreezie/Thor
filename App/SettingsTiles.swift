@@ -115,7 +115,6 @@ struct SettingsTiles: View {
         case "Show TV shows": return on(p.series)
         case "Movies & TV layout": return p.titleLook.name
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
-        case "TMDB key": return MovieDatabase.own == nil ? "Not set" : "Set"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
