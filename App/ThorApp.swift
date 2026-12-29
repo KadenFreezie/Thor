@@ -60,6 +60,7 @@ struct RootView: View {
         .onChange(of: model.preferences.launchLook) { _, _ in open() }
         .onChange(of: model.introShows) { _, _ in open() }
         .environment(\.moves, model.preferences.animations && !still)
+        .environment(\.motion, model.preferences.motion(still: still))
         .environment(\.rainbow, model.preferences.rainbow)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
@@ -117,6 +118,7 @@ struct RootView: View {
                 introduction
             }
             .environment(\.moves, model.preferences.animations && !still)
+            .environment(\.motion, model.preferences.motion(still: still))
             .environment(\.rainbow, model.preferences.rainbow)
             .id(request.token)
             .modifier(ReminderAlert(active: true))
@@ -207,19 +209,6 @@ struct ReminderAlert: ViewModifier {
     }
 }
 
-/// A page comes from the side the highlight moved to in the menu, and the last one makes way in the same direction.
-private struct Following: Transition {
-    /// Asked at the moment of moving: the page that leaves was drawn before anyone knew where to.
-    let model: AppModel
-
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        let way: CGFloat = model.downwards ? 1 : -1
-        content
-            .opacity(phase.isIdentity ? 1 : 0)
-            .offset(y: phase.isIdentity ? 0 : phase == .willAppear ? 90 * way : -45 * way)
-    }
-}
-
 /// Around a page that has slid over: round corners, and nothing of the page past them. Drawn over it, because cutting
 /// the page itself to shape would cost a drawing pass at all times.
 private struct PageFrame: View {
@@ -255,6 +244,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @Environment(\.moves) private var moves
+    @Environment(\.motion) private var motion
     @State private var path = NavigationPath()
     @State private var leaving = false
     @FocusState private var side: Sidebar.Item?
@@ -274,7 +264,7 @@ struct MainView: View {
                     Theme.canvas.ignoresSafeArea()
                     page
                         .id(model.page)
-                        .transition(Following(model: model))
+                        .transition(PageMove(motion: motion.page) { model.downwards })
                 }
                 .animation(moves ? Animation.easeOut(duration: 0.2) : nil, value: model.page)
                 .environment(\.pageInset, style.inset)

@@ -22,11 +22,13 @@ struct SettingsView: View {
     @State private var query = ""
     /// What was opened from the search.
     @State private var found: SettingsIndex.Entry?
+    /// The kind of motion on show beside the choices.
+    @State private var shownMotion: MotionChoice?
     @FocusState private var focus: Section?
 
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
-        case start, look, accent, launch, menu, homePage
+        case start, look, accent, launch, menu, motion, homePage
         case picture, sound, subtitles, connection
         case guideUpdates, listUpdates, guideTime, guidePast, guideAhead
         case order, groups, titles, movies, series, tracking
@@ -50,6 +52,7 @@ struct SettingsView: View {
             case .accent: return "Colors"
             case .launch: return "Launch"
             case .menu: return "Left Menu"
+            case .motion: return "Animations"
             case .homePage: return "Home Page"
             case .scores: return "Live Scores"
             case .guide: return "TV Guide"
@@ -92,6 +95,7 @@ struct SettingsView: View {
             case .accent: return "paintpalette.fill"
             case .launch: return "sparkles"
             case .menu: return "sidebar.left"
+            case .motion: return "wand.and.rays"
             case .homePage: return "house.fill"
             case .scores: return "trophy.fill"
             case .guide: return "tv"
@@ -122,7 +126,7 @@ struct SettingsView: View {
         var parent: Section? {
             switch self {
             case .movies, .series, .tracking: return .titles
-            case .accent, .launch, .menu: return .look
+            case .accent, .launch, .menu, .motion: return .look
             case .order, .groups: return .channels
             case .guideUpdates, .listUpdates, .guideTime, .guidePast, .guideAhead: return .guide
             case .picture, .sound, .subtitles, .connection: return .playback
@@ -239,6 +243,8 @@ struct SettingsView: View {
         VStack(spacing: 34) {
             if section == .about {
                 MakerFace(size: 230)
+            } else if section == .motion {
+                MotionStage(shown: shownMotion ?? .page(model.preferences.pageMotion))
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -284,6 +290,7 @@ struct SettingsView: View {
                     case .launch: launch
                     case .accent: AccentGrid()
                     case .menu: menuRows
+                    case .motion: MotionRows(shown: $shownMotion, still: still)
                     case .homePage: homePage
                     case .scores: scores
                     case .guide: guide
@@ -367,8 +374,8 @@ struct SettingsView: View {
             .focused($focus, equals: .launch)
         PanelRow(title: "Left menu", note: "Shield, Thor's name, opening and pages", value: preferences.menuStyle.name, icon: "chevron.right") { open(.menu) }
             .focused($focus, equals: .menu)
-        PanelHeading(text: "Motion")
-        toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
+        PanelRow(title: "Animations", note: "Pages, the highlight and icons", value: preferences.animations && !still ? "On" : "Off", icon: "chevron.right") { open(.motion) }
+            .focused($focus, equals: .motion)
         PanelHeading(text: "Guide")
         toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
         PanelHeading(text: "Leagues in Sports")

@@ -23,10 +23,13 @@ final class FrameClock {
 struct HammerWait: View {
     var height: CGFloat = 150
     @Environment(\.moves) private var moves
+    @Environment(\.motion) private var motion
     @State private var swung = false
 
     var body: some View {
-        if moves {
+        if motion.icons == .lively {
+            TurningShield(size: height)
+        } else if moves {
             Image("Hammer")
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -39,5 +42,21 @@ struct HammerWait: View {
         } else {
             ProgressView()
         }
+    }
+}
+
+/// The shield from the icon turns instead, once icons are set to Lively. It rests for a moment after each turn.
+private struct TurningShield: View {
+    let size: CGFloat
+    @State private var turned = false
+
+    var body: some View {
+        Image("ShieldSmall")
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(height: size)
+            .animation(Animation.timingCurve(0.6, 0.1, 0.3, 1, duration: 1.5).repeatForever(autoreverses: false)) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
+            .onAppear { turned = true }
+            .accessibilityLabel("Loading")
     }
 }

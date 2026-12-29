@@ -61,7 +61,7 @@ struct PanelRow: View {
                 }
                 Spacer()
                 if let value { Text(value).font(.system(size: 26, weight: .semibold)).opacity(0.75) }
-                if let icon { Image(systemName: icon).font(.system(size: 28)) }
+                if let icon { MovingSymbol(icon).font(.system(size: 28)) }
             }
         }
         .buttonStyle(RowStyle(selected: true))
@@ -451,7 +451,7 @@ private struct FollowPanel: View {
                     TeamLine(team: team, height: 38)
                     Text(team.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
-                    Image(systemName: on ? "star.fill" : "star").font(.system(size: 26))
+                    MovingSymbol(on ? "star.fill" : "star").font(.system(size: 26))
                 }
             }
             .buttonStyle(RowStyle(selected: true))

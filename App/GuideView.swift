@@ -99,7 +99,7 @@ struct GuideView: View {
                     let from = windowStart(context.date, ahead)
                     VStack(alignment: .leading, spacing: 22) {
                         top(now: context.date)
-                        grid(from: from, now: context.date)
+                        grid(from: from, now: context.date).entrance(5)
                     }
                     .onChange(of: focus) { _, spot in moved(to: spot, from: from) }
                 }
@@ -276,8 +276,8 @@ struct GuideView: View {
 
     private func top(now: Date) -> some View {
         HStack(spacing: 26) {
-            previewBox.frame(width: 590, height: 332)
-            details(now: now).frame(maxWidth: .infinity).frame(height: 332)
+            previewBox.frame(width: 590, height: 332).entrance(0)
+            details(now: now).frame(maxWidth: .infinity).frame(height: 332).entrance(2)
         }
     }
 
@@ -323,7 +323,10 @@ struct GuideView: View {
                         if programme.end <= now { Text("Over").foregroundStyle(Theme.faint) }
                         if programme.start > now {
                             let on = model.library.reminds(Reminder.id(shown, programme.start))
-                            Label(on ? "Reminder set" : "Click for a reminder", systemImage: on ? "bell.fill" : "bell").foregroundStyle(on ? Color.white : Theme.faint)
+                            Label { Text(on ? "Reminder set" : "Click for a reminder") } icon: { MovingSymbol(on ? "bell.fill" : "bell") }
+                                .foregroundStyle(on ? Color.white : Theme.faint)
+                                // Another show's bell is another bell. It rings only when this one is switched on.
+                                .id(Reminder.id(shown, programme.start))
                         }
                     }
                     .font(.system(size: 26, weight: .medium))

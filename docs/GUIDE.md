@@ -71,6 +71,7 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
 - **Left menu:** the shield, the look of Thor's name, six ways to open and close, and the pages it shows.
+- **Animations:** four ways to change pages, five ways for the highlight to move between cards, and still, quiet or lively icons. The choice you're on plays beside the list. The switch on top turns all of it off.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
 

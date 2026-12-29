@@ -40,7 +40,7 @@ struct ScoreStrip: View {
 
     private func side(_ side: Side?) -> some View {
         HStack(spacing: 9) {
-            TeamLine(team: side?.team, height: 32)
+            ScoreCheer(team: side?.team, score: side?.score)
             // Whole names for two games. Four have to fit next to each other.
             Text((games.count > 2 ? side?.team.letters : side?.team.short) ?? "–").font(.system(size: 24, weight: .bold))
             Text(side?.score ?? "–").font(.system(size: 27, weight: .heavy)).pop(side?.score)
@@ -75,6 +75,42 @@ private struct ChipStyle: ButtonStyle {
                 .rainbow(focused, Capsule())
                 .scaleEffect(focused ? 1.06 : 1)
                 .animation(Theme.spring, value: focused)
+        }
+    }
+}
+
+/// The line in the team's color. When a team you follow scores, a trophy takes its place for a moment, with icons set to Lively.
+private struct ScoreCheer: View {
+    let team: Team?
+    let score: String?
+    @Environment(SportsModel.self) private var sports
+    @Environment(\.motion) private var motion
+    @State private var cheers = 0
+    @State private var jumped = false
+
+    var body: some View {
+        ZStack {
+            if cheers > 0 {
+                Image(systemName: "trophy.fill").font(.system(size: 24, weight: .bold))
+                    .flourish(.jump, on: jumped)
+                    .transition(.scale.combined(with: .opacity))
+            } else {
+                TeamLine(team: team, height: 32)
+            }
+        }
+        .animation(Theme.spring, value: cheers > 0)
+        .onChange(of: score) { old, now in
+            guard motion.icons == .lively, let team, sports.choices.follows(team),
+                  let before = old.flatMap({ Int($0) }), let after = now.flatMap({ Int($0) }), after > before else { return }
+            cheers += 1
+        }
+        .task(id: cheers) {
+            guard cheers > 0 else { return }
+            jumped = false
+            try? await Task.sleep(for: .milliseconds(120))
+            jumped = true
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { cheers = 0; jumped = false }
         }
     }
 }

@@ -28,7 +28,7 @@ struct RainbowWheel: View {
     @State private var turned = false
 
     /// Softer than a pure rainbow, so it sits well on black and graphite.
-    private static let colours: [Color] =
+    static let colours: [Color] =
         [(1, 0.40, 0.48), (1, 0.65, 0.36), (0.97, 0.87, 0.45), (0.45, 0.85, 0.55), (0.40, 0.82, 0.90), (0.46, 0.58, 1), (0.74, 0.50, 0.97), (1, 0.40, 0.48)]
             .map { Color(red: $0.0, green: $0.1, blue: $0.2) }
 

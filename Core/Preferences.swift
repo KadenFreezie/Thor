@@ -162,6 +162,9 @@ struct Preferences: Codable, Equatable {
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     var animations = true
+    var pageMotion = PageMotion.follow
+    var highlightMotion = HighlightMotion.lift
+    var iconMotion = IconMotion.quiet
     /// A thin rainbow line around the highlight.
     var rainbow = false
     /// The name of the accent colour.
@@ -230,6 +233,11 @@ struct Preferences: Codable, Equatable {
     /// `still` is the Apple TV's Reduce Motion.
     func introduces(still: Bool) -> Bool { intro && !still }
 
+    /// What moves, and how. `still` is the Apple TV's Reduce Motion.
+    func motion(still: Bool) -> Motion {
+        animations && !still ? Motion(page: pageMotion, highlight: highlightMotion, icons: iconMotion) : .none
+    }
+
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -250,6 +258,9 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
+        pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
+        highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift
+        iconMotion = (try? c.decode(IconMotion.self, forKey: .iconMotion)) ?? .quiet
         rainbow = (try? c.decode(Bool.self, forKey: .rainbow)) ?? false
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
         accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false

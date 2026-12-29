@@ -77,14 +77,7 @@ private struct PlayerControls: View {
             if player.buffering, player.hasPicture, player.failure == nil {
                 HammerWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
-            if player.paused, player.failure == nil {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 54, weight: .bold))
-                    .frame(width: 130, height: 130)
-                    .glassPanel(radius: 65)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
+            PauseSign(paused: player.paused && player.failure == nil)
             controls
             if !games.isEmpty, player.failure == nil {
                 VStack {
@@ -673,6 +666,35 @@ struct RoundStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed ? 0.95 : focused ? 1.12 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 18, y: 10)
                 .animation(Theme.spring, value: focused)
+        }
+    }
+}
+
+/// Over a paused picture. It turns into the sign for playing before it goes.
+private struct PauseSign: View {
+    let paused: Bool
+    @Environment(\.motion) private var motion
+    @State private var resuming = false
+
+    var body: some View {
+        ZStack {
+            if paused || resuming {
+                Image(systemName: paused ? "pause.fill" : "play.fill")
+                    .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
+                    .font(.system(size: 54, weight: .bold))
+                    .frame(width: 130, height: 130)
+                    .glassPanel(radius: 65)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.2), value: paused)
+        .animation(.easeOut(duration: 0.2), value: resuming)
+        .onChange(of: paused) { _, now in resuming = !now && motion.icons != .still }
+        .task(id: resuming) {
+            guard resuming else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { resuming = false }
         }
     }
 }

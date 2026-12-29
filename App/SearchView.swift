@@ -22,6 +22,7 @@ struct SearchView: View {
                         // In the middle, clear of the menu's pill in the corner.
                         .frame(width: 1000)
                         .frame(maxWidth: .infinity)
+                        .entrance(0)
                         .focusSection()
                     if !guide.now.isEmpty {
                         Rail(title: "On now") {
@@ -53,6 +54,7 @@ struct SearchView: View {
                                message: "A channel, a show or a team. With the keyboard open, hold the Siri button to say it instead.")
                             .padding(.leading, inset - Theme.edge)
                             .padding(.top, 190)
+                            .entrance(4)
                     } else if query.count >= 2, answered != query {
                         HammerWait().frame(maxWidth: .infinity).padding(.leading, inset)
                     } else if query.count >= 2, guide.isEmpty, movies.isEmpty, series.isEmpty {

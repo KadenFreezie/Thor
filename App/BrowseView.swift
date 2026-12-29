@@ -24,7 +24,8 @@ struct BrowseView: View {
                         PageHeader(title: section == .movies ? "Movies" : "Series") {
                             if !categories.isEmpty { CategoryButton(section: section, name: categoryName) }
                         }
-                        grid
+                        .entrance(0)
+                        grid.entrance(3)
                     }
                     .padding(.leading, inset)
                     .padding(.trailing, Theme.edge)

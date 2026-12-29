@@ -111,6 +111,9 @@ struct SettingsTiles: View {
         case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
         case "Thor's name in the menu": return p.nameLook.name
         case "Animations": return on(p.animations)
+        case "Changing pages": return p.pageMotion.name
+        case "Moving the highlight": return p.highlightMotion.name
+        case "Moving icons": return p.iconMotion.name
         case "Rainbow outline": return on(p.rainbow)
         case "Launch animation": return on(p.intro)
         case "Which launch animation": return p.launchLook.name
@@ -131,7 +134,9 @@ struct SettingsTiles: View {
         VStack(spacing: 24) {
             ForEach(Array(stride(from: 0, to: all.count, by: Self.across)), id: \.self) { first in
                 HStack(spacing: 24) {
-                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { tile($0) }
+                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { one in
+                        tile(one).entrance(1 + (all.firstIndex(of: one) ?? 0) / 2)
+                    }
                 }
             }
         }
@@ -186,22 +191,25 @@ private struct TileStyle: ButtonStyle {
     private struct Tile: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
+        @Environment(\.motion) private var motion
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+            let glides = motion.highlight == .glide
+            let filled = Theme.filled(focused) && !glides
             configuration.label
-                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
+                .foregroundStyle(filled ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 30)
                 .padding(.vertical, 26)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 196)
-                .background(Theme.filled(focused) ? Theme.accent : Color(white: 0.086), in: shape)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(Theme.filled(focused) ? 0 : 1))
-                .rainbow(focused, shape)
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
+                .background(filled ? Theme.accent : Color(white: focused ? 0.14 : 0.086), in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(filled ? 0 : 1))
+                .rainbow(focused && !glides, shape)
+                .cardDress(focused, radius: 34)
                 .shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 22, y: 14)
+                .modifier(CardMotion(focused: focused, pressed: configuration.isPressed, most: 1.045))
                 .zIndex(focused ? 1 : 0)
-                .animation(Theme.lift, value: focused)
         }
     }
 }

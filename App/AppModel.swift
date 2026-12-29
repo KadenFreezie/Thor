@@ -122,7 +122,7 @@ final class AppModel {
     /// Trakt and Simkl.
     let tracker = Tracker()
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
-    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place } } }
+    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place; PageClock.changed = Date() } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
     @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?

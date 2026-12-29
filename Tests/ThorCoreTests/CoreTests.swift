@@ -1139,6 +1139,12 @@ final class CoreTests: XCTestCase {
         new.controlsTime = 10
         new.nameLook = .rainbow
         new.shieldLook = .behind
+        new.pageMotion = .parts
+        new.highlightMotion = .glide
+        new.iconMotion = .lively
+        XCTAssertEqual(new.motion(still: false), Motion(page: .parts, highlight: .glide, icons: .lively))
+        XCTAssertEqual(new.motion(still: true), Motion.none)
+        XCTAssertEqual(old.motion(still: false), Motion())
         XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(new), as: UTF8.self)) as Preferences, new)
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])

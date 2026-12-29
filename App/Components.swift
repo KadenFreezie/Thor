@@ -468,10 +468,12 @@ struct Notice: View {
     let title: String
     var message: String?
     var retry: (() -> Void)?
+    @Environment(\.motion) private var motion
 
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: icon).font(.system(size: 64, weight: .light)).foregroundStyle(Theme.accent)
+                .symbolEffect(.pulse, options: .repeat(.continuous), isActive: motion.icons == .lively)
             Text(title).font(.system(size: 38, weight: .bold))
             if let message {
                 Text(message).font(.system(size: 27)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)

@@ -29,21 +29,22 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 56) {
                     if sports.samples, model.preferences.homeGames { SportsNews() }
                     if model.preferences.homeGames, let lead = games.first {
-                        FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge)
+                        FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge).entrance(0)
                     }
-                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites } }
-                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil) }
+                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites }.entrance(2) }
+                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
                     // Something live to start with, until there is a history to show.
                     if (channels.isEmpty || !model.preferences.homeFavorites) && (recent.isEmpty || !model.preferences.homeRecent) && !liveNow.isEmpty {
-                        channelRail("Live TV", liveNow) { model.page = .live }
+                        channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
                     }
                     if model.preferences.homeGames, games.count > 1 {
                         Rail(title: "More games", viewAll: { model.page = .sports }) {
                             ForEach(games.dropFirst().prefix(24)) { GameLink(game: $0) }
                         }
+                        .entrance(6)
                     }
-                    if !resume.isEmpty { resumeRail(resume) }
-                    if !titles.isEmpty { posterRail("Saved to watch", titles) }
+                    if !resume.isEmpty { resumeRail(resume).entrance(7) }
+                    if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
                     ForEach(shelves) { posterRail($0.name, $0.titles) }
                 }
                 .padding(.top, 54)

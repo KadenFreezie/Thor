@@ -21,14 +21,17 @@ struct SportsView: View {
             Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 46) {
-                    header.padding(.leading, inset).padding(.trailing, Theme.edge)
+                    header.padding(.leading, inset).padding(.trailing, Theme.edge).entrance(0)
                     if shown != .leagues { SportsNews() }
-                    switch shown {
-                    case .mine: mine
-                    case .all: all
-                    case .tables: tables
-                    case .leagues: LeaguesView()
+                    VStack(alignment: .leading, spacing: 46) {
+                        switch shown {
+                        case .mine: mine
+                        case .all: all
+                        case .tables: tables
+                        case .leagues: LeaguesView()
+                        }
                     }
+                    .entrance(3)
                 }
                 .padding(.vertical, 54)
             }

@@ -98,7 +98,10 @@ enum SettingsIndex {
         Entry("Thor's name in the menu", "menu", "Look and Feel", "logo title word sidebar color colour white fill outline rainbow rgb", row: NameLook.white.row),
         Entry("How the left menu opens and closes", "menu", "Look and Feel", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
         Entry("Pages in the left menu", "menu", "Look and Feel", "sidebar show hide sports favorites search movies series", row: "Sports"),
-        Entry("Animations", "look", "Look and Feel", "motion moving effects"),
+        Entry("Animations", "motion", "Look and Feel", "motion moving effects off"),
+        Entry("Changing pages", "motion", "Look and Feel", "animation motion transition tabs menu slide zoom", row: PageMotion.follow.name),
+        Entry("Moving the highlight", "motion", "Look and Feel", "animation motion cards selection focus glide lean light lift", row: HighlightMotion.lift.name),
+        Entry("Moving icons", "motion", "Look and Feel", "animation motion heart bell shield loading hammer lively", row: IconMotion.still.name),
         Entry("Compact guide", "look", "Look and Feel", "epg rows smaller size more channels"),
         Entry("Leagues in Sports", "look", "Look and Feel", "columns tiles layout", row: LeagueLook.columns.name),
 

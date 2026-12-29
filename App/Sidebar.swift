@@ -46,6 +46,7 @@ struct Sidebar: View {
     var focus: FocusState<Item?>.Binding
     let style: MenuStyle
     let compact: Bool
+    @Environment(\.motion) private var motion
     /// Called when the viewer moves right, from any row.
     let leave: () -> Void
     @Environment(AppModel.self) private var model
@@ -298,7 +299,7 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .symbolEffect(.bounce, options: .speed(1.4), value: moves && item == .page(model.page))
+                    .symbolEffect(.bounce, options: .speed(1.4), value: motion.icons != .still && item == .page(model.page))
                     // A newer Thor is out: Settings says which.
                     .overlay(alignment: .topTrailing) {
                         if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
@@ -321,8 +322,9 @@ struct Sidebar: View {
         return Button { Task { await model.updateAll() } } label: {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .contentTransition(moves ? .symbolEffect(.replace) : .identity)
-                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: moves && state == .working)
+                    .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
+                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: motion.icons != .still && state == .working)
+                    .flourish(.jump, on: state == .done)
                 label(name)
             }
         }

@@ -47,6 +47,8 @@ enum Theme {
     static let menu = Animation.smooth(duration: 0.18)
     /// For cards under the highlight: quick, with a hint of overshoot.
     static let lift = Animation.spring(response: 0.34, dampingFraction: 0.66)
+    /// For the line that travels from card to card.
+    static let glide = Animation.spring(response: 0.3, dampingFraction: 0.78)
     /// For what is inside a card, which follows a moment later and gives it depth.
     static let follow = Animation.spring(response: 0.6, dampingFraction: 0.75)
 }
@@ -148,9 +150,7 @@ struct CardStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .environment(\.cardFocused, focused)
-                .scaleEffect(configuration.isPressed ? 1.02 : focused ? 1.09 : 1)
-                .animation(Theme.lift, value: focused)
-                .animation(Theme.spring, value: configuration.isPressed)
+                .modifier(CardMotion(focused: focused, pressed: configuration.isPressed))
                 .zIndex(focused ? 1 : 0)
         }
     }
@@ -275,14 +275,18 @@ private struct Pop: ViewModifier {
 struct CardFrame: ViewModifier {
     @Environment(\.cardFocused) private var focused
     @Environment(\.rainbow) private var rainbow
+    @Environment(\.motion) private var motion
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-        let thick = Theme.filled(focused) && !rainbow
+        // The line that travels takes the place of any other.
+        let glides = motion.highlight == .glide
+        let thick = Theme.filled(focused) && !rainbow && !glides
         content
             .clipShape(shape)
             .overlay(shape.strokeBorder(thick ? Theme.accent : Theme.hairline, lineWidth: thick ? 4 : 1))
-            .rainbow(focused, shape)
+            .rainbow(focused && !glides, shape)
+            .cardDress(focused, radius: Theme.cardRadius)
             .shadow(color: .black.opacity(focused ? 0.6 : 0.25), radius: focused ? 34 : 10, y: focused ? 22 : 6)
     }
 }

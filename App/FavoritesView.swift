@@ -16,14 +16,15 @@ struct FavoritesView: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 50) {
-                        PageHeader(title: "Favorites") { EmptyView() }
+                        PageHeader(title: "Favorites") { EmptyView() }.entrance(0)
                         if !channels.isEmpty {
                             section("Channels", GridItem(.fixed(ChannelCard.width), spacing: 45, alignment: .top), 5) {
                                 ForEach(channels.indices, id: \.self) { ChannelButton(channels: channels, index: $0) }
                             }
+                            .entrance(1)
                         }
-                        posters("Movies", favourites.filter { $0.kind == .movie })
-                        posters("Series", favourites.filter { $0.kind == .series })
+                        posters("Movies", favourites.filter { $0.kind == .movie }).entrance(4)
+                        posters("Series", favourites.filter { $0.kind == .series }).entrance(6)
                     }
                     .padding(.leading, inset)
                     .padding(.trailing, Theme.edge)
