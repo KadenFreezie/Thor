@@ -332,13 +332,43 @@ def progress(sport, status, clock):
     return f"{label} {clock}" if clock and ":" in clock else label
 
 
+def with_live(event, live):
+    """The game with its live entry laid over it. The NFL's entries have no status, and say it all in words such as "2:52 - 3rd"."""
+    if not live or (text(event.get("strStatus")) or "").upper() in ENDED:
+        return event
+    status, said = (text(live.get("strStatus")) or "").upper(), text(live.get("strProgress")) or ""
+    if not status or status not in ENDED and said.lower().startswith("final"):
+        status, said = in_words(said)
+    # An entry that knows nothing yet must not hide what the game itself says.
+    if status in ("", "NS"):
+        return event
+    return {**event, "strStatus": status, "strProgress": said, **{k: live[k] for k in ("intHomeScore", "intAwayScore") if k in live}}
+
+
+def in_words(said):
+    """(status, clock) out of the NFL's words. ("", "") for a game that is still to come."""
+    words = said.lower()
+    if over := re.match(r"final(.*)", words):
+        return "AOT" if "ot" in over[1] else "FT", ""
+    if words.startswith("half"):
+        return "HT", ""
+    for word, status in (("postponed", "PST"), ("cancel", "CANC"), ("suspended", "SUSP")):
+        if word in words:
+            return status, ""
+    if part := re.search(r"\b(\d)(?:st|nd|rd|th)\b", words):
+        clock = re.search(r"\d*:\d\d", words)
+        return f"Q{part[1]}", clock[0] if clock else ""
+    if re.search(r"\bot\b|overtime", words):
+        return "OT", ""
+    # "12/28 - 8:15 PM EST" is when it begins. Anything else is about a game that is on, also in words nobody here has seen.
+    return ("", "") if not words or re.search(r"\d/\d|\b[ap]m\b", words) else ("LIVE", "")
+
+
 def state(event, sport, start, now):
     """(state, words, whether its score counts). Many leagues have no live scores: there the clock says whether a game is on."""
     status, clock = (text(event.get("strStatus")) or "").upper(), text(event.get("strProgress")) or ""
     if (text(event.get("strPostponed")) or "").lower() == "yes":
         return "post", "Postponed", False
-    if clock.lower() == "final" and status not in ENDED:
-        status = "FT"
     if status in ENDED:
         return "post", ENDED[status], status not in NO_SCORE
     length = {"Cricket": 5, "Fighting": 6, "Baseball": 5}.get(sport, 4) * 3600
@@ -403,8 +433,7 @@ def game(event, live, teams, listings, now, records=None):
     if not path or start is None:
         return None
     sport, whole_day = LEAGUES[path][2], None
-    if live and (text(event.get("strStatus")) or "").upper() not in ENDED:
-        event = {**event, **{k: v for k, v in live.items() if k in ("strStatus", "strProgress", "intHomeScore", "intAwayScore")}}
+    event = with_live(event, live)
     if sport in ("Golf", "Tennis", "Motorsport") and (event.get("strTimestamp") or "").endswith("00:00:00"):
         # Known by its day only. Midnight in London would be the evening before in America.
         whole_day = event.get("dateEventLocal") or event["dateEvent"]

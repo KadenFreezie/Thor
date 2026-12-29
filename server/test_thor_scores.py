@@ -47,6 +47,27 @@ class Games(unittest.TestCase):
         # A game stuck in its third quarter since yesterday isn't on.
         self.assertEqual(made(event(strStatus="Q3"), START + 20 * 3600)[2]["state"], "post")
 
+    def test_the_nfl_says_it_in_words(self):
+        def on(said, status=None, day="NS", at=5400):
+            live = {"strStatus": status, "strProgress": said, "intHomeScore": "14", "intAwayScore": "0"}
+            one = made(event(strStatus=day), START + at, live)[2]
+            return one["state"], one["status"], one["home"].get("score"), one["away"].get("score")
+        # As it came on 28 December 2026, when no NFL game had a score.
+        self.assertEqual(on("2:52 - 3rd"), ("in", "Q3 2:52", "14", "0"))
+        self.assertEqual(on(":41 - 4th"), ("in", "Q4 :41", "14", "0"))
+        self.assertEqual(on("End of 1st"), ("in", "Q1", "14", "0"))
+        self.assertEqual(on("Halftime"), ("in", "Halftime", "14", "0"))
+        self.assertEqual(on("5:21 - OT"), ("in", "Overtime", "14", "0"))
+        self.assertEqual(on("Final"), ("post", "Final", "14", "0"))
+        self.assertEqual(on("Final/OT"), ("post", "Final/OT", "14", "0"))
+        self.assertEqual(on("Postponed"), ("post", "Postponed", None, None))
+        # Words nobody has seen before cost the words, and not the score.
+        self.assertEqual(on("Injury timeout"), ("in", "", "14", "0"))
+        self.assertEqual(on("12/28 - 8:15 PM EST", at=-600), ("pre", "", None, None))
+        # An empty live entry, or one that waits for the start, doesn't hide what the game itself says.
+        for said, status in ((None, None), (None, "NS")):
+            self.assertEqual(made(event(strStatus="HT", intHomeScore="14", intAwayScore="0"), START + 5400, {"strStatus": status, "strProgress": said, "intHomeScore": None, "intAwayScore": None})[2]["home"]["score"], "14")
+
     def test_postponed_and_final_words(self):
         one = made(event(strStatus="PST", intHomeScore="0", intAwayScore="0"))[2]
         self.assertEqual((one["state"], one["status"], one["home"].get("score")), ("post", "Postponed", None))
