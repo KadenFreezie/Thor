@@ -14,6 +14,8 @@ struct Library: Codable, Equatable {
     private(set) var favourites: [Playable] = []
     private(set) var recentChannels: [Playable] = []
     private(set) var resume: [ResumePoint] = []
+    /// Movies and shows that were finished, or of which an episode was. The latest come first.
+    private(set) var watched: [String] = []
     /// Hidden categories, as "live|12": the same number means different things for channels and movies.
     private(set) var hiddenGroups: Set<String> = []
     private(set) var hiddenChannels: [Playable] = []
@@ -39,6 +41,7 @@ struct Library: Codable, Equatable {
         favourites = (try? c.decode(LossyList<Playable>.self, forKey: .favourites))?.items ?? []
         recentChannels = (try? c.decode(LossyList<Playable>.self, forKey: .recentChannels))?.items ?? []
         resume = (try? c.decode(LossyList<ResumePoint>.self, forKey: .resume))?.items ?? []
+        watched = (try? c.decode([String].self, forKey: .watched)) ?? []
         hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
         hiddenChannels = (try? c.decode(LossyList<Playable>.self, forKey: .hiddenChannels))?.items ?? []
         allowedGroups = try? c.decode(Set<String>.self, forKey: .allowedGroups)
@@ -289,6 +292,8 @@ struct Library: Codable, Equatable {
     /// Keeps a resume point between the first minute and the last 5%; otherwise clears it.
     mutating func progress(_ item: Playable, seconds: Int, duration: Int) {
         guard !item.isLive, duration > 0 else { return }
+        // The next episode, waiting for its turn, stays even if it was only looked into.
+        if seconds < 60, resume.contains(where: { $0.id == item.id && $0.seconds == 0 }) { return }
         resume.removeAll { $0.id == item.id }
         guard seconds >= 60, Double(seconds) < Double(duration) * 0.95 else { return }
         resume = Array(([ResumePoint(item: item, seconds: seconds, duration: duration)] + resume).prefix(40))
@@ -296,7 +301,26 @@ struct Library: Codable, Equatable {
 
     mutating func forget(_ item: Playable) { resume.removeAll { $0.id == item.id } }
 
-    func resumeSeconds(_ item: Playable) -> Int? { resume.first { $0.id == item.id }?.seconds }
+    /// Watched to the end. The next episode takes the place of this one.
+    mutating func finish(_ item: Playable, next: Playable?) {
+        guard !item.isLive, !item.isRecording, item.past == nil else { forget(item); return }
+        let id = Self.watchedID(item)
+        watched = Array(([id] + watched.filter { $0 != id }).prefix(600))
+        forget(item)
+        guard let next, !resume.contains(where: { $0.id == next.id }) else { return }
+        resume = Array(([ResumePoint(item: next, seconds: 0, duration: 0)] + resume).prefix(40))
+    }
+
+    /// What it is called in a list of titles: a movie by itself, an episode by its show.
+    static func watchedID(_ item: Playable) -> String {
+        guard item.kind == .episode, let series = item.series else { return item.id }
+        return "series-\(series)" + (item.source.map { "@\($0)" } ?? "")
+    }
+
+    /// Everything that was finished or started.
+    var seen: Set<String> { Set(watched).union(resume.filter { $0.seconds > 0 }.map { Self.watchedID($0.item) }) }
+
+    func resumeSeconds(_ item: Playable) -> Int? { resume.first { $0.id == item.id && $0.seconds > 0 }?.seconds }
 }
 
 enum Clock {

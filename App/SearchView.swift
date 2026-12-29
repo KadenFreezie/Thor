@@ -48,7 +48,7 @@ struct SearchView: View {
                         }
                     }
                     if !movies.isEmpty { Rail(title: "Movies") { ForEach(movies) { PosterLink(title: $0) } } }
-                    if !series.isEmpty { Rail(title: "Series") { ForEach(series) { PosterLink(title: $0) } } }
+                    if !series.isEmpty { Rail(title: "TV shows") { ForEach(series) { PosterLink(title: $0) } } }
                     if text.isEmpty {
                         Notice(icon: "magnifyingglass", title: "Find something to watch",
                                message: "A channel, a show or a team. With the keyboard open, hold the Siri button to say it instead.")
@@ -76,9 +76,9 @@ struct SearchView: View {
 
     private var prompt: String {
         switch (model.shows(.movie), model.shows(.series)) {
-        case (true, true): return "Search channels, shows, movies and series"
+        case (true, true): return "Search channels, movies and TV shows"
         case (true, false): return "Search channels, shows and movies"
-        case (false, true): return "Search channels, shows and series"
+        case (false, true): return "Search channels and TV shows"
         case (false, false): return "Search channels and what's on"
         }
     }

@@ -374,8 +374,7 @@ struct MainView: View {
         case .live: GuideView(model.guideMemory.flatMap { $0.fits(model) ? $0 : nil })
         case .settings: SettingsView()
         case .sports: SportsView()
-        case .series: BrowseView(section: .series).id(Catalogue.series)
-        case .movies: BrowseView(section: .movies).id(Catalogue.movies)
+        case .movies: TitlesView()
         }
     }
 }

@@ -26,7 +26,7 @@ Addresses in your playlist, such as those of the TV guide and channel logos.
 
 Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
-Trakt and Simkl, only if you connect your account there under Settings, Movies and Series. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
+Trakt and Simkl, only if you connect your account there under Settings, Movies and TV. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
 

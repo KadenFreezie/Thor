@@ -1129,9 +1129,13 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(old.askProfile)
         XCTAssertEqual(old.leagueLook, .columns)
         XCTAssertEqual(old.menuStyle, .drop)
+        XCTAssertEqual(old.guideSections, .unfold)
+        XCTAssertEqual(old.titleLook, .shelves)
         XCTAssertEqual(MenuStyle.allCases.filter { !$0.hides }, [.strip])
         var new = old
         new.menuStyle = .pill
+        new.guideSections = .logos
+        new.titleLook = .tiles
         new.askProfile = true
         new.leagueLook = .tiles
         new.startPage = .sports
@@ -1149,6 +1153,72 @@ final class CoreTests: XCTestCase {
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
         XCTAssertEqual(odd.startPage, .home)
+    }
+
+    func testGuideSections() {
+        func group(_ id: String, _ name: String) -> Category { Category(id: id, name: name) }
+        XCTAssertEqual(SectionRun.split("US | News")?.head, "US")
+        XCTAssertEqual(SectionRun.split("UK┃ Sports")?.tail, "Sports")
+        XCTAssertNil(SectionRun.split("| News"))
+        XCTAssertNil(SectionRun.split("News"))
+        XCTAssertNil(SectionRun.split("A very long beginning | News"))
+        let runs = SectionRun.of([group("favorites", "Favorites"), group("1", "US | News"), group("2", "us| Sports"), group("3", "UK | News"), group("4", "Music")])
+        XCTAssertEqual(runs.map(\.heading), [nil, "US", nil])
+        XCTAssertEqual(runs.map { $0.rows.map(\.name) }, [["Favorites"], ["News", "Sports"], ["UK | News", "Music"]])
+        XCTAssertEqual(runs.flatMap(\.rows).map(\.id), ["favorites", "1", "2", "3", "4"])
+    }
+
+    func testTitleShelves() throws {
+        let now = 2026
+        XCTAssertEqual(TitleFacts.year(in: "Heat (1995)", now: now), 1995)
+        XCTAssertEqual(TitleFacts.year(in: "1917 (2019) 4K", now: now), 2019)
+        XCTAssertEqual(TitleFacts.year(in: "Heat - 1995", now: now), 1995)
+        XCTAssertNil(TitleFacts.year(in: "Blade Runner 2049", now: now))
+        XCTAssertNil(TitleFacts.year(in: "1984", now: now))
+        XCTAssertNil(TitleFacts.year(in: "Wonder Woman 1984", now: now))
+        XCTAssertEqual(Genre.of("Action & Adventure, Sci-Fi"), [.action, .adventure, .science])
+        XCTAssertEqual(Genre.of("US | COMEDY MOVIES"), [.comedy])
+        XCTAssertEqual(Genre.of("Award winners"), [])
+
+        func film(_ id: Int, _ title: String, _ genre: String?, _ rating: String?, _ added: Int?, series: Bool = false, group: String = "1") -> TitleFacts {
+            TitleFacts(id: "\(series ? "series" : "movie")-\(id)", title: title, year: nil, genre: genre, rating: rating, added: added, isSeries: series,
+                       group: TitleFilter.mark(group, series: series), groupName: "US | Drama", now: now)
+        }
+        let all = [film(1, "Low Tide (2024)", "Thriller", "7.0", 10), film(2, "Ember Season (2026)", nil, "10", 30), film(3, "Signal Nine", "Drama", "8.6", 20, series: true)]
+        XCTAssertEqual(all[1].genres, [.drama])
+        XCTAssertEqual(TitleFilter().pick(all), [1, 2, 0])
+        XCTAssertEqual(TitleFilter(sort: .rated).pick(all), [2, 0, 1])
+        XCTAssertEqual(TitleFilter(sort: .oldest).pick(all), [0, 1, 2])
+        XCTAssertEqual(TitleFilter(sort: .title).pick(all), [1, 0, 2])
+        XCTAssertEqual(TitleFilter(kind: .movies, genre: .drama).pick(all), [1])
+        XCTAssertEqual(TitleFilter(group: TitleFilter.mark("1", series: true)).pick(all), [2])
+        XCTAssertEqual(TitleFilter(unseen: true).pick(all, seen: ["movie-2"]), [2, 0])
+        XCTAssertEqual(TitleFilter(years: YearSpan(name: "2024", years: 2024...2024)).pick(all), [0])
+        XCTAssertEqual(TitleShelf.plan(all, kind: .all, groups: []).map(\.name), ["New movies", "New TV shows"])
+        let many = (0..<24).map { film($0, "Film \($0)", ["Drama", "Comedy", "Horror"][$0 % 3], "7", $0) }
+        XCTAssertEqual(TitleShelf.plan(many, kind: .movies, groups: []).map(\.name), ["Recently added", "Best rated", "Comedy", "Drama", "Horror"])
+
+        let row: Series = try decode(#"{"series_id":7,"name":"Signal Nine","genre":"Drama / Crime","releaseDate":"2026-03-01","last_modified":"1790000000"}"#)
+        XCTAssertEqual([row.year, row.added], [2026, 1_790_000_000])
+        XCTAssertEqual(row.from("x").genre, "Drama / Crime")
+    }
+
+    func testGoingOn() {
+        var lib = Library()
+        func episode(_ n: Int) -> Playable { Playable(kind: .episode, streamID: n, title: "Signal Nine", fileExtension: "mkv", series: 7) }
+        lib.progress(episode(1), seconds: 600, duration: 1200)
+        XCTAssertEqual(lib.seen, ["series-7"])
+        lib.finish(episode(1), next: episode(2))
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-2"])
+        XCTAssertNil(lib.resumeSeconds(episode(2)))
+        XCTAssertEqual(lib.watched, ["series-7"])
+        // Only looked into: it still waits.
+        lib.progress(episode(2), seconds: 20, duration: 1200)
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-2"])
+        lib.progress(episode(2), seconds: 300, duration: 1200)
+        XCTAssertEqual(lib.resumeSeconds(episode(2)), 300)
+        lib.finish(episode(2), next: nil)
+        XCTAssertTrue(lib.resume.isEmpty)
     }
 
     // MARK: Sync

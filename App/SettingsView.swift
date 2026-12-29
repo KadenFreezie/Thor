@@ -39,6 +39,10 @@ struct SettingsView: View {
     @State private var found: SettingsIndex.Entry?
     /// The kind of motion on show beside the choices.
     @State private var shownMotion: MotionChoice?
+    /// The way to open the guide's sections on show beside the choices.
+    @State private var shownSections: SectionStyle?
+    /// The same for the layout of Movies & TV.
+    @State private var shownLook: TitleLook?
     @State private var help = HelpLine()
     /// The choices of a row, over the page.
     @State private var asking: Asking?
@@ -49,10 +53,10 @@ struct SettingsView: View {
     enum Section: String, Hashable {
         case player, recordings, media, guide, sports, look, lists, titles, help
         case colors, agent
-        case order, groups, reminders
+        case order, groups, sections, reminders
         case accent, motion, launch, menu, home
         case playlist, link, storage
-        case movies, series, tracking
+        case layout, movieOrder, seriesOrder, movies, series, tracking
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
@@ -69,12 +73,13 @@ struct SettingsView: View {
             case .sports: return "Sports"
             case .look: return "Appearance"
             case .lists: return "Playlists"
-            case .titles: return "Movies and Series"
+            case .titles: return "Movies and TV"
             case .help: return "Profiles and Help"
             case .colors: return "Picture Colors"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
+            case .sections: return "Sections in the Guide"
             case .reminders: return "Your Reminders"
             case .accent: return "Colors"
             case .motion: return "Animations"
@@ -84,8 +89,11 @@ struct SettingsView: View {
             case .playlist: return "Playlist Details"
             case .link: return "Extra Guide Link"
             case .storage: return "Storage"
+            case .layout: return "Movies & TV Layout"
+            case .movieOrder: return "Order of the Movie Categories"
+            case .seriesOrder: return "Order of the TV Show Categories"
             case .movies: return "Movie Categories"
-            case .series: return "Series Categories"
+            case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Sync"
@@ -111,8 +119,10 @@ struct SettingsView: View {
             case .help: return "person.crop.circle"
             case .colors: return "camera.filters"
             case .agent: return "network"
-            case .order: return "arrow.up.arrow.down"
+            case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
+            case .layout: return "rectangle.grid.2x2.fill"
             case .groups: return "eye"
+            case .sections: return "list.bullet.indent"
             case .reminders: return "bell.fill"
             case .accent: return "paintpalette.fill"
             case .motion: return "wand.and.rays"
@@ -139,10 +149,10 @@ struct SettingsView: View {
             switch self {
             case .agent: return .player
             case .colors: return .media
-            case .order, .groups, .reminders: return .guide
+            case .order, .groups, .sections, .reminders: return .guide
             case .accent, .motion, .launch, .menu, .home: return .look
             case .playlist, .link, .storage: return .lists
-            case .movies, .series, .tracking: return .titles
+            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -491,7 +501,7 @@ struct SettingsView: View {
         PanelRow(title: "Contrast", value: PlayerSettings.step(player.contrast)) { model.setPlayer { $0.contrast = PlayerSettings.after($0.contrast) } }
         PanelRow(title: "Color", value: PlayerSettings.step(player.color)) { model.setPlayer { $0.color = PlayerSettings.after($0.color) } }
         PanelRow(title: "Reset picture", icon: "arrow.counterclockwise") { model.setPlayer { $0.resetPicture() } }
-        hint("Movies and series always play with VLC. AetherEngine shows live channels in their own colors.")
+        hint("Movies and TV shows always play with VLC. AetherEngine shows live channels in their own colors.")
     }
 
     // MARK: Guide
@@ -512,6 +522,7 @@ struct SettingsView: View {
                  [("Automatic", 0), ("0.5 s", 5), ("1 s", 10), ("2 s", 20), ("3 s", 30)], \.previewWait)
             toggle("Sound for every channel", note: "When off, you only hear the channel you just watched.", \.previewAllSound)
         }
+        link("Sections in the guide", .sections, note: "How the list opens when you go left.", value: preferences.guideSections.name)
         toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
         pick("Past shows", note: "How far left goes back in the guide.", GuideSpan.pasts.map { (name: GuideSpan.name($0), value: $0) }, \.guidePast)
         pick("Upcoming shows", note: "How far ahead the guide looks. More days take longer to load.", GuideSpan.aheads.map { (name: GuideSpan.name($0), value: $0) }, \.guideAhead)
@@ -616,7 +627,7 @@ struct SettingsView: View {
             }
         }
         toggle("Movies", \.movies)
-        toggle("Series", \.series)
+        toggle("TV shows", \.series)
         Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
     }
 
@@ -699,13 +710,19 @@ struct SettingsView: View {
     // MARK: Movies and series
 
     @ViewBuilder private var titles: some View {
-        PanelHeading(text: "Movies")
+        PanelHeading(text: "Movies & TV")
+        if model.preferences.movies || model.preferences.series {
+            link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
+        }
         toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
-        if model.preferences.movies { link("Movie categories", .movies, note: "Pick the ones to show.") }
-        PanelHeading(text: "Series")
-        toggle("Show series", note: "Adds them to the menu, Home and search.", \.series)
+        if model.preferences.movies {
+            link("Movie categories", .movies, note: "Pick the ones to show.")
+            link("Order of the movie categories", .movieOrder, note: "Move them up and down.")
+        }
+        toggle("Show TV shows", note: "Adds them to the menu, Home and search.", \.series)
         if model.preferences.series {
-            link("Series categories", .series, note: "Pick the ones to show.")
+            link("TV show categories", .series, note: "Pick the ones to show.")
+            link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
             toggle("Play the next episode", note: "By itself, when one ends.", \.autoplayNext)
         }
         if !TrackService.offered.isEmpty {
@@ -736,6 +753,10 @@ struct SettingsView: View {
                 MakerFace(size: 230)
             } else if section == .motion {
                 MotionStage(shown: shownMotion ?? .page(model.preferences.pageMotion))
+            } else if section == .layout {
+                LayoutStage(look: shownLook ?? model.preferences.titleLook)
+            } else if section == .sections {
+                SectionStage(style: shownSections ?? model.preferences.guideSections)
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -763,6 +784,8 @@ struct SettingsView: View {
         switch section {
         // These bring their own scrolling.
         case .order: ArrangePanel(section: .live, group: nil)
+        case .movieOrder: ArrangePanel(section: .movies, group: nil)
+        case .seriesOrder: ArrangePanel(section: .series, group: nil)
         case .groups: ManagePanel(section: .live)
         case .movies: ManagePanel(section: .movies)
         case .series: ManagePanel(section: .series)
@@ -772,6 +795,8 @@ struct SettingsView: View {
                     switch section {
                     case .agent: agents
                     case .colors: colors
+                    case .sections: SectionRows(shown: $shownSections)
+                    case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
                     case .accent: AccentGrid()
                     case .motion: MotionRows(shown: $shownMotion, still: still)

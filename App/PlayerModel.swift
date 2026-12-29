@@ -1352,15 +1352,18 @@ final class PlayerModel {
 
     private func advance() {
         tell(.stopped, at: duration)
-        app.forget(item)
+        app.finish(item, next: nextEpisode)
         if hasNext && app.preferences.autoplayNext { switchTo(index + 1) } else { finished = true }
     }
 
     private func save() {
         lastSave = Date()
         guard item.past == nil else { return }
-        app.progress(item, seconds: seconds, duration: duration)
+        // Leaving during the credits counts as the end.
+        if duration > 0, !item.isLive, Double(seconds) >= Double(duration) * 0.95 { app.finish(item, next: nextEpisode) } else { app.progress(item, seconds: seconds, duration: duration) }
     }
+
+    private var nextEpisode: Playable? { hasNext && item.kind == .episode ? queue[index + 1] : nil }
 
     /// For Trakt and Simkl, which only hear about films and episodes.
     private func tell(_ state: TrackSession.State, at place: Int? = nil) {

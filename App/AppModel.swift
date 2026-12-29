@@ -23,7 +23,8 @@ struct GuideTarget: Equatable {
 
 enum Page: String, CaseIterable {
     /// In the menu's order.
-    case search, home, live, sports, favorites, recordings, movies, series, settings
+    /// Movies and shows share a page.
+    case search, home, live, sports, favorites, recordings, movies, settings
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
@@ -111,6 +112,11 @@ struct TitleDetail {
     var backdrop: String?
     var tmdb: Int?
     var seasons: [Season] = []
+
+    /// All episodes in order, ready to play.
+    func queue(of series: Series) -> [Playable] {
+        seasons.flatMap(\.episodes).map { $0.playable(of: series, tmdb: tmdb, year: year.flatMap { Int($0) }) }
+    }
 }
 
 @MainActor @Observable
@@ -125,6 +131,7 @@ final class AppModel {
     let tracker = Tracker()
     let recordings = Recordings()
     let sync = Sync()
+    let titleStore = TitleStore()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
@@ -607,7 +614,7 @@ final class AppModel {
                 await keepUpToDate()
             }
         }
-        if page == .movies && !preferences.movies || page == .series && !preferences.series { page = .home }
+        if page == .movies, !showsTitles { page = .home }
         Self.store(preferences, "preferences")
     }
 
@@ -624,6 +631,9 @@ final class AppModel {
         case .series, .episode: return preferences.series && !profile.kids
         }
     }
+
+    /// Whether there is a page for movies and shows.
+    var showsTitles: Bool { shows(.movie) || shows(.series) }
 
     func clearCaches() {
         copies = [:]; allCopies = nil
@@ -683,6 +693,18 @@ final class AppModel {
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
         return entries.map(\.shown)
+    }
+
+    /// How many channels each group shows. Only once the full list is there: a number isn't worth fetching it for.
+    func channelCounts() async -> [String: Int] {
+        guard channelCache["all"] != nil, let all = try? await channels(nil) else { return [:] }
+        let folds = preferences.fold, picks = visiblePicks, splits = library.splits
+        var counts = await Task.detached(priority: .utility) {
+            Dictionary(grouping: all.filter { $0.group != nil }) { $0.group ?? "" }
+                .mapValues { folds ? ChannelFold.fold($0, picks: picks, splits: splits).count : $0.count }
+        }.value
+        counts[Self.favoritesGroup.id] = favouriteChannels.count
+        return counts
     }
 
     /// The full list, fetched once however many ask for it at the same time.
@@ -1563,6 +1585,40 @@ final class AppModel {
     }
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }
+
+    /// From Continue watching. An episode brings the rest of its show along, so that the next one can follow.
+    func carryOn(_ item: Playable, fromStart: Bool = false) {
+        guard item.kind == .episode, item.series != nil else { play(item, fromStart: fromStart); return }
+        Task {
+            // A provider that takes its time doesn't hold up the click.
+            let asking = Task { await self.episodes(around: item) }
+            let limit = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                asking.cancel()
+            }
+            let queue = await asking.value
+            limit.cancel()
+            guard playing == nil else { return }
+            if let queue, let i = queue.firstIndex(where: { $0.id == item.id }) { play(queue, at: i, fromStart: fromStart) } else { play(item, fromStart: fromStart) }
+        }
+    }
+
+    /// Every episode of the show that this one belongs to.
+    private func episodes(around item: Playable) async -> [Playable]? {
+        guard let id = item.series else { return nil }
+        let series = Series(id: id, title: item.title, art: item.art, source: item.source)
+        return try? await detail(.series(series)).queue(of: series)
+    }
+
+    /// Watched to the end. An episode that was played alone has to look up what comes after it.
+    func finish(_ item: Playable, next: Playable?) {
+        change { $0.finish(item, next: next) }
+        guard next == nil, item.kind == .episode, item.series != nil else { return }
+        Task {
+            guard let queue = await episodes(around: item), let i = queue.firstIndex(where: { $0.id == item.id }), queue.indices.contains(i + 1) else { return }
+            change { $0.finish(item, next: queue[i + 1]) }
+        }
+    }
 
     func multiview(_ queue: [Playable], at index: Int) {
         carried = nil

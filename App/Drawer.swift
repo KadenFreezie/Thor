@@ -91,7 +91,7 @@ private struct CategoryPanel: View {
         ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    PanelHeading(text: section == .live ? "Channel groups" : section == .movies ? "Movie categories" : "Series categories")
+                    PanelHeading(text: section == .live ? "Channel groups" : section == .movies ? "Movie categories" : "TV show categories")
                     if section == .live {
                         PanelRow(title: "Search the guide", icon: "magnifyingglass") { model.drawer = nil; model.page = .search }
                     }

@@ -169,7 +169,7 @@ The answer is given in your name, so read Apple's "Complying with Encryption Exp
 >
 > CONNECTIONS WITHOUT ENCRYPTION: Thor allows them because users enter the address of their own TV server, and many of those only offer HTTP. Our own server uses HTTPS.
 >
-> TRAKT AND SIMKL: Optional, under Settings, Movies and Series. The user signs in on the service's own page with a phone, and can disconnect in the same place. Thor then adds the movies and episodes they play to their own profile there. Nothing in Thor needs it. The keys are stored only on the Apple TV.
+> TRAKT AND SIMKL: Optional, under Settings, Movies and TV. The user signs in on the service's own page with a phone, and can disconnect in the same place. Thor then adds the movies and episodes they play to their own profile there. Nothing in Thor needs it. The keys are stored only on the Apple TV.
 >
 > LOCAL NETWORK: Some users have a TV server at home. Setup from a phone also runs over the local network, only while its code is on screen.
 >

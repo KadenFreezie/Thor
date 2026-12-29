@@ -71,15 +71,7 @@ struct HomeView: View {
     private func resumeRail(_ points: [ResumePoint]) -> some View {
         Rail(title: "Continue watching") {
             ForEach(points) { point in
-                Button { model.play(point.item) } label: {
-                    WideCard(item: point.item, progress: point.fraction,
-                             note: "\(max(1, (point.duration - point.seconds) / 60))m left")
-                }
-                .buttonStyle(CardStyle())
-                .contextMenu {
-                    Button("Start from the beginning") { model.play(point.item, fromStart: true) }
-                    Button("Remove from this row", role: .destructive) { model.forget(point.item) }
-                }
+                ResumeCard(point: point)
             }
         }
     }
@@ -116,8 +108,8 @@ struct HomeView: View {
                 var fresh: [Title] = []
                 for title in all where fresh.count < 32 && seen.insert(title.playable.id).inserted { fresh.append(title) }
                 guard !fresh.isEmpty else { continue }
-                // Movies and series can both have a "Drama".
-                let name = names.insert(category.name.lowercased()).inserted ? category.name : "\(category.name) series"
+                // Movies and shows can both have a "Drama".
+                let name = names.insert(category.name.lowercased()).inserted ? category.name : "\(category.name) shows"
                 found.append(Shelf(id: "\(section.rawValue)-\(category.id)", name: name, titles: fresh))
                 if first { shelves = found }
             }

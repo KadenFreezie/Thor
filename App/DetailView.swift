@@ -91,7 +91,7 @@ struct DetailView: View {
     }
 
     private func queue(_ series: Series) -> [Playable] {
-        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series, tmdb: detail?.tmdb, year: detail?.year.flatMap { Int($0) }) }
+        detail?.queue(of: series) ?? []
     }
 
     /// The latest half-watched episode, or the first one.
@@ -99,7 +99,7 @@ struct DetailView: View {
         let all = queue(series)
         guard !all.isEmpty else { return nil }
         for point in model.library.resume {
-            if let i = all.firstIndex(where: { $0.id == point.id }) { return (all, i, "Resume") }
+            if let i = all.firstIndex(where: { $0.id == point.id }) { return (all, i, point.seconds > 0 ? "Resume" : "Next episode") }
         }
         let first = detail?.seasons.first(where: { $0.number > 0 })?.episodes.first
         return (all, all.firstIndex { $0.streamID == first?.id } ?? 0, "Play")
@@ -126,7 +126,7 @@ struct DetailView: View {
             ForEach(seasons.first { $0.number == season }?.episodes ?? []) { episode in
                 Button {
                     if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                } label: { EpisodeRow(episode: episode, resume: model.library.resume.first { $0.id == episode.playable(of: series).id }) }
+                } label: { EpisodeRow(episode: episode, resume: model.library.resume.first { $0.seconds > 0 && $0.id == episode.playable(of: series).id }) }
                 .buttonStyle(RowStyle())
             }
         }

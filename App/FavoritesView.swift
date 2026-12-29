@@ -24,7 +24,7 @@ struct FavoritesView: View {
                             .entrance(1)
                         }
                         posters("Movies", favourites.filter { $0.kind == .movie }).entrance(4)
-                        posters("Series", favourites.filter { $0.kind == .series }).entrance(6)
+                        posters("TV shows", favourites.filter { $0.kind == .series }).entrance(6)
                     }
                     .padding(.leading, inset)
                     .padding(.trailing, Theme.edge)

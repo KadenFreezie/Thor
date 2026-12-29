@@ -143,6 +143,11 @@ struct Playable: Codable, Identifiable, Hashable {
     /// The show's number at The Movie Database and its year, for episodes. Films are looked up when they are needed.
     var tmdb: Int?
     var year: Int?
+    /// The show an episode belongs to, for finding the next one.
+    var series: Int?
+    /// What it is about and when the provider added it, for sorting and filtering.
+    var genre: String?
+    var added: Int?
     /// For how many days the provider keeps what was on a channel. Nil for those it doesn't.
     var archive: Int?
     /// How an M3U list says to ask for that. May hold a login, like the link.
@@ -180,7 +185,10 @@ struct MovieRow: Decodable {
         playable = Playable(kind: .movie, streamID: id, title: c.string("name", "title") ?? "Movie \(id)",
                             subtitle: nil, art: c.string("stream_icon", "cover"),
                             fileExtension: c.string("container_extension") ?? "mp4",
-                            rating: c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }, group: c.string("category_id"))
+                            rating: c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }, group: c.string("category_id"),
+                            year: c.contains(AnyKey("year")) ? c.int("year").flatMap { $0 > 1870 ? $0 : nil } : nil,
+                            // Most providers leave it out, and asking tens of thousands of times for what isn't there takes a while.
+                            genre: c.contains(AnyKey("genre")) ? c.string("genre") : nil, added: c.int("added"))
     }
 }
 
@@ -194,6 +202,10 @@ struct Series: Decodable, Identifiable, Hashable {
     let group: String?
     /// The mark of the playlist it comes from. Nil for the main one.
     let source: String?
+    var genre: String?
+    var year: Int?
+    /// When it last got a new episode.
+    var added: Int?
 
     init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil, group: String? = nil, source: String? = nil) {
         self.group = group
@@ -217,6 +229,9 @@ struct Series: Decodable, Identifiable, Hashable {
         group = c.string("category_id")
         source = nil
         rating = c.string("rating").flatMap { Double($0) ?? 0 > 0 ? $0 : nil }
+        genre = c.string("genre")
+        year = c.string("releaseDate", "release_date", "releasedate", "year").flatMap { Int($0.prefix(4)) }.flatMap { $0 > 1870 ? $0 : nil }
+        added = c.int("last_modified", "added")
     }
 }
 
@@ -273,7 +288,7 @@ struct Episode: Decodable, Identifiable, Hashable {
     func playable(of series: Series, tmdb: Int? = nil, year: Int? = nil) -> Playable {
         Playable(kind: .episode, streamID: id, title: series.title,
                  subtitle: "S\(season) E\(number) · \(title)", art: series.art ?? art,
-                 fileExtension: fileExtension, rating: nil, source: series.source, tmdb: tmdb, year: year)
+                 fileExtension: fileExtension, rating: nil, source: series.source, tmdb: tmdb, year: year, series: series.id)
     }
 }
 

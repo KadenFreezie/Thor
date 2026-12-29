@@ -111,7 +111,8 @@ struct SettingsTiles: View {
         case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
         case "Remind me": return p.remindSwitch || p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case "Show movies": return on(p.movies)
-        case "Show series": return on(p.series)
+        case "Show TV shows": return on(p.series)
+        case "Movies & TV layout": return p.titleLook.name
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
@@ -127,6 +128,7 @@ struct SettingsTiles: View {
         case "Which launch animation": return p.launchLook.name
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
+        case "Sections in the guide": return p.guideSections.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name
         case "Shield in the left menu": return p.shieldLook.name

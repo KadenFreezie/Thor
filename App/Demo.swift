@@ -5,7 +5,7 @@ import SwiftUI
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
-    static var page: Page? { isOn ? ["game", "leagues", "tiles"].contains(requested) ? .sports : requested == "about" ? .settings : Page(rawValue: requested) : nil }
+    static var page: Page? { isOn ? ["game", "leagues", "tiles"].contains(requested) ? .sports : requested == "about" ? .settings : requested == "series" ? .movies : Page(rawValue: requested) : nil }
     static var drawer: Drawer? { isOn ? requested == "arrange" ? .arrange(.live, nil) : nil : nil }
     static var showsLeagues: Bool { isOn && ["leagues", "tiles"].contains(requested) }
     static var showsGame: Bool { isOn && requested == "game" }

@@ -429,6 +429,8 @@ struct CategoryButton: View {
     var plain = false
     /// Each change brings the highlight here.
     var summons = 0
+    /// What a click does, if it isn't to open the panel.
+    var open: (() -> Void)?
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
 
@@ -443,7 +445,7 @@ struct CategoryButton: View {
     }
 
     private var button: some View {
-        Button { model.drawer = .categories(section) } label: {
+        Button { if let open { open() } else { model.drawer = .categories(section) } } label: {
             HStack(spacing: 16) {
                 Text(name).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 22, weight: .bold))
@@ -521,6 +523,25 @@ struct LiveBadge: View {
 }
 
 /// A film or series poster that opens its page. Holding the click offers favorites.
+/// Goes on where a movie or episode was left, or with the episode that comes next.
+struct ResumeCard: View {
+    let point: ResumePoint
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let waits = point.seconds == 0
+        Button { model.carryOn(point.item) } label: {
+            WideCard(item: point.item, progress: waits ? nil : point.fraction,
+                     note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        }
+        .buttonStyle(CardStyle())
+        .contextMenu {
+            if !waits { Button("Start from the beginning") { model.carryOn(point.item, fromStart: true) } }
+            Button("Remove from this row", role: .destructive) { model.forget(point.item) }
+        }
+    }
+}
+
 struct PosterLink: View {
     let title: Title
     var width: CGFloat = 232

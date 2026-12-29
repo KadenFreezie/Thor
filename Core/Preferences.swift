@@ -161,6 +161,10 @@ struct Preferences: Codable, Equatable {
     var homeRecent = true
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
+    /// How the guide's list of sections opens.
+    var guideSections = SectionStyle.unfold
+    /// How Movies & TV is laid out.
+    var titleLook = TitleLook.shelves
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -273,6 +277,8 @@ struct Preferences: Codable, Equatable {
         homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
+        titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
+        guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
         highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift

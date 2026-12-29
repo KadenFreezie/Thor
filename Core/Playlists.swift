@@ -42,7 +42,11 @@ extension Playable {
 
 extension Series {
     func from(_ mark: String?) -> Series {
-        Series(id: id, title: title, art: art, plot: plot, rating: rating, group: group.map { Playlist.wrap(Playlist.split($0).id, mark) }, source: mark)
+        var copy = Series(id: id, title: title, art: art, plot: plot, rating: rating, group: group.map { Playlist.wrap(Playlist.split($0).id, mark) }, source: mark)
+        copy.genre = genre
+        copy.year = year
+        copy.added = added
+        return copy
     }
 }
 
