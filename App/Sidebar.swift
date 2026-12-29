@@ -32,6 +32,7 @@ private extension Page {
         case .sports: return ("Sports", "trophy.fill")
         case .favorites: return ("Favorites", "heart.fill")
         case .search: return ("Search", "magnifyingglass")
+        case .recordings: return ("Recordings", "record.circle")
         case .movies: return ("Movies", "film")
         case .series: return ("Series", "rectangle.stack")
         case .settings: return ("Settings", "gearshape")
@@ -121,6 +122,7 @@ struct Sidebar: View {
                     row(.live)
                     if model.inMenu(.sports) { row(.sports) }
                     if model.inMenu(.favorites) { row(.favorites) }
+                    if model.inMenu(.recordings) { row(.recordings) }
                     if model.shows(.movie) { row(.movies) }
                     if model.shows(.series) { row(.series) }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
@@ -146,7 +148,7 @@ struct Sidebar: View {
                     .buttonStyle(SideStyle(selected: false, width: inner))
                     .focused(focus, equals: .profile)
                     .disabled(closed(.profile))
-                    .modifier(inTurn(10))
+                    .modifier(inTurn(11))
                     .accessibilityLabel("Profile: \(model.profile.name)")
                 }
                 // The highlight and its outline reach past the rows. Without this room the list cuts them off.
@@ -243,10 +245,11 @@ struct Sidebar: View {
         case .page(.live): return 3
         case .page(.sports): return 4
         case .page(.favorites): return 5
-        case .page(.movies): return 6
-        case .page(.series): return 7
-        case .page(.settings): return 9
-        default: return 8
+        case .page(.recordings): return 6
+        case .page(.movies): return 7
+        case .page(.series): return 8
+        case .page(.settings): return 10
+        default: return 9
         }
     }
 
@@ -268,18 +271,18 @@ struct Sidebar: View {
 
     private var header: some View {
         let shield = model.preferences.shieldLook
-        // As high folded as open, so that the rows below stay where they are.
+        // As high folded as open, and with every shield, so that the rows below stay where they are.
         return ZStack(alignment: .topLeading) {
             Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: folded))
             MenuHeader(shield: shield, name: model.preferences.nameLook, turns: !compact, panel: style != .plain)
                 .modifier(Shown(when: !folded))
         }
-        .frame(width: inner, height: MenuHeader.height(shield), alignment: .topLeading)
+        .frame(width: inner, height: MenuHeader.height, alignment: .topLeading)
         .modifier(inTurn(0))
     }
 
     private var separator: some View {
-        Theme.hairline.frame(width: inner - 36, height: 1).padding(.horizontal, 18).padding(.vertical, 14).modifier(inTurn(7))
+        Theme.hairline.frame(width: inner - 36, height: 1).padding(.horizontal, 18).padding(.vertical, 14).modifier(inTurn(8))
     }
 
     /// A row's name. Always as wide as in the open menu, so that it never wraps or shortens on the way.
@@ -299,7 +302,7 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .symbolEffect(.bounce, options: .speed(1.4), value: motion.icons != .still && item == .page(model.page))
+                    .bounce(on: motion.icons != .still && item == .page(model.page), speed: 1.4)
                     // A newer Thor is out: Settings says which.
                     .overlay(alignment: .topTrailing) {
                         if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
@@ -331,7 +334,7 @@ struct Sidebar: View {
         .buttonStyle(SideStyle(selected: false, width: inner))
         .focused(focus, equals: .update)
         .disabled(closed(.update))
-        .modifier(inTurn(8))
+        .modifier(inTurn(9))
         .animation(Theme.menu, value: state)
         .accessibilityLabel(name)
     }

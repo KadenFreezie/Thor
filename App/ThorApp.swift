@@ -370,6 +370,7 @@ struct MainView: View {
         case .home: HomeView()
         case .search: SearchView()
         case .favorites: FavoritesView()
+        case .recordings: RecordingsView()
         case .live: GuideView(model.guideMemory.flatMap { $0.fits(model) ? $0 : nil })
         case .settings: SettingsView()
         case .sports: SportsView()

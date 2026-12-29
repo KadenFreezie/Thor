@@ -29,7 +29,7 @@ Some providers keep what was on their channels for a few days. Where they do, ho
 
 ## Recording
 
-Hold the click on a show in the guide and choose **Record**, or choose **Options > Record** in the player. **Settings > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home.
+Hold the click on a show in the guide and choose **Record**, or choose **Options > Record** in the player. **Settings > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home, and on a page of their own in the left menu: click a recording to play it, or one that is running or still to come to stop it. **Settings > Appearance > Left menu** takes the page out of the menu.
 
 - Thor has to be open. tvOS stops an app that isn't on screen, so going to the home screen, or switching the Apple TV off along with the TV, interrupts a recording. When Thor comes back before the show is over, it goes on in the same file.
 - On a plan with one stream, you can watch the channel that is being recorded, and no other. If a planned recording needs the stream you're using, Thor asks first and starts by itself after 30 seconds.
