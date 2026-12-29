@@ -856,6 +856,15 @@ private struct SectionColumn: View {
                     section = start
                 }
             }
+            // For the Test Log: whether the whole app stood still while the list was open, and for how long.
+            .task {
+                while !Task.isCancelled {
+                    let before = Date()
+                    try? await Task.sleep(for: .milliseconds(250))
+                    let took = Date().timeIntervalSince(before)
+                    if took > 1, !Task.isCancelled { testLog("Sections: stood still for \(String(format: "%.1f", took)) s") }
+                }
+            }
             .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
             .onChange(of: section) { _, now in
                 held = now != nil
