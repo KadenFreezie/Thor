@@ -45,7 +45,7 @@ struct GuideView: View {
     @State private var switched = false
     /// The list of sections is open, and which of its rows has the highlight.
     @State private var choosing = false
-    @FocusState private var section: String?
+    @State private var held = false
     /// The row it was on last. It is let go of for a moment when the list closes.
     @State private var aimed: String?
     /// How the guide was when the list opened, for going back to it.
@@ -194,7 +194,7 @@ struct GuideView: View {
         }
         .onChange(of: model.guideTarget) { _, target in if target != nil { choosing = false; Task { await goToTarget() } } }
         .onChange(of: model.entries) { _, _ in
-            if choosing { section = aimed ?? groupID; return }
+            if choosing { return }
             guard let channel = shown ?? channels.first else { return }
             let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
             let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
@@ -263,16 +263,9 @@ struct GuideView: View {
         guard !groups.isEmpty else { model.drawer = .categories(.live); return }
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
+        held = false
         choosing = true
-        Task {
-            // The list can't take the highlight before it is on screen.
-            for wait in [40, 120, 250, 300] {
-                try? await Task.sleep(for: .milliseconds(wait))
-                guard choosing, section == nil, !model.menuOpen else { break }
-                section = aimed ?? groupID
-            }
-            if counts.isEmpty { counts = await model.channelCounts() }
-        }
+        Task { if counts.isEmpty { counts = await model.channelCounts() } }
     }
 
     /// Closes the list on a section, and goes to its first channel.
@@ -471,10 +464,11 @@ struct GuideView: View {
             timeline(from: from, now: now)
                 .offset(x: choosing ? style.shift : 0)
                 // Not before the list has the highlight: taken from under it, it would land in the menu.
-                .disabled(choosing && section != nil)
+                .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionList(groups: groups, counts: counts, current: groupID, radius: style.radius, focus: $section, pick: pick, open: leaveSections(for:)) { group in
+                SectionColumn(groups: groups, counts: counts, current: groupID, start: aimed ?? groupID, radius: style.radius, held: $held,
+                              aim: { aimed = $0 }, rest: { if choosing { model.category[.live] = $0 } }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
                     model.applyHiding()
@@ -487,17 +481,6 @@ struct GuideView: View {
             }
         }
         .animation(moves ? style.pace : nil, value: choosing)
-        .onChange(of: section) { _, now in
-            guard choosing, let now else { return }
-            model.stir()
-            if now == SectionList.exit { pick(aimed) } else if now != SectionList.edit { aimed = now }
-        }
-        // What is in a section shows once the highlight rests on it.
-        .task(id: section) {
-            guard choosing, let id = section, id != SectionList.exit, id != SectionList.edit, id != groupID else { return }
-            try? await Task.sleep(for: .milliseconds(220))
-            if !Task.isCancelled, choosing { model.category[.live] = id }
-        }
     }
 
     private func timeline(from: Date, now: Date) -> some View {
@@ -643,8 +626,8 @@ struct GuideView: View {
             .frame(width: timeWidth, alignment: .leading)
         }
         .task(id: "\(model.guideVersion)|\(round)") {
-            // Rows flying past during a fast scroll are gone before this ends, and ask for nothing.
-            try? await Task.sleep(for: .milliseconds(180))
+            // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
+            try? await Task.sleep(for: .milliseconds(choosing ? 700 : 180))
             guard !Task.isCancelled else { return }
             let found = await model.guide(channel)
             guard !Task.isCancelled else { return }
@@ -827,6 +810,51 @@ struct GuideView: View {
 
     private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
+}
+
+/// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
+private struct SectionColumn: View {
+    let groups: [Category]
+    let counts: [String: Int]
+    let current: String?
+    let start: String?
+    let radius: CGFloat
+    /// Whether the list has the highlight.
+    @Binding var held: Bool
+    let aim: (String) -> Void
+    /// The highlight stayed on a section.
+    let rest: (String) -> Void
+    let pick: (String?) -> Void
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+    @Environment(AppModel.self) private var model
+    @FocusState private var section: String?
+    @State private var aimed: String?
+
+    var body: some View {
+        SectionList(groups: groups, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+            .task {
+                // The list can't take the highlight before it is on screen.
+                for wait in [40, 120, 250, 300] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    guard !Task.isCancelled, section == nil, !model.menuOpen else { break }
+                    section = start
+                }
+            }
+            .onChange(of: model.entries) { _, _ in section = aimed ?? start }
+            .onChange(of: section) { _, now in
+                held = now != nil
+                guard let now else { return }
+                model.stir()
+                if now == SectionList.exit { pick(aimed ?? start) } else if now != SectionList.edit { aimed = now; aim(now) }
+            }
+            // What is in a section shows once the highlight rests on it.
+            .task(id: section) {
+                guard let id = section, id != SectionList.exit, id != SectionList.edit, id != current else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { rest(id) }
+            }
+    }
 }
 
 private struct CellLabel: View {

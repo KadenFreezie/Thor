@@ -8,6 +8,8 @@ enum GuideLoader {
         var extra: GuideFile?
         /// Something is missing or older than it should be.
         var stale = false
+        /// A download failed and the guide from before is used.
+        var failed = false
         /// When the oldest of them was downloaded.
         var date: Date?
 
@@ -63,6 +65,7 @@ enum GuideLoader {
                 return guide
             }
             guard files.fileExists(atPath: file.path) else { return nil }
+            result.failed = true
         }
         guard let guide = parse(file, terms.span) else {
             try? files.removeItem(at: file)

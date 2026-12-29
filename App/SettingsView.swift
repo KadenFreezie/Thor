@@ -791,7 +791,7 @@ struct SettingsView: View {
         PanelHeading(text: "Updates")
         pick("Update playlists", note: (model.listsUpdated.map { "Last updated \(AppModel.moment($0)). " } ?? "") + "Happens while Thor is open.", named: { $0.name }, \.listRefresh)
         pick("Update TV guide", note: model.guideStatus, named: { $0.name }, \.guideRefresh)
-        PanelRow(title: "Update everything now", note: "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
+        PanelRow(title: "Update everything now", note: model.updateTrouble ?? "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
                  icon: "arrow.clockwise") { Task { await model.updateAll() } }
         link("Extra guide link", .link, note: "An XMLTV link, for channels your provider has no guide for.", value: preferences.extraGuide.isEmpty ? "None" : "On")
         link("Storage", .storage, note: "What Thor keeps to load faster.")

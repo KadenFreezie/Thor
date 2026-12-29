@@ -266,6 +266,10 @@ final class AppModel {
     @ObservationIgnored private var away = false
 
     enum Update { case idle, working, done, failed }
+    /// Who didn't answer the last "Update".
+    private(set) var updateTrouble: String?
+    @ObservationIgnored private var silent: Set<String> = []
+    @ObservationIgnored private var guideFailed = false
     /// How the menu's Update button is getting on.
     private(set) var update = Update.idle
 
@@ -524,6 +528,13 @@ final class AppModel {
 
     /// The lists that are in memory, fetched again without anything on screen going away.
     private func renewLists() async {
+        // With the full list there, the groups come out of it and needn't be fetched one by one.
+        if channelCache["all"] != nil {
+            for key in Array(listDates.keys) where key.hasPrefix("channels|") && key != "channels|all" {
+                listDates[key] = nil
+                channelCache[String(key.dropFirst(9))] = nil
+            }
+        }
         let due = listDates.keys.filter { isListDue($0) }.sorted()
         guard !due.isEmpty, account != nil, !Demo.isOn else { return }
         let round = generation, line = lineup, keeps = keepsLists
@@ -576,7 +587,7 @@ final class AppModel {
     private var keepsLists: Bool { !Demo.isOn && !([account].compactMap { $0 } + others).contains(where: \.isList) }
 
     /// A list from disk at once, with a fresh one fetched behind the scenes when it is due.
-    /// Without one on disk, or with an old one, it is worth waiting for the provider.
+    /// Only without one on disk is there waiting for the provider.
     private func kept<T: Codable & Sendable & Equatable>(_ key: String, isEmpty: @escaping (T) -> Bool, fetch: @escaping () async throws -> (list: T, whole: Bool),
                                              remember: @escaping (T) -> Void) async throws -> T {
         let round = generation, name = "\(lineup)|\(key)", keeps = keepsLists
@@ -592,8 +603,7 @@ final class AppModel {
         guard keeps else { return try await ask() }
         let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: T.self) }.value
         try Task.checkCancellation()
-        if let old, old.saved > UserDefaults.standard.object(forKey: Self.listsKey) as? Date ?? .distantPast,
-           Date().timeIntervalSince(old.saved) < 7 * 86_400 || preferences.listRefresh == .never {
+        if let old, old.saved > UserDefaults.standard.object(forKey: Self.listsKey) as? Date ?? .distantPast {
             guard round == generation else { return old.list }
             remember(old.list)
             dated(key, old.saved)
@@ -610,6 +620,7 @@ final class AppModel {
         do { return try await ask() } catch {
             // The provider is down. What it had last time is better than an empty page.
             guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, let old else { throw error }
+            if let account { silent.insert(account.name) }
             return old.list
         }
     }
@@ -618,15 +629,20 @@ final class AppModel {
     func updateAll() async {
         guard update != .working, ready else { return }
         update = .working
+        updateTrouble = nil
+        silent = []
+        guideFailed = false
         await reload()
         let list = account == nil ? nil : try? await channels(nil)
         let worked: Bool
         if account == nil { worked = (try? await jelly.lists()) != nil } else { worked = Demo.isOn || list != nil }
         if worked, account != nil {
             await loadGuide(force: true)
+            if guideFailed { silent.insert("the TV guide") }
             await refreshInfo()
         }
-        update = worked ? .done : .failed
+        if !silent.isEmpty { updateTrouble = "No answer from \(silent.sorted().joined(separator: " and ")). What was there before is still there." }
+        update = worked && silent.isEmpty ? .done : .failed
         try? await Task.sleep(for: .seconds(5))
         if update != .working { update = .idle }
     }
@@ -736,8 +752,15 @@ final class AppModel {
 
     private func askGroups(_ section: Catalogue) async throws -> (list: [[String]], whole: Bool) {
         let parts = try await ask { try await $0.categories(section) }
+        var list = Playlist.merge(parts).map { [$0.id, $0.name] }
+        let lost = unanswered(parts.map(\.mark))
+        if !lost.isEmpty {
+            // What a playlist that didn't answer had before stays, and isn't saved over with nothing.
+            let old = Kept.shelf.read("\(lineup)|groups|\(section)", as: [[String]].self)?.list ?? []
+            list += old.filter { Playlist.split($0[0]).mark.map(lost.contains) ?? false }
+        }
         // Without the main one it isn't worth remembering.
-        return (Playlist.merge(parts).map { [$0.id, $0.name] }, parts.contains { $0.mark == nil })
+        return (list, parts.contains { $0.mark == nil })
     }
 
     private func askChannels(_ category: String?) async throws -> (list: [Playable], whole: Bool) {
@@ -747,14 +770,38 @@ final class AppModel {
             return (mark == nil ? list : list.map { $0.from(mark) }, true)
         }
         let parts = try await ask { try await $0.channels(category: nil) }
-        return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
+        var list = parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }
+        let lost = unanswered(parts.map(\.mark))
+        if !lost.isEmpty {
+            var old = channelCache["all"]
+            if old == nil {
+                let name = "\(lineup)|channels|all"
+                old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: [Playable].self)?.list }.value
+            }
+            list += (old ?? []).filter { $0.source.map(lost.contains) ?? false }
+        }
+        return (list, parts.contains { $0.mark == nil })
+    }
+
+    /// The marks of the playlists that gave no answer. Their names are noted, for "Update" to tell.
+    private func unanswered(_ answered: [String?]) -> Set<String> {
+        if !answered.contains(nil), let account { silent.insert(account.name) }
+        let gone = others.filter { !answered.contains(Playlist.mark($0)) }
+        silent.formUnion(gone.map(\.name))
+        return Set(gone.map(Playlist.mark))
     }
 
     /// Visible channels of one group, or of all visible groups.
     func channels(_ category: String?) async throws -> [Playable] {
         if category == Self.favoritesGroup.id { return favouriteChannels }
-        let whole: [Playable]
-        if let hit = channelCache[category ?? "all"] { whole = hit } else if category == nil { whole = try await everyChannel() } else { whole = try await fetchChannels(category) }
+        var whole: [Playable] = []
+        // A group is picked out of the full list once that is there, so going through them asks nobody.
+        if let category, let all = channelCache["all"] {
+            whole = await Task.detached(priority: .userInitiated) { all.filter { $0.group == category || $0.also?.contains(category) == true } }.value
+        }
+        if whole.isEmpty {
+            if let hit = channelCache[category ?? "all"] { whole = hit } else if category == nil { whole = try await everyChannel() } else { whole = try await fetchChannels(category) }
+        }
         // A full list can be tens of thousands long, so going through it is kept off the main thread.
         let own = library
         let list = await Task.detached(priority: .userInitiated) { Self.visible(whole, in: category, own) }.value
@@ -835,7 +882,11 @@ final class AppModel {
 
     /// Looks through every channel, other groups and playlists included.
     func findCopies() async {
-        guard preferences.fold else { return }
+        guard preferences.fold else {
+            // The full list is still wanted, for the groups to come out of.
+            if channelCache["all"] == nil { _ = try? await everyChannel() }
+            return
+        }
         let version = "\(generation)|\(listRound)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
         guard allCopies?.version != version else { return }
         let task: Task<[String: [Playable]]?, Never>
@@ -1606,6 +1657,7 @@ final class AppModel {
         }
         let result = await GuideLoader.load(sources, terms, force ? .fresh : .normal)
         guard guideKey == now, preferences.guideSpan == span else { return }
+        guideFailed = result.failed
         if result.providers.isEmpty, result.extra == nil, shownGuide == now, !guideFiles.isEmpty || extraFile != nil {
             // The provider is down and nothing is left on disk. What is in memory is still better than nothing.
             guideStatus = "Couldn't update just now. This is the guide from before."

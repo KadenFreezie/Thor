@@ -1852,6 +1852,12 @@ final class CoreTests: XCTestCase {
     }
 #endif
 
+    func testSeveralCategories() throws {
+        let rows: LossyList<LiveRow> = try decode(#"[{"stream_id":1,"category_id":"3","category_ids":[3,9]},{"stream_id":2,"category_id":"3","category_ids":[3]}]"#)
+        XCTAssertEqual(rows.items.map(\.playable.also), [["3", "9"], nil])
+        XCTAssertEqual(rows.items[0].playable.from("~a").also, ["~a/3", "~a/9"])
+    }
+
     func testLiveBuffer() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let buffer = try LiveBuffer(folder: folder, limit: 188 * 400, piece: 188 * 100 + 7)
