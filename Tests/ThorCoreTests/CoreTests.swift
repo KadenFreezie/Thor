@@ -1296,6 +1296,19 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(EpisodeMarks.address(tmdb: 7, season: 1, number: 2, seconds: 60)?.query, "tmdb_id=7&season=1&episode=2&duration_ms=60000")
     }
 
+    func testLeavingSilentSound() {
+        typealias S = TrackChoice.Sound
+        let truehd = S(id: 1, name: "Track 1", language: "eng", codec: StreamFacts.codec(named: "trhd")), talk = S(id: 2, name: "Commentary", language: "eng", codec: "AAC")
+        let dolby = S(id: 3, name: "Track 3", language: "eng", codec: "Dolby Digital"), french = S(id: 4, name: "Track 4", language: "fre", codec: "Dolby Digital")
+        XCTAssertEqual(truehd.codec, "Dolby TrueHD")
+        XCTAssertTrue(TrackChoice.isMute(truehd.codec))
+        XCTAssertFalse(TrackChoice.isMute("DTS"))
+        XCTAssertEqual(TrackChoice.audible(insteadOf: 1, in: [truehd, talk, french, dolby], silent: []), 3)
+        XCTAssertNil(TrackChoice.audible(insteadOf: 1, in: [truehd, french], silent: []), "Not in another language")
+        XCTAssertNil(TrackChoice.audible(insteadOf: 1, in: [truehd, dolby], silent: [3]))
+        XCTAssertNil(TrackChoice.audible(insteadOf: 9, in: [truehd, dolby], silent: []))
+    }
+
     func testTrackChoice() throws {
         let sounds: [(id: Int32, name: String)] = [(1, "Track 1 - [Japanese]"), (2, "Commentary - [English]"), (3, "Surround - [English]")]
         XCTAssertEqual(TrackChoice.sound(sounds, now: 1, .english), 3)

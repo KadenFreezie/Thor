@@ -108,6 +108,18 @@ enum TrackChoice {
         return best(tracks.filter { $0.id >= 0 && language.fits($0.name) }, avoiding: ["commentary", "description", "descriptive"])
     }
 
+    struct Sound: Equatable { let id: Int32; let name: String; let language: String?; let codec: String }
+
+    /// VLC shows the picture and plays nothing for these, by the names in StreamFacts. AetherEngine can decode them.
+    static func isMute(_ codec: String) -> Bool { codec == "Dolby TrueHD" || codec == "MLP" }
+
+    /// The sound to go to from one that can't be heard, such as the Dolby Digital that comes with most TrueHD. Never in another language.
+    static func audible(insteadOf current: Int32, in tracks: [Sound], silent: Set<Int32>) -> Int32? {
+        guard let now = tracks.first(where: { $0.id == current }) else { return nil }
+        let others = tracks.filter { $0.id >= 0 && $0.id != current && !silent.contains($0.id) && !isMute($0.codec) && ($0.language == now.language || $0.language == nil || now.language == nil) }
+        return best(others.map { (id: $0.id, name: $0.name) }, avoiding: ["commentary", "description", "descriptive"])
+    }
+
     static func isForced(_ name: String) -> Bool { TitleWords.of(name).contains("forced") }
 
     private static func best(_ tracks: [(id: Int32, name: String)], avoiding: Set<String>) -> Int32? {

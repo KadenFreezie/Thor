@@ -288,6 +288,8 @@ enum StreamFacts {
         case "eac3", "ec-3": return "Dolby Digital Plus"
         case "mpga", "mp2a", "mp3", "mp2": return "MPEG audio"
         case "dts": return "DTS"
+        case "trhd", "truehd": return "Dolby TrueHD"
+        case "mlp", "mlpa": return "MLP"
         default: return name.uppercased()
         }
     }

@@ -153,6 +153,8 @@ final class PlayerModel {
     @ObservationIgnored private var heard = false
     @ObservationIgnored private var rescues = 0
     @ObservationIgnored private var pictureAt: Date?
+    /// Sounds of this stream that VLC can't play.
+    @ObservationIgnored private var silentSounds: Set<Int32> = []
     /// The sound and the subtitles were compared with the languages in Settings.
     @ObservationIgnored private var spoke = false
     /// The equalizer VLC has now.
@@ -926,6 +928,7 @@ final class PlayerModel {
         heard = false
         rescues = 0
         pictureAt = nil
+        silentSounds = []
         spoke = false
         vlc.play()
         paceAt = nil
@@ -1309,9 +1312,12 @@ final class PlayerModel {
             noteSound()
             return
         }
+        // Starting it again didn't help, so it is the sound itself.
+        if rescues > 0, silent > 3, leaveSound("nothing was heard") { return }
         if rescues == 2, silent > 5 {
             rescues = 3
             testLog("Player: still no sound")
+            silentSounds.insert(vlc.currentAudioTrackIndex)
             noteSound()
         }
         guard rescues < 2, silent > 1.2 * Double(rescues + 1), (chosenSound ?? 0) >= 0, let first = audioTracks.first(where: { $0.id >= 0 }) else { return }
@@ -1321,6 +1327,36 @@ final class PlayerModel {
         let now = vlc.currentAudioTrackIndex, wanted = now >= 0 ? now : first.id
         vlc.currentAudioTrackIndex = -1
         vlc.currentAudioTrackIndex = wanted
+    }
+
+    private func sounds() -> [TrackChoice.Sound] {
+        (vlc.media?.tracksInformation ?? []).compactMap { $0 as? [String: Any] }.compactMap { track in
+            guard track[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio, let id = (track[VLCMediaTracksInformationId] as? NSNumber)?.int32Value else { return nil }
+            return TrackChoice.Sound(id: id, name: audioTracks.first { $0.id == id }?.name ?? "", language: track[VLCMediaTracksInformationLanguage] as? String,
+                                     codec: StreamFacts.codec((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0))
+        }
+    }
+
+    /// Goes from a sound that can't be heard to one that can. False if there is none in the same language.
+    private func leaveSound(_ reason: String) -> Bool {
+        let now = vlc.currentAudioTrackIndex, all = sounds()
+        guard let next = TrackChoice.audible(insteadOf: now, in: all, silent: silentSounds) else { return false }
+        silentSounds.insert(now)
+        let codec = { (id: Int32) in all.first { $0.id == id }?.codec ?? "?" }
+        testLog("Player: left sound \(now), \(codec(now)): \(reason). Now \(next), \(codec(next))")
+        vlc.currentAudioTrackIndex = next
+        audioTrack = next
+        if chosenSound != nil { chosenSound = next }
+        heard = false
+        rescues = 0
+        pictureAt = nil
+        return true
+    }
+
+    /// Without waiting for the silence, also when the viewer picks such a sound by hand.
+    private func avoidSilence() {
+        guard audioTracks.count > 1, let now = sounds().first(where: { $0.id == vlc.currentAudioTrackIndex }), TrackChoice.isMute(now.codec) else { return }
+        _ = leaveSound("VLC can't play it")
     }
 
     /// Buffers that were played can still be silent, so the log says what they were and where they went.
@@ -1712,11 +1748,12 @@ final class PlayerModel {
     }
 
     private func readTracks() {
-        note(\.audioTracks, tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 })
+        note(\.audioTracks, tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 }.map { silentSounds.contains($0.id) ? Track(id: $0.id, name: $0.name + " · no sound in Thor yet") : $0 })
         note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames).map { track in textNames[track.id].map { Track(id: track.id, name: $0) } ?? track })
         note(\.audioTrack, vlc.currentAudioTrackIndex)
         note(\.subtitleTrack, vlc.currentVideoSubTitleIndex)
         speak()
+        avoidSilence()
         widen()
         readChapters()
     }
@@ -1751,6 +1788,11 @@ final class PlayerModel {
         guard !widened, app.preferences.player.surround, chosenSound == nil, audioTracks.count > 1, let media = vlc.media else { return }
         let tracks = media.tracksInformation.compactMap { $0 as? [String: Any] }
             .filter { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio }
+            // The widest is often the one that VLC can't play.
+            .filter { track in
+                let id = (track[VLCMediaTracksInformationId] as? NSNumber)?.int32Value ?? -1
+                return !silentSounds.contains(id) && (id == audioTrack || !TrackChoice.isMute(StreamFacts.codec((track[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)))
+            }
             .map { track in
                 Surround.Track(id: (track[VLCMediaTracksInformationId] as? NSNumber)?.intValue ?? -1, language: track[VLCMediaTracksInformationLanguage] as? String,
                                channels: (track[VLCMediaTracksInformationAudioChannelsNumber] as? NSNumber)?.intValue ?? 0)
