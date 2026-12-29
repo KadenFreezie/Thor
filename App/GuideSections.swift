@@ -264,7 +264,7 @@ struct SectionStage: View {
                 Spacer(minLength: 0)
             }
             .frame(height: 74)
-            .background(Color.white.opacity(0.1), in: Capsule())
+            .background(Color.white.opacity(0.1), in: Theme.button)
             .padding(.bottom, 8)
             ForEach(0..<5, id: \.self) { row in
                 HStack(spacing: 10) {

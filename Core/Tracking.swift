@@ -352,10 +352,16 @@ enum TrackService: String, Codable, CaseIterable, Identifiable {
 
     /// Trakt knows episodes by their own number only. These lead there.
     static func find(_ path: String, _ query: [(String, String)] = [], keys: TrackKeys, client: String, version: String) -> URLRequest {
+        var request = look(path, query, client: client, version: version)
+        request.setValue("Bearer \(keys.access)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// What Trakt tells everyone.
+    static func look(_ path: String, _ query: [(String, String)] = [], client: String, version: String) -> URLRequest {
         let tail = query.map { "\($0.0)=\(XtreamClient.escape($0.1))" }.joined(separator: "&")
         var request = URLRequest(url: URL(string: "https://api.trakt.tv/\(path)\(tail.isEmpty ? "" : "?" + tail)")!, timeoutInterval: 20)
         TrackService.trakt.dress(&request, client, version)
-        request.setValue("Bearer \(keys.access)", forHTTPHeaderField: "Authorization")
         return request
     }
 

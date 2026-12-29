@@ -36,7 +36,7 @@ enum Buffer: String, Codable, CaseIterable {
     }
 }
 
-/// What plays the live channels. All of them play inside Thor.
+/// What plays the live channels, and what plays movies and episodes. All of them play inside Thor.
 enum PlayEngine: String, Codable, CaseIterable {
     case aether, vlc
     var name: String {
@@ -48,7 +48,14 @@ enum PlayEngine: String, Codable, CaseIterable {
     var note: String {
         switch self {
         case .aether: return "HDR, Dolby Atmos and smoother 1080i. VLC steps in if needed"
-        case .vlc: return "Has subtitles, picture looks and volume boost"
+        case .vlc: return "Has picture looks and volume boost"
+        }
+    }
+    /// The same for movies and episodes.
+    var titleNote: String {
+        switch self {
+        case .aether: return "New: surround, Dolby TrueHD and HDR. VLC steps in if needed"
+        case .vlc: return "Stereo, with picture looks and volume boost"
         }
     }
     var usesAether: Bool { self == .aether }
@@ -67,6 +74,109 @@ enum StartPage: String, Codable, CaseIterable {
     }
 }
 
+/// What Search looks through.
+enum SearchScope: String, Codable, CaseIterable {
+    case all, live, titles
+    var name: String {
+        switch self {
+        case .all: return "Everything"
+        case .live: return "Live TV only"
+        case .titles: return "Movies and TV shows only"
+        }
+    }
+}
+
+/// The kinds of results in Search, in the order the viewer likes.
+enum SearchPart: String, Codable, CaseIterable {
+    case live, movies, series
+    var name: String {
+        switch self {
+        case .live: return "Live TV"
+        case .movies: return "Movies"
+        case .series: return "TV shows"
+        }
+    }
+
+    /// Every part once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [SearchPart]) -> [SearchPart] {
+        var seen = Set<SearchPart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Puts one part in a place, and what was there where the part came from.
+    static func moved(_ part: SearchPart, to place: Int, in order: [SearchPart]) -> [SearchPart] {
+        var out = whole(order)
+        guard out.indices.contains(place), let from = out.firstIndex(of: part) else { return out }
+        out.swapAt(from, place)
+        return out
+    }
+}
+
+/// The rows on Home, in the order the viewer likes.
+enum HomePart: String, Codable, CaseIterable {
+    case resume, favorites, recent, recordings, live, games, saved, lists, titles
+    var name: String {
+        switch self {
+        case .resume: return "Continue watching"
+        case .favorites: return "Favorite channels"
+        case .recent: return "Recent channels"
+        case .recordings: return "Recordings"
+        case .live: return "Live TV"
+        case .games: return "Games"
+        case .saved: return "Saved to watch"
+        case .lists: return "Lists"
+        case .titles: return "Movies and TV shows"
+        }
+    }
+
+    /// Every row once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [HomePart]) -> [HomePart] {
+        var seen = Set<HomePart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Takes one row out and puts it in a place. The others keep their order.
+    static func moved(_ part: HomePart, to place: Int, in order: [HomePart]) -> [HomePart] {
+        var out = whole(order).filter { $0 != part }
+        out.insert(part, at: max(0, min(place, out.count)))
+        return out
+    }
+}
+
+/// The pages in the left menu, in the order the viewer likes. Update, Settings and the profile stay below them.
+/// The same words as `Page` in the app.
+enum MenuPart: String, Codable, CaseIterable {
+    case search, home, live, sports, favorites, recordings, discover, movies
+    var name: String {
+        switch self {
+        case .search: return "Search"
+        case .home: return "Home"
+        case .live: return "Live TV"
+        case .sports: return "Sports"
+        case .favorites: return "Favorites"
+        case .recordings: return "Recordings"
+        case .discover: return "Discover"
+        case .movies: return "Movies & TV"
+        }
+    }
+
+    /// Every page once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [MenuPart]) -> [MenuPart] {
+        var seen = Set<MenuPart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Puts one page in a place among those that are shown. The hidden ones stay where they were.
+    static func moved(_ part: MenuPart, to place: Int, among shown: [MenuPart], in order: [MenuPart]) -> [MenuPart] {
+        let all = whole(order)
+        var seen = all.filter { shown.contains($0) && $0 != part }
+        guard shown.contains(part) else { return all }
+        seen.insert(part, at: max(0, min(place, seen.count)))
+        var next = seen.makeIterator()
+        return all.map { shown.contains($0) ? next.next() ?? $0 : $0 }
+    }
+}
+
 /// How Sports > Leagues looks.
 enum LeagueLook: String, Codable, CaseIterable {
     case columns, tiles
@@ -80,7 +190,7 @@ enum MenuStyle: String, Codable, CaseIterable {
         switch self {
         case .drop: return "Liquid drop"
         case .slide: return "Slide away"
-        case .pill: return "Page pill"
+        case .pill: return "Page name"
         case .step: return "Slide"
         case .plain: return "No panel"
         case .strip: return "Icon strip"
@@ -147,6 +257,8 @@ struct Preferences: Codable, Equatable {
     var idleHours = 0
     /// Leaving a paused channel asks first.
     var askPause = false
+    /// Before Back closes a movie or an episode.
+    var askExit = true
     /// Seconds without a picture before a channel is opened again. 0 leaves it to Thor.
     var patience = 0
     /// What providers are told Thor is. Empty is the usual.
@@ -155,16 +267,28 @@ struct Preferences: Codable, Equatable {
     var previewWait = 0
     /// Pages left out of the menu.
     var menuOff: [String] = []
+    var menuOrder: [MenuPart] = MenuPart.allCases
     var menuStyle = MenuStyle.drop
     var homeGames = true
     var homeFavorites = true
     var homeRecent = true
+    var homeOrder: [HomePart] = HomePart.allCases
+    /// Games in the big picture on Home, before the titles.
+    var heroGames = false
+    /// Seconds until the big picture on Home and Discover goes on by itself. 0 is never.
+    var heroSeconds = 9
+    /// The artwork stays behind the rows, on Home and Discover dimmed, on Movies and TV that of the highlighted title.
+    var rowArt = false
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     /// How the guide's list of sections opens.
     var guideSections = SectionStyle.unfold
     /// How Movies & TV is laid out.
     var titleLook = TitleLook.shelves
+    /// Lists that aren't shown on Home and Discover, by their keys.
+    var listsOff: [String] = []
+    var searchScope = SearchScope.all
+    var searchOrder: [SearchPart] = SearchPart.allCases
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -186,6 +310,8 @@ struct Preferences: Codable, Equatable {
     var buffer = Buffer.normal
     var autoplayNext = true
     var skipIntros = SkipIntros.button
+    /// Shows what a Jellyfin server made of catalogs found before it plays.
+    var pickSource = true
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -216,6 +342,8 @@ struct Preferences: Codable, Equatable {
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
     var engine = PlayEngine.aether
+    /// For movies and episodes. VLC until the other one has proven itself on a real Apple TV.
+    var titleEngine = PlayEngine.vlc
     /// With several playlists: use them as one.
     var together = true
     /// Start with the channel watched last.
@@ -268,17 +396,26 @@ struct Preferences: Codable, Equatable {
         controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))
         captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
+        askExit = (try? c.decode(Bool.self, forKey: .askExit)) ?? true
         askPause = (try? c.decode(Bool.self, forKey: .askPause)) ?? false
         patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
         agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")
         previewWait = min(100, max(0, (try? c.decode(Int.self, forKey: .previewWait)) ?? 0))
+        menuOrder = MenuPart.whole((try? c.decode([MenuPart].self, forKey: .menuOrder)) ?? [])
         menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
         menuStyle = (try? c.decode(MenuStyle.self, forKey: .menuStyle)) ?? .drop
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
         homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
+        homeOrder = HomePart.whole((try? c.decode([HomePart].self, forKey: .homeOrder)) ?? [])
+        heroGames = (try? c.decode(Bool.self, forKey: .heroGames)) ?? false
+        heroSeconds = max(0, (try? c.decode(Int.self, forKey: .heroSeconds)) ?? 9)
+        rowArt = (try? c.decode(Bool.self, forKey: .rowArt)) ?? false
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
+        listsOff = (try? c.decode([String].self, forKey: .listsOff)) ?? []
+        searchScope = (try? c.decode(SearchScope.self, forKey: .searchScope)) ?? .all
+        searchOrder = SearchPart.whole((try? c.decode([SearchPart].self, forKey: .searchOrder)) ?? [])
         guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
@@ -296,6 +433,7 @@ struct Preferences: Codable, Equatable {
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
+        pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
@@ -314,6 +452,7 @@ struct Preferences: Codable, Equatable {
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         // Up to 4.0.110 there was "automatic" too, which was VLC.
         engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
+        titleEngine = (try? c.decode(PlayEngine.self, forKey: .titleEngine)) ?? .vlc
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false

@@ -24,7 +24,7 @@ Where these notes and the code disagree, the code is right: correct the note.
   own address. Add nothing that only works while it is public, see store/GOING_PRIVATE.md.
 - Commit subjects become the release notes, which Thor shows in
   Settings > Profiles and Help > What's New. Write them for the viewer. Ones that start with
-  "Internal" are left out.
+  "Internal" are left out there, but stand on GitHub and in Discord under "Behind the scenes" (tools/release-notes.sh).
 - No GPL-only libraries. A new library needs its text in Licenses/, and a
   line in Licenses/NOTICE.txt and App/LicenseRows.swift.
 - No two Swift files may have the same name, not even in different folders.
@@ -46,6 +46,7 @@ Where these notes and the code disagree, the code is right: correct the note.
   The first start switches them on with Jellyfin, or without it where the provider has some.
 - Player: up/down never changes channel. First Back hides the controls,
   second leaves, to the guide unless Settings says otherwise. Click pauses, a swipe rewinds. No buttons for either.
+  Back asks before it closes a movie or an episode (askExit), and pauses it meanwhile, which saves the place.
   In movies and episodes a swipe only aims (PlayerModel.glide): a click goes there, Back or 6 seconds lets go.
 - Guide: left opens the sections, in one of four ways (Core/SectionStyle.swift). Back closes them,
   then goes to the top, then to the menu.
@@ -78,7 +79,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - App/SetupView.swift: the first start, with the shield as guide. model.needsSetup shows it, finishSetup ends it. account can be nil
   for good: Jellyfin alone is enough (model.ready). App/LoginView.swift: another TV login, from Settings.
 - App/PhoneSetup.swift and Resources/setup.html: phone page
-- Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels only VLC can play.
+- Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels and titles only VLC can play.
+  PlayerModel has a tick of its own for films with it, tick(film:). App/CaptionView.swift draws the subtitles it reads. Next steps: docs/AETHER_PLAN.md.
 - Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
   One download goes to disk, and both players read it from a local address.
 - App/Carried.swift: hands a running channel from the guide to the player and back.
@@ -89,12 +91,17 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/TitlesView.swift and Core/TitleShelves.swift: the page with movies and TV shows, and its four layouts
+- Core/TitleLists.swift and App/ListStore.swift: rows for Home and Discover from Trakt's public lists and from links the viewer adds.
+  Thor asks such a link for its list of lists and for their titles, never for streams: that keeps it fit for the App Store. The links can hold keys.
+- App/Spotlight.swift: the big picture that goes on by itself, on Home (live games, then titles) and Discover (TitlesView with discover: true)
 - App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY. The builds have
   none, and it stays that way: Thor is to earn money, which TMDB allows only with a written agreement. A key from the viewer was left out for the same reason.
 - Core/EpisodeMarks.swift: skipping intros and the next episode, from chapters or TheIntroDB. PlayerModel.lookAhead decides, OfferCard shows it.
 - Core/Jellyfin.swift, App/JellyfinHome.swift and App/JellyfinRows.swift: the viewer's own Jellyfin server, whose movies and shows then stand in place
   of the provider's. The first asks the server, the second holds what it said and is app.jelly, the third signs in. Signed in per profile. Favorites and places
   are the server's and never go into Library. Pictures are noted as "jellyfin:...", because addresses can hold secrets. Name no particular server or add-on in public.
+- App/SourcesScreen.swift: what such a server found for a title, to pick from. It is a PlayRequest with `choosing`, so it stands in the player's place and the
+  player follows it there. Servers made of catalogs are asked for everything (JellyfinClient.CatalogAsk), and play the picked one once it was asked for by name.
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
 - App/Sync.swift, Core/SyncState.swift and sync/: the same favorites and styles on every Apple TV, with a code.
   Encrypted on the Apple TV. Without SYNC_URL on GitHub, Thor leaves it out of Settings.

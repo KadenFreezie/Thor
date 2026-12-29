@@ -35,4 +35,74 @@ final class TitleShelfTests: XCTestCase {
         // Without it, a provider's page is as before.
         XCTAssertEqual(TitleShelf.plan(all, kind: .movies, groups: groups).map(\.name).first, "Recently added")
     }
+
+    func testOrderOfTheMenu() {
+        XCTAssertEqual(MenuPart.whole([.live, .live]), [.live, .search, .home, .sports, .favorites, .recordings, .discover, .movies])
+        // Recordings is hidden and keeps its place.
+        let shown: [MenuPart] = [.search, .home, .live, .sports, .favorites, .discover, .movies]
+        XCTAssertEqual(MenuPart.moved(.movies, to: 1, among: shown, in: []), [.search, .movies, .home, .live, .sports, .recordings, .favorites, .discover])
+        XCTAssertEqual(MenuPart.moved(.search, to: 99, among: shown, in: []).last, .search)
+        XCTAssertEqual(MenuPart.moved(.recordings, to: 0, among: shown, in: []), MenuPart.allCases)
+    }
+
+    func testOrderOfSearchResults() {
+        XCTAssertEqual(SearchPart.whole([]), [.live, .movies, .series])
+        XCTAssertEqual(HomePart.whole([.games, .games]).count, HomePart.allCases.count)
+        XCTAssertEqual(HomePart.moved(.favorites, to: 99, in: []).last, .favorites)
+        XCTAssertEqual(HomePart.moved(.games, to: 0, in: []).prefix(2), [.games, .resume])
+        XCTAssertEqual(SearchPart.whole([.series, .series]), [.series, .live, .movies])
+        XCTAssertEqual(SearchPart.moved(.movies, to: 0, in: [.live, .movies, .series]), [.movies, .live, .series])
+        XCTAssertEqual(SearchPart.moved(.live, to: 2, in: [.live, .movies, .series]), [.series, .movies, .live])
+        XCTAssertEqual(SearchPart.moved(.live, to: 9, in: [.live, .movies, .series]), [.live, .movies, .series])
+    }
+
+    func testLinkToLists() {
+        XCTAssertEqual(ListLink.clean(" lists.example/abc/manifest.json "), "https://lists.example/abc")
+        XCTAssertEqual(ListLink.clean("other://lists.example/abc/manifest.json"), "https://lists.example/abc")
+        XCTAssertEqual(ListLink.clean("http://nas.local:7000/"), "http://nas.local:7000")
+        XCTAssertNil(ListLink.clean("hello"))
+        let page = Data(#"{"name":"Mine","resources":["catalog","stream"],"catalogs":[{"type":"movie","id":"a/b","name":"Popular"},{"type":"series","id":"c","name":"Popular"},{"type":"movie","id":"s","name":"Find","extra":[{"name":"search","isRequired":true}]},{"type":"tv","id":"t","name":"Channels"},{"type":"movie","id":"g","name":"New","extra":[{"name":"genre","isRequired":false}]}]}"#.utf8)
+        guard let link = ListLink.read(page, address: "https://lists.example/abc") else { return XCTFail("not read") }
+        XCTAssertEqual(link.lists.map(\.id), ["a/b", "c", "g"])
+        XCTAssertEqual(link.lists.map { $0.title(among: link.lists) }, ["Popular movies", "Popular TV shows", "New"])
+        XCTAssertEqual(link.page(of: link.lists[0])?.absoluteString, "https://lists.example/abc/catalog/movie/a%2Fb.json")
+        XCTAssertFalse(link.key(link.lists[0]).contains("example"))
+        XCTAssertNil(ListLink.read(Data("<html>".utf8), address: "https://lists.example"))
+        let titles = ListLink.titles(Data(#"{"metas":[{"id":"1","type":"movie","name":"Low Tide","releaseInfo":"2024"},{"id":"2","type":"anime.series","name":"Kite","year":2020},{"id":"1","type":"movie","name":"Low Tide"},{"id":"3"}]}"#.utf8), type: "movie")
+        XCTAssertEqual(titles.map(\.name), ["Low Tide", "Kite"])
+        XCTAssertEqual(titles.map(\.year), [2024, 2020])
+        XCTAssertEqual(titles.map(\.isSeries), [false, true])
+    }
+
+    func testTraktLists() {
+        let wrapped = Data(#"[{"watchers":3,"movie":{"title":"Low Tide","year":2024,"ids":{"trakt":7},"images":{"poster":["pictures.example/a.webp"]}}},{"watchers":1}]"#.utf8)
+        XCTAssertEqual(TraktList.titles(wrapped, series: false), [ListedTitle(name: "Low Tide", year: 2024, isSeries: false, mark: "trakt:7", art: "https://pictures.example/a.webp")])
+        XCTAssertEqual(TraktList.titles(Data(#"[{"title":"Kite","year":2020,"ids":{"trakt":8}}]"#.utf8), series: true).map(\.name), ["Kite"])
+    }
+
+    func testAnime() {
+        XCTAssertTrue(Anime.names("Anime most watched this week"))
+        XCTAssertTrue(Anime.names("EN | ANIME"))
+        XCTAssertFalse(Anime.names("Animation"))
+        XCTAssertFalse(Anime.names("Films animés"))
+        XCTAssertFalse(Anime.names(nil))
+        XCTAssertTrue(Anime.fits(genres: ["Animation", "Drama"], countries: ["Japan"]))
+        XCTAssertFalse(Anime.fits(genres: ["Animation"], countries: ["United States of America"]))
+        XCTAssertFalse(Anime.fits(genres: ["Drama"], countries: ["Japan"]))
+        let trending = Data(#"[{"show":{"title":"Kite","year":2020,"ids":{"trakt":8},"genres":["animation","anime"],"country":"jp"}},{"show":{"title":"Low Tide","ids":{"trakt":9},"genres":["drama"]}}]"#.utf8)
+        XCTAssertEqual(TraktList.titles(trending, series: true).map(\.isAnime), [true, false])
+        XCTAssertEqual(ListLink.titles(Data(#"{"metas":[{"id":"kitsu:1","type":"series","name":"Kite"},{"id":"tt1","type":"series","name":"Low Tide"}]}"#.utf8), type: "series").map(\.isAnime), [true, false])
+    }
+
+    func testFindingListedTitles() {
+        let index = ListIndex([(name: "EN - Low Tide (2010) 4K", year: nil, isSeries: false), (name: "Low Tide", year: 2024, isSeries: false),
+                               (name: "Low Tide", year: 2024, isSeries: true), (name: "Kite", year: nil, isSeries: true)])
+        func place(_ name: String, _ year: Int?, _ series: Bool) -> Int? { index.place(of: ListedTitle(name: name, year: year, isSeries: series, mark: "", art: nil)) }
+        XCTAssertEqual(place("Low Tide", 2010, false), 0)
+        XCTAssertEqual(place("Low tide!", 2025, false), 1)
+        XCTAssertEqual(place("Low Tide", 2024, true), 2)
+        XCTAssertEqual(place("Kite", 2020, true), 3)
+        XCTAssertNil(place("Low Tide", 1990, false))
+        XCTAssertNil(place("Kite", 2020, false))
+    }
 }

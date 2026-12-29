@@ -252,8 +252,8 @@ private struct SlimStyle: ButtonStyle {
                 .padding(.horizontal, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: height)
-                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(selected ? 0.17 : 0), in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(selected ? 0.17 : 0), in: Theme.button)
+                .rainbow(focused, Theme.button)
                 .scaleEffect(configuration.isPressed ? 0.985 : focused ? 1.02 : 1)
                 .animation(Theme.menu, value: focused)
         }

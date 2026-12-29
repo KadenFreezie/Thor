@@ -116,7 +116,7 @@ struct RootView: View {
         }
         .fullScreenCover(item: $model.playing) { request in
             ZStack {
-                if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
+                if request.multi { MultiScreen(request: request) } else if request.choosing { SourcesScreen(request: request) } else { PlayerScreen(request: request) }
                 // Coming back to a channel: the player lies over everything else, so it is needed here too.
                 introduction
             }
@@ -316,6 +316,14 @@ struct MainView: View {
             if Demo.showsMulti { model.playing = PlayRequest(queue: Array(Demo.library.favourites.filter(\.isLive)), index: 0, multi: true) }
         }
         .onChange(of: model.page) { _, _ in path = NavigationPath(); model.stir() }
+        .onChange(of: model.going) { _, next in
+            guard let next else { return }
+            switch next {
+            case .title(let one): path.append(one)
+            case .game(let one): path.append(one)
+            }
+            model.going = nil
+        }
         .onChange(of: model.drawer) { _, now in
             guard now == nil else { return }
             model.applyHiding()
@@ -375,6 +383,7 @@ struct MainView: View {
         case .settings: SettingsView()
         case .sports: SportsView()
         case .movies: TitlesView()
+        case .discover: TitlesView(discover: true)
         }
     }
 }

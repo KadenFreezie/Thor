@@ -159,7 +159,9 @@ struct DetailView: View {
             .padding(.top, 20)
         }
         .padding(.horizontal, Theme.edge)
-        .frame(minHeight: 640, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: 640, alignment: .topLeading)
+        // Play stands beside the poster, so nothing is straight above the first faces of the cast: from there, up found nothing.
+        .focusSection()
     }
 
     private var name: some View { Text(title.name).font(.system(size: 70, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6) }
@@ -177,12 +179,12 @@ struct DetailView: View {
                     Button { model.play(movie, fromStart: true) } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
                         .buttonStyle(PillStyle())
                 }
-                versions(movie)
+                sources([movie], 0)
             case .series(let series):
                 if let next = nextUp(series) {
                     Button { model.play(next.queue, at: next.index) } label: { Label(next.label, systemImage: "play.fill") }
                         .buttonStyle(PillStyle(primary: true))
-                    versions(next.queue[next.index])
+                    sources(next.queue, next.index)
                 } else if failed {
                     Text(title.remote == nil ? "The provider didn't send any episodes." : "Your Jellyfin server didn't send any episodes.").font(.system(size: 26)).foregroundStyle(Theme.faint)
                 }
@@ -195,10 +197,10 @@ struct DetailView: View {
         .focusSection()
     }
 
-    /// A Jellyfin server can have the same thing several times over.
-    @ViewBuilder private func versions(_ item: Playable) -> some View {
-        if item.remote != nil {
-            Button { model.drawer = .files(item) } label: { Label("Versions", systemImage: "square.stack.3d.up") }.buttonStyle(PillStyle())
+    /// A Jellyfin server can have the same thing several times over. Where Play already asks, it needs no button of its own.
+    @ViewBuilder private func sources(_ queue: [Playable], _ index: Int) -> some View {
+        if queue[index].remote != nil, !model.asksSource(queue[index]) {
+            Button { model.chooseSource(queue, at: index) } label: { Label("Sources", systemImage: "square.stack.3d.up") }.buttonStyle(PillStyle())
         }
     }
 
@@ -258,7 +260,9 @@ struct DetailView: View {
                 } label: { EpisodeRow(episode: episode, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
                 .buttonStyle(RowStyle())
                 .contextMenu {
-                    if episode.remote != nil, let item = all.first(where: { $0.streamID == episode.id }) { Button("Choose a version") { model.drawer = .files(item) } }
+                    if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
+                        Button("Choose a source") { model.chooseSource(all, at: i) }
+                    }
                 }
             }
         }

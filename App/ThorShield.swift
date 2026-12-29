@@ -148,7 +148,7 @@ struct ShieldPicker: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, 18)
             .frame(width: MenuHeader.width, height: 68, alignment: .leading)
-            .background(Color.white.opacity(0.15), in: Capsule())
+            .background(Color.white.opacity(0.15), in: Theme.button)
         }
     }
 }

@@ -456,7 +456,7 @@ struct GuideView: View {
     }
 
     private func chip(_ words: String) -> some View {
-        Text(words).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Capsule())
+        Text(words).font(.system(size: 19, weight: .heavy)).padding(.horizontal, 12).padding(.vertical, 5).background(Color.white.opacity(0.16), in: Theme.badge)
     }
 
     private func when(_ p: Programme, _ now: Date) -> String {
@@ -566,7 +566,7 @@ struct GuideView: View {
             }
         }
         .frame(height: 74)
-        .glassPanel(radius: 37)
+        .glassPanel(radius: Theme.cardRadius)
         // Shorter while the names step aside, and still at the left.
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()

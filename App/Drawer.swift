@@ -18,7 +18,6 @@ struct DrawerView: View {
                 case .leagues(let sport): LeagueList(sport: sport, grabs: true)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
-                case .files(let item): FilePanel(item: item)
                 case .past(let channel): PastPanel(channel: channel)
                 }
             }
@@ -309,73 +308,6 @@ private struct VersionPanel: View {
         }
         .onAppear { focus = picked?.id ?? "auto" }
         .task { await model.findCopies() }
-    }
-}
-
-/// The versions a Jellyfin server has of a movie or episode. Clicking one plays it.
-private struct FilePanel: View {
-    let item: Playable
-    @Environment(AppModel.self) private var model
-    @State private var sources: [JellyfinSource]?
-    @State private var trouble: String?
-    @FocusState private var focus: String?
-
-    var body: some View {
-        let picked = model.jelly.picked(item)
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                PanelHeading(text: "Versions of \(item.title)")
-                if let place = item.subtitle, item.kind == .episode { Text(place).font(.system(size: 24)).foregroundStyle(Theme.secondary).padding(.leading, 22) }
-                if let sources {
-                    ForEach(sources) { one in
-                        let facts = one.facts
-                        PanelRow(title: one.name, note: facts.isEmpty ? one.about : facts, icon: radio(one.id == (picked ?? sources.first?.id))) {
-                            model.jelly.pick(one, of: item)
-                            model.drawer = nil
-                            model.carryOn(item)
-                        }
-                        .focused($focus, equals: one.id)
-                    }
-                    if sources.isEmpty { words("Your Jellyfin server has nothing to play for this title.") }
-                } else if let trouble { words(trouble) } else {
-                    // Something has to have the highlight meanwhile, or Back would leave the page behind the panel.
-                    PanelRow(title: "Looking for versions", note: "Some servers need a moment for this") {}
-                        .focused($focus, equals: "wait")
-                    ProgressView().frame(maxWidth: .infinity).padding(50)
-                }
-                if sources?.isEmpty != false, sources != nil || trouble != nil {
-                    PanelRow(title: "Close") { model.drawer = nil }.focused($focus, equals: "close")
-                } else if sources != nil {
-                    words("If the first one doesn't play, Thor tries the next.")
-                }
-            }
-            .padding(36)
-        }
-        .task {
-            do {
-                let found = try await model.jelly.versions(of: item).sources
-                sources = found
-                await highlight(picked ?? found.first?.id ?? "close")
-            } catch {
-                guard !Task.isCancelled else { return }
-                trouble = error.localizedDescription
-                await highlight("close")
-            }
-        }
-        .task { if sources == nil { await highlight("wait") } }
-    }
-
-    private func words(_ text: String) -> some View { Text(text).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22) }
-
-    /// The panel can't take the highlight before it is on screen.
-    private func highlight(_ row: String) async {
-        for wait in [60, 200, 300, 300] {
-            try? await Task.sleep(for: .milliseconds(wait))
-            if Task.isCancelled || focus == row { return }
-            // The answer came while this was still trying.
-            if row == "wait", sources != nil || trouble != nil { return }
-            focus = row
-        }
     }
 }
 

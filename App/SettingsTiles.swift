@@ -70,6 +70,7 @@ struct SettingsTiles: View {
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
+        case "Ask before leaving a movie or show": return on(p.askExit)
         case "Ask before leaving a pause": return on(p.rewind && p.askPause)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name
@@ -94,6 +95,7 @@ struct SettingsTiles: View {
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
+        case "Engine for movies and episodes": return p.titleEngine.name
         case "Buffer": return p.buffer.name
         case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
@@ -114,7 +116,10 @@ struct SettingsTiles: View {
         case "Show movies": return on(p.movies)
         case "Show TV shows": return on(p.series)
         case "Movies & TV layout": return p.titleLook.name
+        case "Search in": return p.searchScope.name
+        case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
+        case "Choose a source first": return model.jellyfin?.catalogs == true ? on(p.pickSource) : "Needs Jellyfin"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
@@ -138,6 +143,12 @@ struct SettingsTiles: View {
         case "Favorite channels": return on(p.homeFavorites)
         case "Recent channels": return on(p.homeRecent)
         case "Recorded shows": return on(p.homeRecordings)
+        case "Order of the rows on Home": return HomePart.whole(p.homeOrder).prefix(3).map(\.name).joined(separator: ", ")
+        case "Change every": return p.heroSeconds == 0 ? "Only by hand" : "\(p.heroSeconds) seconds"
+        case "Games in the big picture": return on(p.heroGames)
+        case "Artwork behind rows": return on(p.rowArt)
+        case "Order of the left menu": return MenuPart.whole(p.menuOrder).prefix(3).map(\.name).joined(separator: ", ")
+        case "Discover in the left menu": return on(!p.menuOff.contains(Page.discover.rawValue))
         case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
@@ -211,8 +222,8 @@ private struct TileStyle: ButtonStyle {
 
 /// Thor's Discord.
 enum Community {
-    /// The invite goes here once the server is there. Until then the code only says that it isn't.
-    static let invite = ""
+    /// It never runs out. Left empty, the code only says that there is no server yet.
+    static let invite = "https://discord.gg/U7Mvg62ZtE"
     static var isOpen: Bool { !invite.isEmpty }
     /// Apple turns down apps with a page that isn't ready.
     @MainActor static var isShown: Bool { isOpen || !AppModel.isFromApple }

@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// Movies and TV shows together: a search field, what was being watched, and then one of four layouts.
+/// Discover is the same page with another start: a big picture that changes by itself, the genres, and the rows.
 struct TitlesView: View {
+    var discover = false
     @Environment(AppModel.self) private var model
     @Environment(\.pageInset) private var inset
     @State private var text = ""
@@ -18,6 +20,13 @@ struct TitlesView: View {
     @State private var far = Far()
     @State private var tab = Tab.genres
     @FocusState private var spot: Spot?
+    /// The search field has the highlight, which is what brings it into sight.
+    @FocusState private var searching: Bool
+    /// The big picture's first button on Discover.
+    @FocusState private var leading: Bool
+    @State private var scene = Spotlight.Stage()
+    /// The rows have come up over the big picture.
+    @State private var lower = false
     /// Where the highlight was before it went to the menu.
     @State private var last: Spot?
 
@@ -57,10 +66,13 @@ struct TitlesView: View {
     private struct Far { var words = ""; var titles: [Title] = [] }
 
     private var store: TitleStore { model.titleStore }
-    private var look: TitleLook { steps.last?.look ?? model.preferences.titleLook }
+    private var look: TitleLook { steps.last?.look ?? (discover ? .shelves : model.preferences.titleLook) }
+    private var onDiscover: Bool { discover && steps.isEmpty }
+    private var page: Page { discover ? .discover : .movies }
+    private var picks: [Spotlight.Pick] { Spotlight.mix(answer.shelves.map { Spotlight.Row(name: $0.name, titles: $0.titles) }, most: 8, model) }
     private var both: Bool { model.shows(.movie) && model.shows(.series) }
     private var words: String { let typed = text.trimmingCharacters(in: .whitespaces); return typed.count >= 2 ? typed : "" }
-    private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup) }
+    private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup, discover: onDiscover) }
 
     private var points: [ResumePoint] {
         model.resumePoints.filter { point in
@@ -76,33 +88,38 @@ struct TitlesView: View {
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if onShelves { HeroBackdrop(wide: wide, poster: art) }
-            page
+            if onShelves, model.preferences.rowArt { HeroBackdrop(wide: wide, poster: art) }
+            if onDiscover, words.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(!lower ? 1 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.25), value: lower) }
+            layout
                 .ignoresSafeArea()
                 .besideMenu()
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
+        .task(id: discover ? model.lists.stamp(model) : "") { if discover { await model.lists.keepFresh(model) } }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .task(id: onShelves ? lit?.id : nil) { await learn() }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
         .onChange(of: spot) { _, now in if let now { last = now }; light(now) }
-        .onChange(of: model.entries) { _, _ in if let place = last ?? first { spot = place } }
+        .onChange(of: leading) { _, now in if now { last = nil } }
+        .onChange(of: model.entries) { _, _ in enter(last) }
         // Back clears the search, then leaves a genre, then opens the menu.
-        .onChange(of: !steps.isEmpty || !text.isEmpty, initial: true) { _, deep in if deep { model.stepPage = .movies } else if model.stepPage == .movies { model.stepPage = nil } }
+        .onChange(of: !steps.isEmpty || !text.isEmpty, initial: true) { _, deep in if deep { model.stepPage = page } else if model.stepPage == page { model.stepPage = nil } }
         .onChange(of: model.steps) { _, _ in stepBack() }
-        .onDisappear { if model.stepPage == .movies { model.stepPage = nil } }
+        .onDisappear { if model.stepPage == page { model.stepPage = nil } }
     }
 
     // MARK: Layouts
 
     /// The search field stays the same one whatever is below it. It used to belong to each layout, so the change to the results
     /// after two letters put a new one in its place, and the keyboard closed in the middle of a word.
-    private var page: some View {
+    private var layout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.top, 100)
+            header.padding(.top, 60)
             if !words.isEmpty {
                 scrolling { results }
+            } else if onDiscover {
+                discovery
             } else {
                 switch look {
                 case .shelves: shelves
@@ -126,28 +143,19 @@ struct TitlesView: View {
         }
     }
 
-    /// The same on every layout, so that searching is always in one place.
+    /// The same on every layout, so that searching is always in one place. Out of sight until the highlight goes up to it from the first row.
     private var header: some View {
-        HStack(spacing: 24) {
-            TextField(prompt, text: $text)
-                .autocorrectionDisabled()
-                .fieldBase()
-                .frame(width: 640)
-            if both {
-                HStack(spacing: 6) {
-                    ForEach(TitleKind.allCases, id: \.self) { kind in chip(kind.name, filter.kind == kind) { pick(kind) } }
-                }
-            }
-            Spacer(minLength: 0)
-            if look == .shelves, words.isEmpty {
-                Button("Genres") { go(to: .tiles, "Genres", TitleFilter(kind: filter.kind)) }.buttonStyle(LinkStyle())
-                Button("Browse all") { go(to: .bar, "Everything", TitleFilter(kind: filter.kind)) }.buttonStyle(LinkStyle())
-            }
-        }
-        .frame(height: 74)
-        .padding(.leading, inset)
-        .padding(.trailing, Theme.edge)
-        .focusSection()
+        TextField(prompt, text: $text)
+            .autocorrectionDisabled()
+            .fieldBase()
+            .focused($searching)
+            .frame(width: 760)
+            // Not quite 0: what can't be seen at all can't be highlighted either.
+            .opacity(searching || !text.isEmpty ? 1 : 0.02)
+            .animation(.easeOut(duration: 0.18), value: searching)
+            .frame(maxWidth: .infinity)
+            .frame(height: 74)
+            .focusSection()
     }
 
     private var prompt: String {
@@ -174,7 +182,7 @@ struct TitlesView: View {
             HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
                 .frame(height: 344, alignment: .topLeading)
                 .padding(.leading, inset)
-                .padding(.top, 72)
+                .padding(.top, 112)
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 46) {
                     continuing
@@ -193,6 +201,39 @@ struct TitlesView: View {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
                     Color.black
                 }
+            }
+        }
+    }
+
+    /// Discover's first page.
+    private var discovery: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 46) {
+                if !picks.isEmpty { Spotlight(picks: picks, scene: $scene, focus: $leading) }
+                if !answer.tiles.isEmpty {
+                    Rail(title: "Browse by genre") {
+                        ForEach(answer.tiles) { tile in
+                            Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
+                                .buttonStyle(TitleTileStyle(art: tile.art))
+                                .frame(width: 330)
+                                .focused($spot, equals: .tile(tile.id))
+                        }
+                    }
+                }
+                ForEach(model.lists.rows) { ListRail(row: $0) }
+                ForEach(answer.shelves) { shelf in
+                    rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
+                }
+                waiting(answer.shelves.isEmpty)
+            }
+            .padding(.top, 60)
+            .padding(.bottom, 80)
+        }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 260 } action: { _, now in lower = now }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                Color.black
             }
         }
     }
@@ -267,6 +308,7 @@ struct TitlesView: View {
     /// Sorting and the other filters, as a row of buttons or as rows of the panel.
     @ViewBuilder private func controls(rows: Bool) -> some View {
         let year = Calendar.current.component(.year, from: Date())
+        if both { TitleMenu(name: "Show", value: filter.kind.name, row: rows, options: TitleKind.allCases.map { ($0.name, $0) }, now: filter.kind) { pick($0) } }
         TitleMenu(name: "Sort", value: filter.sort.name, row: rows, options: TitleSort.allCases.filter { $0 != .listed || model.jellyfin != nil }.map { ($0.name, $0) }, now: filter.sort) { filter.sort = $0 }
         TitleMenu(name: "Year", value: filter.years?.name ?? "Any", row: rows, options: choices("Any", YearSpan.choices(now: year).map { ($0.name, $0) }), now: filter.years) { filter.years = $0 }
         TitleMenu(name: "Category", value: store.groups.first { $0.id == filter.group }?.name ?? "All", row: rows,
@@ -357,8 +399,11 @@ struct TitlesView: View {
         let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
+        let early = answer.query == nil
         answer = found
         if lit == nil { light(first) }
+        // While nothing was there yet, the hidden search field was all there was to highlight.
+        if early, searching, text.isEmpty { settle(nil) }
     }
 
     /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
@@ -420,13 +465,18 @@ struct TitlesView: View {
         }
     }
 
+    /// Puts the highlight on `wanted`, or where the page starts.
+    private func enter(_ wanted: Spot?) {
+        if let wanted { spot = wanted } else if onDiscover, words.isEmpty, !picks.isEmpty { leading = true } else if let first { spot = first }
+    }
+
     /// Where the highlight starts out.
     private var first: Spot? {
         if !words.isEmpty { return nil }
-        if steps.isEmpty, let point = points.first { return .resume(point.id) }
+        if steps.isEmpty, !discover, let point = points.first { return .resume(point.id) }
         switch look {
         case .shelves:
-            if let one = saved.first { return .title(shelf: "saved", id: one.id) }
+            if !discover, let one = saved.first { return .title(shelf: "saved", id: one.id) }
             return answer.shelves.first.flatMap { shelf in shelf.titles.first.map { Spot.title(shelf: shelf.id, id: $0.id) } }
         case .bar, .side: return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
         case .tiles: return (tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups).first.map { Spot.tile($0.id) }
@@ -438,15 +488,15 @@ struct TitlesView: View {
         Task {
             for (turn, wait) in [80, 200, 300, 400].enumerated() {
                 try? await Task.sleep(for: .milliseconds(wait))
-                guard !model.menuOpen, turn < 2 || spot == nil else { return }
-                if let next = wanted ?? first { spot = next }
+                guard !model.menuOpen, turn < 2 || spot == nil && !leading else { return }
+                enter(wanted)
             }
         }
     }
 
     // MARK: The highlighted title
 
-    private var onShelves: Bool { look == .shelves && words.isEmpty }
+    private var onShelves: Bool { look == .shelves && words.isEmpty && !discover }
     private var litPoint: ResumePoint? { if case .point(let one)? = lit { return one } else { return nil } }
     private var art: String? { about?.art ?? litPoint?.item.art }
 
@@ -498,7 +548,7 @@ struct TitlesView: View {
 }
 
 /// Name, facts and plot of the highlighted title. What the list says is there at once, the rest follows.
-private struct HeroFacts: View {
+struct HeroFacts: View {
     let title: Title?
     let point: ResumePoint?
     let glance: TitleGlance?
@@ -568,7 +618,7 @@ private struct HeroFacts: View {
 
 /// The highlighted title's picture over the whole screen, darker to the left and towards the rows. Without one, its poster lights the page.
 /// The last picture stays until the next one is there, so the screen never goes black in between.
-private struct HeroBackdrop: View {
+struct HeroBackdrop: View {
     let wide: String?
     let poster: String?
     @Environment(\.moves) private var moves
@@ -645,8 +695,8 @@ private struct ChipStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 26)
                 .frame(height: 58)
-                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.17 : 0), in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.17 : 0), in: Theme.chip)
+                .rainbow(focused, Theme.chip)
                 .animation(Theme.spring, value: focused)
         }
     }
@@ -785,8 +835,8 @@ struct LayoutStage: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    Capsule().fill(Color.white.opacity(0.14)).frame(width: 210, height: 26)
-                    ForEach(0..<3, id: \.self) { i in Capsule().fill(Color.white.opacity(i == 0 ? 0.25 : 0.08)).frame(width: 60, height: 22) }
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 210, height: 26)
+                    ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(i == 0 ? 0.25 : 0.08)).frame(width: 60, height: 22) }
                 }
                 layout
             }
@@ -810,7 +860,7 @@ struct LayoutStage: View {
             posters(7, 70, from: 0)
         case .bar:
             going(128, 4)
-            HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in Capsule().fill(Color.white.opacity(0.14)).frame(width: 88, height: 26) } }
+            HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 88, height: 26) } }
             posters(7, 70, from: 0)
             posters(7, 70, from: 3)
         case .side:

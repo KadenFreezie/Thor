@@ -42,14 +42,16 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 
 **Settings > Picture and Sound > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
-**Settings > Player > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine doesn't show subtitles in Thor yet, has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. For subtitles on live channels, pick **VLC**. To compare the two, turn on **Options > Stream info** in the player.
+**Settings > Player > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. To compare the two, turn on **Options > Stream info** in the player.
+
+**Settings > Player > Engine for movies and episodes** starts on **VLC**, which plays them in stereo. **AetherEngine** is new there: it plays 5.1, Dolby TrueHD and DTS as surround, and HDR and Dolby Vision as they are. If it can't play a title, VLC goes on from the same place, and after the second time that source goes straight to VLC. Recordings and past shows always play with VLC. If Thor closes by itself while AetherEngine plays a title, movies and episodes go back to VLC, and channels stay as they are.
 
 **Settings > Picture and Sound** and **Settings > Player** also have:
 
-- **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC, which also plays all movies and series.
+- **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC.
 - **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
-- **Subtitles:** on by default or not, the preferred language, size and style, with VLC. If a stream has none in that language, none come on.
-- **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels that went over to VLC try AetherEngine again.
+- **Subtitles:** on by default or not, the preferred language, size and style. With them off, AetherEngine still shows those for a few foreign words, where a title marks them. If a stream has none in that language, none come on.
+- **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels and titles that went over to VLC try AetherEngine again.
 - **Ask before leaving a pause:** a question before Back closes a paused channel.
 
 These start switched off or on automatic, and take effect when the next channel opens.
@@ -80,11 +82,17 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
-The search keeps looking while you type or speak, and the results are there when you close the keyboard.
+To search in Movies and TV, press up from the first row. The search keeps looking while you type or speak, and the results are there when you close the keyboard.
+
+**Discover** in the left menu has only movies and TV shows: a big picture that moves on to the next pick by itself, the genres, and your rows. The arrow beside its buttons goes on at once. With Animations off it stays until you press it.
+
+**Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist once you connect Trakt. You can also add a link from a list service, which ends in `manifest.json`: Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
 
 In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
 
 A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
+
+Back asks before it closes a movie or an episode, which waits meanwhile. Your place is saved either way. **Settings > Movies and TV > Ask before leaving a movie or show** switches the question off.
 
 **Settings > Movies and TV > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
 
@@ -105,9 +113,12 @@ If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows c
 
 Each profile signs in by itself. A kids profile doesn't, because it has no movies and shows.
 
-- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps.
+- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps. Thor brings them in every time it opens, along with what the server knows from Trakt, Simkl and the like. **Not watched** on the Movies and TV page then leaves out what you've seen.
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
-- Where a title has several versions, you can choose one on its page. Thor plays the server's first choice otherwise, and tries the next one if it doesn't start.
+- Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch off **Settings > Movies and TV > Choose a source first**.
+- Where it has files, Play starts at once, and **Sources** on a title's page lists them if there are several.
+- To change the source while you watch, open the player's options and choose **Source**. It goes on from the same place.
+- If a source doesn't start, Thor tries the next one.
 - Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.
 - If your server reports to Trakt or Simkl itself, don't connect them in Thor as well, or everything is counted twice.
 - The server's address and its key stay on this Apple TV, in no backup and no sync. **Sign out** on the same page goes back to your provider's movies and shows.
@@ -118,7 +129,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
-- **Left menu:** the shield, the look of Thor's name, six ways to open and close, and the pages it shows.
+- **Left menu:** the shield, the look of Thor's name, six ways to open and close, the pages it shows, and their order.
 - **Animations:** four ways to change pages, five ways for the highlight to move between cards, and eight ways for icons to move, from still to drawing themselves. Only the icon you land on or switch on moves. The choice you're on plays beside the list. The switch on top turns all of it off.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
@@ -161,6 +172,10 @@ A device that joins takes over the look of the others and adds its own favorites
 
 **Settings > Profiles and Help > Report a problem** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
 
+## Home
+
+The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. **Settings > Appearance** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
+
 ## Home screen row
 
 With Thor in the top row of the home screen, your favorite channels and your teams' games show above the apps. Some signing certificates don't allow it, and **Settings** says so. If an install fails because of it, switch on **Remove extensions (Plug-ins)** in atvloadly: everything else works without it.
@@ -171,7 +186,7 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Search
 
-**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time.
+**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Appearance > Search** picks what it looks through, and whether live TV, movies or TV shows come first.
 
 ## Player
 

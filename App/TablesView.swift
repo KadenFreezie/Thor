@@ -47,8 +47,8 @@ private struct HeadlineStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 34)
                 .frame(height: 88)
-                .background(Theme.filled(focused) ? Theme.accent : Color(white: 0.11), in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color(white: 0.11), in: Theme.button)
+                .rainbow(focused, Theme.button)
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.03 : 1)
                 .animation(Theme.spring, value: focused)
         }

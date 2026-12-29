@@ -217,7 +217,7 @@ struct PosterCard: View {
                             .font(.system(size: 19, weight: .bold))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(.black.opacity(0.62), in: Capsule())
+                            .background(.black.opacity(0.62), in: Theme.badge)
                             .padding(12)
                     }
                 }
@@ -520,7 +520,7 @@ struct LiveBadge: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 7)
-        .background(Color.black.opacity(0.5), in: Capsule())
+        .background(Color.black.opacity(0.5), in: Theme.badge)
     }
 }
 

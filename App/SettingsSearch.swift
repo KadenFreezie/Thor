@@ -11,7 +11,7 @@ struct SettingsSearch: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 46, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         // With the rainbow around it, it stays dark. Otherwise it fills like everything else that is highlighted.
         let filled = Theme.filled(focused) && !rainbow
         ZStack {

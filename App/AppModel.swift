@@ -12,6 +12,8 @@ struct PlayRequest: Identifiable {
     var backups = false
     /// Several channels side by side, starting with the queue's current one.
     var multi = false
+    /// First the list of sources that a Jellyfin server found. The player follows in its place.
+    var choosing = false
 }
 
 /// A place in the guide to go to.
@@ -22,11 +24,12 @@ struct GuideTarget: Equatable {
 }
 
 enum Page: String, CaseIterable {
-    /// In the menu's order.
     /// Movies and shows share a page.
-    case search, home, live, sports, favorites, recordings, movies, settings
-    var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    case search, home, live, sports, favorites, recordings, discover, movies, settings
 }
+
+/// A title's or a game's page, asked for by a button that can't be a link because what it is about changes.
+enum Going: Equatable { case title(Title), game(Game) }
 
 /// The glass panel that slides over the right-hand side.
 enum Drawer: Equatable {
@@ -43,8 +46,6 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
-    /// The versions that a Jellyfin server has of a movie or episode.
-    case files(Playable)
     /// What was on a channel, for playing it.
     case past(Playable)
 }
@@ -142,16 +143,19 @@ final class AppModel {
     let recordings = Recordings()
     let sync = Sync()
     let titleStore = TitleStore()
+    /// Rows for Home and Discover that others keep up to date.
+    let lists = ListStore()
     /// The viewer's own Jellyfin server.
     let jelly = JellyfinHome()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
-    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place; PageClock.changed = Date() } } }
+    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = place(inMenu: page) > place(inMenu: oldValue); PageClock.changed = Date() } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
     @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?
+    var going: Going?
     var addingPlaylist = false
     /// Counts the moves from the sidebar into the page.
     var entries = 0
@@ -293,6 +297,7 @@ final class AppModel {
         case .frameRate?: preferences.matchRate = false
         case .hdr?: preferences.hdr = false
         case .aether?: preferences.engine = .vlc
+        case .aetherTitles?: preferences.titleEngine = .vlc
         case .rewind?: preferences.rewind = false
         case nil: break
         }
@@ -651,7 +656,7 @@ final class AppModel {
                 await keepUpToDate()
             }
         }
-        if page == .movies, !showsTitles { page = .home }
+        if page == .movies || page == .discover, !showsTitles { page = .home }
         Self.store(preferences, "preferences")
     }
 
@@ -662,6 +667,23 @@ final class AppModel {
 
     /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
     func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
+
+    /// The pages in the menu above Update and Settings, in the viewer's order.
+    var menuParts: [MenuPart] {
+        MenuPart.whole(preferences.menuOrder).filter { part in
+            switch part {
+            case .home: return true
+            case .movies: return showsTitles
+            case .discover: return showsTitles && inMenu(.discover)
+            default: return Page(rawValue: part.rawValue).map { inMenu($0) } ?? false
+            }
+        }
+    }
+
+    /// Settings comes after all the others.
+    private func place(inMenu page: Page) -> Int {
+        MenuPart.whole(preferences.menuOrder).firstIndex { $0.rawValue == page.rawValue } ?? MenuPart.allCases.count
+    }
 
     /// Whether this kind of thing is part of the app at all right now.
     func shows(_ kind: Playable.Kind) -> Bool {
@@ -1115,6 +1137,7 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
         tracker.forget(profile: id)
         jelly.keep(nil, for: id)
+        lists.forget(id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
@@ -1309,7 +1332,7 @@ final class AppModel {
         }
         household = home
         saveHousehold()
-        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id) }
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id); lists.forget(gone.id) }
         attachJellyfin()
         let link = preferences.extraGuide
         setPreferences {
@@ -1383,6 +1406,7 @@ final class AppModel {
                     UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
                     tracker.forget(profile: gone.id)
                     jelly.keep(nil, for: gone.id)
+                    lists.forget(gone.id)
                     ProfilePhoto.keep(nil, for: gone, replacing: gone)
                 }
                 // Someone can have become a kid.
@@ -1681,7 +1705,7 @@ final class AppModel {
             return
         }
         playing = PlayRequest(queue: queue, index: index,
-                              startAt: fromStart ? nil : resumeSeconds(queue[index]))
+                              startAt: fromStart ? nil : resumeSeconds(queue[index]), choosing: asksSource(queue[index]))
     }
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }

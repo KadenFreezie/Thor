@@ -42,6 +42,11 @@ enum Theme {
     static let railInset: CGFloat = 160
     static let cardRadius: CGFloat = 22
     static let panelRadius: CGFloat = 40
+    /// Buttons and rows have the corners of the cards, never the round ends of a pill. Lower ones need smaller corners to look the same.
+    static let button = RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+    static let chip = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    static let link = RoundedRectangle(cornerRadius: 15, style: .continuous)
+    static let badge = RoundedRectangle(cornerRadius: 10, style: .continuous)
     static let spring = Animation.spring(response: 0.32, dampingFraction: 0.78)
     /// For the left menu and the page that makes room for it: over before the next press, and no overshoot.
     static let menu = Animation.smooth(duration: 0.18)
@@ -84,7 +89,7 @@ struct AmbientBackground: View {
     }
 }
 
-/// Capsule button. Glass at rest, solid white with dark text under focus.
+/// The usual button. Glass at rest, solid white with dark text under focus.
 struct PillStyle: ButtonStyle {
     var primary = false
 
@@ -102,9 +107,9 @@ struct PillStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 38)
                 .frame(height: 74)
-                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
-                .glassEffect(glass, in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Theme.button)
+                .glassEffect(glass, in: Theme.button)
+                .rainbow(focused, Theme.button)
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
                 .animation(Theme.spring, value: focused)
@@ -132,8 +137,8 @@ struct LinkStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 24)
                 .frame(height: 50)
-                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Theme.link)
+                .rainbow(focused, Theme.link)
                 .animation(Theme.spring, value: focused)
         }
     }
@@ -331,9 +336,8 @@ struct RowStyle: ButtonStyle {
 private struct FieldBase: ViewModifier {
     @FocusState private var focused: Bool
     @Environment(\.rowRadius) private var radius
-    @Environment(\.tileRows) private var tiles
     func body(content: Content) -> some View {
-        if tiles { on(content, RoundedRectangle(cornerRadius: radius, style: .continuous)) } else { on(content, Capsule()) }
+        on(content, RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
     private func on(_ content: Content, _ shape: some InsettableShape) -> some View {
         content.focused($focused).background(Color.white.opacity(0.1), in: shape).rainbow(focused, shape)

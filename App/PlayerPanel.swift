@@ -73,6 +73,12 @@ struct PlayerPanel: View {
         if copies > 1 {
             row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
+        if item.remote != nil {
+            row("source", "Source", note: player.sourceName, icon: "chevron.right") {
+                app.chooseSource(player.queue, at: player.index, from: player.seconds)
+                player.close()
+            }
+        }
         if item.isLive {
             let recording = app.recordings.running(on: item)
             row("record", recording == nil ? "Record" : "Stop recording",
@@ -98,7 +104,7 @@ struct PlayerPanel: View {
         }
         row("picture", "Picture", icon: "chevron.right") { show(.picture, from: "picture") }
         row("sound", "Sound", icon: "chevron.right") { show(.sound, from: "sound") }
-        if !player.onAether { row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") } }
+        row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
             if item.isLive, show != nil { all.append(.end) }

@@ -4,7 +4,7 @@ import UIKit
 // Internal, so that Thor itself never has to know the engine or the libraries behind it.
 internal import AetherEngine
 
-/// Plays live channels with AetherEngine: Apple's own player for what it can take, the engine's decoders for the rest.
+/// Plays live channels, movies and episodes with AetherEngine: Apple's own player for what it can take, the engine's decoders for the rest.
 ///
 /// This lives in a framework of its own. VLC and AetherEngine each bring their own FFmpeg, and linked into the app
 /// side by side one would end up calling the other's.
@@ -12,11 +12,13 @@ internal import AetherEngine
 public final class EnginePlayer {
     @frozen public enum State: Equatable, Sendable {
         case opening, playing, waiting, paused
+        /// A film came to its end. A channel that ends has failed.
+        case ended
         /// It stopped, or never came. The text is for the log, not for the viewer.
         case failed(String)
     }
 
-    /// How to play a channel.
+    /// How to play a channel or a film.
     public struct Plan: Sendable {
         /// Seconds that can be gone back in. Nil keeps nothing.
         public var rewind: Double?
@@ -38,6 +40,14 @@ public final class EnginePlayer {
         public var smooth = true
         /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
         public var lines = 0
+        /// A broadcast, rather than a film with a beginning and an end.
+        public var live = true
+        /// Where a film starts, in seconds.
+        public var start: Double?
+        /// What the place that has the film wants to hear. Goes before `agent`.
+        public var headers: [String: String] = [:]
+        /// Subtitles that come as files of their own.
+        public var texts: [(name: String, url: URL)] = []
 
         public init(rewind: Double?, steady: Bool, alone: Bool, matching: Bool, languages: [String], soundDelay: Double) {
             self.rewind = rewind
@@ -71,6 +81,49 @@ public final class EnginePlayer {
         public let codec: String
         public let channels: Int
         public let isAtmos: Bool
+        /// What the file calls it. Nil where it doesn't.
+        public let name: String?
+        public let isCommentary: Bool
+    }
+
+    /// Subtitles to choose from.
+    public struct Text: Equatable, Sendable {
+        public let id: Int
+        public let language: String?
+        public let name: String?
+        /// Only for what is said in another language than the rest.
+        public let isForced: Bool
+        /// Also tells noises, for those who can't hear them.
+        public let isForDeaf: Bool
+        public let isCommentary: Bool
+        public let isDefault: Bool
+    }
+
+    public struct Chapter: Equatable, Sendable {
+        public let name: String
+        /// On the same clock as `seek`.
+        public let start: Double
+    }
+
+    /// One subtitle that belongs on the picture now: words, or a picture of them.
+    public struct Caption {
+        public struct Run: Equatable, Sendable {
+            public let text: String
+            /// 0xRRGGBB. Nil leaves it to Thor.
+            public let color: Int?
+            public let isBold: Bool
+            public let isItalic: Bool
+            public let isUnderlined: Bool
+        }
+        public let id: Int
+        public let runs: [Run]
+        public let image: CGImage?
+        /// Where the image goes, as parts of the film's picture. Can reach into the black bars.
+        public let box: CGRect
+        /// 1 to 9 as on a keypad, where the film wants the words somewhere else than at the bottom.
+        public let corner: Int?
+        /// The point that corner is at, as parts of the film's picture.
+        public let point: CGPoint?
     }
 
     public struct Status: Sendable {
@@ -98,6 +151,16 @@ public final class EnginePlayer {
         public var ahead: Double?
         /// Apple's player is showing it, rather than the engine's own decoders.
         public var native = false
+        /// Seconds. 0 for a channel, and until a film's length is known.
+        public var duration = 0.0
+        public var chapters: [Chapter] = []
+        /// How the sound gets to the TV, such as "TrueHD → EAC3 bridge". For the log.
+        public var soundWay: String?
+        public var texts: [Text] = []
+        /// The subtitles that are on.
+        public var text: Int?
+        /// False where the place that has the film can't send it from the middle. Nil while that isn't known.
+        public var canSeek: Bool?
     }
 
     private let core: Core
@@ -115,11 +178,25 @@ public final class EnginePlayer {
     /// Also moves on from another channel, without the TV changing its mode in between.
     public func open(_ url: URL, _ plan: Plan) { core.open(url, plan) }
     /// Has to be called: until then the engine holds on to the connection.
-    public func stop() { core.stop() }
+    public func stop() { core.stop(keepingMode: false) }
+    /// The same, with another film about to follow: the TV stays in the mode it is in.
+    public func rest() { core.stop(keepingMode: true) }
     public func play() { core.play() }
     public func pause() { core.pause() }
     public func go(to seconds: Double) { core.go(to: seconds) }
     public func goLive() { core.go(to: nil) }
+    /// In a film. Unlike `go`, one that is paused stays paused.
+    public func seek(to seconds: Double) { core.seek(to: seconds) }
+    /// Up to 2.
+    public func setRate(_ rate: Float) { core.setRate(rate) }
+    /// Nil switches them off.
+    public func choose(text id: Int?) { if let id { core.engine.selectSubtitleTrack(index: id) } else { core.engine.clearSubtitle() } }
+    /// Seconds. More is later. Belongs to what is playing, so opening something else ends it.
+    public func shift(text seconds: Double) { core.shift(text: seconds) }
+    /// The subtitles for this very moment.
+    public var captions: [Caption] { core.captions }
+    /// The picture's width to its height, as it is meant to be seen. 0 while that isn't known.
+    public var aspect: Double { core.aspect }
     public func choose(sound id: Int) { core.engine.selectAudioTrack(index: id) }
     /// Replaces the connection if the channel has sent nothing for so long. The channel goes on where it is.
     public func renew(ifSilentFor seconds: Double) -> Bool { core.engine.renewSilentLiveSource(after: seconds) }
@@ -137,13 +214,24 @@ private final class Notes: @unchecked Sendable {
     static let shared = Notes()
     private let lock = NSLock()
     private var lines: [String] = []
+    /// What a film's address is made of, for the parts that are too short for the engine to look for.
+    private var hidden: [String] = []
 
     private init() { EngineLog.handler = { [weak self] in self?.add($0) } }
 
     var last: [String] { lock.withLock { lines } }
     func clear() { lock.withLock { lines = [] } }
 
+    /// Without addresses, whoever they belong to.
+    func clean(_ line: String) -> String {
+        var line = EngineLog.redacted(line)
+        for part in lock.withLock({ hidden }) { line = line.replacingOccurrences(of: part, with: "…") }
+        guard line.contains("://") else { return line }
+        return line.replacingOccurrences(of: "[A-Za-z]+://[^\\s\"')>]+", with: "…", options: .regularExpression)
+    }
+
     private func add(_ line: String) {
+        let line = clean(line)
         lock.withLock {
             lines.append(String(line.prefix(240)))
             if lines.count > 60 { lines.removeFirst(lines.count - 40) }
@@ -153,6 +241,21 @@ private final class Notes: @unchecked Sendable {
     /// The login is part of a channel's address. The engine leaves out what it is told to.
     func hide(_ url: URL) {
         for part in url.deletingLastPathComponent().pathComponents where part.count > 3 && part != "live" { EngineLog.registerSecret(part) }
+    }
+
+    /// A film can come from anywhere, with a key in any part of its address or in what is sent along.
+    func hide(film plan: EnginePlayer.Plan, _ url: URL) {
+        var parts: Set<String> = [], whole: Set<String> = []
+        for one in [url] + plan.texts.map { $0.url } {
+            if let host = one.host { parts.insert(host) }
+            for part in one.pathComponents where part != "/" { parts.insert(part) }
+            for item in URLComponents(url: one, resolvingAgainstBaseURL: false)?.queryItems ?? [] { if let value = item.value { parts.insert(value) } }
+            for long in [one.path, one.path(percentEncoded: true), one.query ?? ""] where long.count > 3 { whole.insert(long) }
+        }
+        for (name, value) in plan.headers where name.lowercased() != "user-agent" { parts.insert(value) }
+        for part in parts where part.count > 3 { EngineLog.registerSecret(part) }
+        // The longest first, or a part of it would be all that goes.
+        lock.withLock { hidden = whole.sorted { $0.count > $1.count } }
     }
 }
 
@@ -169,6 +272,11 @@ private final class Core {
     /// The viewer paused.
     private var held = false
     private var lines = 0
+    private var live = true
+    /// Where a jump through a film is heading. Until it is there the engine can still tell the old place.
+    private var target: Double?
+    private var rate: Float = 1
+    private var textDelay = 0.0
 
     static func shaping(_ mix: EnginePlayer.Mix) -> AudioShaping {
         AudioShaping(dialogueGainDB: mix.voices, compressor: mix.night ? AudioShaping.Compressor.night : nil, loudnessTargetLUFS: mix.target)
@@ -197,13 +305,20 @@ private final class Core {
         asked = true
         held = false
         Notes.shared.clear()
-        Notes.shared.hide(url)
+        if plan.live { Notes.shared.hide(url) } else { Notes.shared.hide(film: plan, url) }
         lines = plan.lines
+        live = plan.live
+        target = nil
+        // The engine keeps both for what comes next.
+        if rate != 1 { setRate(1) }
+        if textDelay != 0 { shift(text: 0) }
+        var headers = plan.headers
+        if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) { headers["User-Agent"] = plan.agent }
         var wanted = LoadOptions(
-            httpHeaders: ["User-Agent": plan.agent],
+            httpHeaders: headers,
             matchContentEnabled: plan.matching,
-            isLive: true,
-            dvrWindowSeconds: plan.rewind,
+            isLive: plan.live,
+            dvrWindowSeconds: plan.live ? plan.rewind : nil,
             liveJoinProfile: plan.steady ? .standard : .fastZap,
             maxConcurrentSourceRequests: plan.alone ? 1 : nil,
             preferredAudioLanguages: plan.languages,
@@ -212,13 +327,22 @@ private final class Core {
         wanted.audioShaping = Self.shaping(plan.mix)
         wanted.upscalesLowResolutionVideo = plan.upscale
         wanted.deinterlaceFieldRate = plan.smooth ? .field : .frame
-        let options = wanted
+        if !plan.live {
+            // Thor shows no small pictures along the timeline, and they would take a connection of their own.
+            wanted.generatesBackgroundScrubPreviews = false
+            wanted.externalSubtitles = plan.texts.map { ExternalSubtitleTrack(url: $0.url, name: $0.name) }
+        }
+        let options = wanted, start = plan.live ? nil : plan.start
         loading = Task { [weak self, engine] in
             guard !Task.isCancelled else { return }
             // From here to the engine letting go of the last channel nothing else gets a turn.
             self?.asked = false
             do {
-                _ = try await engine.load(url: url, options: options)
+                _ = try await engine.load(url: url, startPosition: start, options: options)
+                guard !Task.isCancelled, let self else { return }
+                // Asked for while it was still opening.
+                if self.rate != 1 { engine.setRate(self.rate) }
+                if !options.isLive, self.held { engine.pause() }
             } catch is CancellationError {
                 // Another channel took over, which is no failure.
             } catch {
@@ -228,13 +352,37 @@ private final class Core {
         }
     }
 
-    func stop() {
+    func stop(keepingMode: Bool) {
         loading?.cancel()
         going?.cancel()
-        engine.stop()
+        engine.stop(resetDisplayCriteria: !keepingMode)
         failure = nil
         asked = false
         held = false
+        target = nil
+        rate = 1
+    }
+
+    func setRate(_ wanted: Float) {
+        rate = wanted
+        engine.setRate(wanted)
+    }
+
+    func shift(text seconds: Double) {
+        textDelay = seconds
+        // Where they come earlier, the engine has to read further ahead.
+        engine.setSoftwareSubtitleDelay(seconds)
+    }
+
+    func seek(to seconds: Double) {
+        going?.cancel()
+        target = seconds
+        going = Task { [weak self, engine] in
+            await engine.seek(to: seconds)
+            guard !Task.isCancelled, let self else { return }
+            self.target = nil
+            if self.held { engine.pause() } else { engine.play() }
+        }
     }
 
     func play() {
@@ -250,6 +398,7 @@ private final class Core {
     /// Nil is live.
     func go(to seconds: Double?) {
         going?.cancel()
+        target = nil
         held = false
         going = Task { [weak self, engine] in
             if let seconds { await engine.seek(to: seconds) } else { await engine.seekToLiveEdge() }
@@ -260,22 +409,62 @@ private final class Core {
     }
 
     private var state: EnginePlayer.State {
-        if let failure { return .failed(failure) }
+        if let failure { return .failed(Notes.shared.clean(failure)) }
         // It would go on in silence.
-        if engine.audioDelivery == .droppedNoPipeline { return .failed("The engine can't play this channel's sound") }
+        if engine.audioDelivery == .droppedNoPipeline { return .failed("The engine can't play this sound") }
         switch engine.playbackPhase {
-        case .error(let message): return .failed(message)
+        case .error(let message): return .failed(Notes.shared.clean(message))
         // A broadcast doesn't end. If it does, the connection did.
-        case .ended: return .failed("The channel's stream ended")
+        case .ended: return live ? .failed("The channel's stream ended") : .ended
         case .idle, .loading: return .opening
         case .paused: return .paused
         case .seeking, .rebuffering, .stalled: return .waiting
+        case .playing where target != nil: return .waiting
         case .playing: return hasPicture ? .playing : .opening
         }
     }
 
     /// Radio never has a picture.
     private var hasPicture: Bool { engine.hasFirstFrameReadyForDisplay || engine.videoRoute == .audio }
+
+    /// Without the name the engine makes up where the file has none, such as "ENG (subrip)".
+    private static func name(_ track: TrackInfo) -> String? {
+        track.name.isEmpty || track.name.hasSuffix("(\(track.codec))") ? nil : track.name
+    }
+
+    var aspect: Double {
+        guard engine.sourceVideoWidth > 0, engine.sourceVideoHeight > 0 else { return 0 }
+        let pixel = engine.sourceVideoPixelAspectRatio
+        return Double(engine.sourceVideoWidth) * (pixel > 0 ? pixel : 1) / Double(engine.sourceVideoHeight)
+    }
+
+    var captions: [EnginePlayer.Caption] {
+        guard !asked, target == nil, engine.isSubtitleActive else { return [] }
+        let moment = engine.clock.sourceTime - textDelay
+        return engine.subtitleCues.filter { $0.startTime <= moment && moment < $0.endTime }.map { cue in
+            var runs: [EnginePlayer.Caption.Run] = [], image: CGImage?, box = CGRect.zero
+            switch cue.body {
+            case .text(let text):
+                runs = [.init(text: text, color: nil, isBold: false, isItalic: false, isUnderlined: false)]
+            case .richText(let parts):
+                runs = parts.map { part in
+                    .init(text: part.text, color: part.color.map { Int($0.r) << 16 | Int($0.g) << 8 | Int($0.b) },
+                          isBold: part.isBold, isItalic: part.isItalic, isUnderlined: part.isUnderlined)
+                }
+            case .image(let picture):
+                image = picture.cgImage
+                box = picture.position
+                // The disc's own picture, which a film with its black bars cut off is only the middle of. As wide, but higher.
+                let canvas = picture.canvasSize, width = CGFloat(engine.sourceVideoWidth), height = CGFloat(engine.sourceVideoHeight)
+                if canvas.width > 0, canvas.height > 0, width > 0, height > 0 {
+                    let share = width * canvas.height / canvas.width / height
+                    box.origin.y = (1 - share) / 2 + box.origin.y * share
+                    box.size.height *= share
+                }
+            }
+            return EnginePlayer.Caption(id: cue.id, runs: runs, image: image, box: box, corner: cue.placement?.alignment, point: cue.placement?.position)
+        }
+    }
 
     var status: EnginePlayer.Status {
         var now = EnginePlayer.Status()
@@ -287,7 +476,7 @@ private final class Core {
         now.state = state
         now.hasPicture = hasPicture
         let clock = engine.clock
-        now.position = clock.currentTime
+        now.position = target ?? clock.currentTime
         now.atEdge = clock.isAtLiveEdge
         now.edge = clock.isAtLiveEdge ? clock.currentTime : max(clock.currentTime, clock.liveEdgeTime)
         now.oldest = min(clock.seekableLiveRange?.lowerBound ?? clock.currentTime, clock.currentTime)
@@ -304,9 +493,21 @@ private final class Core {
         now.codec = engine.sourceVideoCodecName
         now.interlaced = engine.sourceVideoScan.isInterlaced
         now.sounds = engine.audioTracks.map {
-            EnginePlayer.Sound(id: $0.id, language: $0.language, codec: $0.codec, channels: $0.channels, isAtmos: $0.isAtmos)
+            EnginePlayer.Sound(id: $0.id, language: $0.language, codec: $0.codec, channels: $0.channels, isAtmos: $0.isAtmos,
+                              name: Self.name($0), isCommentary: $0.isCommentary)
         }
         now.sound = engine.activeAudioTrackIndex
+        now.texts = engine.subtitleTracks.map {
+            EnginePlayer.Text(id: $0.id, language: $0.language, name: Self.name($0), isForced: $0.isForced, isForDeaf: $0.isHearingImpaired,
+                              isCommentary: $0.isCommentary, isDefault: $0.isDefault)
+        }
+        now.text = engine.activeSubtitleTrackIndex
+        if !live {
+            now.duration = engine.duration.isFinite ? max(0, engine.duration) : 0
+            now.chapters = engine.mediaChapters.map { EnginePlayer.Chapter(name: $0.name, start: $0.startSeconds) }
+            now.canSeek = engine.isSourceSeekable
+        }
+        now.soundWay = engine.activeAudioDecoder
         now.native = engine.videoRoute == .loopback || engine.videoRoute == .remoteBypass
         let facts = engine.diagnostics.liveTelemetry
         now.frames = facts?.observedFps ?? engine.sourceVideoFrameRate

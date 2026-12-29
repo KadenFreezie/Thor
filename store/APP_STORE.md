@@ -8,7 +8,7 @@ TestFlight comes first and needs much less: "Uploading", then "TestFlight".
 
 - [x] ESPN and theScore are out of the app
 - [ ] The scores server has a paid key and answers through its tunnel
-- [ ] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
+- [x] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
 - [ ] The steps in `GOING_PRIVATE.md` are done, and the addresses below lead to the public repository
 - [ ] The App Group `group.com.kadenfreezie.thor` is on for both app IDs, and the home screen row shows in TestFlight
 - [ ] The demo playlist plays on a real Apple TV
@@ -144,6 +144,8 @@ Thor is to earn money. What each service says about that, read on 2026-12-29:
 **TheIntroDB** says when intros and credits are, for episodes whose server or file doesn't. Before Thor costs anything: get that agreement, or take it out.
 
 Not used on purpose: Stremio's own server (Cinemeta), which has no terms that allow other apps to use it.
+
+Lists on Home and Discover come from Trakt's public lists, which its policy allows in paid apps and without signing in, and from links the viewer adds. Thor comes with no such link, names none, and asks one only for lists of titles, never for streams. What plays comes from the viewer's own playlist or server.
 
 ## Jellyfin
 

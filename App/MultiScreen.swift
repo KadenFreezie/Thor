@@ -181,7 +181,7 @@ struct MultiScreen: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 11)
-                    .background(Color.black.opacity(0.6), in: Capsule())
+                    .background(Color.black.opacity(0.6), in: Theme.badge)
                     .padding(18)
                 }
             }

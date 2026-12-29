@@ -54,9 +54,9 @@ struct SettingsView: View {
         case player, recordings, media, guide, sports, look, lists, titles, help
         case colors, agent
         case order, groups, sections, reminders
-        case accent, motion, launch, menu, home
+        case accent, motion, launch, menu, menuOrder, home, homeRows, search
         case playlist, link, storage
-        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin
+        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
@@ -86,6 +86,9 @@ struct SettingsView: View {
             case .launch: return "Launch"
             case .menu: return "Left Menu"
             case .home: return "Apple TV Home Screen"
+            case .homeRows: return "Order of the Rows"
+            case .menuOrder: return "Order of the Pages"
+            case .search: return "Search"
             case .playlist: return "Playlist Details"
             case .link: return "Extra Guide Link"
             case .storage: return "Storage"
@@ -96,6 +99,7 @@ struct SettingsView: View {
             case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
             case .jellyfin: return "Jellyfin"
+            case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Sync"
             case .news: return "What's New"
@@ -130,11 +134,14 @@ struct SettingsView: View {
             case .launch: return "sparkles"
             case .menu: return "sidebar.left"
             case .home: return "square.grid.2x2.fill"
+            case .homeRows, .menuOrder: return "arrow.up.arrow.down"
+            case .search: return "magnifyingglass"
             case .playlist: return "list.bullet"
             case .link: return "link"
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
             case .jellyfin: return "server.rack"
+            case .rows: return "list.star"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
@@ -152,9 +159,10 @@ struct SettingsView: View {
             case .agent: return .player
             case .colors: return .media
             case .order, .groups, .sections, .reminders: return .guide
-            case .accent, .motion, .launch, .menu, .home: return .look
+            case .menuOrder: return .menu
+            case .accent, .motion, .launch, .menu, .home, .homeRows, .search: return .look
             case .playlist, .link, .storage: return .lists
-            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin: return .titles
+            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -396,13 +404,19 @@ struct SettingsView: View {
                 model.setPreferences { $0.engine = one }
             }
         })
+        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.titleEngine.name, PlayEngine.allCases.map { one in
+            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.titleEngine) {
+                EngineMemory.forget()
+                model.setPreferences { $0.titleEngine = one }
+            }
+        })
         pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }
         pick("Reconnect", note: "How long the picture may stand still before Thor asks for the channel again.",
              [("Automatic", 0), ("After 5 s", 5), ("After 10 s", 10), ("After 20 s", 20), ("After 30 s", 30)], \.patience)
         pick("Live stream format", note: "Only change this if channels don't start.", named: { $0.name }, \.format)
         pick("HLS quality", note: "For HLS channels that come in several sizes.", named: { $0.name }, \.player.pieces)
         link("User-Agent", .agent, note: "What your provider is told Thor is. For providers that only let certain apps in.", value: preferences.agent.isEmpty ? "Default" : Agent.name(preferences.agent))
-        PanelRow(title: "Clear failovers", note: "Channels that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
+        PanelRow(title: "Clear failovers", note: "Channels and titles that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
             EngineMemory.forget()
             cleared = true
         }
@@ -489,7 +503,7 @@ struct SettingsView: View {
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
         pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
         PanelHeading(text: "Subtitles")
-        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels on VLC.", \.captions)
+        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels that have them.", \.captions)
         pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
@@ -586,16 +600,75 @@ struct SettingsView: View {
         link("Animations", .motion, note: "Pages, the highlight and icons.", value: preferences.animations && !still ? "On" : "Off")
         link("Left menu", .menu, note: "Shield, Thor's name, how it opens, and its pages.", value: preferences.menuStyle.name)
         link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
+        link("Search", .search, note: "What it looks through, and what comes first.", value: preferences.searchScope.name)
         PanelHeading(text: "Show on Home")
         toggle("Games", \.homeGames)
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
         toggle("Recorded shows", \.homeRecordings)
+        link("Order of the rows", .homeRows, note: "Which row comes first on Home, and which last.")
+        PanelHeading(text: "Big picture")
+        pick("Change every", note: "On Home and Discover. Left from the first button and right from the last one change it by hand.",
+             [5, 7, 9, 12, 15, 20, 30, 60].map { (name: "\($0) seconds", value: $0) } + [(name: "Only by hand", value: 0)], \.heroSeconds)
+        toggle("Games in the big picture", note: "On Home, before movies and TV shows.", \.heroGames)
+        toggle("Artwork behind rows", note: "Keeps a picture behind the posters while you move through them.", \.rowArt)
+        PanelHeading(text: "Above your apps")
         link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
         PanelHeading(text: "When Thor opens")
         pick("Start with", note: "The first page you see.", named: { $0.name }, \.startPage)
         toggle("Open on the last channel", note: "Starts with what you watched last.", \.openLast)
         toggle("Always ask who's watching", note: "Starts at the profiles every time, even with only one.", \.askProfile)
+    }
+
+    @ViewBuilder private var homeRows: some View {
+        let order = HomePart.whole(model.preferences.homeOrder)
+        ForEach(order, id: \.self) { part in
+            let now = order.firstIndex(of: part) ?? 0
+            pick(part.name, "\(now + 1)", order.indices.map { place in
+                Asking.Choice(name: place == 0 ? "Top" : place == order.count - 1 ? "Bottom" : "Place \(place + 1)", note: nil, on: place == now) {
+                    model.setPreferences { $0.homeOrder = HomePart.moved(part, to: place, in: $0.homeOrder) }
+                }
+            })
+        }
+        hint("Click a row to choose its place. Rows with nothing in them don't show. Live TV shows only while there are no favorite or recent channels.")
+    }
+
+    @ViewBuilder private var menuOrder: some View {
+        // Settings is open, so this is what the menu shows on every page.
+        let order = model.menuParts
+        ForEach(order, id: \.self) { part in
+            let now = order.firstIndex(of: part) ?? 0
+            pick(part.name, "\(now + 1)", order.indices.map { place in
+                Asking.Choice(name: place == 0 ? "Top" : place == order.count - 1 ? "Bottom" : "Place \(place + 1)", note: nil, on: place == now) {
+                    model.setPreferences { $0.menuOrder = MenuPart.moved(part, to: place, among: order, in: $0.menuOrder) }
+                }
+            })
+        }
+        if model.preferences.menuOrder != MenuPart.allCases {
+            PanelRow(title: "Back to Thor's order", icon: "arrow.counterclockwise") {
+                // The row goes away with the click.
+                model.rearrange()
+                model.setPreferences { $0.menuOrder = MenuPart.allCases }
+            }
+        }
+        hint("Click a page to choose its place. Update, Settings and your profile stay at the bottom.")
+    }
+
+    @ViewBuilder private var searching: some View {
+        PanelHeading(text: "Search in")
+        radios(SearchScope.allCases.map { ($0.name, $0) }, \.searchScope)
+        if !model.showsTitles { hint("Movies and TV shows are off in Settings > Movies and TV, so only live TV is searched.") }
+        if model.preferences.searchScope != .live {
+            PanelHeading(text: "Order of the results")
+            let order = SearchPart.whole(model.preferences.searchOrder)
+            ForEach(order.indices, id: \.self) { place in
+                // One press moves a kind up, and the first one to the end, so that every order is a few presses away.
+                PanelRow(title: ["First", "Second", "Third"][place], value: order[place].name, icon: "arrow.up.arrow.down") {
+                    model.setPreferences { $0.searchOrder = SearchPart.moved(order[place], to: place == 0 ? order.count - 1 : place - 1, in: order) }
+                }
+            }
+            hint("Click one to move it up. The first one swaps with the last.")
+        }
     }
 
     @ViewBuilder private var launch: some View {
@@ -621,8 +694,9 @@ struct SettingsView: View {
                 model.setPreferences { $0.menuStyle = style }
             }
         }
-        PanelHeading(text: "Show in the menu")
-        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")], id: \.0) { page, name in
+        PanelHeading(text: "Pages in the menu")
+        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu, and which last.")
+        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
             let off = model.preferences.menuOff.contains(page.rawValue)
             PanelRow(title: name, value: off ? "Off" : "On") {
                 model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
@@ -715,10 +789,14 @@ struct SettingsView: View {
         // First, because it decides what all the rest is about.
         PanelHeading(text: "Your own server")
         link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
+        if model.jellyfin?.catalogs == true {
+            toggle("Choose a source first", note: "Play shows every source your server found. Off, Thor takes the first one.", \.pickSource)
+        }
         PanelHeading(text: "Movies & TV")
         if model.preferences.movies || model.preferences.series {
             link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
         }
+        if model.showsTitles { link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.") }
         toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
         if model.preferences.movies {
             link("Movie categories", .movies, note: "Pick the ones to show.")
@@ -728,6 +806,10 @@ struct SettingsView: View {
         if model.preferences.series {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
+        }
+        if model.showsTitles {
+            PanelHeading(text: "Watching")
+            toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
         }
         if model.preferences.series {
             PanelHeading(text: "Episodes")
@@ -812,11 +894,15 @@ struct SettingsView: View {
                     case .launch: launch
                     case .menu: menuRows
                     case .home: home
+                    case .homeRows: homeRows
+                    case .menuOrder: menuOrder
+                    case .search: searching
                     case .playlist: playlist
                     case .link: guideLink
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
                     case .jellyfin: JellyfinRows()
+                    case .rows: ListRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()
                     case .log: TestLogRows()

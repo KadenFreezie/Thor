@@ -1,5 +1,37 @@
 # To do
 
+## Waiting for Kaden
+
+- Whether films with TrueHD are heard now, "Trolls Band Together" and "Spider-Man: Across the Spider-Verse", source 1. VLC plays TrueHD in silence
+  (his log from 4.0.142), so Thor goes to the file's Dolby Digital by itself since the build after that. The log then says "left sound".
+
+## Next: everything through AetherEngine
+
+Kaden wants to switch fully to AetherEngine (2026-12-29). Live channels use it already. Movies and episodes can, with Settings > Player > Engine for
+movies and episodes, which starts on VLC. **The plan with all steps is in `docs/AETHER_PLAN.md`.** Steps 1 to 3 are written and wait for a try on the TV.
+
+## In progress: lists, and trying Discover and Home (started 2026-12-29)
+
+Done, not yet built or tried on a TV:
+- Movies and TV has no All / Movies / TV shows / Genres / Browse all on top any more. The search field shows only when the highlight goes up to it
+  from the first row. Movies or TV shows alone is now "Show" among the filters.
+- Settings > Appearance > Search: what is searched, and the order of the results.
+- Discover in the menu (`TitlesView(discover: true)`): only movies and TV shows, with a big picture that goes on by itself every few seconds, genres and
+  rows. Home has the same picture (`App/Spotlight.swift`) with live games first, then titles. Kaden picked layout A for this.
+
+Look at first on a TV: that Home and Discover start on the picture's first button, that up from it shows the search, and that the highlight stays put
+when the picture changes.
+
+Also done and not tried: rows on Home and Discover from Trakt's public lists (trending, popular, anime), the Trakt watchlist, and lists behind a link the
+viewer adds (`Core/TitleLists.swift`, `App/ListStore.swift`). A Jellyfin server made of catalogs shows all its rows on Home.
+
+Back in a movie or an episode asks before it leaves (`askExit` in `App/PlayerScreen.swift`). Not tried either: that Keep watching plays on, and that
+Continue watching has the right place after Exit.
+
+Next, in this order:
+1. Simkl's watchlist, and the lists people make themselves at Trakt.
+2. Adding a list link from the phone page, as for Jellyfin (`PhoneSetup.swift`, `Resources/setup.html`): typing one with the remote is tedious.
+
 - TestFlight: `store/APP_STORE.md`, "Uploading" and "TestFlight". Everything on Thor's side is ready.
 - App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.
 - Going private before the App Store: `store/GOING_PRIVATE.md` has the steps, in order. Add nothing new that only works while this repository is public.

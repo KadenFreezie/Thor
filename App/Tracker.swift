@@ -49,6 +49,13 @@ final class Tracker {
         return (data, http.statusCode, http.value(forHTTPHeaderField: "Retry-After"))
     }
 
+    /// Asks for one of Trakt's lists. Only the viewer's own ones say who is asking.
+    func request(_ list: TraktList, _ profile: String) -> URLRequest? {
+        guard let client = TrackService.trakt.client else { return nil }
+        if !list.isOwn { return TrackService.look(list.path, list.query, client: client, version: AppModel.version) }
+        return links[profile]?[TrackService.trakt.rawValue].map { TrackService.find(list.path, list.query, keys: $0, client: client, version: AppModel.version) }
+    }
+
     // MARK: Connecting
 
     func connect(_ service: TrackService, _ profile: String) {
