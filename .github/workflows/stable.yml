@@ -26,10 +26,13 @@ jobs:
       - name: Make the newest dev version the stable one
         run: |
           set -euo pipefail
-          tag=$(git tag --merged HEAD --list 'v*' --sort=-v:refname | head -1)
-          # What is in the app has to be what was built.
-          if ! git diff --quiet "$tag" HEAD -- App Core HomeRow Shared Resources Licenses Engine Packages project.yml Podfile tools/engine.sh tools/vlc-lgpl.py placeholder.entitlements placeholder-homerow.entitlements; then
-            echo "::error::stable has changes that $tag doesn't. Wait for the build on dev, then run this again."
+          # What is in the app has to be what was built, so the version is the newest one with exactly the same content.
+          tag=
+          for one in $(git tag --list 'v4.*' --sort=-v:refname | head -60); do
+            if git diff --quiet "$one" HEAD -- App Core HomeRow Shared Resources Licenses Engine Packages project.yml Podfile tools/engine.sh tools/vlc-lgpl.py placeholder.entitlements placeholder-homerow.entitlements; then tag=$one; break; fi
+          done
+          if [ -z "$tag" ]; then
+            echo "::error::stable has changes that no built version has. Wait for the build on dev, then run this again."
             exit 1
           fi
           if [ "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = false ]; then echo "$tag is the stable version already"; exit 0; fi
