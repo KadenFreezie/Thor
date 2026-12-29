@@ -43,7 +43,19 @@ struct GuideView: View {
     @State private var summons = 0
     /// Another category was picked: go straight to its first channel.
     @State private var switched = false
+    /// The list of sections is open, and which of its rows has the highlight.
+    @State private var choosing = false
+    @FocusState private var section: String?
+    /// The row it was on last. It is let go of for a moment when the list closes.
+    @State private var aimed: String?
+    /// How the guide was when the list opened, for going back to it.
+    @State private var was: Before?
+    @State private var counts: [String: Int] = [:]
+    /// The channel that was highlighted last, and since when none is.
+    @State private var lastRow: String?
+    @State private var away: Date?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.moves) private var moves
     @Environment(\.pageInset) private var inset
     @FocusState private var focus: Spot?
 
@@ -77,6 +89,18 @@ struct GuideView: View {
         case cell(String, Date)
         /// Unseen stops at the ends of a row: landing on one turns the page.
         case later(String), earlier(String)
+        /// The same at the very beginning of a row, where left opens the sections.
+        case sections(String)
+    }
+
+    private struct Before {
+        let category: String?
+        let group: String?
+        let channels: [Playable]
+        let listed: String?
+        let ahead: Int
+        /// Nil when it was opened from the section's name.
+        let spot: Spot?
     }
 
     private static let half: TimeInterval = 1800
@@ -84,7 +108,9 @@ struct GuideView: View {
     /// How far the timeline goes either way, in half hours. The past is off until switched on in Settings.
     private var furthest: Int { model.preferences.guideAhead * 2 - Self.halves + 1 }
     private var earliest: Int { model.preferences.guidePast * -2 }
-    private let nameWidth: CGFloat = 320
+    private var style: SectionStyle { model.preferences.guideSections }
+    private var nameWidth: CGFloat { choosing ? style.names : 320 }
+    private var narrow: Bool { nameWidth < 320 }
     /// Takes what the menu leaves free.
     private var timeWidth: CGFloat { 1370 + Theme.railInset - inset }
     private var rowHeight: CGFloat { model.preferences.compactGuide ? 84 : 106 }
@@ -112,7 +138,8 @@ struct GuideView: View {
         }
         .task(id: model.generation) { await start() }
         .task(id: model.category[.live]) {
-            switched = entered
+            // Moving through the sections only shows what is in them, and going back finds everything as it was.
+            switched = entered && !choosing && listed != groupID.map { Self.mark(model.generation, $0) }
             await loadChannels()
         }
         .task(id: shown?.id) {
@@ -139,9 +166,9 @@ struct GuideView: View {
             if model.stepPage == .live { model.stepPage = nil }
         }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
-        .onChange(of: atTop, initial: true) { _, top in if !top { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
-        .onChange(of: model.steps) { _, _ in if !atTop { toTop() } }
-        .onPlayPauseCommand { model.drawer = .categories(.live) }
+        .onChange(of: choosing || !atTop, initial: true) { _, steps in if steps { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
+        .onChange(of: model.steps) { _, _ in if choosing { leaveSections() } else if !atTop { toTop() } }
+        .onPlayPauseCommand { if choosing { pick(aimed) } else { openSections(from: focus) } }
         // Closing a panel that was opened from a channel brings the highlight back to it.
         .onChange(of: model.drawer) { closed, now in
             guard now == nil else { return }
@@ -165,8 +192,9 @@ struct GuideView: View {
                 focus = .cell(channel.id, cells.first?.start ?? from)
             }
         }
-        .onChange(of: model.guideTarget) { _, target in if target != nil { Task { await goToTarget() } } }
+        .onChange(of: model.guideTarget) { _, target in if target != nil { choosing = false; Task { await goToTarget() } } }
         .onChange(of: model.entries) { _, _ in
+            if choosing { section = aimed ?? groupID; return }
             guard let channel = shown ?? channels.first else { return }
             let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
             let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
@@ -224,6 +252,88 @@ struct GuideView: View {
             shown = now
             if case .cell(was.id, let start)? = spot { focus = .cell(now.id, start) }
         }
+    }
+
+    // MARK: Sections
+
+    /// `spot` is what to go back to: a programme, or nil for the section's name.
+    private func openSections(from spot: Spot?) {
+        guard !choosing else { return }
+        // With every group hidden there is nothing to pick from, only something to bring back.
+        guard !groups.isEmpty else { model.drawer = .categories(.live); return }
+        was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
+        aimed = groupID
+        choosing = true
+        Task {
+            // The list can't take the highlight before it is on screen.
+            for wait in [40, 120, 250, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard choosing, section == nil, !model.menuOpen else { break }
+                section = aimed ?? groupID
+            }
+            if counts.isEmpty { counts = await model.channelCounts() }
+        }
+    }
+
+    /// Closes the list on a section, and goes to its first channel.
+    private func pick(_ id: String?) {
+        guard choosing, let group = id ?? groupID else { return }
+        if group == was?.group { leaveSections(); return }
+        model.rearrange()
+        choosing = false
+        was = nil
+        guard group == groupID, listed == Self.mark(model.generation, group), let first = channels.first else {
+            // Still on its way. The section's name has the highlight until then, and enter() passes it on.
+            switched = true
+            loading = true
+            channels = []
+            summons += 1
+            if group != groupID { model.category[.live] = group } else { Task { await loadChannels() } }
+            return
+        }
+        shown = first
+        cell = Self.running(schedule[first.id])
+        settle(on: .cell(first.id, firstStart(first.id)))
+    }
+
+    /// Closes the list and puts everything back as it was.
+    private func leaveSections() {
+        guard choosing, let was else { return }
+        model.rearrange()
+        choosing = false
+        self.was = nil
+        if listed != was.listed || missing {
+            channels = was.channels
+            listed = was.listed
+            ahead = was.ahead
+            loading = false
+            missing = false
+        }
+        if model.category[.live] != was.category { model.category[.live] = was.category }
+        if let spot = was.spot { settle(on: spot) } else { summons += 1 }
+    }
+
+    /// Closes the list for a panel that was opened from it.
+    private func leaveSections(for drawer: Drawer) {
+        leaveSections()
+        model.drawer = drawer
+    }
+
+    /// The row has to be on screen, and out of the list's hands, before it can be highlighted.
+    private func settle(on spot: Spot) {
+        if case .cell(let id, _) = spot { scrollTo = id }
+        Task {
+            for (turn, wait) in [50, 150, 300].enumerated() {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !choosing, model.drawer == nil, turn == 0 || focus == nil else { return }
+                focus = spot
+            }
+        }
+    }
+
+    private func firstStart(_ id: String) -> Date {
+        let from = windowStart(Date(), ahead)
+        return GuideCell.row(schedule[id] ?? [], from: from, to: from.addingTimeInterval(Self.half * Double(Self.halves))).first?.start ?? from
     }
 
     private func toTop() {
@@ -357,6 +467,40 @@ struct GuideView: View {
     // MARK: Timeline
 
     private func grid(from: Date, now: Date) -> some View {
+        ZStack(alignment: .topLeading) {
+            timeline(from: from, now: now)
+                .offset(x: choosing ? style.shift : 0)
+                // Not before the list has the highlight: taken from under it, it would land in the menu.
+                .disabled(choosing && section != nil)
+            if choosing {
+                if style == .drop { SectionShade().transition(.opacity) }
+                SectionList(groups: groups, counts: counts, current: groupID, radius: style.radius, focus: $section, pick: pick, open: leaveSections(for:)) { group in
+                    leaveSections()
+                    model.setHidden(true, .live, groups: [group.id])
+                    model.applyHiding()
+                }
+                .frame(width: style.width)
+                .padding(.top, -style.rise)
+                .padding(.bottom, 24)
+                .offset(x: style.place)
+                .transition(SectionMove(style: style, edge: inset + style.place))
+            }
+        }
+        .animation(moves ? style.pace : nil, value: choosing)
+        .onChange(of: section) { _, now in
+            guard choosing, let now else { return }
+            model.stir()
+            if now == SectionList.exit { pick(aimed) } else if now != SectionList.edit { aimed = now }
+        }
+        // What is in a section shows once the highlight rests on it.
+        .task(id: section) {
+            guard choosing, let id = section, id != SectionList.exit, id != SectionList.edit, id != groupID else { return }
+            try? await Task.sleep(for: .milliseconds(220))
+            if !Task.isCancelled, choosing { model.category[.live] = id }
+        }
+    }
+
+    private func timeline(from: Date, now: Date) -> some View {
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
             ScrollViewReader { scroll in
@@ -400,12 +544,14 @@ struct GuideView: View {
     private func ruler(from: Date, now: Date) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                CategoryButton(section: .live, name: groupName, plain: true, summons: summons)
+                CategoryButton(section: .live, name: groupName, plain: true, summons: summons) { openSections(from: nil) }
                 Spacer(minLength: 0)
                 if ahead != 0 { Button("Now") { ahead = 0 }.buttonStyle(LinkStyle()) }
             }
             .padding(.leading, 10)
-            .frame(width: nameWidth)
+            .frame(width: 320)
+            .opacity(narrow ? 0 : 1)
+            .frame(width: nameWidth, alignment: .leading)
             ZStack(alignment: .leading) {
                 Color.clear
                 ForEach(0..<Self.halves, id: \.self) { i in
@@ -421,6 +567,8 @@ struct GuideView: View {
         }
         .frame(height: 74)
         .glassPanel(radius: 37)
+        // Shorter while the names step aside, and still at the left.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 
@@ -444,14 +592,16 @@ struct GuideView: View {
                         .foregroundStyle(Theme.secondary)
                     }
                 }
+                .opacity(narrow ? 0 : 1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
-            .frame(width: nameWidth, height: rowHeight)
+            .frame(width: 320, height: rowHeight)
+            .frame(width: nameWidth, alignment: .leading)
             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
             HStack(spacing: 0) {
-                if ahead > earliest { stop(.earlier(channel.id)) }
+                stop(ahead > earliest ? .earlier(channel.id) : .sections(channel.id))
                 ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
                     let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
                     let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
@@ -524,13 +674,20 @@ struct GuideView: View {
     private func moved(to spot: Spot?, from: Date) {
         model.stir()
         let length = Self.half * Double(Self.halves)
+        // Going left keeps the highlight in the row without a break. Anything else that lands there comes from elsewhere.
+        let stayed = away.map { Date().timeIntervalSince($0) < 0.1 } ?? true
+        away = spot == nil ? Date() : nil
         switch spot {
         case .cell(let id, let start)?:
+            lastRow = id
             guard let channel = channels.first(where: { $0.id == id }) else { return }
             shown = channel
             cell = GuideCell.row(schedule[id] ?? [], from: from, to: from.addingTimeInterval(length)).first { $0.start == start }
         case .later(let id)?: turn(id, from: from, by: 3)
         case .earlier(let id)?: turn(id, from: from, by: -3)
+        case .sections(let id)?:
+            let first = Spot.cell(id, firstStart(id))
+            if stayed, lastRow == id, !choosing { openSections(from: first) } else { Task { await Task.yield(); focus = first } }
         case nil: break
         }
     }
@@ -619,7 +776,8 @@ struct GuideView: View {
         guard let group = groupID else { return }
         let mark = Self.mark(model.generation, group)
         missing = false
-        if listed != mark {
+        // While the sections are gone through, the channels of the last one stay until the next ones are there.
+        if listed != mark, !choosing {
             loading = true
             channels = []
         }
@@ -628,12 +786,21 @@ struct GuideView: View {
             guard !Task.isCancelled, group == groupID, listed != mark else { return }
             missing = true
             loading = false
+            channels = []
             try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled, group == groupID, missing { await loadChannels() }
             return
         }
         guard !Task.isCancelled else { return }
         channels = list
+        if choosing {
+            // The picture and the details stay with the channel it was opened from until a section is picked.
+            ahead = 0
+            listed = mark
+            loading = false
+            scrollTo = list.first?.id
+            return
+        }
         if listed != mark || shown == nil || !list.contains(where: { $0.id == shown?.id }) {
             ahead = 0
             shown = list.first
@@ -654,7 +821,7 @@ struct GuideView: View {
         entered = true
         switched = false
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled, model.drawer == nil, !model.menuOpen else { return }
+        guard !Task.isCancelled, model.drawer == nil, !model.menuOpen, !choosing else { return }
         focus = .cell(first.id, windowStart(Date(), ahead))
     }
 

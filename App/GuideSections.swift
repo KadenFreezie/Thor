@@ -1,0 +1,310 @@
+import SwiftUI
+
+/// The measures of each way to open the sections, for the guide itself and for its small copy in Settings.
+extension SectionStyle {
+    var width: CGFloat {
+        switch self {
+        case .unfold, .logos: return 320
+        case .push: return 400
+        case .drop: return 420
+        }
+    }
+    /// How far the timeline moves over.
+    var shift: CGFloat {
+        switch self {
+        case .unfold, .drop: return 0
+        case .push: return 420
+        case .logos: return 334
+        }
+    }
+    /// What is left of the column with the channels' names.
+    var names: CGFloat { self == .logos ? 128 : 320 }
+    /// How far the list reaches up over the picture, and in from the left.
+    var rise: CGFloat { self == .drop ? 92 : 0 }
+    var place: CGFloat { self == .drop ? 24 : 0 }
+    var radius: CGFloat { self == .drop ? 48 : 37 }
+    var pace: Animation {
+        switch self {
+        case .unfold: return .smooth(duration: 0.24)
+        case .push, .logos: return .smooth(duration: 0.2)
+        case .drop: return .spring(response: 0.3, dampingFraction: 0.84)
+        }
+    }
+}
+
+/// How the list comes and goes, with the panel it lies on.
+struct SectionMove: Transition {
+    let style: SectionStyle
+    /// From the edge of the screen to the list.
+    var edge: CGFloat = 0
+
+    @ViewBuilder func body(content: Content, phase: TransitionPhase) -> some View {
+        let here = phase.isIdentity
+        switch style {
+        case .unfold:
+            // Closed, it is as high as the strip with the section's name.
+            content
+                .solidPanel(radius: style.radius)
+                .mask {
+                    GeometryReader { box in
+                        RoundedRectangle(cornerRadius: style.radius, style: .continuous).frame(width: box.size.width, height: here ? box.size.height : 74)
+                    }
+                }
+                .opacity(here ? 1 : 0)
+        case .push, .logos:
+            content
+                .solidPanel(radius: style.radius)
+                .offset(x: here ? 0 : -60)
+                .opacity(here ? 1 : 0)
+        case .drop:
+            content
+                .opacity(here ? 1 : 0)
+                .background { drop(here) }
+        }
+    }
+
+    /// As in the left menu: two pieces of glass that melt together while they are close, which ties the drop to the edge.
+    private func drop(_ here: Bool) -> some View {
+        GeometryReader { box in
+            let level = box.size.height * 0.4
+            GlassEffectContainer(spacing: 60) {
+                ZStack(alignment: .topLeading) {
+                    glass(CGRect(x: here ? -edge - 320 : -edge - 60, y: level - 100, width: 40, height: 200), radius: 20)
+                    glass(here ? CGRect(origin: .zero, size: box.size) : CGRect(x: -edge - 126, y: level - 50, width: 100, height: 100), radius: here ? style.radius : 50)
+                }
+                .frame(width: box.size.width, height: box.size.height, alignment: .topLeading)
+            }
+        }
+    }
+
+    private func glass(_ place: CGRect, radius: CGFloat) -> some View {
+        Color.clear.frame(width: place.width, height: place.height).glassPanel(radius: radius).offset(x: place.minX, y: place.minY)
+    }
+}
+
+/// Darkens the page behind the drop.
+struct SectionShade: View {
+    var body: some View {
+        // Far past what it lies on, so that it reaches every edge of the screen.
+        Color.black.opacity(0.5).padding(-2000).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The guide's sections, one under the other.
+struct SectionList: View {
+    /// The unseen strip along the list's right side. Going right from any row lands on it.
+    static let exit = "exit"
+    static let edit = "edit"
+
+    let groups: [Category]
+    /// Channels in each, where they are known.
+    let counts: [String: Int]
+    let current: String?
+    let radius: CGFloat
+    var focus: FocusState<String?>.Binding
+    let pick: (String) -> Void
+    /// Closes the list and opens a panel.
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 5) {
+                    ForEach(SectionRun.of(groups)) { run in
+                        if let heading = run.heading {
+                            Text(heading).font(.system(size: 21, weight: .bold)).foregroundStyle(Theme.secondary)
+                                .lineLimit(1).padding(.leading, 22).padding(.top, 14)
+                        }
+                        ForEach(run.rows) { row($0) }
+                    }
+                    if !model.profile.kids {
+                        Button { open(.categories(.live)) } label: { label("Edit this list", icon: "slider.horizontal.3") }
+                            .buttonStyle(RowStyle())
+                            .focused(focus, equals: Self.edit)
+                            .padding(.top, 14)
+                    }
+                }
+                .padding(15)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .task { if let current { scroll.scrollTo(current, anchor: .center) } }
+        }
+        .focusSection()
+        .overlay(alignment: .trailing) {
+            Button {} label: { Color.white.opacity(0.001).frame(width: 8).frame(maxHeight: .infinity) }
+                .buttonStyle(UnseenStyle())
+                .focused(focus, equals: Self.exit)
+                .accessibilityHidden(true)
+                .offset(x: 9)
+        }
+    }
+
+    private func row(_ one: SectionRun.Row) -> some View {
+        Button { pick(one.id) } label: { label(one.name, count: counts[one.id]) }
+            .buttonStyle(RowStyle(selected: one.id == current))
+            .focused(focus, equals: one.id)
+            .id(one.id)
+            .contextMenu {
+                if let group = groups.first(where: { $0.id == one.id }) {
+                    if group.id != AppModel.favoritesGroup.id {
+                        Button { open(.arrange(.live, nil, at: group.id)) } label: { Label("Move this group", systemImage: "arrow.up.arrow.down") }
+                    }
+                    Button { open(.arrange(.live, group)) } label: { Label("Arrange its channels", systemImage: "list.number") }
+                    if group.id != AppModel.favoritesGroup.id, !model.profile.kids {
+                        Button { hide(group) } label: { Label("Hide this group", systemImage: "eye.slash") }
+                    }
+                }
+            }
+    }
+
+    private func label(_ name: String, count: Int? = nil, icon: String? = nil) -> some View {
+        HStack(spacing: 10) {
+            Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            if let count { Text("\(count)").font(.system(size: 23, weight: .medium)).opacity(0.65).lineLimit(1).fixedSize() }
+            if let icon { Image(systemName: icon).font(.system(size: 24)) }
+        }
+    }
+}
+
+// MARK: Settings
+
+/// The four ways. The one with the highlight is played beside them.
+struct SectionRows: View {
+    @Binding var shown: SectionStyle?
+    @Environment(AppModel.self) private var model
+    @FocusState private var focus: SectionStyle?
+
+    var body: some View {
+        PanelHeading(text: "Opening the sections")
+        ForEach(SectionStyle.allCases, id: \.self) { one in
+            PanelRow(title: one.name, note: one.note, icon: radio(model.preferences.guideSections == one)) { model.setPreferences { $0.guideSections = one } }
+                .focused($focus, equals: one)
+        }
+        .onChange(of: focus) { _, now in if let now { shown = now } }
+        Text("In the guide, go left from the first show or press Play/Pause. A click or right picks a section, and Back returns to where you were.")
+            .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
+}
+
+/// A small guide that opens and closes its sections again and again, by the same measures and with the same moves as the real one.
+struct SectionStage: View {
+    let style: SectionStyle
+    @Environment(\.moves) private var moves
+    @State private var step = 0
+
+    private static let page = CGSize(width: 1760, height: 1100)
+    private static let scale: CGFloat = 640 / 1760
+    /// The section with the highlight. Nil while the list is closed.
+    private static let walk: [Int?] = [nil, 0, 1, 2, nil, 2, 1, 0]
+    private static let waits = [1.1, 0.9, 0.7, 0.9, 1.1, 0.9, 0.7, 0.9]
+    private static let names = ["News", "Sports", "Movies", "Kids", "Music", "Local"]
+    private static let tones = [Color(red: 0.18, green: 0.44, blue: 0.59), Color(red: 0.54, green: 0.29, blue: 0.21), Color(red: 0.30, green: 0.48, blue: 0.27),
+                                Color(red: 0.49, green: 0.35, blue: 0.60), Color(red: 0.60, green: 0.47, blue: 0.23)]
+    /// How the shows of a row share the timeline.
+    private static let shows: [[CGFloat]] = [[2, 1, 2], [1, 2, 2], [3, 2], [1, 1, 3], [2, 3]]
+
+    /// Without animations it shows the list open.
+    private var at: Int? { moves ? Self.walk[step % Self.walk.count] : 0 }
+    /// Which channels are listed: those of the section that was highlighted last.
+    private var section: Int { at ?? (step % Self.walk.count == 0 ? 0 : 2) }
+
+    var body: some View {
+        guide
+            .frame(width: Self.page.width, height: Self.page.height, alignment: .topLeading)
+            .background(Theme.canvas)
+            .clipped()
+            .scaleEffect(Self.scale)
+            .frame(width: 640, height: 400)
+            .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: "\(style)|\(moves)") {
+                step = 0
+                while moves, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(Self.waits[step % Self.waits.count]))
+                    if !Task.isCancelled { step += 1 }
+                }
+            }
+    }
+
+    private var guide: some View {
+        let open = at != nil
+        return VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 26) {
+                block(34, 0.16).frame(width: 590)
+                block(34, 0.1)
+            }
+            .frame(height: 332)
+            ZStack(alignment: .topLeading) {
+                timeline(open).offset(x: open ? style.shift : 0)
+                if open {
+                    if style == .drop { SectionShade().transition(.opacity) }
+                    list
+                        .frame(width: style.width)
+                        .padding(.top, -style.rise)
+                        .offset(x: style.place)
+                        .transition(SectionMove(style: style, edge: 30 + style.place))
+                }
+            }
+            .animation(moves ? style.pace : nil, value: open)
+        }
+        .padding(30)
+    }
+
+    private func timeline(_ open: Bool) -> some View {
+        let names = open ? style.names : 320
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(Self.names[section]).font(.system(size: 40, weight: .bold)).lineLimit(1).fixedSize()
+                    .padding(.leading, 34).frame(width: 320, alignment: .leading).opacity(names < 320 ? 0 : 1).frame(width: names, alignment: .leading)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 74)
+            .background(Color.white.opacity(0.1), in: Capsule())
+            .padding(.bottom, 8)
+            ForEach(0..<5, id: \.self) { row in
+                HStack(spacing: 10) {
+                    HStack(spacing: 16) {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Self.tones[(row + section * 2) % 5]).frame(width: 100, height: 70)
+                        Capsule().fill(Color.white.opacity(0.3)).frame(width: 130, height: 20).opacity(names < 320 ? 0 : 1)
+                    }
+                    .padding(.leading, 14)
+                    .frame(width: 320, height: 106, alignment: .leading)
+                    .frame(width: names, alignment: .leading)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    let shows = Self.shows[(row + section) % 5]
+                    ForEach(shows.indices, id: \.self) { i in
+                        let lit = !open && row == 0 && i == 0
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(lit ? Theme.accent : Color.white.opacity(i == 0 ? 0.18 : 0.08))
+                            .frame(width: shows[i] * 272 - 10, height: 106)
+                    }
+                }
+            }
+        }
+        .frame(width: Self.page.width - 60, alignment: .leading)
+    }
+
+    private var list: some View {
+        VStack(spacing: 5) {
+            ForEach(Self.names.indices, id: \.self) { i in
+                Text(Self.names[i]).font(.system(size: 42, weight: .bold)).lineLimit(1)
+                    .foregroundStyle(i == at ? Theme.onAccent : Color.white)
+                    .padding(.leading, 26)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 94)
+                    .background(i == at ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+        }
+        .padding(15)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func block(_ radius: CGFloat, _ light: Double) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(white: light))
+    }
+}
