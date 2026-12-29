@@ -101,7 +101,7 @@ enum SettingsIndex {
         Entry("Animations", "motion", "Look and Feel", "motion moving effects off"),
         Entry("Changing pages", "motion", "Look and Feel", "animation motion transition tabs menu slide zoom", row: PageMotion.follow.name),
         Entry("Moving the highlight", "motion", "Look and Feel", "animation motion cards selection focus glide lean light lift", row: HighlightMotion.lift.name),
-        Entry("Moving icons", "motion", "Look and Feel", "animation motion heart bell shield loading hammer lively", row: IconMotion.still.name),
+        Entry("Moving icons", "motion", "Look and Feel", "animation motion heart bell loading hammer lively", row: IconMotion.still.name),
         Entry("Compact guide", "look", "Look and Feel", "epg rows smaller size more channels"),
         Entry("Leagues in Sports", "look", "Look and Feel", "columns tiles layout", row: LeagueLook.columns.name),
 
