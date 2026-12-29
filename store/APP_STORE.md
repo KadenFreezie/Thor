@@ -124,6 +124,19 @@ Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn
 
 Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
 
+## The Movie Database and TheIntroDB
+
+**The Movie Database (TMDB)** adds cast photos, logos, age ratings and more to a title's page. It is off until there is a key:
+
+1. Make an account at https://www.themoviedb.org, then ask for an API key under Settings > API. It is free for an app that doesn't earn money. One that does, with a price, a subscription or ads, needs a written agreement with TMDB first.
+2. Add it on GitHub under Settings > Secrets and variables > Actions > Variables as `TMDB_KEY`, and start a new build. Everyone who has the app can read it, like any key in an app.
+3. TMDB wants its logo next to the notice in Settings > About. The notice is there, the logo isn't yet: add it before the App Store.
+4. Apple can ask for proof that Thor may show this. Attach TMDB's terms. Its posters and photos belong to others, and Apple has turned apps down over that: take no store pictures with them.
+
+**TheIntroDB** says when intros and credits are. It needs no key and is open to other apps, but no terms of use were found on 2026-12-29. Ask its makers for a line in writing before the App Store, for guideline 5.2.2.
+
+Not used on purpose: Stremio's own server (Cinemeta), which has no terms that allow other apps to use it.
+
 ## Trakt and Simkl
 
 Thor needs a public number (client ID) at each. Neither gives an app like this a secret, and none may ever go in here.

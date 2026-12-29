@@ -45,11 +45,13 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Live TV and sports first. Movies and TV shows are off by default, and share one page.
 - Player: up/down never changes channel. First Back hides the controls,
   second leaves, to the guide unless Settings says otherwise. Click pauses, a swipe rewinds. No buttons for either.
+  In movies and episodes a swipe only aims (PlayerModel.glide): a click goes there, Back or 6 seconds lets go.
 - Guide: left opens the sections, in one of four ways (Core/SectionStyle.swift). Back closes them,
   then goes to the top, then to the menu.
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
 - Back button: pages set model.stepPage and answer model.steps.
   MainView.back handles it.
+- A text field must stay the same view while someone types: when the page around it is swapped, tvOS closes the keyboard.
 - A list that scrolls needs room around its rows, or it cuts off the outline.
 - An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
   withAnimation also takes along everything else that changes in that moment.
@@ -84,6 +86,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/TitlesView.swift and Core/TitleShelves.swift: the page with movies and TV shows, and its four layouts
+- App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY.
+- Core/EpisodeMarks.swift: skipping intros and the next episode, from chapters or TheIntroDB. PlayerModel.lookAhead decides, OfferCard shows it.
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
 - App/Sync.swift, Core/SyncState.swift and sync/: the same favorites and styles on every Apple TV, with a code.
   Encrypted on the Apple TV. Without SYNC_URL on GitHub, Thor leaves it out of Settings.

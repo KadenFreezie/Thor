@@ -22,6 +22,7 @@ concurrency:
 env:
   SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
   SYNC_URL: ${{ vars.SYNC_URL }}
+  TMDB_KEY: ${{ vars.TMDB_KEY }}
 
 jobs:
   apple:
@@ -90,7 +91,7 @@ jobs:
           # Apple wants another build number for each upload, also when the version is the same.
           xcodebuild archive -workspace Thor.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build/apple -archivePath build/Thor.xcarchive \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" THOR_ID=com.kadenfreezie.thor \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" TMDB_KEY="$TMDB_KEY" THOR_ID=com.kadenfreezie.thor \
             CODE_SIGNING_ALLOWED=NO | tee build/apple.log | grep -E 'error:|ARCHIVE'
       # Nothing may change after signing, so the GPL part goes out of VLC first.
       # The signature here is a stand-in that carries the entitlements: the upload signs again and takes them from it.

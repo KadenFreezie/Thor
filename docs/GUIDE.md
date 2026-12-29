@@ -47,8 +47,8 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 **Settings > Picture and Sound** and **Settings > Player** also have:
 
 - **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC, which also plays all movies and series.
-- **Sound:** the language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
-- **Subtitles:** language, size and style, with VLC.
+- **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
+- **Subtitles:** on by default or not, the preferred language, size and style, with VLC. If a stream has none in that language, none come on.
 - **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels that went over to VLC try AetherEngine again.
 - **Ask before leaving a pause:** a question before Back closes a paused channel.
 
@@ -73,6 +73,12 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 ## Movies and series
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
+
+The search keeps looking while you type or speak, and the results are there when you close the keyboard.
+
+A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist.
+
+**Settings > Movies and TV > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
 
 **Settings > Movies and TV > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
 
@@ -148,10 +154,13 @@ The first click brings up the time bar and the buttons, with the time bar select
 | On the time bar | Live TV | Movies and episodes |
 |---|---|---|
 | Click | Pause or play | Pause or play |
-| Swipe or press left / right | Rewind / forward | Rewind / forward |
+| Press left / right | Rewind / forward | 10 seconds back / 30 forward |
+| Swipe left / right | Rewind / forward | Moves a marker along the timeline |
 | Up | Buttons, then live scores | Buttons |
 | Left, with the controls hidden | Channel list | Rewind |
 | Back | Hide the controls, then return to the guide | Hide the controls, then leave |
+
+In movies and episodes a swipe works with the controls hidden too. Slow is exact, a flick goes far. The bubble shows the time and how far away it is. Click to go there, or press Back to stay. After 6 seconds without either, it goes away by itself.
 
 Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. The first has a switch in **Settings > Player**, the second in **Settings > Sports**. Channels that come in parts (HLS) can't be paused this way.
 

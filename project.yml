@@ -12,6 +12,9 @@ settings:
     SCORES_URL: ''
     # Where sync keeps its boxes, see sync/README.md. Without it Thor has no sync.
     SYNC_URL: ''
+    # The key for The Movie Database, see store/APP_STORE.md. From a variable of the GitHub repository. Without it, movies and shows
+    # have only what the provider says about them.
+    TMDB_KEY: ''
     # Thor's public numbers at Trakt and Simkl ("client ID", never a secret). A service without one isn't offered in Settings.
     # See store/APP_STORE.md, "Trakt and Simkl".
     TRAKT_ID: 'NKZ429WmYBBazZGIG6gj8gareOWZbaaw7capSKXYHno'
@@ -76,6 +79,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         ThorScores: $(SCORES_URL)
         ThorSync: $(SYNC_URL)
+        ThorTMDB: $(TMDB_KEY)
         ThorTrakt: $(TRAKT_ID)
         ThorSimkl: $(SIMKL_ID)
         NSLocalNetworkUsageDescription: To reach a TV server on your home network.
