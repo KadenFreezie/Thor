@@ -35,9 +35,9 @@ final class JellyfinHome {
     @ObservationIgnored private var fresh: Task<Void, Never>?
     @ObservationIgnored private var answers: [String: Answer] = [:]
     @ObservationIgnored private var looking: [String: Task<Answer, Error>] = [:]
-    /// The version picked by hand, by title, and the family it is from.
+    /// The source picked by hand, by title, and the family it is from, for the next episodes of that show.
     private var picks: [String: String] = [:]
-    @ObservationIgnored private var family: String?
+    @ObservationIgnored private var family: (show: String, name: String)?
     /// The lists on the server are not what they were.
     @ObservationIgnored var changed: () -> Void = {}
 
@@ -51,7 +51,10 @@ final class JellyfinHome {
         var glances: [String: TitleGlance] = [:]
     }
 
-    struct Answer { let sources: [JellyfinSource]; let session: String?; let at: Date }
+    struct Answer { let sources: [JellyfinSource]; let session: String?; let notes: [String]; let at: Date }
+
+    /// The picture and the name for the page with the sources.
+    struct Face { let art: String?; let name: String; let year: Int? }
 
     /// Something to open.
     struct Stream {
@@ -292,19 +295,20 @@ final class JellyfinHome {
 
     // MARK: Playing
 
-    /// The versions of a movie or episode, the server's favorite first. Asked for once, as some servers have to go looking for them.
-    func versions(of item: Playable) async throws -> Answer {
-        guard let client, let id = item.remote else { throw JellyfinError.signedOut }
-        if let known = answers[id], Date().timeIntervalSince(known.at) < 600 { return known }
+    /// The sources of a movie or episode, the server's favorite first. Asked for once, as some servers have to go looking for them. `again` has them look anew.
+    func versions(of item: Playable, again: Bool = false) async throws -> Answer {
+        guard let client, let login, let id = item.remote else { throw JellyfinError.signedOut }
+        if !again, let known = answers[id], Date().timeIntervalSince(known.at) < 600 { return known }
         if let running = looking[id] { return try await running.value }
         let task = Task { () -> Answer in
-            let found = try await client.sources(of: id, from: 0, convert: false)
-            return Answer(sources: found.sources, session: found.session, at: Date())
+            let found = try await client.sources(of: id, from: 0, convert: false, ask: login.catalogs ? .list(again: again) : nil)
+            return Answer(sources: found.sources, session: found.session, notes: found.notes, at: Date())
         }
         looking[id] = task
         defer { looking[id] = nil }
         let answer = try await task.value
-        testLog("Jellyfin: \(answer.sources.count) versions")
+        guard self.login == login else { throw CancellationError() }
+        testLog("Jellyfin: \(answer.sources.count) sources")
         if !answer.sources.isEmpty { answers[id] = answer }
         return answer
     }
@@ -319,7 +323,18 @@ final class JellyfinHome {
 
     func pick(_ source: JellyfinSource, of item: Playable) {
         picks[item.id] = source.id
-        family = source.family
+        family = source.family.flatMap { name in item.show.map { (show: $0, name: name) } }
+    }
+
+    /// What Thor would play by itself: the one that was picked, one like it from the episode before, or else the server's favorite.
+    func expected(_ item: Playable, in sources: [JellyfinSource]) -> JellyfinSource? {
+        let like = family.flatMap { $0.show == item.show ? $0.name : nil }
+        return sources.first { $0.id == picks[item.id] } ?? sources.first { like != nil && $0.family == like } ?? sources.first
+    }
+
+    func face(_ item: Playable) async -> Face? {
+        guard let client, let id = item.remote, let one = try? await client.item(id, sources: false) else { return nil }
+        return Face(art: item.kind == .episode ? one.poster ?? one.backdrop : one.backdrop ?? one.poster, name: one.name, year: one.year)
     }
 
     /// How many versions are tried before giving up.
@@ -329,14 +344,22 @@ final class JellyfinHome {
     func stream(_ item: Playable, version place: Int, language: PlayerSettings.Language) async throws -> Stream? {
         guard let client, let login, let id = item.remote else { throw JellyfinError.signedOut }
         let answer = try await versions(of: item)
-        let first = answer.sources.first { $0.id == picks[item.id] } ?? answer.sources.first { family != nil && $0.family == family } ?? answer.sources.first
+        let first = expected(item, in: answer.sources)
         let order = Array(([first].compactMap { $0 } + answer.sources.filter { $0 != first }).prefix(Self.tries))
         func made(_ source: JellyfinSource, _ session: String?, converted: Bool) -> Stream? {
             guard let url = client.address(of: source, item: id, session: session, converted: converted) else { return nil }
             return Stream(url: url, source: source, session: session, converted: converted,
                           texts: source.texts(language).compactMap { text in client.address(of: text).map { (name: text.name, url: $0) } })
         }
-        if order.indices.contains(place) { return made(order[place], answer.session, converted: false) }
+        if order.indices.contains(place) {
+            let source = order[place]
+            guard login.catalogs else { return made(source, answer.session, converted: false) }
+            // Such a server only keeps the first few of a long list ready. The others play once they were asked for by name.
+            let named = try? await client.sources(of: id, from: 0, convert: false, ask: .one(source.id), patience: 25)
+            try Task.checkCancellation()
+            if let ready = named?.sources.first(where: { $0.id == source.id }) { return made(ready, named?.session ?? answer.session, converted: false) }
+            return made(source, answer.session, converted: false)
+        }
         // Catalogs only pass on what others have.
         guard place == order.count, !order.isEmpty, !login.catalogs else {
             // Trying again asks again.
@@ -398,6 +421,17 @@ extension AppModel {
     func attachJellyfin() {
         jelly.changed = { [weak self] in self?.titlesMoved() }
         jelly.attach(profile.kids || Demo.isOn ? nil : jelly.links[profile.id])
+    }
+
+    // MARK: Sources
+
+    /// Whether the list of sources comes before this plays. Only for servers that go looking for them: a file at home is just played.
+    func asksSource(_ item: Playable) -> Bool { item.remote != nil && jellyfin?.catalogs == true && preferences.pickSource }
+
+    /// Opens the list of sources, also from the player, whose place then goes along.
+    func chooseSource(_ queue: [Playable], at index: Int, from seconds: Int? = nil) {
+        guard queue.indices.contains(index) else { return }
+        playing = PlayRequest(queue: queue, index: index, startAt: seconds ?? resumeSeconds(queue[index]), choosing: true)
     }
 
     // MARK: What the pages show

@@ -116,7 +116,7 @@ struct RootView: View {
         }
         .fullScreenCover(item: $model.playing) { request in
             ZStack {
-                if request.multi { MultiScreen(request: request) } else { PlayerScreen(request: request) }
+                if request.multi { MultiScreen(request: request) } else if request.choosing { SourcesScreen(request: request) } else { PlayerScreen(request: request) }
                 // Coming back to a channel: the player lies over everything else, so it is needed here too.
                 introduction
             }

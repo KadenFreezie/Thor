@@ -135,6 +135,38 @@ final class JellyfinTests: XCTestCase {
         XCTAssertTrue(JellyfinSource.read(json(#"{"ErrorCode":"NoCompatibleStream","MediaSources":[{"Id":"stand-in"}]}"#)).sources.isEmpty)
     }
 
+    func testCatalogSources() throws {
+        let answer = JellyfinSource.read(json(#"""
+        {"PlaySessionId":"p","MediaSources":[
+          {"Id":"title","Type":"Default","Name":"label","MediaStreams":[{"Type":"Video","Width":3840,"Height":2160}],
+           "aiostreams":{"id":"own1","name":"Fast\n2160p","description":"BluRay  \n\n 12 GB","addon":"One","bingeGroup":"g"}},
+          {"Id":"own2","Type":"Default","aiostreams":{"id":"own2","name":"Slow","addon":""}},
+          {"Id":"n","Type":"Placeholder","Name":"x","aiostreams":{"name":"Two","description":"Timed\nout"}}]}
+        """#))
+        // The first one has the title's ID in the list, and its own beside it.
+        XCTAssertEqual(answer.sources.map(\.id), ["own1", "own2"])
+        XCTAssertEqual(answer.sources[0].name, "Fast · 2160p")
+        XCTAssertEqual(answer.sources[0].about, "BluRay\n12 GB")
+        XCTAssertEqual(answer.sources.map(\.finder), ["One", nil])
+        XCTAssertEqual(answer.sources.map(\.sharpness), ["4K", nil])
+        // What only says something is never played.
+        XCTAssertEqual(answer.notes, ["Two: Timed · out"])
+    }
+
+    func testCatalogQuestions() {
+        let plain = client().question(from: 0, convert: false)
+        XCTAssertNil(plain["AllVersions"])
+        XCTAssertNil(plain["MediaSourceId"])
+        let list = client().question(from: 0, convert: false, .list(again: false))
+        XCTAssertEqual(list["AllVersions"] as? Bool, true)
+        XCTAssertEqual(list["SkipSubtitles"] as? Bool, true)
+        XCTAssertNil(list["Refresh"])
+        XCTAssertEqual(client().question(from: 0, convert: false, .list(again: true))["Refresh"] as? Bool, true)
+        let one = client().question(from: 0, convert: false, .one("own1"))
+        XCTAssertEqual(one["MediaSourceId"] as? String, "own1")
+        XCTAssertNil(one["SkipSubtitles"])
+    }
+
     func testMarks() {
         let marks = EpisodeMarks.jellyfin(json(#"{"Items":[{"Type":"Intro","StartTicks":300000000,"EndTicks":900000000},{"Type":"Outro","StartTicks":24000000000,"EndTicks":0},{"Type":"Commercial","StartTicks":0}]}"#))
         XCTAssertEqual(marks.parts, [EpisodeMarks.Part(kind: .intro, start: 30, end: 90), EpisodeMarks.Part(kind: .credits, start: 2400, end: nil)])

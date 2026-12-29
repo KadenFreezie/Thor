@@ -203,6 +203,8 @@ final class PlayerModel {
     @ObservationIgnored private var lastSave = Date()
 
     var item: Playable { queue[index] }
+    /// What the source from a Jellyfin server is called.
+    var sourceName: String? { stream?.source.name }
     var hasNext: Bool { !item.isLive && queue.indices.contains(index + 1) }
 
     init(_ request: PlayRequest, app: AppModel) {
@@ -622,7 +624,7 @@ final class PlayerModel {
         endCast()
         endAether()
         // Another player takes over the screen with its own rate; several pictures at once have none.
-        if app.playing == nil || app.playing?.multi == true { screen?.preferredDisplayCriteria = nil }
+        if app.playing == nil || app.playing?.multi == true || app.playing?.choosing == true { screen?.preferredDisplayCriteria = nil }
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy
@@ -842,11 +844,11 @@ final class PlayerModel {
             switch answer {
             case .success(let found?):
                 self.stream = found
-                testLog("Player: version \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
+                testLog("Player: source \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
                 self.run(found.url, at: start)
             case .success(nil):
                 self.buffering = false
-                self.failure = number == 0 ? "Your Jellyfin server has nothing to play for this title." : "None of the versions on your Jellyfin server would play."
+                self.failure = number == 0 ? "Your Jellyfin server has nothing to play for this title." : "None of the sources that Thor tried would play."
             case .failure(let error):
                 if let known = error as? JellyfinError, known == .unreachable, self.attempt < 2 { self.reconnect(); return }
                 self.buffering = false

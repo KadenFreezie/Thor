@@ -186,6 +186,8 @@ struct Preferences: Codable, Equatable {
     var buffer = Buffer.normal
     var autoplayNext = true
     var skipIntros = SkipIntros.button
+    /// Shows what a Jellyfin server made of catalogs found before it plays.
+    var pickSource = true
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -296,6 +298,7 @@ struct Preferences: Codable, Equatable {
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
+        pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening

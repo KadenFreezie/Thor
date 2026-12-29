@@ -108,8 +108,9 @@ private struct PlayerControls: View {
             }
             if let failure = player.failure {
                 Color.black.opacity(0.7).ignoresSafeArea()
-                Notice(icon: "antenna.radiowaves.left.and.right.slash", title: player.item.title, message: failure) {
-                    player.tryAgain()
+                Notice(icon: "antenna.radiowaves.left.and.right.slash", title: player.item.title, message: failure,
+                       button: player.item.remote == nil ? "Try again" : "Choose a source") {
+                    if player.item.remote == nil { player.tryAgain() } else { app.chooseSource(player.queue, at: player.index, from: player.seconds > 0 ? player.seconds : nil) }
                 }
             }
         }

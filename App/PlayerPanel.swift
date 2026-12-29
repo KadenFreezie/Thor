@@ -73,6 +73,12 @@ struct PlayerPanel: View {
         if copies > 1 {
             row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
+        if item.remote != nil {
+            row("source", "Source", note: player.sourceName, icon: "chevron.right") {
+                app.chooseSource(player.queue, at: player.index, from: player.seconds)
+                player.close()
+            }
+        }
         if item.isLive {
             let recording = app.recordings.running(on: item)
             row("record", recording == nil ? "Record" : "Stop recording",

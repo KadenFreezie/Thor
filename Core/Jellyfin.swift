@@ -322,8 +322,10 @@ struct JellyfinSource: Equatable, Identifiable {
 
     let id: String
     let name: String
-    /// More about it, where the server says it in words.
+    /// More about it, where the server says it in words, line by line.
     let about: String?
+    /// Who found it, where the server asks around.
+    let finder: String?
     let badges: [String]
     let bytes: Int?
     /// What the place that the server sends us on to wants to hear.
@@ -334,6 +336,9 @@ struct JellyfinSource: Equatable, Identifiable {
     let converted: String?
     let texts: [Text]
     let index: Int
+
+    /// "4K", where the server knows.
+    var sharpness: String? { badges.first { $0.hasSuffix("K") || $0.hasSuffix("p") } }
 
     /// "4K · HDR · 5.1 · 12.4 GB"
     var facts: String {
@@ -351,15 +356,22 @@ struct JellyfinSource: Equatable, Identifiable {
         return out
     }
 
-    /// What can be played, in the server's order, and the name of this session.
-    static func read(_ data: Data) -> (sources: [JellyfinSource], session: String?) {
-        guard let page = try? JSONDecoder().decode(JellyfinObject.self, from: data).fields else { return ([], nil) }
+    /// What can be played, in the server's order, the name of this session, and what the server has to say besides, such as who didn't answer it.
+    static func read(_ data: Data) -> (sources: [JellyfinSource], session: String?, notes: [String]) {
+        guard let page = try? JSONDecoder().decode(JellyfinObject.self, from: data).fields else { return ([], nil, []) }
         let session = page.string("PlaySessionId")
         // Along with this comes a stand-in that says so in moving pictures.
-        guard page.string("ErrorCode") == nil else { return ([], session) }
-        let sources = page.objects("MediaSources").enumerated().compactMap { index, one -> JellyfinSource? in
-            guard let id = one.string("Id") else { return nil }
+        guard page.string("ErrorCode") == nil else { return ([], session, []) }
+        let all = page.objects("MediaSources"), isNote = { (one: KeyedDecodingContainer<AnyKey>) in one.string("Type") == "Placeholder" }
+        let notes = all.filter(isNote).compactMap { one -> String? in
             let more = one.object("aiostreams")
+            let words = [more?.string("name") ?? one.string("Name"), more?.string("description")].compactMap { $0.map(line) }.filter { !$0.isEmpty }
+            return words.isEmpty ? nil : words.joined(separator: ": ")
+        }
+        let sources = all.filter { !isNote($0) }.enumerated().compactMap { index, one -> JellyfinSource? in
+            let more = one.object("aiostreams")
+            // The first one goes by the title's ID, whichever it is that day. A name of its own stays the same in every list.
+            guard let id = more?.string("id") ?? one.string("Id") else { return nil }
             var headers: [String: String] = [:]
             if let sent = one.object("RequiredHttpHeaders") { for key in sent.allKeys { headers[key.stringValue.lowercased()] = sent.string(key.stringValue) } }
             let streams = one.objects("MediaStreams")
@@ -369,14 +381,15 @@ struct JellyfinSource: Equatable, Identifiable {
                 return Text(name: stream.string("DisplayTitle", "Title", "Language") ?? "Subtitles", language: stream.string("Language"), address: address)
             }
             let name = more?.string("name") ?? one.string("Name") ?? "Version \(index + 1)"
-            return JellyfinSource(id: id, name: line(name), about: more?.string("description").map(line), badges: badges(streams), bytes: one.int("Size"),
+            return JellyfinSource(id: id, name: line(name), about: more?.string("description").map { lines($0).joined(separator: "\n") }, finder: more?.string("addon").flatMap { $0.isEmpty ? nil : $0 }, badges: badges(streams), bytes: one.int("Size"),
                                   headers: headers, family: more?.string("bingeGroup"), converted: one.string("TranscodingUrl"), texts: texts, index: index)
         }
-        return (sources, session)
+        return (sources, session, notes)
     }
 
-    /// Catalogs write several lines, and a row has one.
-    private static func line(_ text: String) -> String { text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ") }
+    private static func lines(_ text: String) -> [String] { text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+    /// Catalogs write several lines, and a name has one.
+    private static func line(_ text: String) -> String { lines(text).joined(separator: " · ") }
 
     /// The subtitles to load along with it, those in the wanted language first. Some servers offer a hundred, and each one is a download.
     func texts(_ language: PlayerSettings.Language, most: Int = 8) -> [Text] {
@@ -673,7 +686,22 @@ struct JellyfinClient {
     // MARK: Playing
 
     /// `convert` asks a real server to make something of a file that even VLC can't play, or that the network is too slow for.
-    func sources(of id: String, from start: Int, convert: Bool) async throws -> (sources: [JellyfinSource], session: String?) {
+    /// `ask` is for servers made of catalogs.
+    func sources(of id: String, from start: Int, convert: Bool, ask extra: CatalogAsk? = nil, patience: TimeInterval = 60) async throws -> (sources: [JellyfinSource], session: String?, notes: [String]) {
+        let body = question(from: start, convert: convert, extra)
+        // Looking for streams takes some catalogs a good while.
+        return JellyfinSource.read(try await ask("/Items/\(id)/PlaybackInfo", [("UserId", user)], method: "POST", body: body, patience: patience))
+    }
+
+    /// What a server made of catalogs wants to know beyond what every other does.
+    enum CatalogAsk: Equatable {
+        /// All there is, not just the few that it has ready. `again` has it look anew.
+        case list(again: Bool)
+        /// One from that list, by its name. The server then gets it ready, and finds subtitles for it.
+        case one(String)
+    }
+
+    func question(from start: Int, convert: Bool, _ extra: CatalogAsk? = nil) -> [String: Any] {
         var body: [String: Any] = [
             "UserId": user ?? "", "StartTimeTicks": start * 10_000_000, "EnableDirectPlay": !convert, "EnableDirectStream": !convert, "EnableTranscoding": true,
             "MaxStreamingBitrate": convert ? 20_000_000 : 400_000_000,
@@ -685,8 +713,17 @@ struct JellyfinClient {
         let profile: [String: Any] = ["Name": "Thor", "MaxStreamingBitrate": convert ? 20_000_000 : 400_000_000, "DirectPlayProfiles": plays,
                                       "TranscodingProfiles": [h264], "SubtitleProfiles": text]
         body["DeviceProfile"] = profile
-        // Looking for streams takes some catalogs a good while.
-        return JellyfinSource.read(try await ask("/Items/\(id)/PlaybackInfo", [("UserId", user)], method: "POST", body: body, patience: 60))
+        if extra != nil { body["AllVersions"] = true }
+        switch extra {
+        case .list(let again)?:
+            body["Fresh"] = true
+            // Those come with the one that is played.
+            body["SkipSubtitles"] = true
+            if again { body["Refresh"] = true }
+        case .one(let name)?: body["MediaSourceId"] = name
+        case nil: break
+        }
+        return body
     }
 
     /// The address a player opens. It can't send a header, so the key goes along in it.

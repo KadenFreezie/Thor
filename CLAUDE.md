@@ -95,6 +95,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/Jellyfin.swift, App/JellyfinHome.swift and App/JellyfinRows.swift: the viewer's own Jellyfin server, whose movies and shows then stand in place
   of the provider's. The first asks the server, the second holds what it said and is app.jelly, the third signs in. Signed in per profile. Favorites and places
   are the server's and never go into Library. Pictures are noted as "jellyfin:...", because addresses can hold secrets. Name no particular server or add-on in public.
+- App/SourcesScreen.swift: what such a server found for a title, to pick from. It is a PlayRequest with `choosing`, so it stands in the player's place and the
+  player follows it there. Servers made of catalogs are asked for everything (JellyfinClient.CatalogAsk), and play the picked one once it was asked for by name.
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
 - App/Sync.swift, Core/SyncState.swift and sync/: the same favorites and styles on every Apple TV, with a code.
   Encrypted on the Apple TV. Without SYNC_URL on GitHub, Thor leaves it out of Settings.

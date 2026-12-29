@@ -12,6 +12,8 @@ struct PlayRequest: Identifiable {
     var backups = false
     /// Several channels side by side, starting with the queue's current one.
     var multi = false
+    /// First the list of sources that a Jellyfin server found. The player follows in its place.
+    var choosing = false
 }
 
 /// A place in the guide to go to.
@@ -43,8 +45,6 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
-    /// The versions that a Jellyfin server has of a movie or episode.
-    case files(Playable)
     /// What was on a channel, for playing it.
     case past(Playable)
 }
@@ -1681,7 +1681,7 @@ final class AppModel {
             return
         }
         playing = PlayRequest(queue: queue, index: index,
-                              startAt: fromStart ? nil : resumeSeconds(queue[index]))
+                              startAt: fromStart ? nil : resumeSeconds(queue[index]), choosing: asksSource(queue[index]))
     }
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }

@@ -715,6 +715,9 @@ struct SettingsView: View {
         // First, because it decides what all the rest is about.
         PanelHeading(text: "Your own server")
         link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
+        if model.jellyfin?.catalogs == true {
+            toggle("Choose a source first", note: "Play shows every source your server found. Off, Thor takes the first one.", \.pickSource)
+        }
         PanelHeading(text: "Movies & TV")
         if model.preferences.movies || model.preferences.series {
             link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)

@@ -107,7 +107,10 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 - Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps.
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
-- Where a title has several versions, you can choose one on its page. Thor plays the server's first choice otherwise, and tries the next one if it doesn't start.
+- Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch off **Settings > Movies and TV > Choose a source first**.
+- Where it has files, Play starts at once, and **Sources** on a title's page lists them if there are several.
+- To change the source while you watch, open the player's options and choose **Source**. It goes on from the same place.
+- If a source doesn't start, Thor tries the next one.
 - Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.
 - If your server reports to Trakt or Simkl itself, don't connect them in Thor as well, or everything is counted twice.
 - The server's address and its key stay on this Apple TV, in no backup and no sync. **Sign out** on the same page goes back to your provider's movies and shows.
