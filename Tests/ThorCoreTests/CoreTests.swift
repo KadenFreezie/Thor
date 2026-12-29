@@ -1232,6 +1232,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lib.resumeSeconds(episode(2)), 300)
         lib.finish(episode(2), next: nil)
         XCTAssertTrue(lib.resume.isEmpty)
+        // A show stands there once.
+        lib.progress(episode(3), seconds: 300, duration: 1200)
+        lib.progress(episode(4), seconds: 300, duration: 1200)
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-4"])
     }
 
     // MARK: Movies and TV shows

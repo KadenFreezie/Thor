@@ -379,7 +379,7 @@ struct SyncRows: View {
                 TextField("Type a sync code", text: $typed)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
-                    .fieldBase()
+                    .fieldBase("Type a sync code", typed)
                     .onSubmit {
                         guard !typed.isEmpty else { return }
                         model.rearrange()

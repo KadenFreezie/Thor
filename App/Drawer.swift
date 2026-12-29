@@ -325,7 +325,7 @@ private struct GuidePickPanel: View {
             LazyVStack(alignment: .leading, spacing: 10) {
                 PanelHeading(text: "Guide for \(channel.title)")
                 PanelRow(title: "Automatic", note: "Thor finds the guide itself", icon: radio(chosen == nil)) { pick(nil) }
-                TextField("Search all guides", text: $query).autocorrectionDisabled().fieldBase().padding(.vertical, 8)
+                TextField("Search all guides", text: $query).autocorrectionDisabled().fieldBase("Search all guides", query, icon: "magnifyingglass").padding(.vertical, 8)
                 if loading {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
                 } else if options.isEmpty {

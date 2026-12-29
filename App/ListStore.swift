@@ -246,7 +246,7 @@ struct ListRows: View {
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Link to the lists", typed)
             .onSubmit(add)
         PanelRow(title: "Add", note: "The link your list service gives you, which ends in manifest.json", value: busy ? "Looking" : nil, icon: "plus", action: add)
         if let trouble { words(trouble) }

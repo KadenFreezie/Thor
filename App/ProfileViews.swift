@@ -89,7 +89,7 @@ struct PhoneSetupScreen: View {
                     .animation(Theme.spring, value: model.household)
                     if !model.household.isFull {
                         TextField("Or add a name here", text: $name)
-                            .fieldBase()
+                            .fieldBase("Or add a name here", name)
                             .onSubmit {
                                 _ = model.saveProfile(nil, name: name, color: model.household.profiles.count, kids: false, groups: nil)
                                 name = ""

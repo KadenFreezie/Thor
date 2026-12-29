@@ -453,7 +453,7 @@ struct SettingsView: View {
         TextField("Your own, optional", text: $agent)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Your own, optional", agent)
             .onSubmit { model.setPreferences { $0.agent = Agent.clean(agent) } }
         hint("Leave it on Default unless your provider only lets certain apps in.")
     }
@@ -805,7 +805,7 @@ struct SettingsView: View {
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Extra guide link (XMLTV), optional", link)
             .onSubmit {
                 model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                 Task { await model.loadGuide(force: true) }
@@ -1043,7 +1043,7 @@ private struct PlaylistName: View {
     var body: some View {
         TextField("Name this playlist", text: $typed)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Name this playlist", typed)
             .onSubmit { model.rename(account, to: typed) }
             .onAppear { typed = model.preferences.playlistNames[Playlist.mark(account)] ?? "" }
     }

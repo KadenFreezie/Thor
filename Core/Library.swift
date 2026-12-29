@@ -300,6 +300,8 @@ struct Library: Codable, Equatable {
         if seconds < 60, resume.contains(where: { $0.id == item.id && $0.seconds == 0 }) { return }
         resume.removeAll { $0.id == item.id }
         guard seconds >= 60, Double(seconds) < Double(duration) * 0.95 else { return }
+        // A show stands there once: this episode takes the place of the one before.
+        resume.removeAll { Self.watchedID($0.item) == Self.watchedID(item) }
         resume = Array(([ResumePoint(item: item, seconds: seconds, duration: duration)] + resume).prefix(40))
     }
 
@@ -318,6 +320,7 @@ struct Library: Codable, Equatable {
         watched = Array(([id] + watched.filter { $0 != id }).prefix(600))
         forget(item)
         guard let next, !resume.contains(where: { $0.id == next.id }) else { return }
+        resume.removeAll { Self.watchedID($0.item) == Self.watchedID(next) }
         resume = Array(([ResumePoint(item: next, seconds: 0, duration: 0)] + resume).prefix(40))
     }
 

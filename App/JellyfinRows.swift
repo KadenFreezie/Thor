@@ -64,7 +64,7 @@ struct JellyfinRows: View {
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Address of your server", typed)
             .focused($focus, equals: .address)
             .onSubmit(find)
         PanelRow(title: "Continue", note: "Such as jellyfin.example.com, or mynas.local:8096 at home", value: busy ? "Looking" : nil, icon: "chevron.right", action: find)
@@ -109,11 +109,11 @@ struct JellyfinRows: View {
             .textContentType(.username)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Name", name)
             .focused($focus, equals: .name)
         SecureField("Password", text: $password)
             .textContentType(.password)
-            .fieldBase()
+            .fieldBase("Password", String(repeating: "•", count: password.count))
             .focused($focus, equals: .password)
             .onSubmit { signIn(name, password, server) }
         PanelRow(title: "Sign in", value: busy ? "One moment" : nil, icon: "arrow.right") { signIn(name, password, server) }

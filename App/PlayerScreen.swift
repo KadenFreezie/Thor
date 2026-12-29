@@ -68,7 +68,7 @@ private struct PlayerControls: View {
         return GameFinder.game(on: player.item, showing: guide.first { $0.isOn(at: Date()) }, of: sports.ahead)
     }
     /// The card with what it is about, once a paused movie has been left alone for a few seconds.
-    private var resting: Bool { !live && player.paused && !overlay && !busy && !exiting && player.hasPicture && player.failure == nil }
+    private var resting: Bool { !live && player.paused && !overlay && !busy && !exiting && !gone && player.hasPicture && player.failure == nil }
     /// Something to jump over, or the next episode.
     private var offer: EpisodeMarks.Offer? { busy || menu != nil || player.failure != nil || !player.hasPicture || gliding ? nil : player.offer }
     /// An aim is on the timeline of a movie or episode, waiting for a click.
@@ -862,18 +862,6 @@ private struct PauseCard: View {
             Text(item.title).font(.system(size: 62, weight: .heavy)).lineLimit(2)
             if !line.isEmpty { Text(line).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary) }
             if let plot = player.about?.plot { Text(plot).font(.system(size: 26)).foregroundStyle(Theme.secondary).lineLimit(6) }
-            HStack(alignment: .top, spacing: 26) {
-                ForEach(player.about.map { Array($0.cast.prefix(6)) } ?? []) { person in
-                    VStack(spacing: 8) {
-                        Art(url: person.photo, maxPixel: 300) { Text(person.initials).font(.system(size: 28, weight: .bold)) }
-                            .frame(width: 100, height: 100)
-                            .background(Color.white.opacity(0.1))
-                            .clipShape(Circle())
-                        Text(person.name).font(.system(size: 19, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
-                    }
-                    .frame(width: 120)
-                }
-            }
         }
         .frame(maxWidth: 900, alignment: .leading)
         .padding(.horizontal, 90)

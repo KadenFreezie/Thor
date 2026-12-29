@@ -148,7 +148,7 @@ struct TitlesView: View {
     private var header: some View {
         TextField(prompt, text: $text)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase(prompt, text, icon: "magnifyingglass")
             .focused($searching)
             .frame(width: 760)
             // Not quite 0: what can't be seen at all can't be highlighted either.

@@ -333,20 +333,45 @@ struct RowStyle: ButtonStyle {
     }
 }
 
+/// The system's own text field is a pill, whatever is put around it. So it lies all but unseen under one that Thor draws:
+/// only the system's can bring up the keyboard. It stays the same view while someone types.
 private struct FieldBase: ViewModifier {
+    let prompt: String
+    let text: String
+    let icon: String?
     @FocusState private var focused: Bool
-    @Environment(\.rowRadius) private var radius
+
     func body(content: Content) -> some View {
-        on(content, RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-    private func on(_ content: Content, _ shape: some InsettableShape) -> some View {
-        content.focused($focused).background(Color.white.opacity(0.1), in: shape).rainbow(focused, shape)
+        let filled = Theme.filled(focused)
+        content
+            .focused($focused)
+            // Not quite 0: what can't be seen at all can't be highlighted either.
+            .opacity(0.02)
+            .frame(maxWidth: .infinity, minHeight: 74)
+            .overlay {
+                HStack(spacing: 18) {
+                    if let icon { Image(systemName: icon) }
+                    Text(text.isEmpty ? prompt : text).lineLimit(1).truncationMode(.head)
+                }
+                .font(.system(size: 29, weight: .semibold))
+                .foregroundStyle(filled ? Theme.onAccent : text.isEmpty ? Theme.secondary : Color.white)
+                .padding(.horizontal, 30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(filled ? Theme.accent : Color.white.opacity(0.1), in: Theme.button)
+                .rainbow(focused, Theme.button)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .scaleEffect(focused ? 1.03 : 1)
+            .animation(Theme.spring, value: focused)
     }
 }
 
 extension View {
-    /// Lifts a text field off the page: on black, the system's own fill all but disappears.
-    func fieldBase() -> some View { modifier(FieldBase()) }
+    /// A text field with the corners of Thor's buttons. `prompt` shows while it is empty.
+    func fieldBase(_ prompt: String, _ text: String, icon: String? = nil) -> some View {
+        modifier(FieldBase(prompt: prompt, text: text, icon: icon))
+    }
 
     func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
 
