@@ -185,6 +185,7 @@ struct PlayerSettings: Codable, Equatable {
     /// The sound and subtitles to start with when a stream carries several.
     enum Language: String, Codable, CaseIterable {
         case automatic, english, spanish, french, german, italian, portuguese
+        case arabic, chinese, dutch, greek, hindi, japanese, korean, polish, russian, swedish, turkish
         var name: String { rawValue.capitalized }
         var codes: String? {
             switch self {
@@ -195,7 +196,41 @@ struct PlayerSettings: Codable, Equatable {
             case .german: return "deu,ger,de"
             case .italian: return "ita,it"
             case .portuguese: return "por,pt"
+            case .arabic: return "ara,ar"
+            case .chinese: return "zho,chi,zh"
+            case .dutch: return "nld,dut,nl"
+            case .greek: return "ell,gre,el"
+            case .hindi: return "hin,hi"
+            case .japanese: return "jpn,ja"
+            case .korean: return "kor,ko"
+            case .polish: return "pol,pl"
+            case .russian: return "rus,ru"
+            case .swedish: return "swe,sv"
+            case .turkish: return "tur,tr"
             }
+        }
+        /// What it calls itself, without accents.
+        private var own: String? {
+            switch self {
+            case .spanish: return "espanol"
+            case .french: return "francais"
+            case .german: return "deutsch"
+            case .italian: return "italiano"
+            case .portuguese: return "portugues"
+            case .dutch: return "nederlands"
+            case .polish: return "polski"
+            case .swedish: return "svenska"
+            case .turkish: return "turkce"
+            default: return nil
+            }
+        }
+        /// Whether a track's name says it is in this language. The codes of two letters are words of their own in many names,
+        /// so they only count when there is nothing else.
+        func fits(_ track: String) -> Bool {
+            guard self != .automatic else { return true }
+            let words = TitleWords.of(track), codes = (self.codes ?? "").split(separator: ",").map(String.init)
+            if words.count == 1, codes.contains(words[0]) { return true }
+            return words.contains { $0 == rawValue || $0 == own || $0.count == 3 && codes.contains($0) }
         }
     }
 

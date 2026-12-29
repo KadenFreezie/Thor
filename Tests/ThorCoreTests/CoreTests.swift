@@ -1129,9 +1129,13 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(old.askProfile)
         XCTAssertEqual(old.leagueLook, .columns)
         XCTAssertEqual(old.menuStyle, .drop)
+        XCTAssertEqual(old.guideSections, .unfold)
+        XCTAssertEqual(old.titleLook, .shelves)
         XCTAssertEqual(MenuStyle.allCases.filter { !$0.hides }, [.strip])
         var new = old
         new.menuStyle = .pill
+        new.guideSections = .logos
+        new.titleLook = .tiles
         new.askProfile = true
         new.leagueLook = .tiles
         new.startPage = .sports
@@ -1149,6 +1153,166 @@ final class CoreTests: XCTestCase {
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
         XCTAssertEqual(odd.startPage, .home)
+    }
+
+    func testGuideSections() {
+        func group(_ id: String, _ name: String) -> Category { Category(id: id, name: name) }
+        XCTAssertEqual(SectionRun.split("US | News")?.head, "US")
+        XCTAssertEqual(SectionRun.split("UK┃ Sports")?.tail, "Sports")
+        XCTAssertNil(SectionRun.split("| News"))
+        XCTAssertNil(SectionRun.split("News"))
+        XCTAssertNil(SectionRun.split("A very long beginning | News"))
+        let runs = SectionRun.of([group("favorites", "Favorites"), group("1", "US | News"), group("2", "us| Sports"), group("3", "UK | News"), group("4", "Music")])
+        XCTAssertEqual(runs.map(\.heading), [nil, "US", nil])
+        XCTAssertEqual(runs.map { $0.rows.map(\.name) }, [["Favorites"], ["News", "Sports"], ["UK | News", "Music"]])
+        XCTAssertEqual(runs.flatMap(\.rows).map(\.id), ["favorites", "1", "2", "3", "4"])
+    }
+
+    func testTitleShelves() throws {
+        let now = 2026
+        XCTAssertEqual(TitleFacts.year(in: "Heat (1995)", now: now), 1995)
+        XCTAssertEqual(TitleFacts.year(in: "1917 (2019) 4K", now: now), 2019)
+        XCTAssertEqual(TitleFacts.year(in: "Heat - 1995", now: now), 1995)
+        XCTAssertNil(TitleFacts.year(in: "Blade Runner 2049", now: now))
+        XCTAssertNil(TitleFacts.year(in: "1984", now: now))
+        XCTAssertNil(TitleFacts.year(in: "Wonder Woman 1984", now: now))
+        XCTAssertEqual(Genre.of("Action & Adventure, Sci-Fi"), [.action, .adventure, .science])
+        XCTAssertEqual(Genre.of("US | COMEDY MOVIES"), [.comedy])
+        XCTAssertEqual(Genre.of("Award winners"), [])
+
+        func film(_ id: Int, _ title: String, _ genre: String?, _ rating: String?, _ added: Int?, series: Bool = false, group: String = "1") -> TitleFacts {
+            TitleFacts(id: "\(series ? "series" : "movie")-\(id)", title: title, year: nil, genre: genre, rating: rating, added: added, isSeries: series,
+                       group: TitleFilter.mark(group, series: series), groupName: "US | Drama", now: now)
+        }
+        let all = [film(1, "Low Tide (2024)", "Thriller", "7.0", 10), film(2, "Ember Season (2026)", nil, "10", 30), film(3, "Signal Nine", "Drama", "8.6", 20, series: true)]
+        XCTAssertEqual(all[1].genres, [.drama])
+        XCTAssertEqual(TitleFilter().pick(all), [1, 2, 0])
+        XCTAssertEqual(TitleFilter(sort: .rated).pick(all), [2, 0, 1])
+        XCTAssertEqual(TitleFilter(sort: .oldest).pick(all), [0, 1, 2])
+        XCTAssertEqual(TitleFilter(sort: .title).pick(all), [1, 0, 2])
+        XCTAssertEqual(TitleFilter(kind: .movies, genre: .drama).pick(all), [1])
+        XCTAssertEqual(TitleFilter(group: TitleFilter.mark("1", series: true)).pick(all), [2])
+        XCTAssertEqual(TitleFilter(unseen: true).pick(all, seen: ["movie-2"]), [2, 0])
+        XCTAssertEqual(TitleFilter(years: YearSpan(name: "2024", years: 2024...2024)).pick(all), [0])
+        XCTAssertEqual(TitleShelf.plan(all, kind: .all, groups: []).map(\.name), ["New movies", "New TV shows"])
+        let many = (0..<24).map { film($0, "Film \($0)", ["Drama", "Comedy", "Horror"][$0 % 3], "7", $0) }
+        XCTAssertEqual(TitleShelf.plan(many, kind: .movies, groups: []).map(\.name), ["Recently added", "Best rated", "Comedy", "Drama", "Horror"])
+
+        let row: Series = try decode(#"{"series_id":7,"name":"Signal Nine","genre":"Drama / Crime","releaseDate":"2026-03-01","last_modified":"1790000000"}"#)
+        XCTAssertEqual([row.year, row.added], [2026, 1_790_000_000])
+        XCTAssertEqual(row.from("x").genre, "Drama / Crime")
+    }
+
+    func testGoingOn() {
+        var lib = Library()
+        func episode(_ n: Int) -> Playable { Playable(kind: .episode, streamID: n, title: "Signal Nine", fileExtension: "mkv", series: 7) }
+        lib.progress(episode(1), seconds: 600, duration: 1200)
+        XCTAssertEqual(lib.seen, ["series-7"])
+        lib.finish(episode(1), next: episode(2))
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-2"])
+        XCTAssertNil(lib.resumeSeconds(episode(2)))
+        XCTAssertEqual(lib.watched, ["series-7"])
+        // Only looked into: it still waits.
+        lib.progress(episode(2), seconds: 20, duration: 1200)
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-2"])
+        lib.progress(episode(2), seconds: 300, duration: 1200)
+        XCTAssertEqual(lib.resumeSeconds(episode(2)), 300)
+        lib.finish(episode(2), next: nil)
+        XCTAssertTrue(lib.resume.isEmpty)
+    }
+
+    // MARK: Movies and TV shows
+
+    func testTitleWords() {
+        XCTAssertEqual(TitleWords.of("Scooby-Doo!"), ["scooby", "doo"])
+        XCTAssertEqual(TitleWords.plain("What’s New, Scooby-Doo? (2002)"), "whats new scooby doo 2002")
+        XCTAssertEqual(TitleWords.plain("Amélie"), "amelie")
+        XCTAssertEqual(TitleWords.of(" - "), [])
+    }
+
+    func testMovieInfo() throws {
+        let film: MovieDetail = try decode(#"{"info":{"director":"A. Low","country":"Norway","mpaa_rating":"PG-13","video":{"width":3840,"height":1600,"color_transfer":"smpte2084"},"audio":{"channels":"6"}}}"#)
+        XCTAssertEqual([film.director, film.country, film.age], ["A. Low", "Norway", "PG-13"])
+        XCTAssertEqual(film.badges, ["4K", "HDR", "5.1"])
+        // Panels send empty lists for what they don't know.
+        let bare: MovieDetail = try decode(#"{"info":{"video":[],"audio":[],"age":"0"}}"#)
+        XCTAssertNil(bare.age)
+        XCTAssertEqual(bare.badges, [])
+        XCTAssertEqual(CastMember.list("Anna Low, Ben Marsh,, Anna Low, N/A").map(\.name), ["Anna Low", "Ben Marsh"])
+        XCTAssertEqual(CastMember(name: "Anna Maria Low").initials, "AL")
+    }
+
+    func testMovieDatabase() throws {
+        let found = Data(#"{"results":[{"id":5,"name":"Signal Ten"},{"id":7,"name":"Signal: Nine"}]}"#.utf8)
+        XCTAssertEqual(MovieDatabase.pick(found, title: "Signal Nine", year: nil), 7)
+        XCTAssertNil(MovieDatabase.pick(found, title: "Signal", year: 2020))
+        let twins = Data(#"{"results":[{"id":5,"title":"Ember"},{"id":7,"title":"Ember"}]}"#.utf8)
+        XCTAssertNil(MovieDatabase.pick(twins, title: "Ember", year: nil))
+        XCTAssertEqual(MovieDatabase.pick(twins, title: "Ember", year: 2020), 5)
+
+        let show = try XCTUnwrap(MovieDatabase.read(Data(#"{"id":7,"tagline":"","overview":"A plot.","genres":[{"id":1,"name":"Drama"}],"episode_run_time":[45],"vote_average":8.1,"vote_count":200,"created_by":[{"name":"A. Low"}],"networks":[{"name":"NRK"}],"aggregate_credits":{"cast":[{"name":"Ben Marsh","profile_path":"/b.jpg","roles":[{"character":"Eli"}]},{"name":"Cara Holt","profile_path":null,"roles":[]}]},"content_ratings":{"results":[{"iso_3166_1":"DE","rating":"12"},{"iso_3166_1":"US","rating":"TV-14"}]},"images":{"logos":[{"file_path":"/a.svg"},{"file_path":"/a.png"}]},"backdrop_path":"/w.jpg"}"#.utf8)))
+        XCTAssertNil(show.tagline)
+        XCTAssertEqual([show.plot, show.age, show.network], ["A plot.", "TV-14", "NRK"])
+        XCTAssertEqual(show.minutes, 45)
+        XCTAssertEqual(show.directors, ["A. Low"])
+        XCTAssertEqual(show.cast, [CastMember(name: "Ben Marsh", role: "Eli", photo: "https://image.tmdb.org/t/p/w342/b.jpg"), CastMember(name: "Cara Holt")])
+        XCTAssertEqual(show.logo, "https://image.tmdb.org/t/p/w500/a.png")
+        let film = try XCTUnwrap(MovieDatabase.read(Data(#"{"id":9,"runtime":148,"vote_average":9.9,"vote_count":2,"credits":{"cast":[],"crew":[{"name":"C. Holt","job":"Director"},{"name":"D. Ray","job":"Editor"}]},"release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":""},{"certification":"PG-13"}]}]}}"#.utf8)))
+        XCTAssertEqual([film.age, film.directors.first], ["PG-13", "C. Holt"])
+        XCTAssertNil(film.score)
+    }
+
+    func testMoreLikeThis() {
+        func one(_ id: String, _ title: String, _ genre: String, series: Bool = false) -> TitleFacts {
+            TitleFacts(id: id, title: title, year: 2020, genre: genre, rating: "7", added: 0, isSeries: series, group: nil, groupName: nil, now: 2026)
+        }
+        let all = [one("a", "A", "Drama, Crime"), one("b", "B", "Comedy"), one("c", "C", "Drama"), one("d", "D", "Drama, Crime"), one("e", "E", "Drama, Crime", series: true), one("f", "D", "Drama, Crime")]
+        XCTAssertEqual(TitleKin.places(of: "a", in: all), [3, 2])
+        XCTAssertEqual(TitleKin.places(of: "gone", in: all), [])
+    }
+
+    func testEpisodeMarks() {
+        let marks = EpisodeMarks.read(Data(#"{"tvdb_id":1,"type":"tv","recap":[{"start_ms":null,"end_ms":30000}],"intro":[{"start_ms":60000,"end_ms":90000}],"credits":[{"start_ms":2400000,"end_ms":null}]}"#.utf8))
+        func offer(_ at: Int, next: Bool = true) -> EpisodeMarks.Offer? { marks.offer(at: at, duration: 2500, hasNext: next) }
+        XCTAssertEqual(offer(0), .skip(.recap, to: 30))
+        XCTAssertNil(offer(45))
+        XCTAssertEqual(offer(60), .skip(.intro, to: 90))
+        XCTAssertNil(offer(89))
+        XCTAssertEqual(offer(2400), .next(early: true))
+        XCTAssertNil(offer(2400, next: false))
+        // Nothing known: only right before the end, and never early.
+        XCTAssertNil(EpisodeMarks().offer(at: 2400, duration: 2500, hasNext: true))
+        XCTAssertEqual(EpisodeMarks().offer(at: 2485, duration: 2500, hasNext: true), .next(early: false))
+        // A scene after the credits isn't lost.
+        let scene = EpisodeMarks(parts: [.init(kind: .credits, start: 2300, end: 2400)])
+        XCTAssertEqual(scene.offer(at: 2310, duration: 2500, hasNext: true), .skip(.credits, to: 2400))
+        XCTAssertNil(scene.offer(at: 2450, duration: 2500, hasNext: true))
+        XCTAssertEqual(EpisodeMarks.read(Data(#"{"error":"media not found"}"#.utf8)), EpisodeMarks())
+
+        let file = EpisodeMarks.chapters([("Prologue", 0), ("Opening", 100), ("Part A", 190), ("End Credits", 1300)])
+        XCTAssertEqual(file.parts, [.init(kind: .intro, start: 100, end: 190), .init(kind: .credits, start: 1300, end: nil)])
+        XCTAssertEqual(EpisodeMarks.chapters([("Intro", 0), ("Part A", 900)]), EpisodeMarks())
+        XCTAssertEqual(file.adding(marks).parts.map(\.kind), [.intro, .credits, .recap])
+        XCTAssertEqual(EpisodeMarks.address(tmdb: 7, season: 1, number: 2, seconds: 60)?.query, "tmdb_id=7&season=1&episode=2&duration_ms=60000")
+    }
+
+    func testTrackChoice() throws {
+        let sounds: [(id: Int32, name: String)] = [(1, "Track 1 - [Japanese]"), (2, "Commentary - [English]"), (3, "Surround - [English]")]
+        XCTAssertEqual(TrackChoice.sound(sounds, now: 1, .english), 3)
+        XCTAssertNil(TrackChoice.sound(sounds, now: 3, .english))
+        XCTAssertNil(TrackChoice.sound(sounds, now: 1, .french))
+        XCTAssertNil(TrackChoice.sound(sounds, now: 1, .automatic))
+        let texts: [(id: Int32, name: String)] = [(-1, "Off"), (4, "Forced - [English]"), (5, "Track 2 - [Español]"), (6, "eng")]
+        XCTAssertEqual(TrackChoice.subtitles(texts, .english), 6)
+        XCTAssertEqual(TrackChoice.subtitles(texts, .spanish), 5)
+        XCTAssertNil(TrackChoice.subtitles(texts, .german))
+        XCTAssertEqual(TrackChoice.subtitles(texts, .automatic), 5)
+        XCTAssertFalse(PlayerSettings.Language.german.fits("Commentary by de Palma"))
+        let old: Preferences = try decode("{}")
+        XCTAssertEqual(old.skipIntros, .button)
+        var changed = Preferences()
+        changed.skipIntros = .automatic
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(changed)).skipIntros, .automatic)
     }
 
     // MARK: Sync
@@ -1929,6 +2093,12 @@ final class CoreTests: XCTestCase {
         XCTAssertLessThan(Scrub.seconds(moved: 100, speed: 300), 6)
         XCTAssertGreaterThan(Scrub.seconds(moved: 1900, speed: 9000), 600)
         XCTAssertLessThanOrEqual(Scrub.seconds(moved: 1900, speed: 1e9), 900)
+        // In a film a flick goes by its length, and a short clip never goes slower than a slow finger.
+        XCTAssertEqual(Scrub.seconds(moved: -1900, speed: 300, of: 7200), -60, accuracy: 0.001)
+        XCTAssertEqual(Scrub.seconds(moved: 1900, speed: 1e9, of: 7200), 2400, accuracy: 0.001)
+        XCTAssertLessThan(Scrub.seconds(moved: 1900, speed: 2000, of: 7200), Scrub.seconds(moved: 1900, speed: 4000, of: 7200))
+        XCTAssertEqual(Scrub.seconds(moved: 1900, speed: 1e9, of: 60), 60, accuracy: 0.001)
+        XCTAssertEqual([Scrub.delta(760), Scrub.delta(-30), Scrub.delta(0)], ["+12:40", "−00:30", "+00:00"])
     }
 
     func testBackup() throws {

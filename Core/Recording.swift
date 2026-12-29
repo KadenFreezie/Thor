@@ -61,5 +61,5 @@ struct Recording: Codable, Identifiable, Equatable {
 extension Playable {
     var isRecording: Bool { source == Recording.mark }
     /// Comes from the provider, so it takes up one of the plan's streams.
-    var isStream: Bool { !isRecording }
+    var isStream: Bool { !isRecording && remote == nil }
 }

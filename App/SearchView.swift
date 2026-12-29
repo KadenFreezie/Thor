@@ -8,10 +8,14 @@ struct SearchView: View {
     @State private var series: [Title] = []
     /// What the results on show are for.
     @State private var answered = ""
+    /// What a Jellyfin server found, and for which words.
+    @State private var far: [Title] = []
+    @State private var farFor = ""
 
     @Environment(\.pageInset) private var inset
 
     var body: some View {
+        let movies = self.movies + beyond(self.movies, series: false), series = self.series + beyond(self.series, series: true)
         ZStack {
             AmbientBackground(art: movies.first?.art ?? series.first?.art)
             ScrollView(showsIndicators: false) {
@@ -48,14 +52,14 @@ struct SearchView: View {
                         }
                     }
                     if !movies.isEmpty { Rail(title: "Movies") { ForEach(movies) { PosterLink(title: $0) } } }
-                    if !series.isEmpty { Rail(title: "Series") { ForEach(series) { PosterLink(title: $0) } } }
+                    if !series.isEmpty { Rail(title: "TV shows") { ForEach(series) { PosterLink(title: $0) } } }
                     if text.isEmpty {
                         Notice(icon: "magnifyingglass", title: "Find something to watch",
                                message: "A channel, a show or a team. With the keyboard open, hold the Siri button to say it instead.")
                             .padding(.leading, inset - Theme.edge)
                             .padding(.top, 190)
                             .entrance(4)
-                    } else if query.count >= 2, answered != query {
+                    } else if query.count >= 2, answered != query || movies.isEmpty && series.isEmpty && guide.isEmpty && asksServer && farFor != query {
                         ShieldWait().frame(maxWidth: .infinity).padding(.leading, inset)
                     } else if query.count >= 2, guide.isEmpty, movies.isEmpty, series.isEmpty {
                         Text("Nothing found for “\(query)”")
@@ -70,15 +74,47 @@ struct SearchView: View {
             .besideMenu()
         }
         .task(id: text) { await search() }
+        .task(id: text) { await searchServer() }
+        .task {
+            // Fetched while the first word is still being typed or said.
+            if model.shows(.movie) { _ = try? await model.titles(.movies, nil) }
+            if model.shows(.series) { _ = try? await model.titles(.series, nil) }
+        }
     }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
 
+    private var asksServer: Bool { model.jellyfin != nil && model.showsTitles }
+
+    /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
+    private func beyond(_ known: [Title], series: Bool) -> [Title] {
+        guard query.count >= 2, !far.isEmpty else { return [] }
+        let ids = Set(known.map(\.id)), words = farFor == query ? [] : TitleWords.of(query)
+        return far.filter { title in
+            guard !ids.contains(title.id), (title.playable.kind == .series) == series else { return false }
+            guard !words.isEmpty else { return true }
+            let plain = TitleWords.plain(title.name)
+            return words.allSatisfy { plain.contains($0) }
+        }
+    }
+
+    private func searchServer() async {
+        let query = self.query
+        guard query.count >= 2, asksServer else { far = []; farFor = ""; return }
+        // Not for every letter.
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        let found = await model.searchTitles(query)
+        guard !Task.isCancelled else { return }
+        far = found
+        farFor = query
+    }
+
     private var prompt: String {
         switch (model.shows(.movie), model.shows(.series)) {
-        case (true, true): return "Search channels, shows, movies and series"
+        case (true, true): return "Search channels, movies and TV shows"
         case (true, false): return "Search channels, shows and movies"
-        case (false, true): return "Search channels, shows and series"
+        case (false, true): return "Search channels and TV shows"
         case (false, false): return "Search channels and what's on"
         }
     }
@@ -89,7 +125,7 @@ struct SearchView: View {
             guide = GuideSearch.Result(); movies = []; series = []; answered = ""
             return
         }
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
         // The full lists are fetched once, then every later search is instant.
         let found = await model.searchGuide(query)
@@ -105,9 +141,15 @@ struct SearchView: View {
     }
 
     private nonisolated static func match<T: Sendable>(_ all: [T], _ query: String, _ name: KeyPath<T, String>) async -> [T] {
-        let words = query.split(separator: " ").map(String.init)
-        return Array(all.lazy.filter { item in
-            words.allSatisfy { item[keyPath: name].range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }.prefix(40))
+        let words = TitleWords.of(query)
+        guard !words.isEmpty else { return [] }
+        var found: [T] = []
+        for item in all where found.count < 40 {
+            // The next letter was typed, so nobody waits for this any more.
+            if Task.isCancelled { return [] }
+            let plain = TitleWords.plain(item[keyPath: name])
+            if words.allSatisfy({ plain.contains($0) }) { found.append(item) }
+        }
+        return found
     }
 }

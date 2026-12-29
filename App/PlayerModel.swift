@@ -77,6 +77,19 @@ final class PlayerModel {
         }
     }
 
+    /// What the viewer can jump over right now, or go on to.
+    private(set) var offer: EpisodeMarks.Offer?
+    /// Seconds until the next episode starts by itself. Nil when it doesn't.
+    private(set) var countdown: Int?
+    var next: Playable? { hasNext ? queue[index + 1] : nil }
+
+    /// Where a swipe through a movie or an episode is heading, in seconds. It plays on until a click goes there.
+    private(set) var glide: Double?
+    var canGlide: Bool { !item.isLive && duration > 0 && hasPicture && failure == nil }
+    /// How long an aim waits for the click.
+    static let glideWait = 6.0
+    @ObservationIgnored private var gliding: Task<Void, Never>?
+
     static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
 
     @ObservationIgnored private var vlc: VLCMediaPlayer
@@ -124,6 +137,29 @@ final class PlayerModel {
     /// The widest sound was looked for in this stream.
     @ObservationIgnored private var widened = false
     @ObservationIgnored private var closed = false
+    /// Where the episode's intro and credits are: from chapters in the file, and from TheIntroDB.
+    @ObservationIgnored private var fileMarks = EpisodeMarks()
+    @ObservationIgnored private var foundMarks = EpisodeMarks()
+    @ObservationIgnored private var asksMarks: Task<Void, Never>?
+    @ObservationIgnored private var askedMarks = false
+    /// What the viewer sent away, and what was jumped over without asking. Neither comes a second time by itself.
+    @ObservationIgnored private var declined: [EpisodeMarks.Offer] = []
+    @ObservationIgnored private var skipped: [EpisodeMarks.Offer] = []
+    /// Where the countdown to the next episode began, in seconds of this one.
+    @ObservationIgnored private var countFrom: Int?
+    /// VLC still tells the old place for a moment after a jump.
+    @ObservationIgnored private var quietUntil = Date.distantPast
+    /// The sound has been heard in this stream, and how often it was started again because it wasn't.
+    @ObservationIgnored private var heard = false
+    @ObservationIgnored private var rescues = 0
+    @ObservationIgnored private var pictureAt: Date?
+    /// The sound and the subtitles were compared with the languages in Settings.
+    @ObservationIgnored private var spoke = false
+    /// The equalizer VLC has now.
+    @ObservationIgnored private var bands: [Float]?
+    /// A film holds still while the TV changes its mode.
+    @ObservationIgnored private var holding: Task<Void, Never>?
+    @ObservationIgnored private var held = false
     @ObservationIgnored private var dressed = false
     /// How VLC was last told to put 1080i together.
     @ObservationIgnored private var motion: String?
@@ -150,6 +186,14 @@ final class PlayerModel {
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
+    /// What a Jellyfin server gave for this title, the question for it while that is on its way, and which of its versions is being tried.
+    @ObservationIgnored private var stream: JellyfinHome.Stream?
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var version = 0
+    /// Subtitles that come as files of their own. They are loaded one by one, as VLC doesn't tell which is which.
+    @ObservationIgnored private var texts: [(name: String, url: URL)] = []
+    @ObservationIgnored private var textNames: [Int32: String] = [:]
+    @ObservationIgnored private var loadingText: (name: String, known: Set<Int32>, since: Date)?
     @ObservationIgnored private var lastTime: Int32 = -1
     /// Where in a past show the stream that is open began, in seconds.
     @ObservationIgnored private var base = 0
@@ -226,7 +270,7 @@ final class PlayerModel {
         // Nobody wants to go back to a copy that didn't work.
         if item.isLive, byViewer { previous = (queue, index, backups) }
         index = newIndex
-        begin(at: app.library.resumeSeconds(queue[newIndex]))
+        begin(at: app.resumeSeconds(queue[newIndex]))
     }
 
     /// Moves to channels from outside the queue, such as those showing a game.
@@ -290,10 +334,15 @@ final class PlayerModel {
         if paused {
             paused = false
             lastMove = Date()
-            if item.isLive { open(at: nil) } else { vlc.play() }
+            // Still waiting for the server: it starts by itself.
+            if item.isLive { open(at: nil) } else if asking == nil { vlc.play() }
         } else {
             paused = true
-            if item.isLive { halt() } else { vlc.pause(); save(); tell(.paused) }
+            if item.isLive { halt(); return }
+            // Already standing still while the TV changes its mode. A second pause could start it again.
+            if held { held = false } else { vlc.pause() }
+            save()
+            tell(.paused)
         }
     }
 
@@ -301,6 +350,8 @@ final class PlayerModel {
     private func halt() {
         retry?.cancel()
         retry = nil
+        asking?.cancel()
+        asking = nil
         endRecording()
         vlc.stop()
         endCast()
@@ -450,7 +501,36 @@ final class PlayerModel {
         if shown != plays { plays = shown }
     }
 
-    func seek(_ delta: Int) {
+    /// Moves the aim along the timeline. The picture stays where it is.
+    func glide(by way: Double) {
+        guard canGlide else { return }
+        touch()
+        glide = min(max(0, (glide ?? Double(seekTarget ?? seconds)) + way), Double(max(0, duration - 5)))
+        gliding?.cancel()
+        gliding = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.glideWait))
+            guard !Task.isCancelled else { return }
+            self?.dropGlide()
+        }
+    }
+
+    /// The click: plays from where the aim is.
+    func land() {
+        guard let target = glide else { return }
+        dropGlide()
+        touch()
+        quietUntil = Date().addingTimeInterval(2)
+        seek(Int(target) - (seekTarget ?? seconds), after: 0)
+        // Whoever picks a place wants to see it.
+        if paused, item.past == nil { togglePause() }
+    }
+
+    func dropGlide() {
+        gliding?.cancel()
+        glide = nil
+    }
+
+    func seek(_ delta: Int, after wait: Double = 0.45) {
         guard !item.isLive, duration > 0 else { return }
         let target = min(max(0, (seekTarget ?? seconds) + delta), max(0, duration - 5))
         seekTarget = target
@@ -458,7 +538,7 @@ final class PlayerModel {
         // Several presses in a row become one jump.
         seeking?.cancel()
         seeking = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled, let self else { return }
             if self.item.past != nil {
                 // The provider sends it from any minute on, but can't be told to skip.
@@ -533,6 +613,10 @@ final class PlayerModel {
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
+        holding?.cancel()
+        gliding?.cancel()
+        asksMarks?.cancel()
+        asking?.cancel()
         endRecording()
         vlc.stop()
         endCast()
@@ -565,7 +649,12 @@ final class PlayerModel {
     private func begin(at start: Int?, _ handed: Carried? = nil) {
         retry?.cancel()
         retry = nil
+        asking?.cancel()
+        asking = nil
+        stream = nil
+        version = 0
         seeking?.cancel()
+        dropGlide()
         seekTarget = nil
         attempt = 0
         seconds = start ?? 0
@@ -595,6 +684,17 @@ final class PlayerModel {
         aetherFailed = false
         aetherWorked = false
         described = false
+        fileMarks = EpisodeMarks()
+        foundMarks = EpisodeMarks()
+        asksMarks?.cancel()
+        askedMarks = false
+        declined = []
+        skipped = []
+        countFrom = nil
+        offer = nil
+        countdown = nil
+        holding?.cancel()
+        held = false
         asked = Date()
         took = nil
         if item.isLive { app.watched(item) }
@@ -654,6 +754,7 @@ final class PlayerModel {
         let next = Carried(item, recorder: recorder, local: local, place: place, log: log, picture: running ? (vlc, surface) : nil)
         if running {
             vlc = VLCMediaPlayer()
+            bands = nil
             surface = UIView()
             surface.backgroundColor = .black
         }
@@ -685,6 +786,7 @@ final class PlayerModel {
             }
             return
         }
+        if item.remote != nil { askServer(at: start); return }
         guard let url = app.streamURL(item, attempt: attempt, from: start ?? 0) else {
             failure = item.isRecording ? "This recording is gone. The Apple TV deletes files when it runs out of space." : "This stream's address isn't valid."
             return
@@ -722,6 +824,51 @@ final class PlayerModel {
         } else { run(url, at: start) }
     }
 
+    /// A Jellyfin server says what there is to play. The best version first, then the next ones, and at last one it converts itself.
+    private func askServer(at start: Int?) {
+        vlc.stop()
+        endCast()
+        endRecording()
+        endAether()
+        asking?.cancel()
+        let wanted = item, number = version, jelly = app.jelly, language = app.preferences.player.textLanguage == .automatic ? app.preferences.player.language : app.preferences.player.textLanguage
+        asking = Task { [weak self] in
+            let answer: Result<JellyfinHome.Stream?, Error>
+            do { answer = .success(try await jelly.stream(wanted, version: number, language: language)) } catch { answer = .failure(error) }
+            guard !Task.isCancelled, let self, !self.closed, self.item.id == wanted.id else { return }
+            self.asking = nil
+            self.openedAt = Date()
+            self.lastMove = Date()
+            switch answer {
+            case .success(let found?):
+                self.stream = found
+                testLog("Player: version \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
+                self.run(found.url, at: start)
+            case .success(nil):
+                self.buffering = false
+                self.failure = number == 0 ? "Your Jellyfin server has nothing to play for this title." : "None of the versions on your Jellyfin server would play."
+            case .failure(let error):
+                if let known = error as? JellyfinError, known == .unreachable, self.attempt < 2 { self.reconnect(); return }
+                self.buffering = false
+                self.failure = error is CancellationError ? JellyfinError.unreachable.localizedDescription : error.localizedDescription
+            }
+        }
+    }
+
+    /// Loads the next subtitle file once the one before it has shown up in the list, which is how it gets its name.
+    private func loadTexts() {
+        guard !texts.isEmpty || loadingText != nil, dressed, let steadySince, Date().timeIntervalSince(steadySince) > 1 else { return }
+        let ids = Set(subtitleTracks.map(\.id))
+        if let wait = loadingText {
+            if let new = ids.subtracting(wait.known).max() { textNames[new] = wait.name } else if Date().timeIntervalSince(wait.since) < 5 { return }
+            loadingText = nil
+        }
+        guard !texts.isEmpty else { return }
+        let one = texts.removeFirst()
+        loadingText = (one.name, ids, Date())
+        vlc.addPlaybackSlave(one.url, type: .subtitle, enforce: false)
+    }
+
     /// Plays from a recording as soon as there is something in it.
     private func listen(to recorder: LiveRecorder) {
         waiting = Task { [weak self] in
@@ -756,12 +903,25 @@ final class PlayerModel {
             screenRate = nil
         }
         let media = VLCMedia(url: url)
-        media.addOption(":network-caching=\(cache ?? max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
+        media.addOption(":network-caching=\(cache ?? max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 1500))")
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
         media.follow(app.preferences)
+        if item.remote != nil {
+            if let agent = stream?.source.headers["user-agent"] { media.addOption(":http-user-agent=\(agent)") }
+            if let from = stream?.source.headers["referer"] { media.addOption(":http-referrer=\(from)") }
+        }
+        texts = item.remote != nil ? stream?.texts ?? [] : []
+        textNames = [:]
+        loadingText = nil
         vlc.media = media
         setMotion()
+        // Before the first sound: each of these starts the sound anew when it changes, which was heard as a gap at the beginning.
+        dressSound()
+        heard = false
+        rescues = 0
+        pictureAt = nil
+        spoke = false
         vlc.play()
         paceAt = nil
         dressed = false
@@ -1090,9 +1250,67 @@ final class PlayerModel {
         screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         self.screen = screen
         screenRate = rate
+        if !item.isLive { hold(for: screen) }
+    }
+
+    /// The TV is black and silent while it changes its mode. A film waits for that, rather than starting unseen and unheard.
+    private func hold(for screen: AVDisplayManager) {
+        holding?.cancel()
+        held = false
+        holding = Task { [weak self] in
+            // It takes a moment until it says so.
+            for _ in 0..<12 where !screen.isDisplayModeSwitchInProgress { try? await Task.sleep(for: .milliseconds(30)) }
+            guard screen.isDisplayModeSwitchInProgress, !Task.isCancelled, let self, !self.closed, !self.paused, self.vlc.isPlaying else { return }
+            self.held = true
+            self.vlc.pause()
+            for _ in 0..<60 where screen.isDisplayModeSwitchInProgress { try? await Task.sleep(for: .milliseconds(100)) }
+            // Speakers are back a little later than the picture.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, !self.closed, self.held else { return }
+            self.held = false
+            self.lastMove = Date()
+            self.vlc.play()
+        }
     }
 
     // MARK: Picture and sound
+
+    /// Tone and volume. Left alone where nothing has changed.
+    private func dressSound() {
+        let s = app.preferences.player
+        if s.bands != bands {
+            bands = s.bands
+            if let wanted = s.bands {
+                let equalizer = VLCAudioEqualizer()
+                equalizer.preAmplification = 12 // What VLC itself uses for an unchanged volume.
+                for (band, gain) in zip(equalizer.bands, wanted) { band.amplification = gain }
+                vlc.equalizer = equalizer
+            } else { vlc.equalizer = nil }
+        }
+        let audio: VLCAudio? = vlc.audio
+        if let audio, audio.volume != s.loudness.volume { audio.volume = s.loudness.volume }
+    }
+
+    /// The picture runs, and VLC hasn't played any sound: picking the track again starts it. Also notes when it was first heard,
+    /// because nobody can look over the viewer's shoulder.
+    private func listenForSound() {
+        guard !heard, hasPicture, !audioTracks.isEmpty, let stats = vlc.media?.statistics, stats.displayedPictures > 0 else { return }
+        let since = pictureAt ?? Date()
+        pictureAt = since
+        let silent = Date().timeIntervalSince(since)
+        if stats.playedAudioBuffers > 0 {
+            heard = true
+            testLog(String(format: "Player: first sound %.1f s after the picture, started again %d times", silent, rescues))
+            return
+        }
+        guard rescues < 2, silent > 1.2 * Double(rescues + 1), (chosenSound ?? 0) >= 0, let first = audioTracks.first(where: { $0.id >= 0 }) else { return }
+        rescues += 1
+        testLog("Player: no sound yet, starting it again")
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let now = vlc.currentAudioTrackIndex, wanted = now >= 0 ? now : first.id
+        vlc.currentAudioTrackIndex = -1
+        vlc.currentAudioTrackIndex = wanted
+    }
 
     /// Puts the player's settings to work. Some only take hold once there is a picture, so this runs then too.
     func dress() {
@@ -1121,16 +1339,7 @@ final class PlayerModel {
         }
         setMotion()
 
-        if let bands = s.bands {
-            let equalizer = VLCAudioEqualizer()
-            equalizer.preAmplification = 12 // What VLC itself uses for an unchanged volume.
-            for (band, gain) in zip(equalizer.bands, bands) { band.amplification = gain }
-            vlc.equalizer = equalizer
-        } else if vlc.equalizer != nil {
-            vlc.equalizer = nil
-        }
-        let audio: VLCAudio? = vlc.audio
-        audio?.volume = s.loudness.volume
+        dressSound()
 
         // Not in VLCKit's public header; VLC's own iPhone app sets it the same way.
         let size = Selector(("setTextRendererFontSize:"))
@@ -1204,6 +1413,7 @@ final class PlayerModel {
         if let screenRate { found.append(("Screen", "\(String(format: "%g", Double(screenRate))) Hz")) }
         if let recorder, local != nil, place.atLive { found.append(("Buffer", String(format: "%.1f s", max(0, recorder.buffer.status.end - place.position)))) }
         if item.isLive { found.append(("Stalls", "\(stops)")) }
+        if let stream, item.remote != nil { found.append(("Version", stream.converted ? "Converted by the server" : String(stream.source.name.prefix(60)))) }
         found.append(("Dropped", "\(stats.lostPictures) frames"))
         facts = found
         lastCount = (now, stats.readBytes, stats.displayedPictures)
@@ -1218,8 +1428,8 @@ final class PlayerModel {
         guard !Demo.isOn, failure == nil else { return }
         follow()
         // A pause that came before there was anything to pause.
-        if paused, rewindable, cast == nil, vlc.isPlaying { vlc.pause() }
-        guard !paused, retry == nil else { return }
+        if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        guard !paused, retry == nil, asking == nil else { return }
         if let aether { tick(aether); return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
@@ -1227,6 +1437,8 @@ final class PlayerModel {
             return
         }
         if let cast { tick(cast); return }
+        // Standing still on purpose, until the TV has changed its mode.
+        if held { lastMove = Date(); return }
         // VLC can still report the previous stream's ending just after a new one is opened.
         let settled = Date().timeIntervalSince(openedAt) > 1.5
         switch vlc.state {
@@ -1264,6 +1476,14 @@ final class PlayerModel {
                 return
             }
             if item.isLive, let steadySince, Date().timeIntervalSince(steadySince) > 3 { app.saw(item, lines: Int(vlc.videoSize.height)) }
+            listenForSound()
+            loadTexts()
+            // Some servers have to go looking for the next episode first.
+            if let next, next.remote != nil, duration > 0, duration - seconds < 150 { app.jelly.prepare(next) }
+            let current = item.id
+            lookAhead()
+            // It went on to the next episode.
+            guard item.id == current else { return }
             matchScreen()
             keepPace()
             readFacts()
@@ -1317,6 +1537,8 @@ final class PlayerModel {
     private func reconnect(hung: Bool = false) {
         attempt += 1
         buffering = true
+        let refused = item.remote != nil && !hasPicture
+        if refused, stream != nil { version += 1 }
         // There is more to play, so only the player has to start again.
         if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: place.atLive); return }
         // One that never answers won't the third time either. One that refuses may only be waiting for the last channel to end,
@@ -1334,13 +1556,14 @@ final class PlayerModel {
         guard attempt <= Reconnect.maxAttempts else {
             halt()
             buffering = false
-            failure = item.past != nil ? "Your provider didn't send this show. It may no longer have it."
+            failure = item.remote != nil ? "Your Jellyfin server stopped sending this title." : item.past != nil ? "Your provider didn't send this show. It may no longer have it."
                 : "The stream isn't responding. It may be offline, or another device may be using your connection."
             return
         }
         let resumeAt = item.isLive ? nil : seconds
         retry = Task { [weak self, attempt] in
-            try? await Task.sleep(for: .seconds(Reconnect.delay(attempt: attempt)))
+            // Another version needn't wait for the first one to recover.
+            try? await Task.sleep(for: .seconds(refused ? 0.4 : Reconnect.delay(attempt: attempt)))
             guard !Task.isCancelled, let self else { return }
             self.retry = nil
             if !self.paused { self.open(at: resumeAt) }
@@ -1352,19 +1575,108 @@ final class PlayerModel {
 
     private func advance() {
         tell(.stopped, at: duration)
-        app.forget(item)
+        app.finish(item, next: nextEpisode)
         if hasNext && app.preferences.autoplayNext { switchTo(index + 1) } else { finished = true }
+    }
+
+    // MARK: Intros and the next episode
+
+    /// What there is to jump over or go on to at this moment.
+    private func lookAhead() {
+        guard item.kind == .episode, item.past == nil, duration > 0, seekTarget == nil, glide == nil, Date() > quietUntil else { return }
+        findMarks()
+        let wish = app.preferences.skipIntros
+        var now = fileMarks.adding(foundMarks).offer(at: seconds, duration: duration, hasNext: hasNext)
+        if case .skip(let kind, let end)? = now, let found = now, kind != .credits {
+            if wish == .off { now = nil } else if wish == .automatic, !skipped.contains(found) {
+                skipped.append(found)
+                testLog("Player: jumped over the \(kind.rawValue)")
+                jump(to: end)
+                return
+            }
+        }
+        if let found = now, declined.contains(found) { now = nil }
+        note(\.offer, now)
+        guard case .next(let early)? = now, app.preferences.autoplayNext else { countFrom = nil; note(\.countdown, nil); return }
+        // Where the credits aren't known, the episode plays to its very end, and the end itself goes on to the next one.
+        guard early else { note(\.countdown, max(0, duration - seconds)); return }
+        let from = countFrom ?? seconds
+        countFrom = from
+        let left = EpisodeMarks.wait - (seconds - from)
+        note(\.countdown, max(0, left))
+        if left <= 0 { goToNext() }
+    }
+
+    func take(_ offer: EpisodeMarks.Offer) {
+        touch()
+        switch offer {
+        case .skip(_, let end): jump(to: end)
+        case .next: goToNext()
+        }
+    }
+
+    /// Back was pressed: it stays away for the rest of the episode.
+    func decline() {
+        touch()
+        if let offer { declined.append(offer) }
+        offer = nil
+        countdown = nil
+        countFrom = nil
+    }
+
+    private func jump(to place: Int) {
+        offer = nil
+        quietUntil = Date().addingTimeInterval(2)
+        seek(place - seconds)
+    }
+
+    /// During the credits counts as the end.
+    private func goToNext() {
+        guard hasNext else { return }
+        seconds = duration
+        switchTo(index + 1)
+    }
+
+    /// Asked for once, when the length is known: it tells one cut of an episode from another.
+    private func findMarks() {
+        guard !askedMarks else { return }
+        askedMarks = true
+        guard app.preferences.skipIntros != .off || app.preferences.autoplayNext else { return }
+        var address: URL?
+        if let thing = Watched(item), let show = thing.tmdb, case .episode(let season, let number) = thing.kind {
+            address = EpisodeMarks.address(tmdb: show, season: season, number: number, seconds: duration)
+        }
+        let client = app.jelly.client, remote = item.remote, url = address
+        asksMarks = Task { [weak self] in
+            if let remote, let client {
+                let own = await client.marks(of: remote)
+                guard !Task.isCancelled else { return }
+                testLog("Player: skip times from the server, \(own.parts.count) found")
+                // It goes by the very file that is playing.
+                if !own.parts.isEmpty { self?.foundMarks = own; return }
+            }
+            guard let url else { return }
+            let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10))
+            guard !Task.isCancelled, let self, let answer else { return }
+            let status = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200 { self.foundMarks = EpisodeMarks.read(answer.0) }
+            testLog("Player: skip times, answer \(status), \(self.foundMarks.parts.count) found")
+        }
     }
 
     private func save() {
         lastSave = Date()
         guard item.past == nil else { return }
-        app.progress(item, seconds: seconds, duration: duration)
+        // Leaving during the credits counts as the end.
+        if duration > 0, !item.isLive, Double(seconds) >= Double(duration) * 0.95 { app.finish(item, next: nextEpisode) } else { app.progress(item, seconds: seconds, duration: duration) }
     }
+
+    private var nextEpisode: Playable? { hasNext && item.kind == .episode ? queue[index + 1] : nil }
 
     /// For Trakt and Simkl, which only hear about films and episodes.
     private func tell(_ state: TrackSession.State, at place: Int? = nil) {
-        guard !item.isLive, item.isStream, item.past == nil, !Demo.isOn else { return }
+        guard !item.isLive, !item.isRecording, item.past == nil, !Demo.isOn else { return }
+        if item.remote != nil { app.jelly.report(item, state, seconds: place ?? seconds, duration: duration, stream) }
         app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
 
@@ -1379,15 +1691,37 @@ final class PlayerModel {
 
     private func readTracks() {
         note(\.audioTracks, tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 })
-        note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames))
+        note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames).map { track in textNames[track.id].map { Track(id: track.id, name: $0) } ?? track })
         note(\.audioTrack, vlc.currentAudioTrackIndex)
         note(\.subtitleTrack, vlc.currentVideoSubTitleIndex)
-        if app.preferences.captions, !captioned, !choseText, let first = subtitleTracks.first(where: { $0.id >= 0 }) {
-            captioned = true
-            if subtitleTrack < 0 { vlc.currentVideoSubTitleIndex = first.id; subtitleTrack = first.id }
-        }
+        speak()
         widen()
         readChapters()
+    }
+
+    /// The languages in Settings, unless the viewer has picked something. VLC goes by them too, but only where a file is marked properly.
+    private func speak() {
+        let player = app.preferences.player
+        if !spoke, chosenSound == nil, audioTrack >= 0, !audioTracks.isEmpty {
+            spoke = true
+            if let better = TrackChoice.sound(audioTracks.map { (id: $0.id, name: $0.name) }, now: audioTrack, player.language) {
+                vlc.currentAudioTrackIndex = better
+                audioTrack = better
+            }
+        }
+        // Some channels only show later that they have any.
+        guard !captioned, !choseText, subtitleTracks.contains(where: { $0.id >= 0 }) else { return }
+        guard app.preferences.captions else {
+            // Files can switch on subtitles by themselves. Those for a few foreign words may stay.
+            guard let on = subtitleTracks.first(where: { $0.id == subtitleTrack && $0.id >= 0 }) else { return }
+            captioned = true
+            if !TrackChoice.isForced(on.name) { vlc.currentVideoSubTitleIndex = -1; subtitleTrack = -1 }
+            return
+        }
+        let wanted = player.textLanguage == .automatic ? player.language : player.textLanguage
+        guard let best = TrackChoice.subtitles(subtitleTracks.map { (id: $0.id, name: $0.name) }, wanted) else { return }
+        captioned = true
+        if subtitleTrack != best { vlc.currentVideoSubTitleIndex = best; subtitleTrack = best }
     }
 
     /// Goes to the surround sound, if Settings says so and the viewer hasn't picked one.
@@ -1407,11 +1741,13 @@ final class PlayerModel {
 
     private func readChapters() {
         guard !item.isLive, chapters.isEmpty, duration > 0 else { return }
-        let found = vlc.chapterDescriptions(ofTitle: vlc.currentTitleIndex).compactMap { entry -> Int? in
-            guard let offset = (entry as? [AnyHashable: Any])?[VLCChapterDescriptionTimeOffset] as? NSNumber else { return nil }
-            return offset.intValue / 1000
+        let found = vlc.chapterDescriptions(ofTitle: vlc.currentTitleIndex).compactMap { entry -> (name: String, start: Int)? in
+            guard let one = entry as? [AnyHashable: Any], let offset = one[VLCChapterDescriptionTimeOffset] as? NSNumber else { return nil }
+            return (name: one[VLCChapterDescriptionName] as? String ?? "", start: offset.intValue / 1000)
         }
-        if found.count > 1 { chapters = found.sorted() }
+        guard found.count > 1 else { return }
+        chapters = found.map(\.start).sorted()
+        fileMarks = EpisodeMarks.chapters(found)
     }
 
     private func tracks(_ ids: [Any], _ names: [Any]) -> [Track] {

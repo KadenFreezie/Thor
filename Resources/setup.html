@@ -99,7 +99,19 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
     <div class="note" role="status"></div>
   </section>
 
-  <button class="plain" id="another" style="margin-top:18px" hidden>Add another TV login</button>
+  <form class="card" id="jellyfin" hidden>
+    <h2>Your Jellyfin server</h2>
+    <p id="jellyfinState"></p>
+    <label class="field">Address<input type="text" id="jellyfinServer" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://jellyfin.example.com"></label>
+    <label class="field">Name<input type="text" id="jellyfinName" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+    <label class="field">Password<input type="password" id="jellyfinPassword" autocomplete="off"></label>
+    <button class="main">Sign in on the TV</button>
+    <button type="button" class="plain back">Back</button>
+    <div class="note" role="status"></div>
+  </form>
+
+  <button class="plain" id="toJellyfin" style="margin-top:18px" hidden>Connect a Jellyfin server</button>
+  <button class="plain" id="another" hidden>Add another TV login</button>
 
   <form class="card" id="edit" hidden>
     <h2 id="editTitle"></h2>
@@ -127,6 +139,8 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
 const $ = s => document.querySelector(s);
 const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
 let state = null, editing = null, photo = null, color = 0;
+/** The code in Settings for Jellyfin leads to that part alone. */
+const only = ["jellyfin"].find(name => location.pathname.endsWith("/" + name));
 /** Moving pictures sent from this phone, by profile: the TV only hands back a still one. */
 const sentMoving = {};
 
@@ -166,17 +180,30 @@ function paint(face, person, source) {
 }
 
 function show(...ids) {
-  for (const id of ["login", "people", "lock", "backup", "another", "edit"]) $("#" + id).hidden = !ids.includes(id);
+  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "toJellyfin"]) $("#" + id).hidden = !ids.includes(id);
   scrollTo(0, 0);
 }
 
 function home() {
   editing = null;
+  if (state.setup) {
+    // The first setup. Both logins can go in one after the other, and the TV follows.
+    const left = [...(state.live ? [] : ["login"]), ...(state.jellyfin ? [] : ["jellyfin"])];
+    $("#hello").textContent = !left.length ? "All set. Go on on the TV."
+      : left.length === 2 ? "Add your TV provider, your Jellyfin server or both. The TV follows along."
+      : state.live ? "Your TV provider is in. Add a Jellyfin server too, or go on on the TV." : "Jellyfin is in. Add a TV provider too, or go on on the TV.";
+    $("#loginTitle").textContent = "Live TV and sports";
+    $("#jellyfinState").textContent = "Your movies and TV shows then come from there. Without one, they come from your TV provider.";
+    $("#loginBack").hidden = true;
+    document.querySelectorAll(".back").forEach(b => b.hidden = true);
+    return show(...left);
+  }
   if (!state.signedIn) {
     $("#hello").textContent = "Sign in here, and the TV follows along.";
     $("#loginBack").hidden = true;
     return show("login");
   }
+  if (only) return extra(only);
   $("#hello").textContent = "Changes show up on the TV right away.";
   const list = $(".people");
   list.replaceChildren();
@@ -197,7 +224,20 @@ function home() {
   }
   $("#pinState").textContent = state.pin ? "One is set." : "None is set.";
   $("#pinOff").hidden = !state.pin;
-  show("people", "backup", "another", ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+  show("people", "backup", "another", ...(state.kids ? [] : ["toJellyfin"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+}
+
+/** What is saved on the TV never comes back here: only whether there is something. */
+function extra(name) {
+  document.querySelectorAll(".back").forEach(b => b.hidden = !!only);
+  if (name === "jellyfin" && state.kids) {
+    $("#hello").textContent = "The TV is on a kids profile, which has no movies and shows. Change the profile there, then scan the code again.";
+    return show();
+  }
+  $("#hello").textContent = "It goes straight to your Apple TV and stays there.";
+  $("#jellyfinState").textContent = state.jellyfin ? state.person + " is signed in already. Signing in again replaces that."
+    : "Movies and shows for " + state.person + " then come from this server. Live TV and sports stay as they are.";
+  show(name);
 }
 
 function edit(person) {
@@ -317,6 +357,23 @@ $("#login").onsubmit = e => {
     home();
   });
 };
+
+$("#jellyfin").onsubmit = e => {
+  e.preventDefault();
+  const form = $("#jellyfin");
+  busy(form, async () => {
+    if (!$("#jellyfinServer").value.trim()) throw new Error("Fill in the address of your server.");
+    say(form, "Signing in…");
+    state = await ask("jellyfin", { server: $("#jellyfinServer").value, username: $("#jellyfinName").value, password: $("#jellyfinPassword").value });
+    form.reset();
+    if (state.setup) { say(form, ""); return home(); }
+    extra("jellyfin");
+    say(form, "Signed in. Your movies and shows are on the TV.");
+  });
+};
+
+$("#toJellyfin").onclick = () => { say($("#jellyfin"), ""); extra("jellyfin"); };
+document.querySelectorAll(".back").forEach(b => b.onclick = home);
 
 $("#edit").onsubmit = e => {
   e.preventDefault();

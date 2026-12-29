@@ -49,7 +49,7 @@ final class ArtLoader: @unchecked Sendable {
 
     private func fetch(_ url: String, _ maxPixel: Int) async -> UIImage? {
         if let hit = cached(url, maxPixel) { return hit }
-        guard let address = URL(string: url) else { return nil }
+        guard let real = JellyfinArt.address(url, width: maxPixel), let address = URL(string: real) else { return nil }
         let data: Data
         do { data = try await session.data(from: address).0 } catch {
             // Not when it is this end that has no connection, or when nobody was waiting any more.
@@ -139,13 +139,15 @@ struct Art<Placeholder: View>: View {
     let url: String?
     var maxPixel = 700
     var fit = false
+    /// Where a picture goes that doesn't fill its place.
+    var anchor = Alignment.center
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
 
     var body: some View {
         // The clear base takes the offered size, so a large image can never push the layout around.
         Color.clear
-            .overlay {
+            .overlay(alignment: anchor) {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
@@ -429,6 +431,8 @@ struct CategoryButton: View {
     var plain = false
     /// Each change brings the highlight here.
     var summons = 0
+    /// What a click does, if it isn't to open the panel.
+    var open: (() -> Void)?
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
 
@@ -443,7 +447,7 @@ struct CategoryButton: View {
     }
 
     private var button: some View {
-        Button { model.drawer = .categories(section) } label: {
+        Button { if let open { open() } else { model.drawer = .categories(section) } } label: {
             HStack(spacing: 16) {
                 Text(name).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 22, weight: .bold))
@@ -521,6 +525,25 @@ struct LiveBadge: View {
 }
 
 /// A film or series poster that opens its page. Holding the click offers favorites.
+/// Goes on where a movie or episode was left, or with the episode that comes next.
+struct ResumeCard: View {
+    let point: ResumePoint
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let waits = point.seconds == 0
+        Button { model.carryOn(point.item) } label: {
+            WideCard(item: point.item, progress: waits ? nil : point.fraction,
+                     note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        }
+        .buttonStyle(CardStyle())
+        .contextMenu {
+            if !waits { Button("Start from the beginning") { model.carryOn(point.item, fromStart: true) } }
+            Button("Remove from this row", role: .destructive) { model.forget(point.item) }
+        }
+    }
+}
+
 struct PosterLink: View {
     let title: Title
     var width: CGFloat = 232

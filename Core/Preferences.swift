@@ -161,6 +161,10 @@ struct Preferences: Codable, Equatable {
     var homeRecent = true
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
+    /// How the guide's list of sections opens.
+    var guideSections = SectionStyle.unfold
+    /// How Movies & TV is laid out.
+    var titleLook = TitleLook.shelves
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -181,6 +185,7 @@ struct Preferences: Codable, Equatable {
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
+    var skipIntros = SkipIntros.button
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -273,6 +278,8 @@ struct Preferences: Codable, Equatable {
         homeFavorites = (try? c.decode(Bool.self, forKey: .homeFavorites)) ?? true
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
+        titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
+        guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
         highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift
@@ -288,6 +295,7 @@ struct Preferences: Codable, Equatable {
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
+        skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening

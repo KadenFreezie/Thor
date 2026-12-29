@@ -5,7 +5,7 @@ import SwiftUI
 enum Demo {
     static let isOn = UserDefaults.standard.bool(forKey: "demo")
     private static let requested = UserDefaults.standard.string(forKey: "page") ?? ""
-    static var page: Page? { isOn ? ["game", "leagues", "tiles"].contains(requested) ? .sports : requested == "about" ? .settings : Page(rawValue: requested) : nil }
+    static var page: Page? { isOn ? ["game", "leagues", "tiles"].contains(requested) ? .sports : requested == "about" ? .settings : requested == "series" ? .movies : Page(rawValue: requested) : nil }
     static var drawer: Drawer? { isOn ? requested == "arrange" ? .arrange(.live, nil) : nil : nil }
     static var showsLeagues: Bool { isOn && ["leagues", "tiles"].contains(requested) }
     static var showsGame: Bool { isOn && requested == "game" }
@@ -129,6 +129,8 @@ final class DemoProtocol: URLProtocol {
             let id = query.first { ["vod_id", "series_id"].contains($0.name) }?.value ?? "1"
             object = ["info": ["plot": "A crew that was never meant to meet has one night to bring the last ship home, and nobody aboard agrees on where home is.",
                                "genre": "Drama, Adventure", "releasedate": "2026-03-01", "duration": "1h 50m",
+                               "director": "Mara Lindqvist", "cast": "Anna Low, Ben Marsh, Cara Holt, Deniz Aydin, Elif Stone, Finn Archer", "country": "Iceland", "mpaa_rating": "PG",
+                               "video": ["width": 3840, "height": 1600, "color_transfer": "smpte2084"] as [String: Any], "audio": ["channels": 6],
                                "backdrop_path": ["\(base)/wide/\(id)"]]]
         case "get_short_epg":
             let id = Int(query.first { $0.name == "stream_id" }?.value ?? "") ?? 1

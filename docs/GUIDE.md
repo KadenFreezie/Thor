@@ -47,12 +47,18 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 **Settings > Picture and Sound** and **Settings > Player** also have:
 
 - **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC, which also plays all movies and series.
-- **Sound:** the language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
-- **Subtitles:** language, size and style, with VLC.
+- **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
+- **Subtitles:** on by default or not, the preferred language, size and style, with VLC. If a stream has none in that language, none come on.
 - **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels that went over to VLC try AetherEngine again.
 - **Ask before leaving a pause:** a question before Back closes a paused channel.
 
 These start switched off or on automatic, and take effect when the next channel opens.
+
+## The first start
+
+After the launch animation Thor asks what to add: a TV provider, your own [Jellyfin](#jellyfin) server, or both. Scan the code in the shield to paste the logins on your phone, or type them with the remote. Either one alone is enough: choose **Continue without Jellyfin** or **Continue without live TV**, and add the other later in Settings.
+
+Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Playlists**.
 
 ## Playlists
 
@@ -74,11 +80,37 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
-**Settings > Movies and Series > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
+The search keeps looking while you type or speak, and the results are there when you close the keyboard.
+
+In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
+
+A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
+
+**Settings > Movies and TV > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
+
+**Settings > Movies and TV > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
 
 Films are recognized by the number your provider sends along, or else by name and year. When neither is clear, Thor leaves it out rather than add the wrong one, and the line under the service says so.
 
 Thor uses Trakt but is not endorsed or certified by Trakt.
+
+## Jellyfin
+
+If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows can take the place of your provider's. Live TV and sports stay with your provider. Without a server, nothing changes.
+
+**Settings > Movies and TV > Jellyfin** signs in, for the profile you're using:
+
+1. Type the server's address, such as `jellyfin.example.com` or `mynas.local:8096`. For a long one, scan the code and paste it on your phone.
+2. Pick your name and type your password. If your server uses a PIN, type it as the password. Or choose **Quick Connect** and type the code in a Jellyfin app that is signed in already.
+
+Each profile signs in by itself. A kids profile doesn't, because it has no movies and shows.
+
+- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps.
+- The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
+- Where a title has several versions, you can choose one on its page. Thor plays the server's first choice otherwise, and tries the next one if it doesn't start.
+- Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.
+- If your server reports to Trakt or Simkl itself, don't connect them in Thor as well, or everything is counted twice.
+- The server's address and its key stay on this Apple TV, in no backup and no sync. **Sign out** on the same page goes back to your provider's movies and shows.
 
 ## Look, storage and updates
 
@@ -121,7 +153,7 @@ Each profile has its own favorites, order, hidden groups and teams. Playlists an
 A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive as soon as Thor is opened, or within half an hour while it is open. If two devices change the same thing, the one that syncs last wins.
 
 - **Sync the TV login too** signs new devices in by themselves. It is off at first.
-- Recordings, the PIN, Trakt and Simkl, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
+- Recordings, the PIN, Trakt and Simkl, Jellyfin, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
 - Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose the code and all your devices, what was synced is lost.
 - **Delete my synced data** removes it from the server for good. What is on each device stays.
 
@@ -148,10 +180,13 @@ The first click brings up the time bar and the buttons, with the time bar select
 | On the time bar | Live TV | Movies and episodes |
 |---|---|---|
 | Click | Pause or play | Pause or play |
-| Swipe or press left / right | Rewind / forward | Rewind / forward |
+| Press left / right | Rewind / forward | 10 seconds back / 30 forward |
+| Swipe left / right | Rewind / forward | Moves a marker along the timeline |
 | Up | Buttons, then live scores | Buttons |
 | Left, with the controls hidden | Channel list | Rewind |
 | Back | Hide the controls, then return to the guide | Hide the controls, then leave |
+
+In movies and episodes a swipe works with the controls hidden too. Slow is exact, a flick goes far. The bubble shows the time and how far away it is. Click to go there, or press Back to stay. After 6 seconds without either, it goes away by itself.
 
 Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. The first has a switch in **Settings > Player**, the second in **Settings > Sports**. Channels that come in parts (HLS) can't be paused this way.
 

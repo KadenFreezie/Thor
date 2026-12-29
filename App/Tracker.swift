@@ -254,7 +254,7 @@ final class Tracker {
 
 /// Asks tvOS for a moment more when Thor is being left.
 @MainActor
-private final class Stay {
+final class Stay {
     private var id = UIBackgroundTaskIdentifier.invalid
 
     init() {
@@ -305,7 +305,7 @@ private enum KeyShelf {
     }
 }
 
-/// Settings > Movies and Series > Trakt and Simkl.
+/// Settings > Movies and TV > Trakt and Simkl.
 struct TrackingRows: View {
     @Environment(AppModel.self) private var model
     @State private var asked = false

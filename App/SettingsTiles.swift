@@ -45,7 +45,7 @@ struct SettingsTiles: View {
                     .padding(.bottom, 60)
                 }
                 .padding(.horizontal, -30)
-                .environment(\.rowRadius, 42)
+                .tiledRows()
                 .focusSection()
             }
         }
@@ -78,14 +78,15 @@ struct SettingsTiles: View {
         case "Brightness": return PlayerSettings.step(p.player.brightness)
         case "Contrast": return PlayerSettings.step(p.player.contrast)
         case "Color": return PlayerSettings.step(p.player.color)
-        case "Audio language": return p.player.language.name
+        case "Skip intros and recaps": return p.skipIntros.name
+        case "Preferred audio language": return p.player.language.name
         case "Surround by default": return on(p.player.surround)
         case "Clearer voices": return p.player.voices.name
         case "Tone": return p.player.tone.name
         case "Volume boost": return p.player.loudness.name
         case "Volume leveling": return p.player.leveling.name
         case "Audio delay": return PlayerSettings.delay(p.player.soundDelay)
-        case "Subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
+        case "Preferred subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
         case "Subtitle size": return p.player.textSize.name
         case "Subtitle style": return p.player.textStyle.name
         case "HLS quality": return p.player.pieces.name
@@ -97,7 +98,7 @@ struct SettingsTiles: View {
         case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
         case "Leaving a channel goes to": return p.toGuide ? "The guide" : "Where you were"
-        case "Subtitles": return on(p.captions)
+        case "Subtitles by default": return on(p.captions)
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
         case "Sound for every channel": return on(p.preview && p.previewAllSound)
@@ -111,7 +112,9 @@ struct SettingsTiles: View {
         case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
         case "Remind me": return p.remindSwitch || p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case "Show movies": return on(p.movies)
-        case "Show series": return on(p.series)
+        case "Show TV shows": return on(p.series)
+        case "Movies & TV layout": return p.titleLook.name
+        case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
@@ -127,6 +130,7 @@ struct SettingsTiles: View {
         case "Which launch animation": return p.launchLook.name
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
+        case "Sections in the guide": return p.guideSections.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name
         case "Shield in the left menu": return p.shieldLook.name

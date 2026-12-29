@@ -39,6 +39,10 @@ struct SettingsView: View {
     @State private var found: SettingsIndex.Entry?
     /// The kind of motion on show beside the choices.
     @State private var shownMotion: MotionChoice?
+    /// The way to open the guide's sections on show beside the choices.
+    @State private var shownSections: SectionStyle?
+    /// The same for the layout of Movies & TV.
+    @State private var shownLook: TitleLook?
     @State private var help = HelpLine()
     /// The choices of a row, over the page.
     @State private var asking: Asking?
@@ -49,10 +53,10 @@ struct SettingsView: View {
     enum Section: String, Hashable {
         case player, recordings, media, guide, sports, look, lists, titles, help
         case colors, agent
-        case order, groups, reminders
+        case order, groups, sections, reminders
         case accent, motion, launch, menu, home
         case playlist, link, storage
-        case movies, series, tracking
+        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
@@ -69,12 +73,13 @@ struct SettingsView: View {
             case .sports: return "Sports"
             case .look: return "Appearance"
             case .lists: return "Playlists"
-            case .titles: return "Movies and Series"
+            case .titles: return "Movies and TV"
             case .help: return "Profiles and Help"
             case .colors: return "Picture Colors"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
+            case .sections: return "Sections in the Guide"
             case .reminders: return "Your Reminders"
             case .accent: return "Colors"
             case .motion: return "Animations"
@@ -84,9 +89,13 @@ struct SettingsView: View {
             case .playlist: return "Playlist Details"
             case .link: return "Extra Guide Link"
             case .storage: return "Storage"
+            case .layout: return "Movies & TV Layout"
+            case .movieOrder: return "Order of the Movie Categories"
+            case .seriesOrder: return "Order of the TV Show Categories"
             case .movies: return "Movie Categories"
-            case .series: return "Series Categories"
+            case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
+            case .jellyfin: return "Jellyfin"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Sync"
             case .news: return "What's New"
@@ -111,8 +120,10 @@ struct SettingsView: View {
             case .help: return "person.crop.circle"
             case .colors: return "camera.filters"
             case .agent: return "network"
-            case .order: return "arrow.up.arrow.down"
+            case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
+            case .layout: return "rectangle.grid.2x2.fill"
             case .groups: return "eye"
+            case .sections: return "list.bullet.indent"
             case .reminders: return "bell.fill"
             case .accent: return "paintpalette.fill"
             case .motion: return "wand.and.rays"
@@ -123,6 +134,7 @@ struct SettingsView: View {
             case .link: return "link"
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
+            case .jellyfin: return "server.rack"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
@@ -139,10 +151,10 @@ struct SettingsView: View {
             switch self {
             case .agent: return .player
             case .colors: return .media
-            case .order, .groups, .reminders: return .guide
+            case .order, .groups, .sections, .reminders: return .guide
             case .accent, .motion, .launch, .menu, .home: return .look
             case .playlist, .link, .storage: return .lists
-            case .movies, .series, .tracking: return .titles
+            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -206,7 +218,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity)
                         .opacity(menuOpen ? 0 : 1)
                     list
-                        .environment(\.rowRadius, 42)
+                        .tiledRows()
                         .environment(\.sought, found?.target)
                         .frame(width: 900)
                         .padding(.trailing, 70)
@@ -295,7 +307,7 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(menuOpen ? 0 : 1)
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         switch section {
                         case .player: player
                         case .recordings: recordings
@@ -314,7 +326,7 @@ struct SettingsView: View {
                     .padding(.bottom, 60)
                 }
                 .id(section)
-                .environment(\.rowRadius, 42)
+                .tiledRows()
                 .environment(\.sought, found?.target)
                 .environment(\.helpLine, help)
                 .frame(width: 1160)
@@ -469,7 +481,7 @@ struct SettingsView: View {
         toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range.", \.hdr)
         link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
         PanelHeading(text: "Sound")
-        pick("Audio language", note: "The one to start with, when a channel has several.", named: { $0.name }, \.player.language)
+        pick("Preferred audio language", note: "What channels, movies and episodes start with, when they have it.", named: { $0.name }, \.player.language)
         toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
         pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
         pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }
@@ -477,8 +489,8 @@ struct SettingsView: View {
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
         pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
         PanelHeading(text: "Subtitles")
-        toggle("Subtitles", note: "Come on by themselves when a stream has them. Only VLC shows them.", \.captions)
-        pick("Subtitle language", note: "The one to pick first.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
+        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels on VLC.", \.captions)
+        pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
     }
@@ -491,7 +503,7 @@ struct SettingsView: View {
         PanelRow(title: "Contrast", value: PlayerSettings.step(player.contrast)) { model.setPlayer { $0.contrast = PlayerSettings.after($0.contrast) } }
         PanelRow(title: "Color", value: PlayerSettings.step(player.color)) { model.setPlayer { $0.color = PlayerSettings.after($0.color) } }
         PanelRow(title: "Reset picture", icon: "arrow.counterclockwise") { model.setPlayer { $0.resetPicture() } }
-        hint("Movies and series always play with VLC. AetherEngine shows live channels in their own colors.")
+        hint("Movies and TV shows always play with VLC. AetherEngine shows live channels in their own colors.")
     }
 
     // MARK: Guide
@@ -512,6 +524,7 @@ struct SettingsView: View {
                  [("Automatic", 0), ("0.5 s", 5), ("1 s", 10), ("2 s", 20), ("3 s", 30)], \.previewWait)
             toggle("Sound for every channel", note: "When off, you only hear the channel you just watched.", \.previewAllSound)
         }
+        link("Sections in the guide", .sections, note: "How the list opens when you go left.", value: preferences.guideSections.name)
         toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
         pick("Past shows", note: "How far left goes back in the guide.", GuideSpan.pasts.map { (name: GuideSpan.name($0), value: $0) }, \.guidePast)
         pick("Upcoming shows", note: "How far ahead the guide looks. More days take longer to load.", GuideSpan.aheads.map { (name: GuideSpan.name($0), value: $0) }, \.guideAhead)
@@ -616,7 +629,7 @@ struct SettingsView: View {
             }
         }
         toggle("Movies", \.movies)
-        toggle("Series", \.series)
+        toggle("TV shows", \.series)
         Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
     }
 
@@ -699,14 +712,27 @@ struct SettingsView: View {
     // MARK: Movies and series
 
     @ViewBuilder private var titles: some View {
-        PanelHeading(text: "Movies")
+        // First, because it decides what all the rest is about.
+        PanelHeading(text: "Your own server")
+        link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
+        PanelHeading(text: "Movies & TV")
+        if model.preferences.movies || model.preferences.series {
+            link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
+        }
         toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
-        if model.preferences.movies { link("Movie categories", .movies, note: "Pick the ones to show.") }
-        PanelHeading(text: "Series")
-        toggle("Show series", note: "Adds them to the menu, Home and search.", \.series)
+        if model.preferences.movies {
+            link("Movie categories", .movies, note: "Pick the ones to show.")
+            link("Order of the movie categories", .movieOrder, note: "Move them up and down.")
+        }
+        toggle("Show TV shows", note: "Adds them to the menu, Home and search.", \.series)
         if model.preferences.series {
-            link("Series categories", .series, note: "Pick the ones to show.")
-            toggle("Play the next episode", note: "By itself, when one ends.", \.autoplayNext)
+            link("TV show categories", .series, note: "Pick the ones to show.")
+            link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
+        }
+        if model.preferences.series {
+            PanelHeading(text: "Episodes")
+            toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+            pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         }
         if !TrackService.offered.isEmpty {
             PanelHeading(text: "What you've watched")
@@ -736,6 +762,10 @@ struct SettingsView: View {
                 MakerFace(size: 230)
             } else if section == .motion {
                 MotionStage(shown: shownMotion ?? .page(model.preferences.pageMotion))
+            } else if section == .layout {
+                LayoutStage(look: shownLook ?? model.preferences.titleLook)
+            } else if section == .sections {
+                SectionStage(style: shownSections ?? model.preferences.guideSections)
             } else {
                 ZStack {
                     LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -763,6 +793,8 @@ struct SettingsView: View {
         switch section {
         // These bring their own scrolling.
         case .order: ArrangePanel(section: .live, group: nil)
+        case .movieOrder: ArrangePanel(section: .movies, group: nil)
+        case .seriesOrder: ArrangePanel(section: .series, group: nil)
         case .groups: ManagePanel(section: .live)
         case .movies: ManagePanel(section: .movies)
         case .series: ManagePanel(section: .series)
@@ -772,6 +804,8 @@ struct SettingsView: View {
                     switch section {
                     case .agent: agents
                     case .colors: colors
+                    case .sections: SectionRows(shown: $shownSections)
+                    case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
                     case .accent: AccentGrid()
                     case .motion: MotionRows(shown: $shownMotion, still: still)
@@ -782,6 +816,7 @@ struct SettingsView: View {
                     case .link: guideLink
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
+                    case .jellyfin: JellyfinRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()
                     case .log: TestLogRows()
@@ -810,6 +845,8 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
+        PanelRow(title: "When intros and credits are", value: "TheIntroDB") {}
+        if MovieDatabase.isOn { PanelRow(title: "About movies and TV shows", note: MovieDatabase.notice, value: "TMDB") {} }
         link("Privacy", .privacy)
         link("Licenses", .licenses)
         if let crash = Trail.report {
@@ -870,7 +907,7 @@ private struct ChoiceCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(asking.title).font(.system(size: 34, weight: .bold)).lineLimit(2).padding(.horizontal, 34).padding(.top, 6)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     ForEach(asking.choices.indices, id: \.self) { i in
                         let one = asking.choices[i]
                         PanelRow(title: one.name, note: one.note, icon: one.on ? "checkmark" : nil) { one.take(); close() }
@@ -887,7 +924,7 @@ private struct ChoiceCard: View {
         .frame(width: 680)
         .frame(height: asking.choices.count < 9 ? nil : 900)
         .solidPanel(radius: 48)
-        .environment(\.rowRadius, 34)
+        .tiledRows()
         .focusSection()
         .shadow(color: .black.opacity(0.6), radius: 60, y: 30)
         .padding(.trailing, 70)

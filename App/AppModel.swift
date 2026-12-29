@@ -23,7 +23,8 @@ struct GuideTarget: Equatable {
 
 enum Page: String, CaseIterable {
     /// In the menu's order.
-    case search, home, live, sports, favorites, recordings, movies, series, settings
+    /// Movies and shows share a page.
+    case search, home, live, sports, favorites, recordings, movies, settings
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
@@ -42,6 +43,8 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
+    /// The versions that a Jellyfin server has of a movie or episode.
+    case files(Playable)
     /// What was on a channel, for playing it.
     case past(Playable)
 }
@@ -89,14 +92,17 @@ extension Title {
         switch self {
         case .movie(let m): return m
         case .series(let s):
-            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source)
+            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source, remote: s.remote)
         }
     }
 
     init?(_ item: Playable) {
         switch item.kind {
         case .movie: self = .movie(item)
-        case .series: self = .series(Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source))
+        case .series:
+            var series = Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
+            series.remote = item.remote
+            self = .series(series)
         case .live, .episode: return nil
         }
     }
@@ -111,6 +117,16 @@ struct TitleDetail {
     var backdrop: String?
     var tmdb: Int?
     var seasons: [Season] = []
+    var director: String?
+    var country: String?
+    var age: String?
+    /// "4K", "HDR", "5.1".
+    var badges: [String] = []
+
+    /// All episodes in order, ready to play.
+    func queue(of series: Series) -> [Playable] {
+        seasons.flatMap(\.episodes).map { $0.playable(of: series, tmdb: tmdb, year: year.flatMap { Int($0) }) }
+    }
 }
 
 @MainActor @Observable
@@ -125,6 +141,9 @@ final class AppModel {
     let tracker = Tracker()
     let recordings = Recordings()
     let sync = Sync()
+    let titleStore = TitleStore()
+    /// The viewer's own Jellyfin server.
+    let jelly = JellyfinHome()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
@@ -147,6 +166,10 @@ final class AppModel {
     private(set) var launching = false
     /// The short launch animation is playing, over the way into the app.
     var entering = false
+    /// It starts from the shield that setting up leaves in the middle of the screen, without Thor's name.
+    private(set) var enteringBare = false
+    /// The first setup is on screen. It stays until it is finished, whatever has been added by then.
+    var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
     var pinAsk: PinAsk?
@@ -200,6 +223,8 @@ final class AppModel {
     @ObservationIgnored private var channelCache: [String: [Playable]] = [:]
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
     @ObservationIgnored private var detailCache: [String: TitleDetail] = [:]
+    /// What The Movie Database had to say.
+    @ObservationIgnored private var extraCache: [String: TitleExtra] = [:]
     @ObservationIgnored private var hidingChanged = false
     /// The full channel list on its way. Home, Sports, search and the guide all want it right after a start.
     @ObservationIgnored private var allChannels: (round: Int, task: Task<[Playable], Error>)?
@@ -255,6 +280,7 @@ final class AppModel {
         if !Demo.isOn { page = startPage }
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
+        attachJellyfin()
         fence()
         LiveRecorder.tidy()
         if !UserDefaults.standard.bool(forKey: "artMoved") {
@@ -312,6 +338,9 @@ final class AppModel {
     /// The playlists used along with the main one.
     var others: [Account] { preferences.together && account != nil ? accounts.filter { $0.id != account?.id } : [] }
     /// Only the demo playlist is in use.
+    /// There is something to watch: a TV provider, or a Jellyfin server alone.
+    var ready: Bool { account != nil || !jelly.links.isEmpty }
+    var needsSetup: Bool { welcoming || !ready }
     var isDemo: Bool { account?.server == Account.demo && others.isEmpty }
     /// Changes with the playlists in use.
     var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
@@ -325,7 +354,7 @@ final class AppModel {
     private func owner(_ mark: String?) -> Account? { mark == nil ? account : accounts.first { Playlist.mark($0) == mark } }
 
     private func client(_ mark: String? = nil) throws -> any TVProvider {
-        guard let account = owner(mark) else { throw XtreamError.badLogin }
+        guard let account = owner(mark) else { throw accounts.isEmpty ? XtreamError.noProvider : .badLogin }
         return provider(account)
     }
 
@@ -363,7 +392,7 @@ final class AppModel {
 
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
-        if account == nil, !fromPhone { comeIn() }
+        if account == nil, !fromPhone, !welcoming { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -373,10 +402,21 @@ final class AppModel {
             clearCaches()
         } else { use(candidate) }
         addingPlaylist = false
-        guard fromPhone, !settingUp else { return }
+        guard fromPhone, !settingUp, !welcoming else { return }
         // On to the profiles, once the login screen has gone.
         try? await Task.sleep(for: .seconds(0.8))
         settingUp = true
+    }
+
+    /// The first setup is over.
+    func finishSetup(still: Bool) {
+        guard ready else { return }
+        page = startPage
+        choosingProfile = false
+        enteringBare = true
+        entering = preferences.animations && !still
+        welcoming = false
+        testLog("Set up with \(account == nil ? "Jellyfin alone" : jellyfin == nil ? "a TV provider alone" : "a TV provider and Jellyfin")")
     }
 
     func use(_ next: Account?) {
@@ -452,10 +492,12 @@ final class AppModel {
         openedAt = Date()
         visits += 1
         sync.wake()
+        jelly.wake()
     }
 
     /// Fetches the guide and the lists again if they are older than Settings allows. Asked at every opening, and every few minutes after that.
     func keepUpToDate() async {
+        guard account != nil else { return }
         // On its own, so that a page change or leaving Thor for a moment doesn't end it halfway.
         let lists = Task { await self.renewLists() }
         let now = Date()
@@ -504,6 +546,7 @@ final class AppModel {
         // Films and series are asked for again when their page is next opened.
         titleCache = [:]
         detailCache = [:]
+        extraCache = [:]
         if changed { listRound += 1 }
     }
 
@@ -568,12 +611,13 @@ final class AppModel {
 
     /// Channels, titles and the guide, all fresh from the provider.
     func updateAll() async {
-        guard update != .working, account != nil else { return }
+        guard update != .working, ready else { return }
         update = .working
         await reload()
-        let list = try? await channels(nil)
-        let worked = Demo.isOn || list != nil
-        if worked {
+        let list = account == nil ? nil : try? await channels(nil)
+        let worked: Bool
+        if account == nil { worked = (try? await jelly.lists()) != nil } else { worked = Demo.isOn || list != nil }
+        if worked, account != nil {
             await loadGuide(force: true)
             await refreshInfo()
         }
@@ -607,14 +651,17 @@ final class AppModel {
                 await keepUpToDate()
             }
         }
-        if page == .movies && !preferences.movies || page == .series && !preferences.series { page = .home }
+        if page == .movies, !showsTitles { page = .home }
         Self.store(preferences, "preferences")
     }
 
-    private var startPage: Page { Page(rawValue: preferences.startPage.rawValue).flatMap { preferences.menuOff.contains($0.rawValue) ? nil : $0 } ?? .home }
+    private var startPage: Page { Page(rawValue: preferences.startPage.rawValue).flatMap { preferences.menuOff.contains($0.rawValue) || needsChannels($0) ? nil : $0 } ?? .home }
+
+    /// With a Jellyfin server alone there is nothing on these.
+    private func needsChannels(_ page: Page) -> Bool { account == nil && (page == .live || page == .recordings) }
 
     /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
-    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) }
+    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
 
     /// Whether this kind of thing is part of the app at all right now.
     func shows(_ kind: Playable.Kind) -> Bool {
@@ -625,11 +672,22 @@ final class AppModel {
         }
     }
 
+    /// Whether there is a page for movies and shows.
+    var showsTitles: Bool { shows(.movie) || shows(.series) }
+
     func clearCaches() {
         copies = [:]; allCopies = nil
-        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]; guideMissed = [:]
+        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; extraCache = [:]; guideCache = [:]; guideMissed = [:]
         listDates = [:]; listTries = [:]; listsUpdated = nil
+        jelly.forgetLists()
         generation += 1
+    }
+
+    /// Movies and shows come from somewhere else now, or there are others. Channels stay as they are.
+    func titlesMoved() {
+        detailCache = [:]
+        extraCache = [:]
+        listRound += 1
     }
 
     // MARK: Catalogue
@@ -646,6 +704,7 @@ final class AppModel {
 
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
+        if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
         if let hit = categoryCache[section] { return hit }
         let names: [[String]] = try await kept("groups|\(section)", isEmpty: \.isEmpty) {
             try await self.askGroups(section)
@@ -683,6 +742,18 @@ final class AppModel {
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
         return entries.map(\.shown)
+    }
+
+    /// How many channels each group shows. Only once the full list is there: a number isn't worth fetching it for.
+    func channelCounts() async -> [String: Int] {
+        guard channelCache["all"] != nil, let all = try? await channels(nil) else { return [:] }
+        let folds = preferences.fold, picks = visiblePicks, splits = library.splits
+        var counts = await Task.detached(priority: .utility) {
+            Dictionary(grouping: all.filter { $0.group != nil }) { $0.group ?? "" }
+                .mapValues { folds ? ChannelFold.fold($0, picks: picks, splits: splits).count : $0.count }
+        }.value
+        counts[Self.favoritesGroup.id] = favouriteChannels.count
+        return counts
     }
 
     /// The full list, fetched once however many ask for it at the same time.
@@ -774,7 +845,7 @@ final class AppModel {
 
     var favouriteChannels: [Playable] { folded(library.favourites.filter(\.isLive)) }
     var recentChannels: [Playable] { folded(library.recentChannels) }
-    func isFavourite(_ item: Playable) -> Bool { versions(of: item).contains(where: library.isFavourite) }
+    func isFavourite(_ item: Playable) -> Bool { item.remote != nil ? jelly.own.isFavourite(item) : versions(of: item).contains(where: library.isFavourite) }
 
     /// Plays this version from now on. Nil goes back to the sharpest.
     func pick(_ version: Playable?, of channel: Playable) { change { $0.pick(version, among: versions(of: channel) + [channel]) } }
@@ -805,7 +876,20 @@ final class AppModel {
         return [group, playlist].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// The titles of a Jellyfin server. One can be in several of its groups, and stays as long as one of them is shown.
+    private func ownTitles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
+        let lists = try await jelly.lists(), all = lists.titles[section] ?? []
+        if let category {
+            let byID = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+            return (lists.members[category] ?? []).compactMap { byID[$0] }
+        }
+        guard library.hidesGroups else { return all }
+        let shown = Set((lists.groups[section] ?? []).filter { !library.isHidden(section, group: $0.id) }.flatMap { lists.members[$0.id] ?? [] })
+        return all.filter { shown.contains($0.id) }
+    }
+
     func titles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
+        if section != .live, jellyfin != nil { return try await ownTitles(section, category) }
         let key = "\(section.rawValue)|\(category ?? "all")"
         func visible(_ list: [Title]) -> [Title] {
             category != nil || !library.hidesGroups ? list : list.filter { !library.isHidden(section, group: $0.group) }
@@ -841,19 +925,47 @@ final class AppModel {
     func detail(_ title: Title) async throws -> TitleDetail {
         if let hit = detailCache[title.id] { return hit }
         let round = generation
+        if title.remote != nil {
+            let found = try await jelly.detail(title)
+            if round == generation { detailCache[title.id] = found.detail; extraCache[title.id] = found.extra }
+            return found.detail
+        }
         let result: TitleDetail
         switch title {
         case .movie(let movie):
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
-                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb)
+                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb,
+                                 director: d.director, country: d.country, age: d.age, badges: d.badges)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
-            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, year: Self.year(d.released),
-                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons)
+            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, duration: d.minutes.map { "\($0) min" }, year: Self.year(d.released),
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director)
         }
         if round == generation { detailCache[title.id] = result }
         return result
+    }
+
+    /// More about a title, where this version of Thor has a key for The Movie Database. By the number the provider sends, or else by its name.
+    func extra(_ title: Title, _ detail: TitleDetail?) async -> TitleExtra? {
+        if let hit = extraCache[title.id] { return hit }
+        guard title.remote == nil, let key = MovieDatabase.key, !isDemo else { return nil }
+        let round = generation
+        func ask(_ url: URL?) async -> Data? {
+            guard let url, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+                  (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return answer.0
+        }
+        let series: Bool
+        if case .series = title { series = true } else { series = false }
+        var number = detail?.tmdb
+        if number == nil {
+            let name = Watched.name(title.name), year = name.year ?? detail?.year.flatMap { Int($0) }
+            number = await ask(MovieDatabase.search(name.title, year: year, series: series, key: key)).flatMap { MovieDatabase.pick($0, title: name.title, year: year) }
+        }
+        guard let number, let data = await ask(MovieDatabase.about(number, series: series, key: key)), let found = MovieDatabase.read(data) else { return nil }
+        if round == generation { extraCache[title.id] = found }
+        return found
     }
 
     /// What to call something at Trakt and Simkl. Nil for live TV.
@@ -880,7 +992,7 @@ final class AppModel {
 
     /// Thor is being left. If it always asks who's watching, the profiles are up already when it comes back.
     func askAgain() {
-        guard preferences.askProfile, account != nil, !Demo.isOn, !addingPlaylist, !settingUp else { return }
+        guard preferences.askProfile, ready, !welcoming, !Demo.isOn, !addingPlaylist, !settingUp else { return }
         // At once: a player still sliding away would be the first thing on screen next time.
         var quick = Transaction()
         quick.disablesAnimations = true
@@ -907,6 +1019,7 @@ final class AppModel {
             saveHousehold()
             library = Self.stored(Self.libraryKey(account, next.id)) ?? Library()
             fence()
+            attachJellyfin()
             startOver()
         }
         choosingProfile = false
@@ -914,6 +1027,7 @@ final class AppModel {
     }
 
     private func comeIn() {
+        enteringBare = false
         entering = preferences.intro && preferences.animations && !UIAccessibility.isReduceMotionEnabled
     }
 
@@ -967,7 +1081,7 @@ final class AppModel {
         saveHousehold()
         let limited = home.profiles.first { $0.id == saved }?.kids == true
         edit(library: saved) { $0.allowOnly(live: limited ? groups ?? [] : nil) }
-        if saved == home.activeID { startOver() }
+        if saved == home.activeID { attachJellyfin(); startOver() }
         return saved
     }
 
@@ -1000,11 +1114,13 @@ final class AppModel {
         for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id)) }
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
         tracker.forget(profile: id)
+        jelly.keep(nil, for: id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
             library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
             fence()
+            attachJellyfin()
             startOver()
         }
         return true
@@ -1126,7 +1242,7 @@ final class AppModel {
     func checkReminders() -> Reminder? {
         let now = Date()
         if reminding { if now.timeIntervalSince(remindedAt) > 60 { reminding = false }; return nil }
-        guard account != nil, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return nil }
+        guard account != nil, !welcoming, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return nil }
         // The launch animation is seen to its end first.
         guard !preferences.remindSwitch || awake && !opening else { return nil }
         var next: Reminder?
@@ -1148,7 +1264,7 @@ final class AppModel {
 
     /// Once per start: goes straight to the last channel, if that is switched on.
     func openLastChannel() {
-        guard !started, account != nil, !choosingProfile else { return }
+        guard !started, account != nil, !welcoming, !choosingProfile else { return }
         started = true
         guard preferences.openLast, !Demo.isOn, link == nil, playing == nil, let last = library.recentChannels.first,
               !library.isHidden(channel: last), !library.hidesGroups || !library.isHidden(.live, group: last.group) else { return }
@@ -1193,7 +1309,8 @@ final class AppModel {
         }
         household = home
         saveHousehold()
-        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id) }
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id) }
+        attachJellyfin()
         let link = preferences.extraGuide
         setPreferences {
             $0 = backup.preferences
@@ -1265,8 +1382,11 @@ final class AppModel {
                     for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, gone.id)) }
                     UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
                     tracker.forget(profile: gone.id)
+                    jelly.keep(nil, for: gone.id)
                     ProfilePhoto.keep(nil, for: gone, replacing: gone)
                 }
+                // Someone can have become a kid.
+                attachJellyfin()
             }
         }
         let switched = household.activeID != old.activeID
@@ -1492,6 +1612,8 @@ final class AppModel {
     /// `from` is where to start in a past show, in seconds. The provider starts at the minute before it.
     func streamURL(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
         if item.isRecording { return recordings.file(for: item) }
+        // Has to be asked for, see PlayerModel.askServer.
+        if item.remote != nil { return nil }
         if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
         return try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
     }
@@ -1559,10 +1681,47 @@ final class AppModel {
             return
         }
         playing = PlayRequest(queue: queue, index: index,
-                              startAt: fromStart ? nil : library.resumeSeconds(queue[index]))
+                              startAt: fromStart ? nil : resumeSeconds(queue[index]))
     }
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }
+
+    /// From Continue watching. An episode brings the rest of its show along, so that the next one can follow.
+    func carryOn(_ item: Playable, fromStart: Bool = false) {
+        guard item.kind == .episode, item.series != nil else { play(item, fromStart: fromStart); return }
+        Task {
+            // A provider that takes its time doesn't hold up the click.
+            let asking = Task { await self.episodes(around: item) }
+            let limit = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                asking.cancel()
+            }
+            let queue = await asking.value
+            limit.cancel()
+            guard playing == nil else { return }
+            if let queue, let i = queue.firstIndex(where: { $0.id == item.id }) { play(queue, at: i, fromStart: fromStart) } else { play(item, fromStart: fromStart) }
+        }
+    }
+
+    /// Every episode of the show that this one belongs to.
+    private func episodes(around item: Playable) async -> [Playable]? {
+        guard let id = item.series else { return nil }
+        var series = Series(id: id, title: item.title, art: item.art, source: item.source)
+        series.remote = item.show
+        return try? await detail(.series(series)).queue(of: series)
+    }
+
+    /// Watched to the end. An episode that was played alone has to look up what comes after it.
+    func finish(_ item: Playable, next: Playable?) {
+        // The server knows by itself what comes next.
+        if item.remote != nil { jelly.finish(item, next: next); return }
+        change { $0.finish(item, next: next) }
+        guard next == nil, item.kind == .episode, item.series != nil else { return }
+        Task {
+            guard let queue = await episodes(around: item), let i = queue.firstIndex(where: { $0.id == item.id }), queue.indices.contains(i + 1) else { return }
+            change { $0.finish(item, next: queue[i + 1]) }
+        }
+    }
 
     func multiview(_ queue: [Playable], at index: Int) {
         carried = nil
@@ -1592,6 +1751,7 @@ final class AppModel {
     // MARK: Library
 
     func toggleFavourite(_ item: Playable) {
+        if item.remote != nil { jelly.toggleFavourite(item); return }
         let saved = versions(of: item).filter(library.isFavourite)
         change { library in
             if saved.isEmpty { library.toggleFavourite(item) } else { saved.forEach { library.toggleFavourite($0) } }
@@ -1599,8 +1759,9 @@ final class AppModel {
     }
     func watched(_ channel: Playable) { change { $0.watched(channel: channel) } }
     func unwatched(_ channel: Playable) { change { $0.unwatched(channel: channel) } }
-    func forget(_ item: Playable) { change { $0.forget(item) } }
+    func forget(_ item: Playable) { if item.remote != nil { jelly.forget(item) } else { change { $0.forget(item) } } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {
+        if item.remote != nil { jelly.progress(item, seconds: seconds, duration: duration); return }
         // Every few seconds, so it waits for the next time something else is synced.
         change(quietly: true) { $0.progress(item, seconds: seconds, duration: duration) }
     }

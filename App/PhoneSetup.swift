@@ -135,9 +135,9 @@ final class PhoneSetup {
         let fields = request.type.hasPrefix("application/json")
             ? (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:] : [:]
         switch (request.method, parts.dropFirst().first) {
-        case ("GET", nil):
-            // Relative links on the page need the slash.
-            guard request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
+        case ("GET", nil), ("GET", "jellyfin"):
+            // Relative links on the page need the slash. Under one of the two names, the page shows only that part.
+            guard parts.count > 1 || request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
                   let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
             return WebReply(type: "text/html; charset=utf-8", body: html)
         case ("GET", "log"):
@@ -160,6 +160,7 @@ final class PhoneSetup {
             changes += 1
             return .json(await state(model).merging(["note": result]) { $1 })
         case ("POST", "login"): return await login(fields, model)
+        case ("POST", "jellyfin"): return await jellyfin(fields, model)
         case ("POST", "profile"):
             let groups = fields["groups"] as? [String]
             guard let id = model.saveProfile(fields["id"] as? String, name: fields["name"] as? String ?? "", color: fields["color"] as? Int ?? 0,
@@ -202,11 +203,41 @@ final class PhoneSetup {
         return .json(await state(model))
     }
 
-    /// Never holds the TV login.
+    /// Signs the profile on the TV in to its own server. Some of those hand out addresses that nobody wants to type with a remote.
+    private func jellyfin(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
+        func text(_ key: String) -> String { fields[key] as? String ?? "" }
+        guard model.ready || model.needsSetup else { return .problem("Sign in to your TV login first.") }
+        let whose = model.profile
+        guard !whose.kids else { return .problem("The TV is on a kids profile, which has no movies and shows. Change the profile there first.") }
+        do {
+            let server = try await JellyfinClient.find(text("server"), device: JellyfinHome.device, version: AppModel.version)
+            let client = JellyfinHome.client(server.address)
+            var name = text("username").trimmingCharacters(in: .whitespaces)
+            if name.isEmpty {
+                // Some addresses lead to a single user.
+                let people = await client.people()
+                guard people.count == 1 else { return .problem("Fill in your name on that server too.") }
+                name = people[0].name
+            }
+            let login = try await client.signIn(name, text("password"), at: server)
+            guard model.profile.id == whose.id, !model.profile.kids else { return .problem("The profile on the TV has changed. Try again.") }
+            model.rearrange()
+            model.signInJellyfin(login)
+        } catch {
+            testLog("Jellyfin: signing in from the phone didn't work, \(error.localizedDescription)")
+            return .problem(error.localizedDescription)
+        }
+        note = "Signed in to Jellyfin"
+        changes += 1
+        return .json(await state(model))
+    }
+
+    /// Never holds the TV login or the Jellyfin one: only whether they are there.
     private func state(_ model: AppModel) async -> [String: Any] {
         let groups = model.account == nil ? [] : (try? await model.categories(.live)) ?? []
         return [
-            "signedIn": model.account != nil, "most": Household.most, "pin": model.household.pin != nil,
+            "signedIn": model.ready, "live": model.account != nil, "setup": model.needsSetup, "most": Household.most, "pin": model.household.pin != nil,
+            "person": model.profile.name, "kids": model.profile.kids, "jellyfin": model.jellyfin != nil,
             "groups": groups.map { ["id": $0.id, "name": $0.name, "likely": Household.looksForKids($0.name)] as [String: Any] },
             "profiles": model.household.profiles.map { p -> [String: Any] in
                 ["id": p.id, "name": p.name, "color": p.color, "kids": p.kids, "photo": p.photo != nil, "stamp": p.stamp,

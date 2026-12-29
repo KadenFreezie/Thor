@@ -16,7 +16,7 @@ struct PlayerScreen: View {
 }
 
 /// Where the highlight can be in the player.
-enum PlayerTarget: Hashable { case bar, button(String), choice(Int), row(String), game(String) }
+enum PlayerTarget: Hashable { case bar, offer, button(String), choice(Int), row(String), game(String) }
 
 /// Title, round buttons and the time bar over a dark fade. Everything else lives in the options panel.
 /// The first click brings them up with the time bar highlighted. There, click pauses and left/right goes through time.
@@ -51,6 +51,10 @@ private struct PlayerControls: View {
         guard live, !busy, !sports.hidesScores, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
         return Array(sports.ahead.filter { $0.state == .live && $0.sides.count == 2 }.prefix(4))
     }
+    /// Something to jump over, or the next episode.
+    private var offer: EpisodeMarks.Offer? { busy || menu != nil || player.failure != nil || !player.hasPicture || gliding ? nil : player.offer }
+    /// An aim is on the timeline of a movie or episode, waiting for a click.
+    private var gliding: Bool { player.glide != nil }
     private var onButtons: Bool {
         switch focus {
         case .button, .choice, .game: return true
@@ -72,13 +76,14 @@ private struct PlayerControls: View {
                     .transition(.asymmetric(insertion: .opacity, removal: moves ? .opacity.combined(with: .scale(scale: 1.18)) : .opacity))
             }
 
-            if live { RemoteTouchArea(touch: remote).frame(width: 1, height: 1) }
+            RemoteTouchArea(touch: remote).frame(width: 1, height: 1)
 
             if player.buffering, player.hasPicture, player.failure == nil {
                 ShieldWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
             PauseSign(paused: player.paused && player.failure == nil)
             controls
+            offering
             if !games.isEmpty, player.failure == nil {
                 VStack {
                     ScoreStrip(games: games, focus: $focus) { matches in
@@ -114,7 +119,7 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: listing)
         .animation(Theme.spring, value: options)
         .animation(Theme.spring, value: menu)
-        .onPlayPauseCommand { player.togglePause(); wake() }
+        .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
         .alert("Leave this channel?", isPresented: $asking) {
             Button("Leave", role: .destructive) {
@@ -132,13 +137,26 @@ private struct PlayerControls: View {
         .onAppear {
             focus = .bar
             if Demo.showsOptions { options = true }
-            remote.wants = { player.rewindable && focus == .bar && !busy && menu == nil }
+            remote.wants = {
+                guard !busy, menu == nil else { return false }
+                return live ? player.rewindable && focus == .bar : player.canGlide && (focus == .bar || focus == .offer)
+            }
             remote.moved = { way, speed in
                 if !swiping { swiping = true }
+                guard live else {
+                    // The click has to go to the time bar, not to a button that was offered.
+                    if focus != .bar { focus = .bar }
+                    player.glide(by: Scrub.seconds(moved: way, speed: speed, of: Double(player.duration)))
+                    return
+                }
                 player.scrub(by: Scrub.seconds(moved: way, speed: speed))
                 if !overlay || Date().timeIntervalSince(touched) > 1 { wake() }
             }
-            remote.ended = { swiping = false; player.settle(after: 0.45); wake() }
+            remote.ended = {
+                swiping = false
+                // In a movie the aim stays until a click, Back, or a while without either.
+                if live { player.settle(after: 0.45); wake() }
+            }
         }
         .onDisappear { remote.rest() }
         .onChange(of: options) { _, now in
@@ -179,7 +197,7 @@ private struct PlayerControls: View {
         .task(id: touched) {
             guard !Demo.isOn else { return }
             try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
-            guard !Task.isCancelled, player.aim == nil else { return }
+            guard !Task.isCancelled, player.aim == nil, !gliding else { return }
             if busy { listing = false; options = false } else { clear() }
         }
         .task(id: "\(live)|\(app.preferences.scores.rawValue)") {
@@ -226,6 +244,33 @@ private struct PlayerControls: View {
         }
     }
 
+    /// What can be jumped over, or the next episode, in the corner.
+    private var offering: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color.clear.allowsHitTesting(false)
+            if let offer {
+                OfferCard(offer: offer, next: player.next, countdown: player.countdown) { player.take(offer); focus = .bar }
+                    .focused($focus, equals: .offer)
+                    .onMoveCommand { way in
+                        // Everything but a click belongs to the time bar.
+                        if way == .up, showing { reach(.button(player.hasNext ? "next" : "subtitles")); return }
+                        focus = .bar
+                        if way == .left || way == .right { move(way) } else { wake() }
+                    }
+                    .focusSection()
+                    .padding(.trailing, 20)
+                    .padding(.bottom, showing ? 250 : 40)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: offer)
+        // The controls get their full time again after a swipe.
+        .onChange(of: gliding) { _, now in if !now, overlay { touched = Date() } }
+        .onChange(of: offer) { _, now in
+            if now == nil { if focus == .offer || focus == nil { focus = .bar } } else { reachOffer() }
+        }
+    }
+
     /// One short column in the corner.
     private var facts: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -250,8 +295,10 @@ private struct PlayerControls: View {
     private func wake() { overlay = true; touched = Date(); player.touch() }
 
     private func back() {
+        if gliding { player.dropGlide(); return }
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
+        if !overlay, offer != nil { player.decline(); focus = .bar; return }
         if player.failure == nil, overlay || onButtons { clear() } else if live, player.paused, player.rewindable, app.preferences.askPause { asking = true } else { leave() }
     }
 
@@ -260,6 +307,18 @@ private struct PlayerControls: View {
         overlay = false
         menu = nil
         focus = .bar
+        if offer != nil { reachOffer() }
+    }
+
+    /// With nothing else on the picture, one click is enough for what is offered. It has to be on screen before it can take the highlight.
+    private func reachOffer() {
+        Task {
+            for wait in [60, 200, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard offer != nil, !overlay, focus != .offer else { return }
+                focus = .offer
+            }
+        }
     }
 
     private func leave() {
@@ -269,6 +328,7 @@ private struct PlayerControls: View {
     }
 
     private func click() {
+        if gliding { player.land(); return }
         if player.aim != nil { player.settle(); wake(); return }
         // The first click only shows the time bar. A paused picture plays on, since that is what the click is for then.
         if player.paused || overlay && player.hasPicture { player.togglePause() }
@@ -276,14 +336,33 @@ private struct PlayerControls: View {
     }
 
     private func move(_ direction: MoveCommandDirection) {
+        if !live, direction == .left || direction == .right { step(direction == .left); return }
+        // A finger on its way through time also drifts up and down.
+        if gliding { return }
         let hidden = !overlay
         wake()
         switch direction {
         // The highlight finds its own way up. This is for when it doesn't.
         case .up: if !hidden { reach(.button(live ? "channels" : player.hasNext ? "next" : "subtitles")) }
-        case .left: if live { side(.leftArrow, hidden) } else { player.seek(-10) }
-        case .right: if live { side(.rightArrow, hidden) } else { player.seek(30) }
+        case .left: side(.leftArrow, hidden)
+        case .right: side(.rightArrow, hidden)
         default: break
+        }
+    }
+
+    /// Movies and episodes: a press on the ring jumps, or moves the aim while there is one. A swipe is not a press, though tvOS reports both.
+    private func step(_ left: Bool) {
+        let arrow: UIPress.PressType = left ? .leftArrow : .rightArrow
+        Task {
+            for _ in 0..<4 {
+                if remote.pressedJustNow(arrow) { break }
+                if remote.swipedJustNow || swiping { return }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard focus == .bar, !busy else { return }
+            if gliding { player.glide(by: left ? -10 : 10); return }
+            player.seek(left ? -10 : 30)
+            wake()
         }
     }
 
@@ -327,7 +406,7 @@ private struct PlayerControls: View {
     private var controls: some View {
         let arrival: AnyTransition = moves ? .opacity.combined(with: .offset(y: 36)) : .opacity
         return ZStack(alignment: .bottom) {
-            if showing {
+            if showing || gliding {
                 LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.55), location: 0.72),
                                        .init(color: .black.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
@@ -335,7 +414,8 @@ private struct PlayerControls: View {
                     .transition(.opacity)
             }
             VStack(spacing: 14) {
-                if showing {
+                // The time bubble takes their place.
+                if showing, !gliding {
                     HStack(alignment: .bottom, spacing: 40) {
                         TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
                         Spacer(minLength: 0)
@@ -348,7 +428,7 @@ private struct PlayerControls: View {
                 Button(action: click) {
                     ZStack(alignment: .bottom) {
                         Color.white.opacity(0.001)
-                        if showing {
+                        if showing || gliding {
                             TimelineView(.periodic(from: .now, by: 1)) { context in
                                 VStack(spacing: 12) { timeline(at: context.date) }
                             }
@@ -416,7 +496,10 @@ private struct PlayerControls: View {
         } else {
             let total = max(1, player.duration)
             let rest = max(0, player.duration - player.seconds)
-            Scrubber(fraction: Double(player.seconds) / Double(total), lit: lit, marks: player.chapters.map { Double($0) / Double(total) })
+            Scrubber(fraction: Double(player.seconds) / Double(total), lit: lit, marks: player.chapters.map { Double($0) / Double(total) }, aim: player.glide.map { $0 / Double(total) })
+                .overlay {
+                    if let aim = player.glide { GlideBubble(fraction: aim / Double(total), target: Int(aim), delta: Int(aim) - player.seconds) }
+                }
             times(left: Clock.text(player.seconds),
                   right: player.duration > 0 ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
                   remaining: player.duration > 0 ? rest : nil)
@@ -563,6 +646,56 @@ private struct PlayerControls: View {
     }
 }
 
+/// Floats over the timeline while a swipe goes through it: the time it is heading for, and how far that is.
+private struct GlideBubble: View {
+    let fraction: Double
+    let target: Int
+    let delta: Int
+    private let size = CGSize(width: 250, height: 118)
+
+    var body: some View {
+        GeometryReader { box in
+            VStack(spacing: 2) {
+                Text(Clock.text(target)).font(.system(size: 44, weight: .bold))
+                Text(Scrub.delta(delta)).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            }
+            .monospacedDigit()
+            .frame(width: size.width, height: size.height)
+            .glassPanel(radius: 34)
+            // Over its place on the line, but never past the ends.
+            .offset(x: min(box.size.width - size.width, max(0, box.size.width * fraction - size.width / 2)), y: -size.height - 34)
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Skip intro", or the next episode and how long until it starts.
+private struct OfferCard: View {
+    let offer: EpisodeMarks.Offer
+    let next: Playable?
+    let countdown: Int?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            switch offer {
+            case .skip(let kind, _):
+                Label("Skip \(kind.rawValue)", systemImage: "forward.fill")
+            case .next:
+                HStack(spacing: 18) {
+                    Image(systemName: "forward.end.fill")
+                    Text("Next episode\(place)")
+                    if let countdown { Text("in \(countdown)").monospacedDigit().opacity(0.7) }
+                }
+            }
+        }
+        .buttonStyle(PillStyle())
+    }
+
+    private var place: String { Watched.place(next?.subtitle).map { ": S\($0.season) E\($0.number)" } ?? "" }
+}
+
 /// While a channel opens: its logo on black, which gives way to the picture.
 private struct Tuning: View {
     let item: Playable
@@ -615,6 +748,8 @@ private struct Scrubber: View {
     var kept: ClosedRange<Double>?
     /// Scores.
     var dots: [Double] = []
+    /// Where a swipe is heading. The line itself stays at the picture.
+    var aim: Double?
     @Environment(\.rainbow) private var rainbow
 
     var body: some View {
@@ -654,7 +789,13 @@ private struct Scrubber: View {
                 }
                 Capsule().fill(Theme.accent).frame(width: knob.width, height: knob.height)
                     .shadow(color: .black.opacity(lit ? 0.6 : 0), radius: 6)
+                    .opacity(aim == nil ? 1 : 0.45)
                     .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
+                if let aim {
+                    Capsule().fill(Color.white).frame(width: 8, height: 48)
+                        .shadow(color: .black.opacity(0.7), radius: 6)
+                        .offset(x: min(width - 8, max(0, width * aim - 4)))
+                }
             }
             .frame(height: 36)
             .animation(Theme.spring, value: lit)
