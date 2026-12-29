@@ -92,7 +92,10 @@ test("boxes nobody opens are thrown away", async () => {
   assert.equal((await call(env, "GET")).status, 200);
   assert.equal(env.db.prepare("SELECT seen FROM boxes WHERE id = ?").get(id).seen, today);
   env.db.prepare("UPDATE boxes SET seen = ? WHERE id = ?").run(today - 401, id);
+  env.db.prepare("INSERT INTO accounts (name, owner, box, code) VALUES ('old', '', ?, ''), ('kept', '', ?, '')").run(id, other);
   await make(another);
+  await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(env.db.prepare("SELECT name FROM accounts").all().map((one) => one.name), ["kept"]);
   assert.equal((await call(env, "GET")).status, 404);
   assert.equal((await call(env, "GET", { at: other })).status, 200);
 });

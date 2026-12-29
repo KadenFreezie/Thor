@@ -33,8 +33,14 @@ function same(a, b) {
   return differs === 0;
 }
 
-/** An account is there for as long as its box is. */
-const tidy = (env) => env.DB.prepare("DELETE FROM accounts WHERE box NOT IN (SELECT id FROM boxes)").run();
+/**
+ * Throws away what nobody has opened for 400 days. An account is there for as long as its box is, so it goes first. Only the rows
+ * that go are looked at: the free plan counts every row the database reads.
+ */
+async function expire(env, day) {
+  await env.DB.prepare("DELETE FROM accounts WHERE box IN (SELECT id FROM boxes WHERE seen < ?)").bind(day - 400).run();
+  await env.DB.prepare("DELETE FROM boxes WHERE seen < ?").bind(day - 400).run();
+}
 
 /**
  * GET with the key from the password hands out the locked code. PUT sets the name and the password, and is for whoever
@@ -133,8 +139,8 @@ export default {
           if (room.meta.changes !== 1) return answer(429, { "Retry-After": "3600" });
           const made = await env.DB.prepare("INSERT INTO boxes (id, owner, version, seen, body) VALUES (?, ?, 1, ?, ?) ON CONFLICT DO NOTHING")
             .bind(id, owner, day, body).run();
-          // A good moment to throw away what nobody has opened for 400 days. Whoever waits for the answer doesn't wait for this.
-          context.waitUntil(env.DB.prepare("DELETE FROM boxes WHERE seen < ?").bind(day - 400).run().then(() => tidy(env)));
+          // A good moment to clear out. Whoever waits for the answer doesn't wait for this.
+          context.waitUntil(expire(env, day));
           return made.meta.changes === 1 ? answer(201, { "Thor-Version": "1" }) : answer(409);
         }
         const saved = await env.DB.prepare("UPDATE boxes SET body = ?, version = version + 1, seen = ? WHERE id = ? AND version = ?")
@@ -143,8 +149,8 @@ export default {
       }
       case "DELETE":
         if (box) {
+          await env.DB.prepare("DELETE FROM accounts WHERE box = ?").bind(id).run();
           await env.DB.prepare("DELETE FROM boxes WHERE id = ?").bind(id).run();
-          await tidy(env);
         }
         return answer(204);
       default:
