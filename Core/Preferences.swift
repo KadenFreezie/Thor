@@ -183,7 +183,7 @@ enum MenuStyle: String, Codable, CaseIterable {
         switch self {
         case .drop: return "Liquid drop"
         case .slide: return "Slide away"
-        case .pill: return "Page pill"
+        case .pill: return "Page name"
         case .step: return "Slide"
         case .plain: return "No panel"
         case .strip: return "Icon strip"

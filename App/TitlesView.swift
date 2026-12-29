@@ -695,8 +695,8 @@ private struct ChipStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 26)
                 .frame(height: 58)
-                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.17 : 0), in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.17 : 0), in: Theme.chip)
+                .rainbow(focused, Theme.chip)
                 .animation(Theme.spring, value: focused)
         }
     }
@@ -835,8 +835,8 @@ struct LayoutStage: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    Capsule().fill(Color.white.opacity(0.14)).frame(width: 210, height: 26)
-                    ForEach(0..<3, id: \.self) { i in Capsule().fill(Color.white.opacity(i == 0 ? 0.25 : 0.08)).frame(width: 60, height: 22) }
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 210, height: 26)
+                    ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(i == 0 ? 0.25 : 0.08)).frame(width: 60, height: 22) }
                 }
                 layout
             }
@@ -860,7 +860,7 @@ struct LayoutStage: View {
             posters(7, 70, from: 0)
         case .bar:
             going(128, 4)
-            HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in Capsule().fill(Color.white.opacity(0.14)).frame(width: 88, height: 26) } }
+            HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 88, height: 26) } }
             posters(7, 70, from: 0)
             posters(7, 70, from: 3)
         case .side:

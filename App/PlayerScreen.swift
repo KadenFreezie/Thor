@@ -907,7 +907,7 @@ struct RecordingBadge: View {
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 7)
-        .background(Color.black.opacity(0.5), in: Capsule())
+        .background(Color.black.opacity(0.5), in: Theme.badge)
         .accessibilityLabel("Recording")
     }
 }

@@ -200,7 +200,7 @@ struct Sidebar: View {
             }
         case .pill:
             GeometryReader { box in
-                glass(compact ? CGRect(x: 56, y: 16, width: pillWidth, height: 72) : CGRect(origin: .zero, size: box.size), radius: compact ? 36 : 44)
+                glass(compact ? CGRect(x: 56, y: 16, width: pillWidth, height: 72) : CGRect(origin: .zero, size: box.size), radius: compact ? Theme.cardRadius : 44)
             }
             .opacity(compact && !named ? 0 : 1)
             .animation(.easeOut(duration: 0.3), value: named)
@@ -380,9 +380,9 @@ private struct SideStyle: ButtonStyle {
                 .padding(.horizontal, 18)
                 .frame(width: width, alignment: .leading)
                 .frame(minHeight: 68)
-                .background(Color.white.opacity(selected && !Theme.filled(focused) ? 0.15 : 0), in: Capsule())
-                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Capsule())
-                .rainbow(focused, Capsule())
+                .background(Color.white.opacity(selected && !Theme.filled(focused) ? 0.15 : 0), in: Theme.button)
+                .background(Theme.filled(focused) ? Theme.accent : Color.clear, in: Theme.button)
+                .rainbow(focused, Theme.button)
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.02 : 1)
                 .animation(Theme.menu, value: focused)
                 .animation(Theme.menu, value: configuration.isPressed)

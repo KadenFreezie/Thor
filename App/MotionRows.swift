@@ -92,7 +92,7 @@ struct MotionStage: View {
             let at = Self.walk[step % 4]
             HStack(spacing: 24) {
                 VStack(spacing: 12) {
-                    ForEach(0..<3, id: \.self) { i in Capsule().fill(Color.white.opacity(i == at ? 0.9 : 0.15)).frame(width: 96, height: 30) }
+                    ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(i == at ? 0.9 : 0.15)).frame(width: 96, height: 30) }
                     Spacer(minLength: 0)
                 }
                 .animation(Theme.spring, value: at)

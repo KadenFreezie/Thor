@@ -255,7 +255,7 @@ struct GameStatus: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Color.white.opacity(0.12), in: Capsule())
+        .background(Color.white.opacity(0.12), in: Theme.badge)
     }
 
     private var text: String {
