@@ -130,6 +130,7 @@ enum SettingsIndex {
         Entry("Movies & TV layout", "layout", "Movies and TV", "movies series shelves filter bar side genre tiles style design", row: TitleLook.shelves.name),
         Entry("Order of the movie categories", "titles", "Movies and TV", "sort move rearrange reorder"),
         Entry("Order of the TV show categories", "titles", "Movies and TV", "series sort move rearrange reorder"),
+        Entry("Ask before leaving a movie or show", "titles", "Movies and TV", "back exit confirm stop watching player prompt question"),
         Entry("Play the next episode", "titles", "Movies and TV", "autoplay automatic series binge credits up next"),
         Entry("Skip intros and recaps", "titles", "Movies and TV", "intro recap opening credits introdb automatic button"),
         Entry("Jellyfin", "titles", "Movies and TV", "server own library login sign in media home nas films quick connect"),

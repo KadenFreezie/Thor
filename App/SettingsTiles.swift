@@ -70,6 +70,7 @@ struct SettingsTiles: View {
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
+        case "Ask before leaving a movie or show": return on(p.askExit)
         case "Ask before leaving a pause": return on(p.rewind && p.askPause)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name

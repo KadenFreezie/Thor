@@ -185,6 +185,8 @@ struct Preferences: Codable, Equatable {
     var idleHours = 0
     /// Leaving a paused channel asks first.
     var askPause = false
+    /// Before Back closes a movie or an episode.
+    var askExit = true
     /// Seconds without a picture before a channel is opened again. 0 leaves it to Thor.
     var patience = 0
     /// What providers are told Thor is. Empty is the usual.
@@ -312,6 +314,7 @@ struct Preferences: Codable, Equatable {
         controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))
         captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
+        askExit = (try? c.decode(Bool.self, forKey: .askExit)) ?? true
         askPause = (try? c.decode(Bool.self, forKey: .askPause)) ?? false
         patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
         agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")

@@ -32,6 +32,12 @@ private struct PlayerControls: View {
     @State private var options = false
     /// Asking whether to leave a paused channel.
     @State private var asking = false
+    /// Asking whether to leave a movie or an episode, which waits meanwhile.
+    @State private var exiting = false
+    /// It was playing when the question came up.
+    @State private var held = false
+    /// The answer was yes.
+    @State private var gone = false
     @State private var menu: Menu?
     @State private var overlay = true
     @State private var touched = Date()
@@ -133,6 +139,29 @@ private struct PlayerControls: View {
             Button("Stay", role: .cancel) { wake() }
         } message: {
             Text("It's paused, and you may lose your place.")
+        }
+        .alert("Stop watching?", isPresented: $exiting) {
+            Button("Exit") {
+                gone = true
+                Task {
+                    try? await Task.sleep(for: .seconds(0.6))
+                    leave()
+                }
+            }
+            Button("Keep watching", role: .cancel) {}
+        } message: {
+            Text("Your place at \(Duration.seconds(player.seconds).formatted(.time(pattern: player.seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))) is saved.")
+        }
+        // However the question went away. The answer may come a moment after it.
+        .onChange(of: exiting) { _, now in
+            guard !now else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !gone else { return }
+                if held, player.paused { player.togglePause() }
+                held = false
+                wake()
+            }
         }
         .defaultFocus($focus, .bar)
         .onAppear {
@@ -300,7 +329,20 @@ private struct PlayerControls: View {
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
         if !overlay, offer != nil { player.decline(); focus = .bar; return }
-        if player.failure == nil, overlay || onButtons { clear() } else if live, player.paused, player.rewindable, app.preferences.askPause { asking = true } else { leave() }
+        if player.failure == nil, overlay || onButtons { clear() } else if live, player.paused, player.rewindable, app.preferences.askPause { asking = true } else if asksExit { askExit() } else { leave() }
+    }
+
+    /// Only with a place to lose. During the credits it counts as watched, and before the picture is there nothing has begun.
+    private var asksExit: Bool {
+        guard app.preferences.askExit, player.failure == nil, player.hasPicture, !live, !player.item.isRecording, player.item.past == nil else { return false }
+        return player.duration <= 0 || Double(player.seconds) < Double(player.duration) * 0.95
+    }
+
+    /// Pausing also saves the place, before anything is answered.
+    private func askExit() {
+        held = !player.paused
+        if held { player.togglePause() }
+        exiting = true
     }
 
     /// Nothing but the picture.

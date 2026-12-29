@@ -755,6 +755,10 @@ struct SettingsView: View {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
         }
+        if model.showsTitles {
+            PanelHeading(text: "Watching")
+            toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
+        }
         if model.preferences.series {
             PanelHeading(text: "Episodes")
             toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
