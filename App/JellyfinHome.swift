@@ -21,6 +21,8 @@ final class JellyfinHome {
     private(set) var own = Library()
     /// What the server says was watched, beyond what was watched just now.
     private(set) var played: Set<String> = []
+    /// Everything that was watched to the end, also what is in none of the lists, by title.
+    private(set) var history: Set<String> = []
     /// Movies and episodes that were watched to the end since Thor was opened.
     private(set) var done: Set<String> = []
     /// Whose things are here now.
@@ -33,6 +35,9 @@ final class JellyfinHome {
     @ObservationIgnored private var beat = JellyfinBeat()
     @ObservationIgnored private var line: Task<Void, Never>?
     @ObservationIgnored private var fresh: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// When all of the history was read.
+    @ObservationIgnored private var readAt: Date?
     @ObservationIgnored private var answers: [String: Answer] = [:]
     @ObservationIgnored private var looking: [String: Task<Answer, Error>] = [:]
     /// The source picked by hand, by title, and the family it is from, for the next episodes of that show.
@@ -93,6 +98,10 @@ final class JellyfinHome {
         login = next
         own = Library()
         played = []
+        history = []
+        reading?.cancel()
+        reading = nil
+        readAt = nil
         done = []
         glances = [:]
         places = [:]
@@ -102,7 +111,39 @@ final class JellyfinHome {
         family = nil
         beat = JellyfinBeat()
         forgetLists()
-        if next != nil { refresh() }
+        if next != nil { bringIn() }
+    }
+
+    /// At every opening: what was started, what comes next and what was watched, before any page asks for it.
+    private func bringIn() {
+        refresh()
+        reading?.cancel()
+        reading = Task { [weak self] in
+            await self?.readHistory()
+            // A server made of catalogs answers with what it has, and only then asks Trakt, Simkl and the like for what is new. Another one may
+            // not have been reached yet, right after the Apple TV woke up.
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled, let self, self.login?.catalogs == true || self.readAt == nil else { return }
+            self.refresh()
+            await self.readHistory()
+        }
+    }
+
+    /// All of it once an hour, as that also finds what was unmarked. In between the latest is enough.
+    private func readHistory() async {
+        guard let client, let login else { return }
+        let everything = readAt.map { Date().timeIntervalSince($0) > 3600 } ?? true
+        do {
+            let found = try await client.history(catalogs: login.catalogs, everything: everything)
+            guard !Task.isCancelled, self.login?.mark == login.mark else { return }
+            let titles = JellyfinItem.seen(found.items, login.mark), whole = everything && found.whole
+            let new = whole ? titles : history.union(titles)
+            if new != history { history = new }
+            if whole { readAt = Date() }
+            testLog("Jellyfin: \(found.items.count) watched, \(whole ? "all of them" : "the latest")")
+        } catch {
+            if !(error is CancellationError) { testLog("Jellyfin: no watch history, \(error.localizedDescription)") }
+        }
     }
 
     func forgetLists() {
@@ -152,7 +193,7 @@ final class JellyfinHome {
     /// Thor is on screen again.
     func wake() {
         guard login != nil else { return }
-        refresh()
+        bringIn()
         if let shelf, Date().timeIntervalSince(shelf.made) > 3600 { renew() }
     }
 
@@ -444,7 +485,7 @@ extension AppModel {
     }
 
     /// Everything that was finished or started, by title.
-    var seenTitles: Set<String> { jellyfin == nil ? library.seen : jelly.own.seen.union(jelly.played) }
+    var seenTitles: Set<String> { jellyfin == nil ? library.seen : jelly.own.seen.union(jelly.played).union(jelly.history) }
 
     func resumePoint(_ item: Playable) -> ResumePoint? { item.remote == nil ? library.resume.first { $0.id == item.id && $0.seconds > 0 } : jelly.point(item) }
     func resumeSeconds(_ item: Playable) -> Int? { resumePoint(item)?.seconds }

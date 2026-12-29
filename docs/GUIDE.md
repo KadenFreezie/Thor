@@ -111,7 +111,7 @@ If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows c
 
 Each profile signs in by itself. A kids profile doesn't, because it has no movies and shows.
 
-- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps.
+- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps. Thor brings them in every time it opens, along with what the server knows from Trakt, Simkl and the like. **Not watched** on the Movies and TV page then leaves out what you've seen.
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
 - Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch off **Settings > Movies and TV > Choose a source first**.
 - Where it has files, Play starts at once, and **Sources** on a title's page lists them if there are several.

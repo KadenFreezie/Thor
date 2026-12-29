@@ -301,6 +301,11 @@ extension JellyfinItem {
         Dictionary(grouping: list.compactMap(\.episode), by: \.season).map { Season(number: $0.key, episodes: $0.value.sorted { $0.number < $1.number }) }.sorted { $0.number < $1.number }
     }
 
+    /// What was watched to the end, as lists of titles call it: a movie by itself, an episode by its show.
+    static func seen(_ list: [JellyfinItem], _ mark: String) -> Set<String> {
+        Set(list.filter { $0.played && ($0.type == "Movie" || $0.seriesID != nil) }.compactMap { $0.playable(mark).map(Library.watchedID) })
+    }
+
     /// What was started, then the next episode of shows in progress. A show stands there once.
     static func points(resume: [JellyfinItem], next: [JellyfinItem], _ mark: String) -> [ResumePoint] {
         var shows = Set<String>(), out: [ResumePoint] = []
@@ -617,6 +622,27 @@ struct JellyfinClient {
     func unwatch(_ id: String) async throws { try await ask("/UserPlayedItems/\(id)", [("userId", user)], method: "DELETE") }
 
     func setFavorite(_ id: String, _ on: Bool) async throws { try await ask("/UserFavoriteItems/\(id)", [("userId", user)], method: on ? "POST" : "DELETE") }
+
+    /// Movies and episodes that were watched to the end, the latest first. `whole` is false for only the latest, or if the server stopped answering
+    /// on the way. A server made of catalogs looks each title up, so it is asked for fewer.
+    func history(catalogs: Bool, everything: Bool) async throws -> (items: [JellyfinItem], whole: Bool) {
+        let step = catalogs ? 100 : 500, calls = everything ? 20 : 1
+        var items: [JellyfinItem] = []
+        for call in 0..<calls {
+            let start = call * step, found: JellyfinPage
+            do {
+                found = try await page("/Items", [("Recursive", "true"), ("Filters", "IsPlayed"), ("IncludeItemTypes", "Movie,Episode"), ("SortBy", "DatePlayed"), ("SortOrder", "Descending"),
+                                                  ("StartIndex", String(start)), ("Limit", String(step)), ("EnableImages", "false")], patience: 60)
+            } catch {
+                if items.isEmpty { throw error }
+                return (items, false)
+            }
+            items += found.items
+            // By what was asked for: a page can be short of titles that the server couldn't look up.
+            if found.items.isEmpty || start + step >= found.total { return (items, true) }
+        }
+        return (items, everything)
+    }
 
     // MARK: Everything
 

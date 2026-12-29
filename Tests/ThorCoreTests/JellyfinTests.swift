@@ -100,6 +100,18 @@ final class JellyfinTests: XCTestCase {
         XCTAssertEqual(points[0].duration, 1800)
     }
 
+    func testSeen() throws {
+        let page = try JSONDecoder().decode(JellyfinPage.self, from: json(#"""
+        {"Items":[
+          {"Id":"m1","Type":"Movie","Name":"The Long Orbit","UserData":{"Played":true}},
+          {"Id":"m2","Type":"Movie","Name":"Half","UserData":{"Played":false,"PlaybackPositionTicks":6000000000}},
+          {"Id":"e1","Type":"Episode","Name":"One","SeriesId":"s1","UserData":{"Played":true}},
+          {"Id":"e2","Type":"Episode","Name":"Two","SeriesId":"s1","UserData":{"Played":true}},
+          {"Id":"e3","Type":"Episode","Name":"Of no show","UserData":{"Played":true}}]}
+        """#))
+        XCTAssertEqual(JellyfinItem.seen(page.items, "~j1"), ["movie-\(JellyfinItem.number("m1"))@~j1", "series-\(JellyfinItem.number("s1"))@~j1"])
+    }
+
     func testArt() {
         JellyfinArt.use(nil)
         XCTAssertNil(JellyfinArt.address("jellyfin:a/Primary?tag=x", width: 400))
