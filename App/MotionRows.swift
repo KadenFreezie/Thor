@@ -177,7 +177,7 @@ struct MotionStage: View {
                 ShieldWait(height: 120)
             }
             .environment(\.motion, Motion(icons: motion))
-            .modifier(Beat(step: $step, every: 0.9))
+            .modifier(Beat(step: $step, every: motion.hasMove ? 1.3 : 0.9))
         }
     }
 }

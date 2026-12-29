@@ -444,6 +444,8 @@ struct MovingSymbol: View {
             let on = name.hasSuffix(".fill")
             if motion.icons == .still {
                 Image(systemName: name)
+            } else if motion.icons.hasMove {
+                MovingIcon(name, on: on)
             } else {
                 Image(systemName: name)
                     .contentTransition(.symbolEffect(.replace))
