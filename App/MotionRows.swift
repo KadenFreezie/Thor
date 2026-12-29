@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One of the kinds of motion in Settings > Look and Feel > Animations.
+/// One of the kinds of motion in Settings > Appearance > Animations.
 enum MotionChoice: Hashable {
     case page(PageMotion), highlight(HighlightMotion), icons(IconMotion)
 }

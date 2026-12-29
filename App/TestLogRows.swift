@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Help: what Thor did lately, and a code that opens it on a phone to copy.
+/// Settings > Profiles and Help > Report a Problem: what Thor did lately, and a code that opens it on a phone to copy.
 struct TestLogRows: View {
     @Environment(PhoneSetup.self) private var phone
     @State private var lines: [String] = []

@@ -18,6 +18,7 @@ struct DrawerView: View {
                 case .leagues(let sport): LeagueList(sport: sport, grabs: true)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
+                case .past(let channel): PastPanel(channel: channel)
                 }
             }
             .frame(width: 800)
@@ -50,6 +51,7 @@ struct PanelRow: View {
     var icon: String?
     let action: () -> Void
     @Environment(\.sought) private var sought
+    @Environment(\.helpLine) private var help
     @FocusState private var here: Bool
 
     var body: some View {
@@ -57,7 +59,7 @@ struct PanelRow: View {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
-                    if let note { Text(note).font(.system(size: 21, weight: .medium)).opacity(0.6).lineLimit(1) }
+                    if let note, help == nil { Text(note).font(.system(size: 21, weight: .medium)).opacity(0.6).lineLimit(1) }
                 }
                 Spacer()
                 if let value { Text(value).font(.system(size: 26, weight: .semibold)).opacity(0.75) }
@@ -66,6 +68,7 @@ struct PanelRow: View {
         }
         .buttonStyle(RowStyle(selected: true))
         .focused($here)
+        .onChange(of: here ? note ?? "" : nil) { _, words in if let words { help?.text = words } }
         .task(id: sought) {
             guard sought == title else { return }
             // Once the list is on screen. It scrolls to the row by itself.
@@ -245,10 +248,6 @@ struct ManagePanel: View {
         let hidden = model.library.hiddenChannels
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 10) {
-                if section == .live {
-                    PanelRow(title: "Fold copies of a channel", note: "ABC, ABC HD and ABC FHD become one entry", value: model.preferences.fold ? "On" : "Off", icon: "square.stack.3d.up") { model.toggleFold() }
-                        .padding(.bottom, 8)
-                }
                 PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
                 HStack(spacing: 10) {
                     PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
@@ -456,5 +455,61 @@ private struct FollowPanel: View {
             }
             .buttonStyle(RowStyle(selected: true))
         }
+    }
+}
+
+/// What was on a channel, day by day, for as long as the provider keeps it.
+private struct PastPanel: View {
+    let channel: Playable
+    @Environment(AppModel.self) private var model
+    @State private var days: [(day: Date, shows: [Programme])] = []
+    @State private var searched = false
+    @FocusState private var focus: Date?
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                PanelHeading(text: "Past shows on \(channel.title)")
+                if days.isEmpty {
+                    if searched {
+                        Text("Your provider has nothing for this channel.").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(22)
+                        PanelRow(title: "Close", icon: "xmark") { model.drawer = nil }.focused($focus, equals: .distantPast)
+                    } else { HammerWait().frame(maxWidth: .infinity, minHeight: 400) }
+                }
+                ForEach(days, id: \.day) { day in
+                    PanelHeading(text: name(day.day))
+                    ForEach(day.shows) { show in
+                        PanelRow(title: show.title, value: show.start.formatted(date: .omitted, time: .shortened)) {
+                            model.drawer = nil
+                            Task {
+                                // The panel has to be gone before the player can open.
+                                try? await Task.sleep(for: .milliseconds(250))
+                                model.startOver(show, on: channel)
+                            }
+                        }
+                        .focused($focus, equals: show.start)
+                    }
+                }
+            }
+            .padding(36)
+        }
+        .task {
+            let found = await model.pastShows(channel)
+            guard !Task.isCancelled else { return }
+            days = Dictionary(grouping: found) { Calendar.current.startOfDay(for: $0.start) }
+                .map { (day: $0.key, shows: $0.value.sorted { $0.start > $1.start }) }.sorted { $0.day > $1.day }
+            searched = true
+            for wait in [60, 200, 300, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !Task.isCancelled, focus == nil else { return }
+                focus = days.first?.shows.first?.start ?? .distantPast
+            }
+        }
+    }
+
+    private func name(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
     }
 }

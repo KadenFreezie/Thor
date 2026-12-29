@@ -222,6 +222,16 @@ struct Preferences: Codable, Equatable {
     var remindEarly = 0
     /// A reminder goes to its channel instead of asking.
     var remindSwitch = false
+    /// Past shows, where the provider keeps them.
+    var catchUp = true
+    /// Hours, for providers whose archive runs early or late.
+    var archiveShift = 0
+    /// Minutes that recordings start before a show and end after it.
+    var recordEarly = 1
+    var recordLate = 2
+    /// Days until a recording is deleted. 0 keeps it.
+    var recordKeep = 0
+    var homeRecordings = true
 
     init() {}
 
@@ -241,6 +251,12 @@ struct Preferences: Codable, Equatable {
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        catchUp = (try? c.decode(Bool.self, forKey: .catchUp)) ?? true
+        archiveShift = min(12, max(-12, (try? c.decode(Int.self, forKey: .archiveShift)) ?? 0))
+        recordEarly = min(60, max(0, (try? c.decode(Int.self, forKey: .recordEarly)) ?? 1))
+        recordLate = min(120, max(0, (try? c.decode(Int.self, forKey: .recordLate)) ?? 2))
+        recordKeep = max(0, (try? c.decode(Int.self, forKey: .recordKeep)) ?? 0)
+        homeRecordings = (try? c.decode(Bool.self, forKey: .homeRecordings)) ?? true
         fold = (try? c.decode(Bool.self, forKey: .fold)) ?? true
         startPage = (try? c.decode(StartPage.self, forKey: .startPage)) ?? .home
         toGuide = (try? c.decode(Bool.self, forKey: .toGuide)) ?? true

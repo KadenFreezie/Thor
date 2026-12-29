@@ -18,7 +18,7 @@ extension AppModel {
     }
 }
 
-/// Settings > About > What's New.
+/// Settings > Profiles and Help > What's New.
 struct NewVersionRows: View {
     @Environment(AppModel.self) private var model
 

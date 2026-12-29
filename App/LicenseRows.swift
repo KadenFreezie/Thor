@@ -36,7 +36,7 @@ enum Licenses {
     }
 }
 
-/// Settings > About > Licenses.
+/// Settings > Profiles and Help > About Thor > Licenses.
 struct LicenseRows: View {
     var body: some View {
         PanelHeading(text: "Software by others in Thor")

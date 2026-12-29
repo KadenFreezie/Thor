@@ -113,6 +113,12 @@ struct XtreamClient: TVProvider {
         return r.programmes
     }
 
+    /// Everything the provider still knows about a channel, what is over included.
+    func past(_ channel: Playable) async throws -> [Programme] {
+        let r: EPGResponse = try await get("get_simple_data_table", ["stream_id": String(channel.streamID)])
+        return r.programmes
+    }
+
     /// The provider's whole guide in one file.
     var guideFileURL: URL? {
         URL(string: "\(account.server)/xmltv.php?username=\(Self.escape(account.username))&password=\(Self.escape(account.password))")

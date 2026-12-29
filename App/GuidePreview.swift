@@ -37,7 +37,7 @@ final class GuidePreview {
         watcher?.cancel()
         if let vlc { VLCDisposal.free(vlc, drawingIn: canvas) }
         local?.stop()
-        recorder?.stop()
+        recorder?.letGo()
     }
 
     private static func stage() -> UIView {
@@ -49,12 +49,16 @@ final class GuidePreview {
     /// The picture's quality, if it is this channel's: right after moving on, the last one still plays.
     func measured(for entry: Playable) -> String? { channel == entry.id ? quality : nil }
 
+    /// The channel that has a stream open for this.
+    var entry: Playable? { recorder != nil || vlc?.media != nil && channel != nil ? item : nil }
+
     // MARK: Commands
 
     func play(_ entry: Playable, app: AppModel) {
         guard entry.id != channel else { return }
         let found = app.collect(entry, copies: true)
         stop(app, keep: app.hasRoom(entry))
+        app.preview = self
         channel = entry.id
         tries = 0
         item = found?.item ?? entry
@@ -80,7 +84,14 @@ final class GuidePreview {
             return
         }
         app.makeRoom(for: entry)
-        guard let url = app.streamURL(entry, attempt: 0) else { return }
+        // A recording may have the plan's only stream. Then its own channel is shown from what it writes down, and no other.
+        if app.streamsLeft(entry) < 1, let shared = app.recordings.feed(of: entry) {
+            shared.join()
+            recorder = shared
+            listen(to: shared, app)
+            return
+        }
+        guard app.recordingInTheWay(of: entry) == nil, let url = app.streamURL(entry, attempt: 0) else { return }
         if app.canKeep(entry, url), let new = LiveRecorder(url) {
             recorder = new
             listen(to: new, app)
@@ -114,13 +125,13 @@ final class GuidePreview {
         app.carry(next)
     }
 
-    private func end() {
+    func end() {
         watcher?.cancel()
         watcher = nil
         if channel != nil { vlc?.stop(); Trail.mark(.browsing, after: 3) }
         local?.stop()
         local = nil
-        recorder?.stop()
+        recorder?.letGo()
         recorder = nil
         place = LivePlace()
         log = BigPlays()
@@ -155,11 +166,11 @@ final class GuidePreview {
             case .unsuited:
                 app.unkept.insert(item.id)
                 self.recorder = nil
-                recorder.stop()
+                recorder.letGo()
                 if let url = app.streamURL(item, attempt: 0) { self.run(url, app) }
             case .failed:
                 self.recorder = nil
-                recorder.stop()
+                recorder.letGo()
                 // Where a plan allows one stream, the provider can still be busy ending the last one.
                 guard self.tries < 2 else { return }
                 self.tries += 1

@@ -147,7 +147,7 @@ struct GuideView: View {
             guard now == nil else { return }
             let channel: Playable
             switch closed {
-            case .guide(let one)?, .versions(let one)?: channel = entry(for: one) ?? one
+            case .guide(let one)?, .versions(let one)?, .past(let one)?: channel = entry(for: one) ?? one
             case .arrange(_, _, let id?)?:
                 guard let moved = channels.first(where: { $0.id == id }) else { return }
                 Task {
@@ -320,7 +320,8 @@ struct GuideView: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 24) {
                         Text("\(when(programme, now)) · \(Int(programme.end.timeIntervalSince(programme.start) / 60)) min")
-                        if programme.end <= now { Text("Over").foregroundStyle(Theme.faint) }
+                        if programme.end <= now { Text(model.archived(shown).map { CatchUp.reaches($0, programme.start) } == true ? "Click to watch it" : "Over").foregroundStyle(Theme.faint) }
+                        if model.recordings.open(shown, programme.start) != nil { RecordingBadge() }
                         if programme.start > now {
                             let on = model.library.reminds(Reminder.id(shown, programme.start))
                             Label { Text(on ? "Reminder set" : "Click for a reminder") } icon: { MovingSymbol(on ? "bell.fill" : "bell") }
@@ -392,7 +393,7 @@ struct GuideView: View {
         if missing { return "The channels didn't load. Trying again shortly." }
         if groupID == AppModel.favoritesGroup.id { return "Hold the click on a channel to add it here" }
         guard groups.isEmpty else { return "No channels in this group" }
-        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles and Phone" : "Every group is hidden. Settings > Channels"
+        return model.profile.kids ? "No groups were picked for \(model.profile.name) yet. Settings > Profiles and Help" : "Every group is hidden. Settings > TV Guide"
     }
 
     /// Rows pass beneath this strip, so its glass has something to bend.
@@ -454,13 +455,25 @@ struct GuideView: View {
                 ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
                     let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
                     let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
-                    Button { if let later { model.toggle(later) } else { watch(channel) } } label: {
-                        CellLabel(cell: block, known: schedule[channel.id] != nil, reminds: later.map { model.library.reminds($0.id) } ?? false)
+                    let recording = block.programme.flatMap { model.recordings.open(channel, $0.start) }
+                    Button { choose(block, on: channel, later, now) } label: {
+                        CellLabel(cell: block, known: schedule[channel.id] != nil, reminds: later.map { model.library.reminds($0.id) } ?? false, records: recording != nil)
                     }
                         .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
                         .focused($focus, equals: .cell(channel.id, block.start))
                         .contextMenu {
-                            if later != nil { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
+                            if later != nil || block.end <= now { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
+                            if let recording {
+                                Button { model.recordings.stop(recording.id) } label: { Label(recording.state == .running ? "Stop recording" : "Don't record", systemImage: "stop.circle") }
+                            } else if let programme = block.programme, programme.end > now {
+                                Button { model.recordings.record(channel, programme, model) } label: { Label("Record", systemImage: "record.circle") }
+                            }
+                            if let source = model.archived(channel) {
+                                if let programme = block.programme, programme.isOn(at: now), CatchUp.reaches(source, programme.start) {
+                                    Button { startOver(programme, on: channel) } label: { Label("Start over", systemImage: "backward.end") }
+                                }
+                                Button { model.drawer = .past(channel) } label: { Label("Past shows", systemImage: "clock.arrow.circlepath") }
+                            }
                             FavouriteButton(item: channel)
                             if copies > 1 {
                                 Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
@@ -551,6 +564,21 @@ struct GuideView: View {
         if shown?.id == channel.id { shown = channels.first; cell = nil }
     }
 
+    /// A click: what is on plays, what is over plays from the archive, and what is still to come gets a reminder.
+    private func choose(_ block: GuideCell, on channel: Playable, _ later: Reminder?, _ now: Date) {
+        if let later { model.toggle(later); return }
+        if let programme = block.programme, programme.end <= now, startOver(programme, on: channel) { return }
+        watch(channel)
+    }
+
+    @discardableResult
+    private func startOver(_ programme: Programme, on channel: Playable) -> Bool {
+        guard let source = model.archived(channel), CatchUp.reaches(source, programme.start) else { return false }
+        // Its stream may be the only one.
+        preview.stop(model, keep: false)
+        return model.startOver(programme, on: channel)
+    }
+
     private func watch(_ channel: Playable) {
         guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
         preview.handOver(channel, to: model)
@@ -639,12 +667,14 @@ private struct CellLabel: View {
     /// False while the row's guide is still on its way.
     let known: Bool
     let reminds: Bool
+    let records: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let programme = cell.programme {
                 HStack(spacing: 8) {
                     if reminds { Image(systemName: "bell.fill").accessibilityLabel("Reminder set") }
+                    if records { Image(systemName: "record.circle").accessibilityLabel("Records") }
                     Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.badge.map { " · \($0)" } ?? ""))
                 }
                 .font(.system(size: 19, weight: .medium)).opacity(0.6)

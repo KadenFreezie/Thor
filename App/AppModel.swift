@@ -42,6 +42,8 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
+    /// What was on a channel, for playing it.
+    case past(Playable)
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -121,6 +123,10 @@ final class AppModel {
     private(set) var preferences: Preferences
     /// Trakt and Simkl.
     let tracker = Tracker()
+    let recordings = Recordings()
+    /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
+    @ObservationIgnored weak var player: PlayerModel?
+    @ObservationIgnored weak var preview: GuidePreview?
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
     var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place; PageClock.changed = Date() } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
@@ -506,7 +512,7 @@ final class AppModel {
         let differs = await Task.detached(priority: .utility) { list != old }.value
         guard differs, round == generation else { return false }
         channelCache[id] = list
-        if list.contains(where: { $0.link != nil }) { change { $0.relink(from: list) } }
+        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
         return true
     }
 
@@ -690,7 +696,7 @@ final class AppModel {
         let list: [Playable] = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
             try await self.askChannels(category)
         } remember: { self.channelCache[key] = $0 }
-        if list.contains(where: { $0.link != nil }) { change { $0.relink(from: list) } }
+        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
         return list
     }
 
@@ -1366,14 +1372,75 @@ final class AppModel {
         return Calendar.current.isDateInToday(date) ? time : date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 
-    func streamURL(_ item: Playable, attempt: Int) -> URL? {
-        try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
+    /// `from` is where to start in a past show, in seconds. The provider starts at the minute before it.
+    func streamURL(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
+        if item.isRecording { return recordings.file(for: item) }
+        if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
+        return try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
+    }
+
+    /// Always as one long broadcast, which can simply be written down.
+    func recordURL(_ channel: Playable) -> URL? {
+        guard let url = try? client(channel.source).streamURL(channel, attempt: 0, format: .ts), !url.isPieces else { return nil }
+        return url
+    }
+
+    // MARK: Past shows
+
+    private func archiveURL(_ item: Playable, _ past: Past, from: Int, attempt: Int) -> URL? {
+        guard let account = owner(item.source) else { return nil }
+        let shift = Double(preferences.archiveShift) * 3600
+        let start = past.start.addingTimeInterval(shift + Double(from / 60 * 60)), end = past.end.addingTimeInterval(shift)
+        if account.isList { return CatchUp.link(item, from: start, until: end) }
+        // Most panels send it as one piece, some only as a list of parts.
+        let parts = (preferences.format == .hls) != (attempt % 2 == 1)
+        return CatchUp.xtream(account, id: item.streamID, from: start, minutes: Int((end.timeIntervalSince(start) / 60).rounded(.up)),
+                              zone: infos[account.id]?.zone ?? .current, ending: parts ? "m3u8" : "ts")
+    }
+
+    /// The channel, or the copy of it whose past shows can be played. Nil where there is none.
+    func archived(_ channel: Playable) -> Playable? {
+        guard preferences.catchUp, channel.isLive else { return nil }
+        return channel.archive != nil ? channel : versions(of: channel).first { $0.archive != nil }
+    }
+
+    /// Plays a show from its beginning. False if the provider doesn't have it.
+    @discardableResult
+    func startOver(_ show: Programme, on channel: Playable) -> Bool {
+        guard let source = archived(channel), CatchUp.reaches(source, show.start) else { return false }
+        play([CatchUp.show(show, on: source)], at: 0, fromStart: true)
+        return true
+    }
+
+    /// What was on a channel, the latest first. Without a guide it is simply hour by hour.
+    func pastShows(_ channel: Playable) async -> [Programme] {
+        guard let source = archived(channel) else { return [] }
+        let now = Date(), shift = preferences.guideShift
+        let listed = ((try? await client(source.source).past(source)) ?? []).map { $0.shifted(hours: shift) }
+        var known = listed.filter { $0.end <= now && CatchUp.reaches(source, $0.start, now: now) }
+        if known.isEmpty {
+            let files = guideFiles.filter { $0.mark == source.source }.map(\.file) + [extraFile].compactMap { $0 }
+            known = (files.lazy.compactMap { $0.programmes(id: source.guideID, name: source.title) }.first ?? [])
+                .map { $0.shifted(hours: shift) }.filter { $0.end <= now && CatchUp.reaches(source, $0.start, now: now) }
+        }
+        if known.isEmpty {
+            let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+            known = (1...48).map { back in
+                let start = hour.addingTimeInterval(Double(back) * -3600)
+                return Programme(title: channel.title, summary: nil, start: start, end: start.addingTimeInterval(3600))
+            }.filter { CatchUp.reaches(source, $0.start, now: now) }
+        }
+        return known.sorted { $0.start > $1.start }
     }
 
     // MARK: Playing
 
     func play(_ queue: [Playable], at index: Int, fromStart: Bool = false) {
         guard queue.indices.contains(index) else { return }
+        if let recording = recordingInTheWay(of: queue[index]) {
+            recordings.blocked = (recording, { [weak self] in self?.play(queue, at: index, fromStart: fromStart) })
+            return
+        }
         playing = PlayRequest(queue: queue, index: index,
                               startAt: fromStart ? nil : library.resumeSeconds(queue[index]))
     }

@@ -98,7 +98,7 @@ private struct PlayerControls: View {
                 channelList.transition(.move(edge: .leading).combined(with: .opacity))
             }
             if options {
-                PlayerPanel(player: player, showEnds: guide.first { $0.isOn(at: Date()) }?.end, close: { options = false }, touch: wake)
+                PlayerPanel(player: player, show: guide.first { $0.isOn(at: Date()) }, close: { options = false }, touch: wake)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if let failure = player.failure {
@@ -379,13 +379,14 @@ private struct PlayerControls: View {
                         Text(play.flatMap { $0.score } ?? player.item.title)
                             .font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
                         LiveBadge(behind: player.behind ?? 0)
+                        if app.recordings.running(on: player.item) != nil { RecordingBadge() }
                     }
                 }
                 Text(live ? play?.title ?? on?.title ?? player.item.title : player.item.title)
                     .font(.system(size: 54, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                if let subtitle = player.item.subtitle, player.item.kind == .episode {
+                if let subtitle = player.item.subtitle, player.item.kind == .episode || player.item.past != nil || player.item.isRecording {
                     Text(subtitle).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
             }
@@ -696,5 +697,19 @@ private struct PauseSign: View {
             try? await Task.sleep(for: .milliseconds(450))
             if !Task.isCancelled { resuming = false }
         }
+    }
+}
+
+/// Beside the channel's name while it is being recorded.
+struct RecordingBadge: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            Circle().fill(Color(red: 1, green: 0.27, blue: 0.27)).frame(width: 13, height: 13)
+            Text("REC").font(.system(size: 20, weight: .heavy))
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.5), in: Capsule())
+        .accessibilityLabel("Recording")
     }
 }

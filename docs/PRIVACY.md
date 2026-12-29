@@ -12,7 +12,7 @@ If you connect Trakt or Simkl, the keys to that account are stored in the same w
 
 Profiles, photos, favorites, watch history, teams, reminders and settings are stored in the app.
 
-Channel lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Storage. What pause and rewind records is deleted when you change the channel.
+Channel lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Playlists, Storage. What pause and rewind records is deleted when you change the channel. Shows you record are files on the Apple TV. They stay until you delete them, until the number of days you set has passed, or until the Apple TV needs the space. They are not part of a backup and don't leave the Apple TV.
 
 Thor keeps a log of what it did, for finding problems. Links, addresses and logins are taken out before it is written. It leaves the Apple TV only when you open it on your phone.
 

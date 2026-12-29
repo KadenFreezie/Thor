@@ -50,7 +50,7 @@ enum Kept: CaseIterable, Identifiable {
     }
 }
 
-/// Settings > Storage: how much there is of each, and a click to delete it.
+/// Settings > Playlists > Storage: how much there is of each, and a click to delete it.
 struct StorageRows: View {
     @Environment(AppModel.self) private var model
     @State private var sizes: [Kept: Int64] = [:]

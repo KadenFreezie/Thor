@@ -454,7 +454,7 @@ final class CoreTests: XCTestCase {
     }
 
     func testGuideSpan() throws {
-        XCTAssertEqual(GuideSpan.pasts.map(GuideSpan.name), ["None", "½ day", "1 day", "2 days"])
+        XCTAssertEqual(GuideSpan.pasts.map(GuideSpan.name), ["None", "½ day", "1 day", "2 days", "3 days"])
         XCTAssertEqual(GuideSpan.aheads.map(GuideSpan.name), ["½ day", "1 day", "1½ days", "2 days", "3 days"])
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(GuideSpan(past: 0, ahead: 36).window(now).lowerBound, now.addingTimeInterval(-7200))
@@ -1149,6 +1149,79 @@ final class CoreTests: XCTestCase {
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
         XCTAssertEqual(odd.startPage, .home)
+    }
+
+    // MARK: Past shows and recordings
+
+    func testArchive() throws {
+        let rows: LossyList<LiveRow> = try decode(#"[{"stream_id":7,"name":"One","tv_archive":1,"tv_archive_duration":"3"},{"stream_id":8,"name":"Two","tv_archive":0,"tv_archive_duration":5}]"#)
+        let one = rows.items[0].playable
+        XCTAssertEqual(rows.items.map(\.playable.archive), [3, nil])
+        let now = Date(timeIntervalSince1970: 1_798_508_400), start = now.addingTimeInterval(-7200)
+        XCTAssertTrue(CatchUp.reaches(one, start, now: now))
+        XCTAssertFalse(CatchUp.reaches(one, now.addingTimeInterval(-4 * 86_400), now: now))
+        XCTAssertFalse(CatchUp.reaches(one, now.addingTimeInterval(60), now: now))
+        XCTAssertFalse(CatchUp.reaches(rows.items[1].playable, start, now: now))
+        let show = CatchUp.show(Programme(title: "News", summary: nil, start: start, end: start.addingTimeInterval(1800)), on: one)
+        XCTAssertFalse(show.isLive)
+        XCTAssertNotEqual(show.id, one.id)
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(show), as: UTF8.self)) as Playable, show)
+        // 1798501200 is 2026-12-28 23:40 in London.
+        let account = Account(server: "http://tv.example:80", username: "u", password: "p/1")
+        XCTAssertEqual(CatchUp.xtream(account, id: 7, from: Date(timeIntervalSince1970: 1_798_501_200), minutes: 30, zone: TimeZone(secondsFromGMT: 3600)!, ending: "ts")?.absoluteString,
+                       "http://tv.example:80/timeshift/u/p%2F1/30/2026-12-29:00-40/7.ts")
+    }
+
+    func testServerClock() {
+        // 1798501200 is 23:40 UTC.
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: 1_798_501_200, saying: "2026-12-29 00:40:03")?.identifier, "Europe/Paris")
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: 1_798_501_200, saying: "2026-12-28 23:40:00")?.secondsFromGMT(), 0)
+        XCTAssertEqual(AccountInfo.zone(named: nil, at: 1_798_501_200, saying: "2026-12-28 18:40:00")?.secondsFromGMT(), -18_000)
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: nil, saying: nil)?.identifier, "Europe/Paris")
+        XCTAssertNil(AccountInfo.zone(named: "Nowhere/Land", at: nil, saying: "soon"))
+    }
+
+    func testListArchive() {
+        let list = M3UList(Data("""
+        #EXTM3U catchup="append" catchup-days="5" catchup-source="?from=${start}&to=${end}"
+        #EXTINF:-1 tvg-id="a",A
+        http://tv.example/a.ts
+        #EXTINF:-1 tvg-id="b" catchup="default" catchup-days="2" catchup-source="http://tv.example/b/{utc}/{duration:60}/{utc:Y-m-d_H}.ts",B
+        http://tv.example/b.ts
+        #EXTINF:-1 tvg-id="c" catchup="shift",C
+        http://tv.example/c.ts?key=1
+        #EXTINF:-1 tvg-id="d" catchup="flussonic",D
+        http://tv.example/d/index.m3u8?token=x
+        #EXTINF:-1 tvg-id="e" catchup="xc",E
+        http://tv.example:8080/live/me/secret/12.ts
+        #EXTINF:-1 tvg-id="f" catchup="0",F
+        http://tv.example/f.ts
+        """.utf8)).channels
+        XCTAssertEqual(list.map(\.archive), [5, 2, 5, 5, 5, nil])
+        let start = Date(timeIntervalSince1970: 1_798_501_200), end = start.addingTimeInterval(1800), now = start.addingTimeInterval(7200)
+        let links = list.map { CatchUp.link($0, from: start, until: end, now: now, zone: TimeZone(secondsFromGMT: 0)!)?.absoluteString }
+        XCTAssertEqual(links, ["http://tv.example/a.ts?from=1798501200&to=1798503000", "http://tv.example/b/1798501200/30/2026-12-28_23.ts",
+                               "http://tv.example/c.ts?key=1&utc=1798501200&lutc=1798508400", "http://tv.example/d/archive-1798501200-1800.m3u8?token=x",
+                               "http://tv.example:8080/timeshift/me/secret/30/2026-12-28:23-40/12.ts", nil])
+    }
+
+    func testRecording() throws {
+        let channel = Playable(kind: .live, streamID: 3, title: "Three", fileExtension: "ts")
+        let start = Date(timeIntervalSince1970: 1_798_501_200)
+        var one = Recording(id: "x", channel: channel, title: "Game", start: start, end: start.addingTimeInterval(3600), lead: 1, tail: 10)
+        XCTAssertFalse(one.isDue(start.addingTimeInterval(-61)))
+        XCTAssertTrue(one.isDue(start.addingTimeInterval(-60)))
+        XCTAssertTrue(one.isDue(start.addingTimeInterval(4199)))
+        XCTAssertTrue(one.isOver(start.addingTimeInterval(4200)))
+        XCTAssertFalse(one.isExpired(days: 1, start.addingTimeInterval(9 * 86_400)))
+        one.state = .done
+        one.ended = start.addingTimeInterval(4200)
+        XCTAssertFalse(one.isDue(start))
+        XCTAssertTrue(one.isExpired(days: 1, start.addingTimeInterval(2 * 86_400)))
+        XCTAssertFalse(one.isExpired(days: 0, start.addingTimeInterval(99 * 86_400)))
+        XCTAssertTrue(one.playable.isRecording && !one.playable.isStream && !one.playable.isLive)
+        XCTAssertTrue(channel.isStream)
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(one), as: UTF8.self)) as Recording, one)
     }
 
     func testSettingsSearch() {

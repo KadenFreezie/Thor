@@ -52,7 +52,7 @@ struct GuideSpan: Equatable, Sendable {
     var past: Int
     var ahead: Int
 
-    static let pasts = [0, 12, 24, 48]
+    static let pasts = [0, 12, 24, 48, 72]
     static let aheads = [12, 24, 36, 48, 72]
 
     /// "None", "½ day", "1 day", "1½ days".

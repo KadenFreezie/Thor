@@ -139,7 +139,7 @@ struct MultiScreen: View {
         .animation(.easeInOut(duration: 0.25), value: overlay)
         .onExitCommand(perform: back)
         .onAppear(perform: start)
-        .onDisappear { tiles.forEach { $0.close() }; if app.playing == nil { UIApplication.shared.isIdleTimerDisabled = false } }
+        .onDisappear { tiles.forEach { $0.close() }; if app.playing == nil { UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy } }
         .onChange(of: focus) { _, _ in wake() }
         .onChange(of: phase) { _, now in if now == .background { app.leave(nil) } }
         .task(id: touched) {
@@ -304,7 +304,7 @@ struct MultiScreen: View {
     private var limitNote: String? {
         // Each playlist has a limit of its own.
         let full = Dictionary(grouping: tiles, by: \.item.source).values.compactMap { own -> Int? in
-            guard let most = app.streamLimit(own[0].item), most > 0, own.count >= most else { return nil }
+            guard let most = app.streamLimit(own[0].item), most > 0, own.count + app.recordings.streams(of: own[0].item.source) >= most else { return nil }
             return most
         }
         guard let most = full.min() else { return nil }

@@ -57,6 +57,8 @@ struct AccountInfo: Decodable, Equatable {
     let expires: Date?
     let maxConnections: Int?
     let activeConnections: Int?
+    /// The server's own clock, which its archive goes by.
+    let zone: TimeZone?
 
     init(status: String) {
         authorized = true
@@ -65,6 +67,7 @@ struct AccountInfo: Decodable, Equatable {
         expires = nil
         maxConnections = nil
         activeConnections = nil
+        zone = nil
     }
 
     init(from decoder: Decoder) throws {
@@ -78,6 +81,23 @@ struct AccountInfo: Decodable, Equatable {
         expires = user.int("exp_date").map { Date(timeIntervalSince1970: TimeInterval($0)) }
         maxConnections = user.int("max_connections")
         activeConnections = user.int("active_cons")
+        zone = root.object("server_info").flatMap { Self.zone(named: $0.string("timezone"), at: $0.int("timestamp_now"), saying: $0.string("time_now")) }
+    }
+
+    /// Many servers name a time zone they don't keep to, so the time they say it is counts for more.
+    static func zone(named name: String?, at stamp: Int?, saying words: String?) -> TimeZone? {
+        let named = name.flatMap { TimeZone(identifier: $0) }
+        let reader = DateFormatter()
+        reader.locale = Locale(identifier: "en_US_POSIX")
+        reader.timeZone = TimeZone(secondsFromGMT: 0)
+        reader.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let stamp, let said = words.flatMap({ reader.date(from: $0) }) else { return named }
+        // To the quarter of an hour, which is as fine as time zones get.
+        let off = Int(((said.timeIntervalSince1970 - Double(stamp)) / 900).rounded()) * 900
+        guard abs(off) <= 14 * 3600 else { return named }
+        // The name also knows about summer time.
+        if let named, named.secondsFromGMT(for: Date(timeIntervalSince1970: Double(stamp))) == off { return named }
+        return TimeZone(secondsFromGMT: off)
     }
 }
 
@@ -123,8 +143,16 @@ struct Playable: Codable, Identifiable, Hashable {
     /// The show's number at The Movie Database and its year, for episodes. Films are looked up when they are needed.
     var tmdb: Int?
     var year: Int?
+    /// For how many days the provider keeps what was on a channel. Nil for those it doesn't.
+    var archive: Int?
+    /// How an M3U list says to ask for that. May hold a login, like the link.
+    var catchup: String?
+    /// A show from that archive, rather than the channel itself.
+    var past: Past?
 
-    var id: String { "\(kind.rawValue)-\(streamID)" + (source.map { "@\($0)" } ?? "") }
+    var id: String {
+        (past.map { "past-\(streamID)-\(Int($0.start.timeIntervalSince1970))" } ?? "\(kind.rawValue)-\(streamID)") + (source.map { "@\($0)" } ?? "")
+    }
     var isLive: Bool { kind == .live }
 }
 
@@ -137,7 +165,8 @@ struct LiveRow: Decodable {
         }
         playable = Playable(kind: .live, streamID: id, title: c.string("name") ?? "Channel \(id)",
                             subtitle: nil, art: c.string("stream_icon"), fileExtension: "ts", rating: nil,
-                            guideID: c.string("epg_channel_id"), group: c.string("category_id"))
+                            guideID: c.string("epg_channel_id"), group: c.string("category_id"),
+                            archive: c.int("tv_archive") == 1 ? max(1, c.int("tv_archive_duration") ?? 1) : nil)
     }
 }
 

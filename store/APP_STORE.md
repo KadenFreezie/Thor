@@ -61,7 +61,7 @@ TestFlight > Internal Testing > add a group. Start with only yourself and go thr
 > - Open Sports, press Teams and follow a few (with the demo, all games there are made up)
 > - Add Thor to the top row of the home screen and highlight it: your favorite channels should show above
 >
-> If something goes wrong, open Settings > Help, scan the code and send the log along. It holds no logins or addresses.
+> If something goes wrong, open Settings > Profiles and Help > Report a problem, scan the code and send the log along. It holds no logins or addresses.
 
 **Beta app review:** your name, phone number and email. Sign-in required: no. If it insists on a login, enter demo as the username and as the password: Thor takes that too. For the notes, use "Notes for the reviewer" below.
 

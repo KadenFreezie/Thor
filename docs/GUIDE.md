@@ -8,27 +8,43 @@
 2. the provider's listing for that one channel, when the file doesn't cover it
 3. an extra XMLTV link of your own (`.xml` or `.xml.gz`), set in **Settings**
 
-**Settings > TV Guide** has everything about it:
+**Settings > Playlists** says when it is fetched:
 
 - **Update TV guide** and **Update playlists:** every time Thor opens, every 4, 8, 12 or 24 hours, or only by hand. The guide starts at every 12 hours, the playlists at every time Thor opens. New channels appear in place, without the page reloading. Thor can't update while it is closed, so a missed update happens when you open it. Coming back within ten minutes doesn't count as opening. An M3U list is always read when Thor starts, because its links can change.
+
+**Settings > TV Guide** has the rest:
+
 - **Time offset:** moves every show by whole hours, when your provider's times are off.
-- **Past shows:** how far the timeline goes back, up to two days. It starts switched off. With it on, left goes back in time before it reaches the menu, and Back still opens the menu. Past shows are there to look up: Thor can't play them.
+- **Past shows:** how far the timeline goes back, up to three days. It starts switched off. With it on, left goes back in time before it reaches the menu, and Back still opens the menu. A past show plays with a click, if your provider keeps it.
 - **Upcoming shows:** how far it looks ahead, from half a day to three days.
 - **Reminders change the channel:** when the show or game starts, Thor goes to its channel without asking. If it has been on for more than five minutes, or Thor finds no channel for a game, it asks as usual.
 
 If your plan allows one stream and you watch on another device too, turn off **Play channels as you highlight them** in **Settings > TV Guide**. The guide then shows a channel's logo, and nothing plays until you click.
 
-Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all and can send a test. Apple TV doesn't let apps show reminders while they are closed.
+Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > TV Guide > Your reminders** lists them all and can send a test. Apple TV doesn't let apps show reminders while they are closed.
+
+## Past shows
+
+Some providers keep what was on their channels for a few days. Where they do, hold the click on a channel in the guide for **Past shows**, or on what is on now for **Start over**, which is also under **Options** in the player. It works with Xtream logins and with M3U lists that say how to ask for it. If the wrong show plays, correct the hours with **Settings > TV Guide > Past shows time correction**. **Settings > Player > Start over and past shows** switches all of it off.
+
+## Recording
+
+Hold the click on a show in the guide and choose **Record**, or choose **Options > Record** in the player. **Settings > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home.
+
+- Thor has to be open. tvOS stops an app that isn't on screen, so going to the home screen, or switching the Apple TV off along with the TV, interrupts a recording. When Thor comes back before the show is over, it goes on in the same file.
+- On a plan with one stream, you can watch the channel that is being recorded, and no other. If a planned recording needs the stream you're using, Thor asks first and starts by itself after 30 seconds.
+- tvOS may delete recordings when the Apple TV runs out of space, and Thor stops recording before it gets that far.
+- Channels that only come in parts (HLS) can't be recorded.
 
 ## Playback
 
-**Settings > Starting Up** can open Thor on the last channel, and **Settings > Playback > Picture** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+**Settings > Appearance** can open Thor on the last channel, and **Settings > Picture and Sound** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
-**Settings > Playback > Picture > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
+**Settings > Picture and Sound > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
-**Settings > Playback > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine doesn't show subtitles in Thor yet, has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. For subtitles on live channels, pick **VLC**. To compare the two, turn on **Options > Stream info** in the player.
+**Settings > Player > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine doesn't show subtitles in Thor yet, has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. For subtitles on live channels, pick **VLC**. To compare the two, turn on **Options > Stream info** in the player.
 
-**Settings > Playback** also has:
+**Settings > Picture and Sound** and **Settings > Player** also have:
 
 - **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC, which also plays all movies and series.
 - **Sound:** the language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
@@ -42,15 +58,15 @@ These start switched off or on automatic, and take effect when the next channel 
 
 Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.
 
-With more than one playlist, **Settings > Playlist > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
+With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
-Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **Options > Version** in the player. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > Groups and Channels** switches this off, and **Split this channel** undoes a single one.
+Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **Options > Version** in the player. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
 ## Sports
 
-**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Live Scores > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Look and Feel**.
+**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Sports > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Sports**.
 
 Scores come from TheSportsDB. When live scores are down, a line on the Sports page says so. Games, channels and reminders go on without them. Team names belong to their owners.
 
@@ -66,7 +82,7 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## Look, storage and updates
 
-**Settings > Look and Feel** has everything about how Thor looks:
+**Settings > Appearance** has everything about how Thor looks:
 
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
@@ -77,9 +93,9 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 
 The left menu opens when you press left at the edge of a page, or Back. All but the icon strip leave the whole screen to the page.
 
-**Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Storage** shows how much that takes and deletes it.
+**Update** in the menu fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Playlists > Storage** shows how much that takes and deletes it.
 
-Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > About > What's New** says what changed.
+Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > Profiles and Help > What's New** says what changed.
 
 ## Hiding what you don't use
 
@@ -87,17 +103,17 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 ## Profiles and your phone
 
-**Settings > Profiles and Phone** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
+**Settings > Profiles and Help > Profiles and phone setup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
-**Settings > Starting Up > Always ask who's watching** starts Thor at the profiles every time.
+**Settings > Appearance > Always ask who's watching** starts Thor at the profiles every time.
 
 Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
 ## Test log
 
-**Settings > Help** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
+**Settings > Profiles and Help > Report a problem** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
 
 ## Home screen row
 
@@ -123,9 +139,9 @@ The first click brings up the time bar and the buttons, with the time bar select
 | Left, with the controls hidden | Channel list | Rewind |
 | Back | Hide the controls, then return to the guide | Hide the controls, then leave |
 
-Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. Both have a switch in **Settings > Playback**. Channels that come in parts (HLS) can't be paused this way.
+Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. The first has a switch in **Settings > Player**, the second in **Settings > Sports**. Channels that come in parts (HLS) can't be paused this way.
 
-**Options** holds the last channel, favorites, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
+**Options** holds the last channel, favorites, recording, starting over, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
 
 Live scores show with the controls, always, or never: see **Settings**.
 

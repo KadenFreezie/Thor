@@ -103,12 +103,14 @@ struct Library: Codable, Equatable {
 
     /// Addresses in M3U lists change from time to time. Everything saved gets the ones from a list just read.
     mutating func relink(from list: [Playable]) {
-        var links: [String: String] = [:]
-        for item in list { links[item.id] = item.link }
+        var all: [String: Playable] = [:]
+        for item in list { all[item.id] = item }
         func fresh(_ item: Playable) -> Playable {
-            guard let link = links[item.id], link != item.link else { return item }
+            guard let now = all[item.id], now.link != item.link || now.archive != item.archive || now.catchup != item.catchup else { return item }
             var copy = item
-            copy.link = link
+            copy.link = now.link
+            copy.archive = now.archive
+            copy.catchup = now.catchup
             return copy
         }
         favourites = favourites.map(fresh)
@@ -120,7 +122,7 @@ struct Library: Codable, Equatable {
 
     /// For a backup: addresses in M3U lists can hold a login. They are looked up again by ID.
     func withoutLinks() -> Library {
-        func bare(_ item: Playable) -> Playable { var copy = item; copy.link = nil; return copy }
+        func bare(_ item: Playable) -> Playable { var copy = item; copy.link = nil; copy.catchup = nil; return copy }
         var copy = self
         copy.favourites = favourites.map(bare)
         copy.recentChannels = recentChannels.map(bare)

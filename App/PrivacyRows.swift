@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > About > Privacy: docs/PRIVACY.md, which is copied into the app, so that both always say the same.
+/// Settings > Profiles and Help > About Thor > Privacy: docs/PRIVACY.md, which is copied into the app, so that both always say the same.
 struct PrivacyRows: View {
     private static let parts: [(id: Int, heading: Bool, text: String)] = {
         guard let file = Bundle.main.url(forResource: "PRIVACY", withExtension: "md"), let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }

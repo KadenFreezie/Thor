@@ -21,7 +21,7 @@ struct HomeView: View {
         let games = sports.ahead
         let channels = model.favouriteChannels
         let recent = model.recentChannels.filter { !model.isFavourite($0) }
-        let resume = library.resume.filter { model.shows($0.item.kind) }
+        let resume = library.resume.filter { model.shows($0.item.kind) && !$0.item.isRecording }
         let titles = library.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         ZStack {
             Theme.canvas.ignoresSafeArea()
@@ -33,6 +33,19 @@ struct HomeView: View {
                     }
                     if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites }.entrance(2) }
                     if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
+                    if model.preferences.homeRecordings, !model.recordings.watchable.isEmpty {
+                        Rail(title: "Recordings") {
+                            ForEach(model.recordings.watchable.prefix(20)) { one in
+                                Button { model.play(one.playable) } label: { ChannelCard(item: one.channel, programme: one.programme) }
+                                    .buttonStyle(CardStyle())
+                                    .contextMenu {
+                                        Button("Start from the beginning") { model.play(one.playable, fromStart: true) }
+                                        Button("Delete", role: .destructive) { model.recordings.delete(one.id) }
+                                    }
+                            }
+                        }
+                        .entrance(5)
+                    }
                     // Something live to start with, until there is a history to show.
                     if (channels.isEmpty || !model.preferences.homeFavorites) && (recent.isEmpty || !model.preferences.homeRecent) && !liveNow.isEmpty {
                         channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)

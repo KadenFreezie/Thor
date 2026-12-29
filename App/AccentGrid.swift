@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Look and Feel > Colors: where the colour goes, and which it is. The whole app follows with one click.
+/// Settings > Appearance > Colors: where the colour goes, and which it is. The whole app follows with one click.
 struct AccentGrid: View {
     @Environment(AppModel.self) private var model
 

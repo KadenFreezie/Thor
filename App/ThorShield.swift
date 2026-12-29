@@ -94,7 +94,7 @@ struct MenuHeader: View {
     }
 }
 
-/// Settings > Look and Feel > Left Menu: the top of the menu with each choice, drawn by the same code as the menu itself.
+/// Settings > Appearance > Left Menu: the top of the menu with each choice, drawn by the same code as the menu itself.
 struct ShieldPicker: View {
     @Environment(AppModel.self) private var model
 

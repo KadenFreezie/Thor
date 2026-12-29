@@ -4,7 +4,8 @@ import SwiftUI
 struct PlayerPanel: View {
     let player: PlayerModel
     /// When the programme on now ends, for the sleep timer.
-    let showEnds: Date?
+    /// What is on right now.
+    let show: Programme?
     let close: () -> Void
     /// Called on every move, so the panel stays while it is in use.
     let touch: () -> Void
@@ -73,6 +74,18 @@ struct PlayerPanel: View {
             row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
         if item.isLive {
+            let recording = app.recordings.running(on: item)
+            row("record", recording == nil ? "Record" : "Stop recording",
+                note: recording?.title ?? show.map { "\($0.title), until \($0.end.formatted(date: .omitted, time: .shortened))" } ?? "Three hours, or until you stop it",
+                icon: recording == nil ? "record.circle" : "stop.circle.fill") {
+                if let recording { app.recordings.stop(recording.id) } else { app.recordings.record(item, show, app) }
+            }
+            if let show, let source = app.archived(item), CatchUp.reaches(source, show.start) {
+                row("over", "Start over", note: show.title, icon: "backward.end.fill") {
+                    player.close()
+                    app.startOver(show, on: item)
+                }
+            }
             row("multi", "Multiview", icon: "rectangle.split.2x2") {
                 player.close()
                 app.multiview(player.queue, at: player.index)
@@ -88,8 +101,8 @@ struct PlayerPanel: View {
         if !player.onAether { row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") } }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
-            if item.isLive, showEnds != nil { all.append(.end) }
-            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: showEnds)
+            if item.isLive, show != nil { all.append(.end) }
+            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: show?.end)
         }
         row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
     }

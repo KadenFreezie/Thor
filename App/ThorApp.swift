@@ -76,6 +76,7 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
+                if model.awake { model.recordings.check(model) }
                 if let now = model.checkReminders() { await model.go(to: now, sports) }
             }
         }
@@ -88,6 +89,7 @@ struct RootView: View {
             }
         }
         .modifier(ReminderAlert(active: model.playing == nil))
+        .modifier(RecordingAlerts(active: model.playing == nil))
         .onChange(of: phase, initial: true) { _, now in
             model.awake = now == .active
             if now == .active { Trail.resume(); model.stir() } else if now == .background { Trail.pause(); model.carried = nil }
@@ -122,6 +124,7 @@ struct RootView: View {
             .environment(\.rainbow, model.preferences.rainbow)
             .id(request.token)
             .modifier(ReminderAlert(active: true))
+            .modifier(RecordingAlerts(active: true))
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }

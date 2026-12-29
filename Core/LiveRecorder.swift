@@ -26,6 +26,12 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
     /// Only used on `work`.
     private var task: URLSessionDataTask?
     private var hurry = false
+    /// Files that get everything that arrives from now on, by the recording they belong to. Only used on `work`.
+    private var copies: [String: FileHandle] = [:]
+    /// Who still needs this: somebody watching, and recordings.
+    private var watched = true
+    private var kept = Set<String>()
+    private var spoiled = Set<String>()
 
     /// Seconds since anything arrived.
     var silence: Double { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(last) }
@@ -43,11 +49,13 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         return min(4 << 30, (free?.int64Value ?? 1 << 30) / 3)
     }
 
-    init?(_ url: URL, folder: URL = LiveRecorder.home.appendingPathComponent(UUID().uuidString, isDirectory: true), limit: Int64 = LiveRecorder.room()) {
+    /// `watched` is false when a recording asks for the channel by itself.
+    init?(_ url: URL, watched: Bool = true, folder: URL = LiveRecorder.home.appendingPathComponent(UUID().uuidString, isDirectory: true), limit: Int64 = LiveRecorder.room()) {
         // Too little room to be of use.
         guard limit > 64 << 20, let buffer = try? LiveBuffer(folder: folder, limit: limit) else { return nil }
         self.buffer = buffer
         self.url = url
+        self.watched = watched
         super.init()
         work.maxConcurrentOperationCount = 1
         work.qualityOfService = .userInitiated
@@ -68,6 +76,60 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         guard !was else { return }
         session.invalidateAndCancel()
         buffer.close()
+        work.addOperation { [self] in
+            for file in copies.values { try? file.close() }
+            copies = [:]
+        }
+    }
+
+    // MARK: Recordings
+
+    /// Nobody is watching any more. It only goes on for a recording.
+    func letGo() {
+        lock.lock()
+        watched = false
+        let over = kept.isEmpty
+        lock.unlock()
+        if over { stop() }
+    }
+
+    /// Somebody is watching what a recording fetches.
+    func join() { lock.lock(); watched = true; lock.unlock() }
+
+    /// Adds everything that arrives from now on to a file.
+    func copy(to file: URL, for id: String) {
+        lock.lock()
+        kept.insert(id)
+        spoiled.remove(id)
+        lock.unlock()
+        work.addOperation { [self] in
+            if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+            guard let handle = try? FileHandle(forWritingTo: file), (try? handle.seekToEnd()) != nil else { spoil(id); return }
+            try? copies.updateValue(handle, forKey: id)?.close()
+        }
+    }
+
+    func endCopy(for id: String) {
+        lock.lock()
+        kept.remove(id)
+        let over = kept.isEmpty && !watched
+        lock.unlock()
+        work.addOperation { [self] in try? copies.removeValue(forKey: id)?.close() }
+        if over { stop() }
+    }
+
+    /// A file could no longer be written, most likely because the Apple TV is full.
+    func isSpoiled(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return spoiled.contains(id) }
+    private func spoil(_ id: String) { lock.lock(); spoiled.insert(id); lock.unlock() }
+
+    private func write(_ data: Data) {
+        for (id, file) in copies {
+            do { try file.write(contentsOf: data) } catch {
+                try? file.close()
+                copies[id] = nil
+                spoil(id)
+            }
+        }
     }
 
     /// Hangs up on a connection that went quiet and calls again. What was kept stays.
@@ -105,6 +167,7 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         fresh += data.count
         if fresh > 2 << 20 { tries = 0 }
         buffer.append(data)
+        write(data)
         switch buffer.status.isBroadcast {
         case true?: if state == .opening { set(.recording) }
         case false?: set(.unsuited); dataTask.cancel()
