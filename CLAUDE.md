@@ -46,6 +46,7 @@ Where these notes and the code disagree, the code is right: correct the note.
   The first start switches them on with Jellyfin, or without it where the provider has some.
 - Player: up/down never changes channel. First Back hides the controls,
   second leaves, to the guide unless Settings says otherwise. Click pauses, a swipe rewinds. No buttons for either.
+  Back asks before it closes a movie or an episode (askExit), and pauses it meanwhile, which saves the place.
   In movies and episodes a swipe only aims (PlayerModel.glide): a click goes there, Back or 6 seconds lets go.
 - Guide: left opens the sections, in one of four ways (Core/SectionStyle.swift). Back closes them,
   then goes to the top, then to the menu.

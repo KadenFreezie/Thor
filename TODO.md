@@ -15,6 +15,9 @@ when the picture changes.
 Also done and not tried: rows on Home and Discover from Trakt's public lists (trending, popular, anime), the Trakt watchlist, and lists behind a link the
 viewer adds (`Core/TitleLists.swift`, `App/ListStore.swift`). A Jellyfin server made of catalogs shows all its rows on Home.
 
+Back in a movie or an episode asks before it leaves (`askExit` in `App/PlayerScreen.swift`). Not tried either: that Keep watching plays on, and that
+Continue watching has the right place after Exit.
+
 Next, in this order:
 1. Simkl's watchlist, and the lists people make themselves at Trakt.
 2. Adding a list link from the phone page, as for Jellyfin (`PhoneSetup.swift`, `Resources/setup.html`): typing one with the remote is tedious.
