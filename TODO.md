@@ -6,6 +6,16 @@
   FFmpeg's own mixing down it played nothing. Since then VLC mixes it to stereo (`App/StereoSound.swift`). If it is still silent: the test log.
   Real surround for movies would take AetherEngine for them.
 
+## Later: everything through AetherEngine
+
+Kaden wants to switch fully to AetherEngine (2026-12-29). Live channels use it already, movies and episodes still play with VLC, in stereo.
+- First: how it handles TrueHD 7.1 and DTS-HD, and whether 5.1 and Atmos reach a soundbar.
+- Then what the player needs from it for titles: resume and seeking, length, audio tracks, subtitles inside the file and beside it, speed, chapters
+  and skipping intros, the next episode, picking a source, headers for a Jellyfin source, and Trakt and Simkl.
+- Selectable first, default in the release after, as it went for live channels. VLC steps in where it fails, and only goes once nothing needs it.
+- Multiview, the guide's preview and recordings use VLC too: `grep -rn VLCMediaPlayer App`.
+- `App/StereoSound.swift` goes when movies no longer play with VLC.
+
 ## In progress: lists, and trying Discover and Home (started 2026-12-29)
 
 Done, not yet built or tried on a TV:
