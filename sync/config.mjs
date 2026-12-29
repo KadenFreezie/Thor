@@ -18,7 +18,7 @@ writeFileSync(new URL("./wrangler.json", import.meta.url), JSON.stringify({
   d1_databases: [{ binding: "DB", database_name: "thor-sync", database_id: database }],
   // For each address that asks: calls in a minute, and new boxes in a minute.
   ratelimits: [
-    { name: "CALLS", namespace_id: "7301", simple: { limit: 60, period: 60 } },
+    { name: "CALLS", namespace_id: "7301", simple: { limit: 30, period: 60 } },
     { name: "NEW", namespace_id: "7302", simple: { limit: 3, period: 60 } },
   ],
   observability: { enabled: false },

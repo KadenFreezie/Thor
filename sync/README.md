@@ -14,6 +14,14 @@ The workflow **Sync** puts it online whenever something in this folder changes. 
 
 Then run **Actions > Sync > Run workflow**. The next build of Thor has sync. Without `SYNC_URL`, Thor leaves it out of Settings.
 
+## What keeps it free
+
+On the free plan Cloudflare stops answering when a day's limit is used up. It never sends a bill. Thor then goes on as usual and syncs later.
+
+- Thor asks when it opens, every half hour while it is open, and three minutes apart at most after changes.
+- One address gets 30 calls a minute and 3 new boxes. Everyone together gets 500 new boxes a day.
+- A box holds a million letters at most, and goes away after 400 days without a visit.
+
 ## What it answers
 
 Everything is at `/v1/box/<32 hex digits>`, with `Authorization: Bearer <64 hex digits>`.

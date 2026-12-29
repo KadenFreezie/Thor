@@ -128,7 +128,8 @@ final class Sync {
         guard code != nil, !busy, !app.opening else { return }
         let since = -tried.timeIntervalSinceNow
         let changed = Self.touched > tried && -Self.touched.timeIntervalSinceNow > 8
-        guard changed && since > 45 || since > 600 else { return }
+        // Every question counts toward what the server gives away for free, so changes go out together.
+        guard changed && since > 180 || since > 1800 else { return }
         Task { await now(app) }
     }
 
@@ -158,10 +159,17 @@ final class Sync {
         defer { busy = false }
         let keys = Keys(code)
         var settled = false
+        // With something new here, the box is most likely as it was: sent right away, that is one question instead of two.
+        var guess = memory.box != nil && app.syncState(over: memory.mine, logins: logins).state != memory.mine
         for _ in 0..<4 where !settled {
             var theirs: Json?
             var version = 0
-            if !new || memory.version > 0 {
+            let guessed = guess
+            guess = false
+            if guessed {
+                theirs = memory.box
+                version = memory.version
+            } else if !new || memory.version > 0 {
                 let (data, status, tag) = try await ask("GET", keys, headers: memory.box == nil ? [:] : ["Thor-Version": "\(memory.version)"])
                 switch status {
                 case 200:
@@ -185,6 +193,8 @@ final class Sync {
                 base?["shelves"] = shelves
             }
             guard let both = Json.join(base, mine, theirs, mine: base != nil) else { return }
+            // Nothing to send after all, so ask what the others did.
+            if guessed, both == theirs { continue }
             if both != theirs {
                 guard let sealed = Self.close(both, keys) else { throw Trouble.broken }
                 let (_, status, tag) = try await ask("PUT", keys, headers: ["Thor-Version": "\(version)"], body: sealed)

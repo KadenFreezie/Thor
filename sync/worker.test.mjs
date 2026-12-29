@@ -66,10 +66,21 @@ test("odd requests are turned away", async () => {
   assert.equal((await call(env, "GET", { at: "short" })).status, 404);
   assert.equal((await call(env, "PUT", { data: body })).status, 400);
   assert.equal((await call(env, "PUT", { data: "<html>", headers: { "Thor-Version": "0" } })).status, 400);
-  assert.equal((await call(env, "PUT", { data: "A".repeat(1_900_001), headers: { "Thor-Version": "0" } })).status, 413);
+  assert.equal((await call(env, "PUT", { data: "A".repeat(1_000_001), headers: { "Thor-Version": "0" } })).status, 413);
   assert.equal((await call(env, "POST", { data: body })).status, 405);
   const busy = world({ NEW: { limit: async () => ({ success: false }) } });
   assert.equal((await call(busy, "PUT", { data: body, headers: { "Thor-Version": "0" } })).status, 429);
+});
+
+test("only so many new boxes in a day", async () => {
+  const env = world(), today = Math.floor(Date.now() / 86_400_000);
+  const make = (at) => call(env, "PUT", { at, data: body, headers: { "Thor-Version": "0" } });
+  assert.equal((await make(id)).status, 201);
+  env.db.prepare("UPDATE days SET made = 500 WHERE day = ?").run(today);
+  assert.equal((await make("12".repeat(16))).status, 429);
+  assert.equal((await call(env, "PUT", { data: body, headers: { "Thor-Version": "1" } })).status, 200);
+  env.db.prepare("UPDATE days SET day = ?").run(today - 1);
+  assert.equal((await make("12".repeat(16))).status, 201);
 });
 
 test("boxes nobody opens are thrown away", async () => {

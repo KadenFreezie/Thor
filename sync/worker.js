@@ -2,7 +2,8 @@
 // a box is known by a number made from the code, and opened to writing with a second one. Neither leads back to the code.
 // Addresses aren't written down.
 
-const MOST = 1_900_000; // Letters. A row in the database can hold two million.
+const MOST = 1_000_000; // Letters. Most boxes need a few thousand, profile pictures the rest.
+const NEW_A_DAY = 500; // Boxes, from everyone together, so that nobody can fill the database in an afternoon.
 // Text rather than bytes: the database hands bytes over one number at a time, which takes longer than a free plan allows.
 const TEXT = /^[A-Za-z0-9+/]{40,}={0,2}$/;
 const ID = /^[0-9a-f]{32}$/;
@@ -59,6 +60,9 @@ export default {
         if (!box) {
           if (from !== 0) return answer(404);
           if (env.NEW && !(await env.NEW.limit({ key: asker })).success) return answer(429, { "Retry-After": "60" });
+          const room = await env.DB.prepare("INSERT INTO days (day, made) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET made = made + 1 WHERE made < ?")
+            .bind(day, NEW_A_DAY).run();
+          if (room.meta.changes !== 1) return answer(429, { "Retry-After": "3600" });
           const made = await env.DB.prepare("INSERT INTO boxes (id, owner, version, seen, body) VALUES (?, ?, 1, ?, ?) ON CONFLICT DO NOTHING")
             .bind(id, owner, day, body).run();
           // A good moment to throw away what nobody has opened for 400 days. Whoever waits for the answer doesn't wait for this.

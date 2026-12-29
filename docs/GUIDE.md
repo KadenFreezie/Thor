@@ -118,7 +118,7 @@ Each profile has its own favorites, order, hidden groups and teams. Playlists an
 1. On the Apple TV that has everything, choose **Start syncing**. It shows a code.
 2. On the other one, type that code in the same place. On a new Apple TV, you can also type it as the server on the first screen. With an iPhone nearby, scan the code and paste it with the phone's keyboard.
 
-A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive within about ten minutes, or as soon as Thor is opened. If two devices change the same thing, the one that syncs last wins.
+A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive as soon as Thor is opened, or within half an hour while it is open. If two devices change the same thing, the one that syncs last wins.
 
 - **Sync the TV login too** signs new devices in by themselves. It is off at first.
 - Recordings, the PIN, Trakt and Simkl, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
