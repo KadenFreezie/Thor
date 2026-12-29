@@ -28,6 +28,8 @@ description: "Thor's look, highlight, Back button, guide, left menu, motion and 
 - A new setting needs its line in Core/Preferences.swift and one in init(from:) there, or it goes back to its default
   at every start. Then its row in SettingsView.swift, a line in Core/SettingsIndex.swift for the search,
   its value in SettingsTiles.swift, and docs/GUIDE.md. A new page needs its parent, for Back.
+- Everything that moves is in Appearance > Animations, what opens and closes included. What is in the left menu,
+  on Home or there at the start is in Menus and Home. How movies and episodes play is in Player.
 - The invite for the Discord goes in Community in SettingsTiles.swift.
 
 # Where
