@@ -4,6 +4,20 @@ import Foundation
 // behind a link the viewer adds. Such a link leads to a page that names its lists, and each list is a page of titles.
 // Only these two kinds of page are ever asked for. What else such an address may offer, streams above all, Thor doesn't look at.
 
+/// Anime has rows of its own, but stays out of the big picture on Home and Discover.
+enum Anime {
+    /// The name of a genre, a list or a category. By the whole word: "animés" are cartoons in French.
+    static func names(_ text: String?) -> Bool {
+        text?.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0 == "anime" || $0 == "animes" } ?? false
+    }
+
+    /// Hardly any server has a genre for it. Animation from Japan is what it comes down to.
+    static func fits(genres: [String], countries: [String]) -> Bool {
+        if genres.contains(where: { names($0) }) { return true }
+        return genres.contains { $0.lowercased() == "animation" } && countries.contains { ["japan", "jp"].contains($0.lowercased()) }
+    }
+}
+
 /// A title as a list names it. Whether there is anything to play for it is another question, see ListIndex.
 struct ListedTitle: Codable, Equatable, Hashable, Sendable, Identifiable {
     let name: String
@@ -12,6 +26,7 @@ struct ListedTitle: Codable, Equatable, Hashable, Sendable, Identifiable {
     /// A number at IMDb, TMDB or wherever the list has it from. Only for telling titles apart.
     let mark: String
     let art: String?
+    var isAnime = false
     var id: String { (isSeries ? "series|" : "movie|") + mark }
 }
 
@@ -99,7 +114,9 @@ struct ListLink: Codable, Equatable, Sendable, Identifiable {
             let series = kind.contains("series") || !kind.contains("movie") && type.lowercased().contains("series")
             guard series || kind.contains("movie") || type.lowercased().contains("movie") else { return nil }
             let year = (one.releaseInfo?.text ?? one.year?.text).flatMap { Int($0.prefix(4)) }
-            return ListedTitle(name: name, year: year, isSeries: series, mark: one.id, art: one.poster)
+            // Some lists count by the numbers of a site that has nothing else.
+            let anime = kind.contains("anime") || type.lowercased().contains("anime") || ["kitsu:", "mal:", "anilist:", "anidb:"].contains { one.id.hasPrefix($0) }
+            return ListedTitle(name: name, year: year, isSeries: series, mark: one.id, art: one.poster, isAnime: anime)
         }
     }
 
@@ -149,7 +166,7 @@ enum TraktList: String, CaseIterable, Sendable {
 
     /// Many more than a row holds, because only some of them can be played.
     var query: [(String, String)] {
-        let most = [("limit", "100"), ("extended", "images")]
+        let most = [("limit", "100"), ("extended", "full,images")]
         return self == .anime ? most + [("genres", "anime")] : most
     }
 
@@ -162,6 +179,8 @@ enum TraktList: String, CaseIterable, Sendable {
             let year: Int?
             let ids: IDs?
             let images: Images?
+            let genres: LossyList<String>?
+            let country: String?
         }
         struct Row: Decodable {
             let thing: Thing?
@@ -175,7 +194,8 @@ enum TraktList: String, CaseIterable, Sendable {
             guard let thing = row.thing, let name = thing.title, let id = thing.ids?.trakt, seen.insert(id).inserted else { return nil }
             // The addresses come without a scheme.
             let art = thing.images?.poster?.items.first.map { $0.hasPrefix("http") ? $0 : "https://" + $0 }
-            return ListedTitle(name: name, year: thing.year, isSeries: series, mark: "trakt:\(id)", art: art)
+            return ListedTitle(name: name, year: thing.year, isSeries: series, mark: "trakt:\(id)", art: art,
+                               isAnime: Anime.fits(genres: thing.genres?.items ?? [], countries: [thing.country].compactMap { $0 }))
         }
     }
 }

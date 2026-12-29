@@ -127,6 +127,7 @@ struct JellyfinItem: Decodable, Equatable {
     let studio: String?
     let countries: [String]
     let tmdb: Int?
+    let isAnime: Bool
     let people: [Person]
     let poster: String?
     let backdrop: String?
@@ -169,6 +170,8 @@ struct JellyfinItem: Decodable, Equatable {
         studio = c.objects("Studios").first?.string("Name")
         countries = c.strings("ProductionLocations")
         tmdb = c.object("ProviderIds")?.int("Tmdb").flatMap { $0 > 0 ? $0 : nil }
+        let sites = ["Kitsu", "MyAnimeList", "AniList", "AniDB"], numbers = c.object("ProviderIds")
+        isAnime = sites.contains { numbers?.string($0) != nil } || Anime.fits(genres: c.strings("Genres"), countries: c.strings("ProductionLocations"))
         people = c.objects("People").compactMap { one in
             guard let name = one.string("Name") else { return nil }
             return Person(name: name, role: one.string("Role"), type: one.string("Type") ?? "", photo: one.string("Id").flatMap { JellyfinArt.note($0, "Primary", one.string("PrimaryImageTag")) })
@@ -579,7 +582,7 @@ struct JellyfinClient {
     func views() async throws -> [JellyfinItem] { try await page("/UserViews", []).items }
 
     /// What lists need: a poster, a picture for behind it, the name as drawn, and enough to sort and filter by.
-    private static let listed: [(String, String?)] = [("Fields", "Overview,Genres,DateCreated,ProviderIds"), ("ImageTypeLimit", "1"), ("EnableImageTypes", "Primary,Backdrop,Logo")]
+    private static let listed: [(String, String?)] = [("Fields", "Overview,Genres,DateCreated,ProviderIds,ProductionLocations"), ("ImageTypeLimit", "1"), ("EnableImageTypes", "Primary,Backdrop,Logo")]
 
     func list(in library: String, types: String, from start: Int, most: Int, sorted: Bool, genre: String? = nil, patience: TimeInterval = 60) async throws -> JellyfinPage {
         var query: [(String, String?)] = [("ParentId", library), ("IncludeItemTypes", types), ("Recursive", "true"), ("StartIndex", String(start)), ("Limit", String(most)), ("Genres", genre)]

@@ -172,7 +172,7 @@ A device that joins takes over the look of the others and adds its own favorites
 
 ## Home
 
-The big picture on Home and Discover goes on by itself. Press left on its first button or right on its last one to change it yourself. **Settings > Appearance** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
+The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. **Settings > Appearance** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
 
 ## Home screen row
 

@@ -69,7 +69,7 @@ struct TitlesView: View {
     private var look: TitleLook { steps.last?.look ?? (discover ? .shelves : model.preferences.titleLook) }
     private var onDiscover: Bool { discover && steps.isEmpty }
     private var page: Page { discover ? .discover : .movies }
-    private var picks: [Spotlight.Pick] { Spotlight.mix(model.lists.rows.map(\.titles) + answer.shelves.map(\.titles), most: 8) }
+    private var picks: [Spotlight.Pick] { Spotlight.mix(answer.shelves.map { Spotlight.Row(name: $0.name, titles: $0.titles) }, most: 8, model) }
     private var both: Bool { model.shows(.movie) && model.shows(.series) }
     private var words: String { let typed = text.trimmingCharacters(in: .whitespaces); return typed.count >= 2 ? typed : "" }
     private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup, discover: onDiscover) }

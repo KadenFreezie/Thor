@@ -13,6 +13,8 @@ final class TitleStore {
     private(set) var titles: [Title] = []
     private(set) var facts: [TitleFacts] = []
     private(set) var groups: [Group] = []
+    /// Those from a category named after it.
+    private(set) var anime: Set<String> = []
     private(set) var loading = false
     private(set) var error: String?
     /// What the lists on show were made from.
@@ -30,6 +32,7 @@ final class TitleStore {
                 model.rearrange()
                 titles = []
                 facts = []
+                anime = []
                 groups = []
                 stamp = ""
             }
@@ -58,17 +61,18 @@ final class TitleStore {
         guard !Task.isCancelled, from == model.titleSource else { return }
         titles = made.titles
         facts = made.facts
+        anime = made.anime
         groups = known
         stamp = trouble == nil ? wanted : wanted + "|partly"
     }
 
     /// Some lists name the same title twice, and nothing in a grid may be there twice.
-    private nonisolated static func sift(_ raw: [Title], _ groups: [Group], _ members: [String: [String]], _ now: Int) -> (titles: [Title], facts: [TitleFacts]) {
+    private nonisolated static func sift(_ raw: [Title], _ groups: [Group], _ members: [String: [String]], _ now: Int) -> (titles: [Title], facts: [TitleFacts], anime: Set<String>) {
         let names = Dictionary(groups.map { ($0.id, $0.name) }) { a, _ in a }
         // By title: the groups it is in, and where in each. Empty for a provider's lists.
         var spots: [String: [(group: String, place: Int)]] = [:]
         for (group, ids) in members { for (place, id) in ids.enumerated() { spots[id, default: []].append((group: group, place: place)) } }
-        var titles: [Title] = [], facts: [TitleFacts] = [], seen = Set<String>()
+        var titles: [Title] = [], facts: [TitleFacts] = [], seen = Set<String>(), anime = Set<String>()
         titles.reserveCapacity(raw.count)
         facts.reserveCapacity(raw.count)
         for title in raw where seen.insert(title.id).inserted {
@@ -84,10 +88,11 @@ final class TitleStore {
             if let found = spots[title.id] {
                 for spot in found { one.spots[TitleFilter.mark(spot.group, series: one.isSeries)] = spot.place }
             }
+            if one.group.map({ Anime.names(names[$0]) }) == true { anime.insert(title.id) }
             titles.append(title)
             facts.append(one)
         }
-        return (titles, facts)
+        return (titles, facts, anime)
     }
 }
 

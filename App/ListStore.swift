@@ -27,6 +27,8 @@ final class ListStore {
     private struct Raw { let name: String; let titles: [ListedTitle]; let at: Date }
 
     private(set) var rows: [Row] = []
+    /// Those in the rows that a list says are anime.
+    private(set) var anime: Set<String> = []
     /// By profile.
     private(set) var links: [String: [ListLink]] = Demo.isOn ? [:] : Vault.load([String: [ListLink]].self, "lists") ?? [:]
     /// The title being looked for on the server, and those it doesn't have.
@@ -129,19 +131,23 @@ final class ListStore {
         let looks = model.titlesByGroup, movies = model.shows(.movie), series = model.shows(.series)
         let lists = order.compactMap { key in raw[key].map { (key: key, name: $0.name, titles: $0.titles) } }
         let most = Self.most, least = Self.least
-        let made = await Task.detached(priority: .userInitiated) { () -> [Row] in
+        let made = await Task.detached(priority: .userInitiated) { () -> (rows: [Row], anime: Set<String>) in
             let index = ListIndex(names)
-            return lists.compactMap { list in
+            var anime = Set<String>()
+            let rows = lists.compactMap { list -> Row? in
                 var out: [Entry] = [], seen = Set<String>()
                 for one in list.titles where out.count < most && (one.isSeries ? series : movies) {
                     let entry: Entry? = index.place(of: one).map { Entry.title(titles[$0]) } ?? (looks ? Entry.listed(one) : nil)
+                    if one.isAnime, case .title(let title)? = entry { anime.insert(title.id) }
                     if let entry, seen.insert(entry.id).inserted { out.append(entry) }
                 }
                 return out.count >= least ? Row(id: list.key, name: list.name, entries: out) : nil
             }
+            return (rows: rows, anime: anime)
         }.value
         guard !Task.isCancelled, wanted == stamp(model) else { return }
-        if rows != made { rows = made }
+        if anime != made.anime { anime = made.anime }
+        if rows != made.rows { rows = made.rows }
     }
 
     /// Asks again after a few hours for as long as a page is open.

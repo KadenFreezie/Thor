@@ -53,6 +53,7 @@ final class JellyfinHome {
         var members: [String: [String]] = [:]
         var titles: [Catalogue: [Title]] = [:]
         var played: Set<String> = []
+        var anime: Set<String> = []
         var glances: [String: TitleGlance] = [:]
     }
 
@@ -165,6 +166,7 @@ final class JellyfinHome {
     }
 
     var members: [String: [String]] { shelf?.members ?? [:] }
+    var anime: Set<String> { shelf?.anime ?? [] }
 
     private func ask(_ login: JellyfinLogin) async throws -> Shelf {
         if let asking, asking.mark == login.mark { return try await asking.task.value }
@@ -205,6 +207,7 @@ final class JellyfinHome {
             for item in group.items {
                 guard let title = title(item, mark, group: id), here.insert(title.id).inserted else { continue }
                 inside.append(title.id)
+                if item.isAnime || Anime.names(group.name) { out.anime.insert(title.id) }
                 guard seen.insert(title.id).inserted else { continue }
                 let section: Catalogue
                 if case .series = title { section = .series } else { section = .movies }
@@ -489,6 +492,16 @@ extension AppModel {
 
     func resumePoint(_ item: Playable) -> ResumePoint? { item.remote == nil ? library.resume.first { $0.id == item.id && $0.seconds > 0 } : jelly.point(item) }
     func resumeSeconds(_ item: Playable) -> Int? { resumePoint(item)?.seconds }
+
+    /// From its genre, its category, what a list says about it, or the server.
+    func isAnime(_ title: Title) -> Bool {
+        let genre: String?
+        switch title {
+        case .movie(let m): genre = m.genre
+        case .series(let s): genre = s.genre
+        }
+        return Anime.names(genre) || titleStore.anime.contains(title.id) || lists.anime.contains(title.id) || jelly.anime.contains(title.id)
+    }
 
     /// What is known about a title without asking for it.
     func glance(_ title: Title) -> TitleGlance? { title.remote == nil ? nil : jelly.glance(title) }

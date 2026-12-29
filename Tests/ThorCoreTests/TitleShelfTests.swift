@@ -71,6 +71,20 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertEqual(TraktList.titles(Data(#"[{"title":"Kite","year":2020,"ids":{"trakt":8}}]"#.utf8), series: true).map(\.name), ["Kite"])
     }
 
+    func testAnime() {
+        XCTAssertTrue(Anime.names("Anime most watched this week"))
+        XCTAssertTrue(Anime.names("EN | ANIME"))
+        XCTAssertFalse(Anime.names("Animation"))
+        XCTAssertFalse(Anime.names("Films animés"))
+        XCTAssertFalse(Anime.names(nil))
+        XCTAssertTrue(Anime.fits(genres: ["Animation", "Drama"], countries: ["Japan"]))
+        XCTAssertFalse(Anime.fits(genres: ["Animation"], countries: ["United States of America"]))
+        XCTAssertFalse(Anime.fits(genres: ["Drama"], countries: ["Japan"]))
+        let trending = Data(#"[{"show":{"title":"Kite","year":2020,"ids":{"trakt":8},"genres":["animation","anime"],"country":"jp"}},{"show":{"title":"Low Tide","ids":{"trakt":9},"genres":["drama"]}}]"#.utf8)
+        XCTAssertEqual(TraktList.titles(trending, series: true).map(\.isAnime), [true, false])
+        XCTAssertEqual(ListLink.titles(Data(#"{"metas":[{"id":"kitsu:1","type":"series","name":"Kite"},{"id":"tt1","type":"series","name":"Low Tide"}]}"#.utf8), type: "series").map(\.isAnime), [true, false])
+    }
+
     func testFindingListedTitles() {
         let index = ListIndex([(name: "EN - Low Tide (2010) 4K", year: nil, isSeries: false), (name: "Low Tide", year: 2024, isSeries: false),
                                (name: "Low Tide", year: 2024, isSeries: true), (name: "Kite", year: nil, isSeries: true)])

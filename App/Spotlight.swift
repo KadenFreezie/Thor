@@ -16,6 +16,9 @@ struct Spotlight: View {
     /// What the page needs for its picture.
     struct Stage: Equatable { var wide: String?; var poster: String? }
 
+    /// Where picks come from.
+    struct Row { let name: String; let titles: [Title] }
+
     let picks: [Pick]
     @Binding var scene: Stage
     /// The first button, for a page that wants to start there.
@@ -181,13 +184,17 @@ struct Spotlight: View {
         if scene.wide == nil, let wide = extra.backdrop { scene.wide = wide }
     }
 
-    /// One from each row in turn, so that the picks aren't all of one kind. Only those with a picture.
-    static func mix(_ rows: [[Title]], most: Int) -> [Pick] {
+    /// The rows from lists, then the page's own. One from each in turn, so that the picks aren't all of one kind. Only those with a picture, and no anime.
+    static func mix(_ own: [Row], most: Int, _ model: AppModel) -> [Pick] {
+        let all: [Row] = model.lists.rows.map { Row(name: $0.name, titles: $0.titles) } + own
+        let rows = all.filter { !Anime.names($0.name) }.map(\.titles)
+        // The same titles often stand in a row such as "Trending" too.
+        let anime = Set(all.filter { Anime.names($0.name) }.flatMap { $0.titles.map(\.id) })
         var out: [Pick] = [], seen = Set<String>()
         for place in 0..<(rows.map(\.count).max() ?? 0) {
             for row in rows where row.indices.contains(place) && out.count < most {
                 let one = row[place]
-                if one.art != nil, seen.insert(one.name.lowercased()).inserted { out.append(.title(one)) }
+                if one.art != nil, !anime.contains(one.id), !model.isAnime(one), seen.insert(one.name.lowercased()).inserted { out.append(.title(one)) }
             }
             if out.count >= most { break }
         }

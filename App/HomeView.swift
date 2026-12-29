@@ -26,7 +26,8 @@ struct HomeView: View {
         let games = sports.ahead
         // The first game even when it is still to come, and up to two more that are on right now.
         let leads: [Game] = model.preferences.heroGames ? Array(games.prefix(1) + games.dropFirst().filter { $0.state == .live }.prefix(2)) : []
-        let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(model.lists.rows.map(\.titles) + shelves.map(\.titles), most: 8 - leads.count)
+        let own: [Spotlight.Row] = shelves.map { Spotlight.Row(name: $0.name, titles: $0.titles) }
+        let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(own, most: 8 - leads.count, model)
         let more = games.filter { !leads.contains($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
