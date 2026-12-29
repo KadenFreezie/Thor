@@ -19,44 +19,36 @@ final class FrameClock {
     }
 }
 
-/// A page or a channel is loading: the hammer swings gently. The system's own wheel where things don't move.
-struct HammerWait: View {
+/// A page or a channel is loading: the shield from the icon, moving the way icons do in Settings. Without any motion it only fades.
+struct ShieldWait: View {
     var height: CGFloat = 150
-    @Environment(\.moves) private var moves
     @Environment(\.motion) private var motion
-    @State private var swung = false
 
     var body: some View {
-        if motion.icons == .lively {
-            TurningShield(size: height)
-        } else if moves {
-            Image("Hammer")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(height: height)
-                // It swings around the end of its handle.
-                .rotationEffect(.degrees(swung ? 15 : -15), anchor: UnitPoint(x: 0.5, y: 0.76))
-                .animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true), value: swung)
-                .onAppear { swung = true }
-                .accessibilityLabel("Loading")
-        } else {
-            ProgressView()
-        }
+        // Another way of moving starts from the beginning.
+        Waiting(size: height * 0.9, way: motion.icons).id(motion.icons).accessibilityLabel("Loading")
     }
-}
 
-/// The shield from the icon turns instead, once icons are set to Lively. It rests for a moment after each turn.
-private struct TurningShield: View {
-    let size: CGFloat
-    @State private var turned = false
+    private struct Waiting: View {
+        let size: CGFloat
+        let way: IconMotion
+        @State private var on = false
 
-    var body: some View {
-        Image("ShieldSmall")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(height: size)
-            .animation(Animation.timingCurve(0.6, 0.1, 0.3, 1, duration: 1.5).repeatForever(autoreverses: false)) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
-            .onAppear { turned = true }
-            .accessibilityLabel("Loading")
+        var body: some View {
+            Group {
+                switch way {
+                case .still:
+                    shield.animation(Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { $0.opacity(on ? 0.35 : 1) }
+                case .quiet:
+                    shield.animation(Animation.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { $0.rotationEffect(.degrees(on ? 14 : -14)) }
+                case .lively:
+                    // It rests for a moment after each turn.
+                    shield.animation(Animation.timingCurve(0.6, 0.1, 0.3, 1, duration: 1.5).repeatForever(autoreverses: false)) { $0.rotationEffect(.degrees(on ? 360 : 0)) }
+                }
+            }
+            .onAppear { on = true }
+        }
+
+        private var shield: some View { Image("Shield").resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size) }
     }
 }

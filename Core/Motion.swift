@@ -55,8 +55,8 @@ enum IconMotion: String, Codable, CaseIterable {
     }
     var note: String {
         switch self {
-        case .still: return "Icons only change"
-        case .quiet: return "A small bounce"
+        case .still: return "Icons only change, and the shield fades while Thor loads"
+        case .quiet: return "A small bounce, and the shield rocks while Thor loads"
         case .lively: return "Hearts beat, bells ring, and the shield turns while Thor loads"
         }
     }
