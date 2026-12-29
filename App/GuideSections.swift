@@ -97,6 +97,8 @@ struct SectionList: View {
     static let edit = "edit"
 
     let groups: [Category]
+    /// The same under their headings.
+    let runs: [SectionRun]
     /// Channels in each, where they are known.
     let counts: [String: Int]
     let current: String?
@@ -112,7 +114,7 @@ struct SectionList: View {
         ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(SectionRun.of(groups)) { run in
+                    ForEach(runs) { run in
                         if let heading = run.heading {
                             Text(heading).font(.system(size: 21, weight: .bold)).foregroundStyle(Theme.secondary)
                                 .lineLimit(1).padding(.leading, 22).padding(.top, 14)

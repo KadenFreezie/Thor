@@ -1566,18 +1566,12 @@ final class AppModel {
 
     /// One chosen by hand if there is, else the provider's guide file, the channel's own listing, then any other guide.
     func guide(_ channel: Playable) async -> [Programme] {
-        let now = Date(), shift = preferences.guideShift
-        func usable(_ list: [Programme]?) -> [Programme]? {
-            guard let list, list.contains(where: { $0.end > now }) else { return nil }
-            return shift == 0 ? list : list.map { $0.shifted(hours: shift) }
-        }
-        let files = guideFiles.map(\.file) + [extraFile].compactMap { $0 }
-        if let chosen = library.guides[channel.id] { return usable(files.lazy.compactMap { $0.channels[chosen] }.first) ?? [] }
-        let own = guideFiles.first { $0.mark == channel.source }?.file
-        if let hit = usable(own?.programmes(id: channel.guideID, name: channel.title)) { return hit }
-        var listing = guideCache[channel.id].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
+        let now = Date()
+        if let chosen = chosenGuide(channel, now) { return chosen }
+        if let hit = ownGuide(channel, now) { return hit }
+        var listing = freshListing(channel, now)
         // One that just failed isn't asked again at once: a slow provider would hold up every row that scrolls by.
-        if listing == nil, guideMissed[channel.id].map({ now.timeIntervalSince($0) > 120 }) ?? true {
+        if listing == nil, !missed(channel, now) {
             let round = generation
             do {
                 listing = try await client(channel.source).guide(channel: channel.streamID, limit: 40)
@@ -1586,13 +1580,54 @@ final class AppModel {
             // Remember empty answers too, so a channel without a guide is asked once, not on every pass.
             if let listing, round == generation { guideCache[channel.id] = (now, listing) }
         }
-        if let hit = usable(listing) { return hit }
-        for file in files { if let hit = usable(file.programmes(id: channel.guideID, name: channel.title)) { return hit } }
-        // Another copy of the channel may know what this one doesn't.
+        return usable(listing, now) ?? elsewhere(channel, now) ?? []
+    }
+
+    /// The programmes that are known without asking anyone. Nil while the provider still has to be asked.
+    func guideAtHand(_ channel: Playable) -> [Programme]? {
+        let now = Date()
+        if let chosen = chosenGuide(channel, now) { return chosen }
+        if let hit = ownGuide(channel, now) { return hit }
+        let listing = freshListing(channel, now)
+        if let hit = usable(listing, now) { return hit }
+        // The provider's own word comes before another file's, so that a row doesn't change under the viewer's eyes.
+        guard listing != nil || missed(channel, now) else { return nil }
+        return elsewhere(channel, now) ?? []
+    }
+
+    private var allGuideFiles: [GuideFile] { guideFiles.map(\.file) + [extraFile].compactMap { $0 } }
+
+    private func usable(_ list: [Programme]?, _ now: Date) -> [Programme]? {
+        guard let list, list.contains(where: { $0.end > now }) else { return nil }
+        let shift = preferences.guideShift
+        return shift == 0 ? list : list.map { $0.shifted(hours: shift) }
+    }
+
+    /// From a guide that was picked by hand. Nil when none was.
+    private func chosenGuide(_ channel: Playable, _ now: Date) -> [Programme]? {
+        guard let chosen = library.guides[channel.id] else { return nil }
+        return usable(allGuideFiles.lazy.compactMap { $0.channels[chosen] }.first, now) ?? []
+    }
+
+    /// From the guide file of the channel's own playlist.
+    private func ownGuide(_ channel: Playable, _ now: Date) -> [Programme]? {
+        usable(guideFiles.first { $0.mark == channel.source }?.file.programmes(id: channel.guideID, name: channel.title), now)
+    }
+
+    private func freshListing(_ channel: Playable, _ now: Date) -> [Programme]? {
+        guideCache[channel.id].flatMap { now.timeIntervalSince($0.fetched) < 900 ? $0.programmes : nil }
+    }
+
+    private func missed(_ channel: Playable, _ now: Date) -> Bool { guideMissed[channel.id].map { now.timeIntervalSince($0) <= 120 } ?? false }
+
+    /// From another guide file, or from what another copy of the channel is known as.
+    private func elsewhere(_ channel: Playable, _ now: Date) -> [Programme]? {
+        let files = allGuideFiles
+        for file in files { if let hit = usable(file.programmes(id: channel.guideID, name: channel.title), now) { return hit } }
         for copy in versions(of: channel) where copy.id != channel.id {
-            for file in files { if let hit = usable(copy.guideID.flatMap { file.channels[$0.lowercased()] }) { return hit } }
+            for file in files { if let hit = usable(copy.guideID.flatMap { file.channels[$0.lowercased()] }, now) { return hit } }
         }
-        return []
+        return nil
     }
 
     struct GuideOption: Identifiable {

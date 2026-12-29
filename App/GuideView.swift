@@ -51,6 +51,8 @@ struct GuideView: View {
     /// How the guide was when the list opened, for going back to it.
     @State private var was: Before?
     @State private var counts: [String: Int] = [:]
+    /// The list's headings, worked out once and not at every step through it.
+    @State private var runs: [SectionRun] = []
     /// The channel that was highlighted last, and since when none is.
     @State private var lastRow: String?
     @State private var away: Date?
@@ -207,6 +209,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
+        .onChange(of: groups) { _, now in runs = SectionRun.of(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -264,6 +267,7 @@ struct GuideView: View {
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
         held = false
+        runs = SectionRun.of(groups)
         choosing = true
         Task { if counts.isEmpty { counts = await model.channelCounts() } }
     }
@@ -467,7 +471,7 @@ struct GuideView: View {
                 .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionColumn(groups: groups, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
+                SectionColumn(groups: groups, runs: runs, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
                               aim: { aimed = $0 }, rest: { if choosing { model.category[.live] = $0 } }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
@@ -627,7 +631,7 @@ struct GuideView: View {
         }
         .task(id: "\(model.guideVersion)|\(round)") {
             // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
-            try? await Task.sleep(for: .milliseconds(choosing ? 700 : 180))
+            try? await Task.sleep(for: .milliseconds(!choosing ? 180 : schedule[channel.id] == nil ? 300 : 700))
             guard !Task.isCancelled else { return }
             let found = await model.guide(channel)
             guard !Task.isCancelled else { return }
@@ -775,6 +779,10 @@ struct GuideView: View {
             return
         }
         guard !Task.isCancelled else { return }
+        // The first rows come filled, where the programmes are already here.
+        var filled = schedule
+        for one in list.prefix(12) where filled[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
+        schedule = filled
         channels = list
         if choosing {
             // The picture and the details stay with the channel it was opened from until a section is picked.
@@ -815,6 +823,7 @@ struct GuideView: View {
 /// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
 private struct SectionColumn: View {
     let groups: [Category]
+    let runs: [SectionRun]
     let counts: [String: Int]
     let current: String?
     let start: String?
@@ -832,7 +841,7 @@ private struct SectionColumn: View {
     @State private var aimed: String?
 
     var body: some View {
-        SectionList(groups: groups, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+        SectionList(groups: groups, runs: runs, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
             .task {
                 // The list can't take the highlight before it is on screen.
                 for wait in [40, 120, 250, 300] {
@@ -851,7 +860,7 @@ private struct SectionColumn: View {
             // What is in a section shows once the highlight rests on it.
             .task(id: section) {
                 guard let id = section, id != SectionList.exit, id != SectionList.edit, id != current else { return }
-                try? await Task.sleep(for: .milliseconds(350))
+                try? await Task.sleep(for: .milliseconds(450))
                 if !Task.isCancelled { rest(id) }
             }
     }
