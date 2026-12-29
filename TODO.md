@@ -8,7 +8,8 @@ Done, not yet built or tried on a TV:
 - Settings > Appearance > Search: what is searched, and the order of the results.
 
 Next, in this order:
-1. Kaden picks a layout for Discover and one for Home from the mockups. Don't build either before that.
+1. Kaden picks a layout for Discover (A to C) and one for Home (D to F) from his artifact "Thor Discover and Home options". Suggested: A and D.
+   Build neither before that. The commits above were pushed without a build, so the next push without [skip ci] is their first compile.
 2. Discover as a page of its own in the menu: a `Page` case, `Sidebar`, `inTurn`, `MainView.back`, `menuOff`. It is the way to the genres now, so it
    needs genre tiles, for which `TitleAnswer.tiles` and `TitleTileStyle` are there already.
 3. Home in the picked layout. Live TV and sports stay first.
