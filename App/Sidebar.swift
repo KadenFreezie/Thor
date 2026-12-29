@@ -301,8 +301,13 @@ struct Sidebar: View {
     private func row(_ item: Item, _ name: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 20) {
-                Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .bounce(on: motion.icons != .still && item == .page(model.page), speed: 1.4)
+                Group {
+                    // Only ever the one with the highlight, or the page that was just opened.
+                    if motion.icons.hasMove { MovingIcon(icon, on: focus.wrappedValue == item) } else {
+                        Image(systemName: icon).bounce(on: motion.icons != .still && item == .page(model.page), speed: 1.4)
+                    }
+                }
+                    .font(.system(size: 27, weight: .semibold)).frame(width: 40)
                     // A newer Thor is out: Settings says which.
                     .overlay(alignment: .topTrailing) {
                         if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
@@ -324,7 +329,8 @@ struct Sidebar: View {
         let icon = state == .done ? "checkmark" : state == .failed ? "exclamationmark.triangle" : "arrow.clockwise"
         return Button { Task { await model.updateAll() } } label: {
             HStack(spacing: 20) {
-                Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
+                Group { if motion.icons.hasMove { MovingIcon(icon, on: focus.wrappedValue == .update) } else { Image(systemName: icon) } }
+                    .font(.system(size: 27, weight: .semibold)).frame(width: 40)
                     .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
                     .symbolEffect(.rotate, options: .repeat(.continuous), isActive: motion.icons != .still && state == .working)
                     .flourish(.jump, on: state == .done)

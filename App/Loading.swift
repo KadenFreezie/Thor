@@ -39,11 +39,17 @@ struct ShieldWait: View {
                 switch way {
                 case .still:
                     shield.animation(Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { $0.opacity(on ? 0.35 : 1) }
-                case .quiet:
+                case .quiet, .own:
                     shield.animation(Animation.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { $0.rotationEffect(.degrees(on ? 14 : -14)) }
                 case .lively:
                     // It rests for a moment after each turn.
                     shield.animation(Animation.timingCurve(0.6, 0.1, 0.3, 1, duration: 1.5).repeatForever(autoreverses: false)) { $0.rotationEffect(.degrees(on ? 360 : 0)) }
+                case .draw, .fill, .turn, .light:
+                    // The same move as the icons have, slower, with a rest in between.
+                    shield.keyframeAnimator(initialValue: 0.0, repeating: true) { shield, step in shield.modifier(Partly(kind: way, way: min(1, max(0, step)))) } keyframes: { _ in
+                        CubicKeyframe(1.0, duration: way.seconds * 1.4)
+                        LinearKeyframe(1.0, duration: 0.45)
+                    }
                 }
             }
             .onAppear { on = true }

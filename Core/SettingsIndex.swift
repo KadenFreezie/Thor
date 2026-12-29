@@ -92,7 +92,7 @@ enum SettingsIndex {
         Entry("Animations", "motion", "Appearance", "motion moving effects off"),
         Entry("Changing pages", "motion", "Appearance", "animation motion transition tabs menu slide zoom", row: PageMotion.follow.name),
         Entry("Moving the highlight", "motion", "Appearance", "animation motion cards selection focus glide lean light lift", row: HighlightMotion.lift.name),
-        Entry("Moving icons", "motion", "Appearance", "animation motion heart bell loading lively", row: IconMotion.still.name),
+        Entry("Moving icons", "motion", "Appearance", "animation motion heart bell loading lively quiet still draw fill coin turn light", row: IconMotion.still.name),
         Entry("Shield in the left menu", "menu", "Appearance", "logo icon name title sidebar picture half", row: ShieldLook.behind.name),
         Entry("Thor's name in the menu", "menu", "Appearance", "logo title word sidebar color colour white fill outline rainbow rgb", row: NameLook.white.row),
         Entry("How the left menu opens and closes", "menu", "Appearance", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
