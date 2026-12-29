@@ -12,15 +12,9 @@ struct MenuHeader: View {
     /// Where this starts inside the panel.
     static let place = CGPoint(x: 14, y: 38)
     static let width: CGFloat = 382
-    private static let big: CGFloat = 152
-
-    static func height(_ shield: ShieldLook) -> CGFloat {
-        switch shield {
-        case .behind: return 98
-        case .edge: return 74
-        case .front, .none: return 56
-        }
-    }
+    /// The same with every shield, so that the rows below never move. A bigger shield uses the empty space around it.
+    static let height: CGFloat = 56
+    private static let big: CGFloat = 134
 
     var body: some View {
         let behind = shield == .behind
@@ -36,15 +30,16 @@ struct MenuHeader: View {
         }
         .lineLimit(1)
         .padding(.trailing, 18)
-        .frame(width: Self.width, height: behind ? Self.height(shield) : 56, alignment: behind ? .bottom : .center)
-        .frame(height: Self.height(shield), alignment: .top)
+        .frame(width: Self.width, height: Self.height, alignment: behind ? .bottom : .center)
+        // Lower than the others by as much as the shield needs above it.
+        .offset(y: behind ? 19 : 0)
         .background(alignment: .topLeading) { if shield == .edge { fromEdge } }
     }
 
     @ViewBuilder private var title: some View {
         switch shield {
         case .none: ThorName(look: name, turns: turns).padding(.leading, 18)
-        case .edge: ThorName(look: name, size: 42, turns: turns).padding(.leading, 62)
+        case .edge: ThorName(look: name, size: 42, turns: turns).padding(.leading, 50)
         case .front:
             HStack(spacing: 14) {
                 half("ShieldSmall", 68, .leading)
@@ -52,7 +47,7 @@ struct MenuHeader: View {
             }
             .padding(.leading, 17)
         case .behind:
-            ThorName(look: name, size: 54, turns: turns)
+            ThorName(look: name, size: 48, turns: turns)
                 .background { crest }
                 .frame(width: Self.big)
                 .padding(.leading, 17)
@@ -68,9 +63,9 @@ struct MenuHeader: View {
                     .frame(height: Self.big / 2, alignment: .top)
                     .clipped()
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                    .offset(y: -50)
+                    .offset(y: -44)
             }
-            Letters(size: 54).stroke(style: StrokeStyle(lineWidth: 14, lineJoin: .round)).blendMode(.destinationOut)
+            Letters(size: 48).stroke(style: StrokeStyle(lineWidth: 12.5, lineJoin: .round)).blendMode(.destinationOut)
         }
         .compositingGroup()
         .accessibilityHidden(true)
@@ -78,11 +73,11 @@ struct MenuHeader: View {
 
     /// The right half, cut by the side of the panel and by its round corner.
     private var fromEdge: some View {
-        half("ShieldSmall", 124, .trailing)
+        half("ShieldSmall", 100, .trailing)
             .mask(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: panel ? 44 : 0, style: .continuous).frame(width: 410, height: 900).offset(y: panel ? -4 : 0)
+                RoundedRectangle(cornerRadius: panel ? 44 : 0, style: .continuous).frame(width: 410, height: 900).offset(y: panel ? -12 : 0)
             }
-            .offset(x: -Self.place.x - (panel ? 0 : 24), y: 4 - Self.place.y)
+            .offset(x: -Self.place.x - (panel ? 0 : 24), y: 12 - Self.place.y)
     }
 
     private func half(_ image: String, _ size: CGFloat, _ side: Alignment) -> some View {
@@ -129,7 +124,7 @@ struct ShieldPicker: View {
                 .padding(.leading, MenuHeader.place.x)
                 .padding(.top, MenuHeader.place.y)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 240, alignment: .top)
+                .frame(height: 216, alignment: .top)
                 .background(Color.white.opacity(0.07))
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Color.white, lineWidth: 4).padding(-8).opacity(focused ? 1 : 0))
