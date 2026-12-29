@@ -1,12 +1,8 @@
 import SwiftUI
 
+/// Another TV login, from Settings. The first one is asked for by SetupView.
 struct LoginView: View {
     @Environment(AppModel.self) private var model
-    @State private var server = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var error: String?
-    @State private var busy = false
 
     var body: some View {
         ZStack {
@@ -35,44 +31,60 @@ struct LoginView: View {
                 }
                 .frame(width: 700, alignment: .leading)
 
-                VStack(alignment: .leading, spacing: 26) {
-                    TextField("Server, e.g. http://example.com:8080", text: $server)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .fieldBase()
-                    TextField("Username", text: $username).textContentType(.username).fieldBase()
-                    SecureField("Password", text: $password).textContentType(.password).fieldBase()
-                    Text(error ?? "For an M3U link, fill in only the server box." + (Sync.isOffered ? " The same goes for a sync code from your other Apple TV." : ""))
-                        .font(.system(size: 24))
-                        .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button(action: signIn) {
-                        HStack(spacing: 16) {
-                            if busy { ProgressView() }
-                            Text(busy ? "Signing in" : "Sign in")
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PillStyle(primary: true))
-                    .disabled(busy)
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("No playlist? Try the demo").font(.system(size: 28, weight: .semibold))
-                        Text("Type \(Text("demo").bold().foregroundStyle(.white)) as the server, leave the rest empty and choose Sign in. It has free films and made-up games.")
-                            .font(.system(size: 24))
-                            .foregroundStyle(Theme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .padding(56)
-                .frame(width: 780)
-                .background(Theme.subtle, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.hairline))
-                .focusSection()
+                LoginForm()
             }
         }
+    }
+}
+
+/// The boxes for a TV login, for the page above and for the first setup.
+struct LoginForm: View {
+    /// Signed in.
+    var done: () -> Void = {}
+    @Environment(AppModel.self) private var model
+    @State private var server = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            TextField("Server, e.g. http://example.com:8080", text: $server)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .fieldBase()
+            TextField("Username", text: $username).textContentType(.username).fieldBase()
+            SecureField("Password", text: $password).textContentType(.password).fieldBase()
+            Text(error ?? "For an M3U link, fill in only the server box." + (Sync.isOffered ? " The same goes for a sync code from your other Apple TV." : ""))
+                .font(.system(size: 24))
+                .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: signIn) {
+                HStack(spacing: 16) {
+                    if busy { ProgressView() }
+                    Text(busy ? "Signing in" : "Sign in")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PillStyle(primary: true))
+            .disabled(busy)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("No playlist? Try the demo").font(.system(size: 28, weight: .semibold))
+                Text("Type \(Text("demo").bold().foregroundStyle(.white)) as the server, leave the rest empty and choose Sign in. It has free films and made-up games.")
+                    .font(.system(size: 24))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .padding(56)
+        .frame(width: 780)
+        .background(Theme.subtle, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.hairline))
+        .focusSection()
     }
 
     /// Everything from another Apple TV, and its login too if that one sends it along.
@@ -82,7 +94,7 @@ struct LoginView: View {
         Task {
             if await model.sync.join(server, model) {
                 server = ""
-                if model.account == nil { error = "Your profiles and styles are here. Sign in once with your TV login, and your favorites follow." }
+                if model.account != nil { done() } else { error = "Your profiles and styles are here. Sign in once with your TV login, and your favorites follow." }
             } else { error = model.sync.trouble }
             busy = false
         }
@@ -97,7 +109,7 @@ struct LoginView: View {
         busy = true
         error = nil
         Task {
-            do { try await model.signIn(account) } catch { self.error = error.localizedDescription }
+            do { try await model.signIn(account); done() } catch { self.error = error.localizedDescription }
             busy = false
         }
     }

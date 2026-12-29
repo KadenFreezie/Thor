@@ -7,6 +7,8 @@ import SwiftUI
 struct LaunchAnimation: View {
     let look: LaunchLook
     var brief = false
+    /// Only the shield, from the middle of the screen, where the first setup has left it.
+    var bare = false
     var sound = false
     /// Thor is in front. Before that nobody would see or hear it.
     var run = true
@@ -17,7 +19,10 @@ struct LaunchAnimation: View {
     private static let hit = 0.75, opens = 1.1
     /// The brief one starts here, right after everything has landed.
     private static let landed = 0.8
-    private var length: Double { (look == .behind ? 2.0 : 2.1) - (brief ? Self.landed : 0) }
+    /// How large that shield is, next to its own size.
+    static let bareScale = 0.6
+    private var skipped: Double { bare ? Self.opens - 0.12 : Self.landed }
+    private var length: Double { (look == .behind ? 2.0 : 2.1) - (brief ? skipped : 0) }
 
     // The screen and its middle.
     private let wide = 1920.0, high = 1080.0, midX = 960.0, midY = 540.0
@@ -83,8 +88,8 @@ struct LaunchAnimation: View {
 
     private func draw(_ canvas: inout GraphicsContext, _ time: Double) {
         // Over a page that is on show already, everything comes up quickly instead of at once.
-        if brief { canvas.opacity = part(time, from: 0, over: 0.15) }
-        let t = brief ? time + Self.landed : time
+        if brief, !bare { canvas.opacity = part(time, from: 0, over: 0.15) }
+        let t = brief ? time + skipped : time
         switch look {
         case .behind: drawBehind(canvas, t)
         case .letter: drawLetter(canvas, t)
@@ -171,11 +176,11 @@ struct LaunchAnimation: View {
     private func drawLetter(_ canvas: GraphicsContext, _ t: Double) {
         let name = LaunchName.shared
         let radius: Double = name.ring * 1.12
-        let small: Double = radius / whole
-        let place: Double = midX + name.o
+        let small: Double = bare ? Self.bareScale : radius / whole
+        let place: Double = bare ? midX : midX + name.o
         let x = mix(wide + 260, place, ease(part(t, from: 0.04, over: Self.hit - 0.04), 1.9))
-        let y: Double = midY + name.cap / 2 - radius + 4
-        let turn: Double = (x - place) / radius + knock(t, fast: 20, die: 7) * 0.12
+        let y: Double = bare ? midY : midY + name.cap / 2 - radius + 4
+        let turn: Double = bare ? 0 : (x - place) / radius + knock(t, fast: 20, die: 7) * 0.12
 
         let scale: Double = small * exp(log(13 / small) * glide(part(t, from: Self.opens, over: 0.92)))
         let open = part(t, from: Self.opens + 0.06, over: 0.22)
@@ -200,7 +205,7 @@ struct LaunchAnimation: View {
         word.scaleBy(x: 1 / small, y: 1 / small)
         word.translateBy(x: midX - x, y: midY - y)
         word.clip(to: name.stage)
-        for i in name.letters.indices where i != 2 {
+        for i in name.letters.indices where i != 2 && !bare {
             let below = rise(t, i, from: 0.3, step: 0.07, over: 0.42)
             let letter = name.letters[i].applying(CGAffineTransform(translationX: 0, y: below))
             word.fill(letter, with: .color(.white), style: FillStyle(eoFill: true))

@@ -5,6 +5,8 @@ import FoundationNetworking
 
 enum XtreamError: LocalizedError, Equatable {
     case badLogin
+    /// Thor is used with a Jellyfin server alone.
+    case noProvider
     case inactive(String)
     case unreachable(String)
     case http(Int)
@@ -14,6 +16,7 @@ enum XtreamError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .badLogin: return "The provider rejected that username or password."
+        case .noProvider: return "There is no TV provider yet. Add one in Settings > Playlists."
         case .inactive(let status): return "The provider says this account is \(status.lowercased())."
         case .unreachable(let why): return "Can't reach the server. \(why)"
         case .http(let code): return "The server answered with error \(code)."

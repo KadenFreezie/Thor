@@ -166,6 +166,10 @@ final class AppModel {
     private(set) var launching = false
     /// The short launch animation is playing, over the way into the app.
     var entering = false
+    /// It starts from the shield that setting up leaves in the middle of the screen, without Thor's name.
+    private(set) var enteringBare = false
+    /// The first setup is on screen. It stays until it is finished, whatever has been added by then.
+    var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
     var pinAsk: PinAsk?
@@ -334,6 +338,9 @@ final class AppModel {
     /// The playlists used along with the main one.
     var others: [Account] { preferences.together && account != nil ? accounts.filter { $0.id != account?.id } : [] }
     /// Only the demo playlist is in use.
+    /// There is something to watch: a TV provider, or a Jellyfin server alone.
+    var ready: Bool { account != nil || !jelly.links.isEmpty }
+    var needsSetup: Bool { welcoming || !ready }
     var isDemo: Bool { account?.server == Account.demo && others.isEmpty }
     /// Changes with the playlists in use.
     var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
@@ -347,7 +354,7 @@ final class AppModel {
     private func owner(_ mark: String?) -> Account? { mark == nil ? account : accounts.first { Playlist.mark($0) == mark } }
 
     private func client(_ mark: String? = nil) throws -> any TVProvider {
-        guard let account = owner(mark) else { throw XtreamError.badLogin }
+        guard let account = owner(mark) else { throw accounts.isEmpty ? XtreamError.noProvider : .badLogin }
         return provider(account)
     }
 
@@ -385,7 +392,7 @@ final class AppModel {
 
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
-        if account == nil, !fromPhone { comeIn() }
+        if account == nil, !fromPhone, !welcoming { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -395,10 +402,21 @@ final class AppModel {
             clearCaches()
         } else { use(candidate) }
         addingPlaylist = false
-        guard fromPhone, !settingUp else { return }
+        guard fromPhone, !settingUp, !welcoming else { return }
         // On to the profiles, once the login screen has gone.
         try? await Task.sleep(for: .seconds(0.8))
         settingUp = true
+    }
+
+    /// The first setup is over.
+    func finishSetup(still: Bool) {
+        guard ready else { return }
+        page = startPage
+        choosingProfile = false
+        enteringBare = true
+        entering = preferences.animations && !still
+        welcoming = false
+        testLog("Set up with \(account == nil ? "Jellyfin alone" : jellyfin == nil ? "a TV provider alone" : "a TV provider and Jellyfin")")
     }
 
     func use(_ next: Account?) {
@@ -479,6 +497,7 @@ final class AppModel {
 
     /// Fetches the guide and the lists again if they are older than Settings allows. Asked at every opening, and every few minutes after that.
     func keepUpToDate() async {
+        guard account != nil else { return }
         // On its own, so that a page change or leaving Thor for a moment doesn't end it halfway.
         let lists = Task { await self.renewLists() }
         let now = Date()
@@ -592,12 +611,13 @@ final class AppModel {
 
     /// Channels, titles and the guide, all fresh from the provider.
     func updateAll() async {
-        guard update != .working, account != nil else { return }
+        guard update != .working, ready else { return }
         update = .working
         await reload()
-        let list = try? await channels(nil)
-        let worked = Demo.isOn || list != nil
-        if worked {
+        let list = account == nil ? nil : try? await channels(nil)
+        let worked: Bool
+        if account == nil { worked = (try? await jelly.lists()) != nil } else { worked = Demo.isOn || list != nil }
+        if worked, account != nil {
             await loadGuide(force: true)
             await refreshInfo()
         }
@@ -635,10 +655,13 @@ final class AppModel {
         Self.store(preferences, "preferences")
     }
 
-    private var startPage: Page { Page(rawValue: preferences.startPage.rawValue).flatMap { preferences.menuOff.contains($0.rawValue) ? nil : $0 } ?? .home }
+    private var startPage: Page { Page(rawValue: preferences.startPage.rawValue).flatMap { preferences.menuOff.contains($0.rawValue) || needsChannels($0) ? nil : $0 } ?? .home }
+
+    /// With a Jellyfin server alone there is nothing on these.
+    private func needsChannels(_ page: Page) -> Bool { account == nil && (page == .live || page == .recordings) }
 
     /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
-    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) }
+    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
 
     /// Whether this kind of thing is part of the app at all right now.
     func shows(_ kind: Playable.Kind) -> Bool {
@@ -969,7 +992,7 @@ final class AppModel {
 
     /// Thor is being left. If it always asks who's watching, the profiles are up already when it comes back.
     func askAgain() {
-        guard preferences.askProfile, account != nil, !Demo.isOn, !addingPlaylist, !settingUp else { return }
+        guard preferences.askProfile, ready, !welcoming, !Demo.isOn, !addingPlaylist, !settingUp else { return }
         // At once: a player still sliding away would be the first thing on screen next time.
         var quick = Transaction()
         quick.disablesAnimations = true
@@ -1004,6 +1027,7 @@ final class AppModel {
     }
 
     private func comeIn() {
+        enteringBare = false
         entering = preferences.intro && preferences.animations && !UIAccessibility.isReduceMotionEnabled
     }
 
@@ -1218,7 +1242,7 @@ final class AppModel {
     func checkReminders() -> Reminder? {
         let now = Date()
         if reminding { if now.timeIntervalSince(remindedAt) > 60 { reminding = false }; return nil }
-        guard account != nil, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return nil }
+        guard account != nil, !welcoming, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return nil }
         // The launch animation is seen to its end first.
         guard !preferences.remindSwitch || awake && !opening else { return nil }
         var next: Reminder?
@@ -1240,7 +1264,7 @@ final class AppModel {
 
     /// Once per start: goes straight to the last channel, if that is switched on.
     func openLastChannel() {
-        guard !started, account != nil, !choosingProfile else { return }
+        guard !started, account != nil, !welcoming, !choosingProfile else { return }
         started = true
         guard preferences.openLast, !Demo.isOn, link == nil, playing == nil, let last = library.recentChannels.first,
               !library.isHidden(channel: last), !library.hidesGroups || !library.isHidden(.live, group: last.group) else { return }

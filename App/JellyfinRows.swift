@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Settings > Movies and TV > Jellyfin: signing in to one's own server, for the profile in use.
 struct JellyfinRows: View {
+    /// In the first setup, which shows the code for the phone itself.
+    var first = false
     @Environment(AppModel.self) private var model
     @State private var typed = ""
     /// The one that answered, which is then signed in to.
@@ -56,8 +58,8 @@ struct JellyfinRows: View {
     // MARK: The three pages
 
     @ViewBuilder private var address: some View {
-        PanelHeading(text: "Jellyfin for \(model.profile.name)")
-        words("Movies and TV shows then come from your own Jellyfin server in place of your provider. Live TV and sports stay as they are.")
+        PanelHeading(text: first ? "Your Jellyfin server" : "Jellyfin for \(model.profile.name)")
+        words(first ? "Your movies and TV shows then come from there." : "Movies and TV shows then come from your own Jellyfin server in place of your provider. Live TV and sports stay as they are.")
         TextField("Address of your server", text: $typed)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
@@ -67,14 +69,16 @@ struct JellyfinRows: View {
             .onSubmit(find)
         PanelRow(title: "Continue", note: "Such as jellyfin.example.com, or mynas.local:8096 at home", value: busy ? "Looking" : nil, icon: "chevron.right", action: find)
         problem
-        PanelHeading(text: "Or with your phone")
-        HStack(spacing: 34) {
-            PhoneCode(size: 210, page: "jellyfin")
-            Text("Scan this to type or paste everything there, which is easier for a long address. Use the same Wi-Fi.")
-                .font(.system(size: 24)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        if !first {
+            PanelHeading(text: "Or with your phone")
+            HStack(spacing: 34) {
+                PhoneCode(size: 210, page: "jellyfin")
+                Text("Scan this to type or paste everything there, which is easier for a long address. Use the same Wi-Fi.")
+                    .font(.system(size: 24)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 14)
     }
 
     @ViewBuilder private func door(_ server: JellyfinServer) -> some View {

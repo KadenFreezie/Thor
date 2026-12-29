@@ -54,6 +54,12 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 
 These start switched off or on automatic, and take effect when the next channel opens.
 
+## The first start
+
+After the launch animation Thor asks what to add: a TV provider, your own [Jellyfin](#jellyfin) server, or both. Scan the code in the shield to paste the logins on your phone, or type them with the remote. Either one alone is enough: choose **Continue without Jellyfin** or **Continue without live TV**, and add the other later in Settings.
+
+Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Playlists**.
+
 ## Playlists
 
 Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.

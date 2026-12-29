@@ -118,7 +118,7 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.inMenu(.search) { row(.search) }
                     row(.home)
-                    row(.live)
+                    if model.inMenu(.live) { row(.live) }
                     if model.inMenu(.sports) { row(.sports) }
                     if model.inMenu(.favorites) { row(.favorites) }
                     if model.inMenu(.recordings) { row(.recordings) }

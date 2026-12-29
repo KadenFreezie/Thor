@@ -186,6 +186,18 @@ function show(...ids) {
 
 function home() {
   editing = null;
+  if (state.setup) {
+    // The first setup. Both logins can go in one after the other, and the TV follows.
+    const left = [...(state.live ? [] : ["login"]), ...(state.jellyfin ? [] : ["jellyfin"])];
+    $("#hello").textContent = !left.length ? "All set. Go on on the TV."
+      : left.length === 2 ? "Add your TV provider, your Jellyfin server or both. The TV follows along."
+      : state.live ? "Your TV provider is in. Add a Jellyfin server too, or go on on the TV." : "Jellyfin is in. Add a TV provider too, or go on on the TV.";
+    $("#loginTitle").textContent = "Live TV and sports";
+    $("#jellyfinState").textContent = "Your movies and TV shows then come from there. Without one, they come from your TV provider.";
+    $("#loginBack").hidden = true;
+    document.querySelectorAll(".back").forEach(b => b.hidden = true);
+    return show(...left);
+  }
   if (!state.signedIn) {
     $("#hello").textContent = "Sign in here, and the TV follows along.";
     $("#loginBack").hidden = true;
@@ -354,6 +366,7 @@ $("#jellyfin").onsubmit = e => {
     say(form, "Signing in…");
     state = await ask("jellyfin", { server: $("#jellyfinServer").value, username: $("#jellyfinName").value, password: $("#jellyfinPassword").value });
     form.reset();
+    if (state.setup) { say(form, ""); return home(); }
     extra("jellyfin");
     say(form, "Signed in. Your movies and shows are on the TV.");
   });

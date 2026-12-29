@@ -39,12 +39,12 @@ struct RootView: View {
         @Bindable var model = model
         ZStack {
             Group {
-                if model.account == nil { LoginView() } else if model.choosingProfile { ProfilePicker() } else { MainView() }
+                if model.needsSetup { SetupView() } else if model.choosingProfile { ProfilePicker() } else { MainView() }
             }
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
             if model.playing == nil { introduction }
-            if model.entering { LaunchAnimation(look: model.preferences.launchLook, brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
+            if model.entering { LaunchAnimation(look: model.enteringBare ? .letter : model.preferences.launchLook, brief: true, bare: model.enteringBare) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
@@ -66,8 +66,8 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
         .onChange(of: "\(model.profile.id)|\(model.restores)|\(model.isDemo)", initial: true) { _, _ in sports.use(profile: model.profile.id, samples: model.isDemo) }
         .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
-        .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { follow() }
-        .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
+        .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")|\(model.needsSetup)") { follow() }
+        .task(id: "\(model.choosingProfile)|\(model.account == nil)|\(model.needsSetup)") {
             // Long enough for something picked on the home screen to come first.
             // The first screen has to be up and settled too before the player goes over it.
             repeat { try? await Task.sleep(for: .seconds(1.2)) } while (!model.awake || model.opening) && !Task.isCancelled
@@ -149,7 +149,7 @@ struct RootView: View {
 
     /// Opens what was picked on the home screen, once someone is signed in and has said who they are.
     private func follow() {
-        guard let link = model.link, model.account != nil, !model.choosingProfile else { return }
+        guard let link = model.link, !model.needsSetup, !model.choosingProfile else { return }
         model.link = nil
         guard let id = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value else { return }
         switch link.host {

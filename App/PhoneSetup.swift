@@ -206,7 +206,7 @@ final class PhoneSetup {
     /// Signs the profile on the TV in to its own server. Some of those hand out addresses that nobody wants to type with a remote.
     private func jellyfin(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
         func text(_ key: String) -> String { fields[key] as? String ?? "" }
-        guard model.account != nil else { return .problem("Sign in to your TV login first.") }
+        guard model.ready || model.needsSetup else { return .problem("Sign in to your TV login first.") }
         let whose = model.profile
         guard !whose.kids else { return .problem("The TV is on a kids profile, which has no movies and shows. Change the profile there first.") }
         do {
@@ -236,7 +236,7 @@ final class PhoneSetup {
     private func state(_ model: AppModel) async -> [String: Any] {
         let groups = model.account == nil ? [] : (try? await model.categories(.live)) ?? []
         return [
-            "signedIn": model.account != nil, "most": Household.most, "pin": model.household.pin != nil,
+            "signedIn": model.ready, "live": model.account != nil, "setup": model.needsSetup, "most": Household.most, "pin": model.household.pin != nil,
             "person": model.profile.name, "kids": model.profile.kids, "jellyfin": model.jellyfin != nil,
             "groups": groups.map { ["id": $0.id, "name": $0.name, "likely": Household.looksForKids($0.name)] as [String: Any] },
             "profiles": model.household.profiles.map { p -> [String: Any] in

@@ -43,6 +43,7 @@ Where these notes and the code disagree, the code is right: correct the note.
 - The accent (Core/Accent.swift) changes the highlight and the timeline,
   never the background.
 - Live TV and sports first. Movies and TV shows are off by default, and share one page.
+  The first start switches them on with Jellyfin, or without it where the provider has some.
 - Player: up/down never changes channel. First Back hides the controls,
   second leaves, to the guide unless Settings says otherwise. Click pauses, a swipe rewinds. No buttons for either.
   In movies and episodes a swipe only aims (PlayerModel.glide): a click goes there, Back or 6 seconds lets go.
@@ -74,6 +75,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - App/ThorApp.swift: shell, Back, reminder alert
 - App/AppModel.swift: app state. Call rearrange() before a page swaps what holds the highlight.
 - App/Theme.swift, Components.swift, Drawer.swift: buttons, rows, cards and the panel from the right. Look here before drawing a new one.
+- App/SetupView.swift: the first start, with the shield as guide. model.needsSetup shows it, finishSetup ends it. account can be nil
+  for good: Jellyfin alone is enough (model.ready). App/LoginView.swift: another TV login, from Settings.
 - App/PhoneSetup.swift and Resources/setup.html: phone page
 - Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels only VLC can play.
 - Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
