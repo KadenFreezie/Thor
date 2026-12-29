@@ -34,8 +34,8 @@ b.code { display: block; font: 700 19px Consolas, Menlo, monospace; margin-botto
 <input id="name" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
 <input id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
 <input id="again" type="password" placeholder="Password again" aria-label="Password again" autocomplete="new-password" hidden>
-<button id="go"></button>
-<button type="button" class="quiet" id="other"></button>
+<button id="go">Sign in</button>
+<button type="button" class="quiet" id="other">Create a Thor account</button>
 </form>
 <p id="trouble" role="alert"></p>
 <div id="done" hidden><p id="said"></p><b class="code" id="code"></b><button type="button" id="copy">Copy the sync code</button></div>
@@ -122,8 +122,8 @@ async function toTV(secret, code, name) {
 const at = (id) => document.getElementById(id);
 const given = new URLSearchParams(location.hash.slice(1));
 const tv = given.get("p"), mine = given.get("c");
-// The code stays out of the phone's history.
-history.replaceState(null, "", location.pathname);
+// The code stays out of the phone's history. A page opened any other way than from its address may not allow that.
+try { history.replaceState(null, "", location.pathname); } catch {}
 let creating = false;
 function show() {
   const twice = creating || !!mine;
