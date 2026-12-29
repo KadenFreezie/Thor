@@ -161,6 +161,7 @@ private struct MovesKey: EnvironmentKey { static let defaultValue = true }
 
 private struct PageInsetKey: EnvironmentKey { static let defaultValue: CGFloat = Theme.edge }
 private struct RowRadiusKey: EnvironmentKey { static let defaultValue: CGFloat = 20 }
+private struct TileRowsKey: EnvironmentKey { static let defaultValue = false }
 private struct MenuOpenKey: EnvironmentKey { static let defaultValue = false }
 private struct SoughtKey: EnvironmentKey { static let defaultValue: String? = nil }
 private struct MenuShiftKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
@@ -176,6 +177,11 @@ extension EnvironmentValues {
     var rowRadius: CGFloat {
         get { self[RowRadiusKey.self] }
         set { self[RowRadiusKey.self] = newValue }
+    }
+    /// Rows as wide tiles, like the ones on the first page of Settings: higher, and with square corners.
+    var tileRows: Bool {
+        get { self[TileRowsKey.self] }
+        set { self[TileRowsKey.self] = newValue }
     }
     var menuOpen: Bool {
         get { self[MenuOpenKey.self] }
@@ -301,16 +307,18 @@ struct RowStyle: ButtonStyle {
         let configuration: Configuration
         let selected: Bool
         @Environment(\.rowRadius) private var radius
+        @Environment(\.tileRows) private var tiles
         @Environment(\.isFocused) private var focused
 
         var body: some View {
+            let tile = tiles && selected
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .environment(\.cardFocused, focused)
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
-                .padding(.horizontal, radius > 30 ? 34 : 22)
-                .padding(.vertical, 13)
-                .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+                .padding(.horizontal, tiles ? 30 : 22)
+                .padding(.vertical, tile ? 16 : 13)
+                .frame(maxWidth: .infinity, minHeight: tile ? 90 : 72, alignment: .leading)
                 .background(Theme.filled(focused) ? Theme.accent : selected ? Color.white.opacity(0.13) : Color.clear, in: shape)
                 .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.985 : focused ? 1.025 : 1)
@@ -322,8 +330,13 @@ struct RowStyle: ButtonStyle {
 
 private struct FieldBase: ViewModifier {
     @FocusState private var focused: Bool
+    @Environment(\.rowRadius) private var radius
+    @Environment(\.tileRows) private var tiles
     func body(content: Content) -> some View {
-        content.focused($focused).background(Color.white.opacity(0.1), in: Capsule()).rainbow(focused, Capsule())
+        if tiles { on(content, RoundedRectangle(cornerRadius: radius, style: .continuous)) } else { on(content, Capsule()) }
+    }
+    private func on(_ content: Content, _ shape: some InsettableShape) -> some View {
+        content.focused($focused).background(Color.white.opacity(0.1), in: shape).rainbow(focused, shape)
     }
 }
 
@@ -332,6 +345,9 @@ extension View {
     func fieldBase() -> some View { modifier(FieldBase()) }
 
     func arrive(after delay: Double = 0, rise: CGFloat = 18) -> some View { modifier(Arrive(delay: delay, rise: rise)) }
+
+    /// For everything in Settings that has rows.
+    func tiledRows() -> some View { environment(\.tileRows, true).environment(\.rowRadius, 24) }
 
     func depth(_ by: CGFloat = 1.07) -> some View { modifier(Depth(by: by)) }
     func passing() -> some View { modifier(Passing()) }

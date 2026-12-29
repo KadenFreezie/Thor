@@ -206,7 +206,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity)
                         .opacity(menuOpen ? 0 : 1)
                     list
-                        .environment(\.rowRadius, 42)
+                        .tiledRows()
                         .environment(\.sought, found?.target)
                         .frame(width: 900)
                         .padding(.trailing, 70)
@@ -295,7 +295,7 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .opacity(menuOpen ? 0 : 1)
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         switch section {
                         case .player: player
                         case .recordings: recordings
@@ -314,7 +314,7 @@ struct SettingsView: View {
                     .padding(.bottom, 60)
                 }
                 .id(section)
-                .environment(\.rowRadius, 42)
+                .tiledRows()
                 .environment(\.sought, found?.target)
                 .environment(\.helpLine, help)
                 .frame(width: 1160)
@@ -870,7 +870,7 @@ private struct ChoiceCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(asking.title).font(.system(size: 34, weight: .bold)).lineLimit(2).padding(.horizontal, 34).padding(.top, 6)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     ForEach(asking.choices.indices, id: \.self) { i in
                         let one = asking.choices[i]
                         PanelRow(title: one.name, note: one.note, icon: one.on ? "checkmark" : nil) { one.take(); close() }
@@ -887,7 +887,7 @@ private struct ChoiceCard: View {
         .frame(width: 680)
         .frame(height: asking.choices.count < 9 ? nil : 900)
         .solidPanel(radius: 48)
-        .environment(\.rowRadius, 34)
+        .tiledRows()
         .focusSection()
         .shadow(color: .black.opacity(0.6), radius: 60, y: 30)
         .padding(.trailing, 70)

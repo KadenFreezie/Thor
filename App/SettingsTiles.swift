@@ -45,7 +45,7 @@ struct SettingsTiles: View {
                     .padding(.bottom, 60)
                 }
                 .padding(.horizontal, -30)
-                .environment(\.rowRadius, 42)
+                .tiledRows()
                 .focusSection()
             }
         }
