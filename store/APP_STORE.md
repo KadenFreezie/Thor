@@ -8,7 +8,7 @@ TestFlight comes first and needs much less: "Uploading", then "TestFlight".
 
 - [x] ESPN and theScore are out of the app
 - [ ] The scores server has a paid key and answers through its tunnel
-- [ ] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
+- [x] The Discord invite is in `Community`, or stays empty, which hides the page in Apple's builds
 - [ ] The steps in `GOING_PRIVATE.md` are done, and the addresses below lead to the public repository
 - [ ] The App Group `group.com.kadenfreezie.thor` is on for both app IDs, and the home screen row shows in TestFlight
 - [ ] The demo playlist plays on a real Apple TV

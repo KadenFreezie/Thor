@@ -211,8 +211,8 @@ private struct TileStyle: ButtonStyle {
 
 /// Thor's Discord.
 enum Community {
-    /// The invite goes here once the server is there. Until then the code only says that it isn't.
-    static let invite = ""
+    /// It never runs out. Left empty, the code only says that there is no server yet.
+    static let invite = "https://discord.gg/U7Mvg62ZtE"
     static var isOpen: Bool { !invite.isEmpty }
     /// Apple turns down apps with a page that isn't ready.
     @MainActor static var isShown: Bool { isOpen || !AppModel.isFromApple }
