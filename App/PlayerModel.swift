@@ -186,6 +186,14 @@ final class PlayerModel {
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
+    /// What a Jellyfin server gave for this title, the question for it while that is on its way, and which of its versions is being tried.
+    @ObservationIgnored private var stream: JellyfinHome.Stream?
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var version = 0
+    /// Subtitles that come as files of their own. They are loaded one by one, as VLC doesn't tell which is which.
+    @ObservationIgnored private var texts: [(name: String, url: URL)] = []
+    @ObservationIgnored private var textNames: [Int32: String] = [:]
+    @ObservationIgnored private var loadingText: (name: String, known: Set<Int32>, since: Date)?
     @ObservationIgnored private var lastTime: Int32 = -1
     /// Where in a past show the stream that is open began, in seconds.
     @ObservationIgnored private var base = 0
@@ -262,7 +270,7 @@ final class PlayerModel {
         // Nobody wants to go back to a copy that didn't work.
         if item.isLive, byViewer { previous = (queue, index, backups) }
         index = newIndex
-        begin(at: app.library.resumeSeconds(queue[newIndex]))
+        begin(at: app.resumeSeconds(queue[newIndex]))
     }
 
     /// Moves to channels from outside the queue, such as those showing a game.
@@ -326,7 +334,8 @@ final class PlayerModel {
         if paused {
             paused = false
             lastMove = Date()
-            if item.isLive { open(at: nil) } else { vlc.play() }
+            // Still waiting for the server: it starts by itself.
+            if item.isLive { open(at: nil) } else if asking == nil { vlc.play() }
         } else {
             paused = true
             if item.isLive { halt(); return }
@@ -341,6 +350,8 @@ final class PlayerModel {
     private func halt() {
         retry?.cancel()
         retry = nil
+        asking?.cancel()
+        asking = nil
         endRecording()
         vlc.stop()
         endCast()
@@ -605,6 +616,7 @@ final class PlayerModel {
         holding?.cancel()
         gliding?.cancel()
         asksMarks?.cancel()
+        asking?.cancel()
         endRecording()
         vlc.stop()
         endCast()
@@ -637,6 +649,10 @@ final class PlayerModel {
     private func begin(at start: Int?, _ handed: Carried? = nil) {
         retry?.cancel()
         retry = nil
+        asking?.cancel()
+        asking = nil
+        stream = nil
+        version = 0
         seeking?.cancel()
         dropGlide()
         seekTarget = nil
@@ -770,6 +786,7 @@ final class PlayerModel {
             }
             return
         }
+        if item.remote != nil { askServer(at: start); return }
         guard let url = app.streamURL(item, attempt: attempt, from: start ?? 0) else {
             failure = item.isRecording ? "This recording is gone. The Apple TV deletes files when it runs out of space." : "This stream's address isn't valid."
             return
@@ -805,6 +822,51 @@ final class PlayerModel {
             base = (start ?? 0) / 60 * 60
             run(url, at: nil)
         } else { run(url, at: start) }
+    }
+
+    /// A Jellyfin server says what there is to play. The best version first, then the next ones, and at last one it converts itself.
+    private func askServer(at start: Int?) {
+        vlc.stop()
+        endCast()
+        endRecording()
+        endAether()
+        asking?.cancel()
+        let wanted = item, number = version, jelly = app.jelly, language = app.preferences.player.textLanguage == .automatic ? app.preferences.player.language : app.preferences.player.textLanguage
+        asking = Task { [weak self] in
+            let answer: Result<JellyfinHome.Stream?, Error>
+            do { answer = .success(try await jelly.stream(wanted, version: number, language: language)) } catch { answer = .failure(error) }
+            guard !Task.isCancelled, let self, !self.closed, self.item.id == wanted.id else { return }
+            self.asking = nil
+            self.openedAt = Date()
+            self.lastMove = Date()
+            switch answer {
+            case .success(let found?):
+                self.stream = found
+                testLog("Player: version \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
+                self.run(found.url, at: start)
+            case .success(nil):
+                self.buffering = false
+                self.failure = number == 0 ? "Your Jellyfin server has nothing to play for this title." : "None of the versions on your Jellyfin server would play."
+            case .failure(let error):
+                if let known = error as? JellyfinError, known == .unreachable, self.attempt < 2 { self.reconnect(); return }
+                self.buffering = false
+                self.failure = error is CancellationError ? JellyfinError.unreachable.localizedDescription : error.localizedDescription
+            }
+        }
+    }
+
+    /// Loads the next subtitle file once the one before it has shown up in the list, which is how it gets its name.
+    private func loadTexts() {
+        guard !texts.isEmpty || loadingText != nil, dressed, let steadySince, Date().timeIntervalSince(steadySince) > 1 else { return }
+        let ids = Set(subtitleTracks.map(\.id))
+        if let wait = loadingText {
+            if let new = ids.subtracting(wait.known).max() { textNames[new] = wait.name } else if Date().timeIntervalSince(wait.since) < 5 { return }
+            loadingText = nil
+        }
+        guard !texts.isEmpty else { return }
+        let one = texts.removeFirst()
+        loadingText = (one.name, ids, Date())
+        vlc.addPlaybackSlave(one.url, type: .subtitle, enforce: false)
     }
 
     /// Plays from a recording as soon as there is something in it.
@@ -845,6 +907,13 @@ final class PlayerModel {
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
         media.follow(app.preferences)
+        if item.remote != nil {
+            if let agent = stream?.source.headers["user-agent"] { media.addOption(":http-user-agent=\(agent)") }
+            if let from = stream?.source.headers["referer"] { media.addOption(":http-referrer=\(from)") }
+        }
+        texts = item.remote != nil ? stream?.texts ?? [] : []
+        textNames = [:]
+        loadingText = nil
         vlc.media = media
         setMotion()
         // Before the first sound: each of these starts the sound anew when it changes, which was heard as a gap at the beginning.
@@ -1344,6 +1413,7 @@ final class PlayerModel {
         if let screenRate { found.append(("Screen", "\(String(format: "%g", Double(screenRate))) Hz")) }
         if let recorder, local != nil, place.atLive { found.append(("Buffer", String(format: "%.1f s", max(0, recorder.buffer.status.end - place.position)))) }
         if item.isLive { found.append(("Stalls", "\(stops)")) }
+        if let stream, item.remote != nil { found.append(("Version", stream.converted ? "Converted by the server" : String(stream.source.name.prefix(60)))) }
         found.append(("Dropped", "\(stats.lostPictures) frames"))
         facts = found
         lastCount = (now, stats.readBytes, stats.displayedPictures)
@@ -1358,8 +1428,8 @@ final class PlayerModel {
         guard !Demo.isOn, failure == nil else { return }
         follow()
         // A pause that came before there was anything to pause.
-        if paused, rewindable, cast == nil, vlc.isPlaying { vlc.pause() }
-        guard !paused, retry == nil else { return }
+        if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        guard !paused, retry == nil, asking == nil else { return }
         if let aether { tick(aether); return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
@@ -1407,6 +1477,9 @@ final class PlayerModel {
             }
             if item.isLive, let steadySince, Date().timeIntervalSince(steadySince) > 3 { app.saw(item, lines: Int(vlc.videoSize.height)) }
             listenForSound()
+            loadTexts()
+            // Some servers have to go looking for the next episode first.
+            if let next, next.remote != nil, duration > 0, duration - seconds < 150 { app.jelly.prepare(next) }
             let current = item.id
             lookAhead()
             // It went on to the next episode.
@@ -1464,6 +1537,8 @@ final class PlayerModel {
     private func reconnect(hung: Bool = false) {
         attempt += 1
         buffering = true
+        let refused = item.remote != nil && !hasPicture
+        if refused, stream != nil { version += 1 }
         // There is more to play, so only the player has to start again.
         if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: place.atLive); return }
         // One that never answers won't the third time either. One that refuses may only be waiting for the last channel to end,
@@ -1481,13 +1556,14 @@ final class PlayerModel {
         guard attempt <= Reconnect.maxAttempts else {
             halt()
             buffering = false
-            failure = item.past != nil ? "Your provider didn't send this show. It may no longer have it."
+            failure = item.remote != nil ? "Your Jellyfin server stopped sending this title." : item.past != nil ? "Your provider didn't send this show. It may no longer have it."
                 : "The stream isn't responding. It may be offline, or another device may be using your connection."
             return
         }
         let resumeAt = item.isLive ? nil : seconds
         retry = Task { [weak self, attempt] in
-            try? await Task.sleep(for: .seconds(Reconnect.delay(attempt: attempt)))
+            // Another version needn't wait for the first one to recover.
+            try? await Task.sleep(for: .seconds(refused ? 0.4 : Reconnect.delay(attempt: attempt)))
             guard !Task.isCancelled, let self else { return }
             self.retry = nil
             if !self.paused { self.open(at: resumeAt) }
@@ -1565,10 +1641,21 @@ final class PlayerModel {
     private func findMarks() {
         guard !askedMarks else { return }
         askedMarks = true
-        guard app.preferences.skipIntros != .off || app.preferences.autoplayNext, let thing = Watched(item), let show = thing.tmdb,
-              case .episode(let season, let number) = thing.kind,
-              let url = EpisodeMarks.address(tmdb: show, season: season, number: number, seconds: duration) else { return }
+        guard app.preferences.skipIntros != .off || app.preferences.autoplayNext else { return }
+        var address: URL?
+        if let thing = Watched(item), let show = thing.tmdb, case .episode(let season, let number) = thing.kind {
+            address = EpisodeMarks.address(tmdb: show, season: season, number: number, seconds: duration)
+        }
+        let client = app.jelly.client, remote = item.remote, url = address
         asksMarks = Task { [weak self] in
+            if let remote, let client {
+                let own = await client.marks(of: remote)
+                guard !Task.isCancelled else { return }
+                testLog("Player: skip times from the server, \(own.parts.count) found")
+                // It goes by the very file that is playing.
+                if !own.parts.isEmpty { self?.foundMarks = own; return }
+            }
+            guard let url else { return }
             let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10))
             guard !Task.isCancelled, let self, let answer else { return }
             let status = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
@@ -1588,7 +1675,8 @@ final class PlayerModel {
 
     /// For Trakt and Simkl, which only hear about films and episodes.
     private func tell(_ state: TrackSession.State, at place: Int? = nil) {
-        guard !item.isLive, item.isStream, item.past == nil, !Demo.isOn else { return }
+        guard !item.isLive, !item.isRecording, item.past == nil, !Demo.isOn else { return }
+        if item.remote != nil { app.jelly.report(item, state, seconds: place ?? seconds, duration: duration, stream) }
         app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
 
@@ -1603,7 +1691,7 @@ final class PlayerModel {
 
     private func readTracks() {
         note(\.audioTracks, tracks(vlc.audioTrackIndexes, vlc.audioTrackNames).filter { $0.id >= 0 })
-        note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames))
+        note(\.subtitleTracks, tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames).map { track in textNames[track.id].map { Track(id: track.id, name: $0) } ?? track })
         note(\.audioTrack, vlc.currentAudioTrackIndex)
         note(\.subtitleTrack, vlc.currentVideoSubTitleIndex)
         speak()

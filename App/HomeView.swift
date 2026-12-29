@@ -17,12 +17,11 @@ struct HomeView: View {
     }
 
     var body: some View {
-        let library = model.library
         let games = sports.ahead
         let channels = model.favouriteChannels
         let recent = model.recentChannels.filter { !model.isFavourite($0) }
-        let resume = library.resume.filter { model.shows($0.item.kind) && !$0.item.isRecording }
-        let titles = library.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
+        let resume = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
+        let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         ZStack {
             Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
@@ -59,7 +58,7 @@ struct HomeView: View {
             .ignoresSafeArea()
             .besideMenu()
         }
-        .task(id: "\(model.generation)|\(model.shows(.movie))|\(model.shows(.series))") { await load() }
+        .task(id: "\(model.generation)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await load() }
         .task(id: sports.choices.needed.map(\.path).joined()) {
             while !Task.isCancelled {
                 await sports.loadAhead()
@@ -88,7 +87,7 @@ struct HomeView: View {
 
     private func load() async {
         // What is there stays until the new lists are, unless they are somebody else's: emptying the page moves the highlight.
-        let whose = "\(model.lineup)|\(model.profile.id)", first = loaded != whose
+        let whose = "\(model.lineup)|\(model.titleSource)|\(model.profile.id)", first = loaded != whose
         if first { shelves = []; liveNow = [] }
         loaded = whose
         var found: [Shelf] = []
@@ -98,7 +97,7 @@ struct HomeView: View {
             if list != liveNow { liveNow = list }
         }
         // Providers list the same film in several categories. Each title appears once on this page.
-        var seen = Set(model.library.favourites.map(\.id) + model.library.resume.map(\.id))
+        var seen = Set(model.favourites.map(\.id) + model.resumePoints.map(\.id))
         var names = Set<String>()
         for section in [Catalogue.movies, .series] where model.shows(section == .movies ? .movie : .series) {
             guard let categories = try? await model.groups(section) else { continue }

@@ -99,7 +99,30 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
     <div class="note" role="status"></div>
   </section>
 
-  <button class="plain" id="another" style="margin-top:18px" hidden>Add another TV login</button>
+  <form class="card" id="jellyfin" hidden>
+    <h2>Your Jellyfin server</h2>
+    <p id="jellyfinState"></p>
+    <label class="field">Address<input type="text" id="jellyfinServer" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://jellyfin.example.com"></label>
+    <label class="field">Name<input type="text" id="jellyfinName" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+    <label class="field">Password<input type="password" id="jellyfinPassword" autocomplete="off"></label>
+    <button class="main">Sign in on the TV</button>
+    <button type="button" class="plain back">Back</button>
+    <div class="note" role="status"></div>
+  </form>
+
+  <form class="card" id="tmdb" hidden>
+    <h2>Your TMDB key</h2>
+    <p id="tmdbState"></p>
+    <label class="field">API key or read access token<input type="password" id="tmdbKey" autocomplete="off"></label>
+    <button class="main">Save on the TV</button>
+    <p style="margin:16px 0 0">To get one, make an account at themoviedb.org and look under Settings &gt; API. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <button type="button" class="plain back">Back</button>
+    <div class="note" role="status"></div>
+  </form>
+
+  <button class="plain" id="toJellyfin" style="margin-top:18px" hidden>Connect a Jellyfin server</button>
+  <button class="plain" id="toTmdb" hidden>Add a TMDB key</button>
+  <button class="plain" id="another" hidden>Add another TV login</button>
 
   <form class="card" id="edit" hidden>
     <h2 id="editTitle"></h2>
@@ -127,6 +150,8 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
 const $ = s => document.querySelector(s);
 const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
 let state = null, editing = null, photo = null, color = 0;
+/** The codes in Settings for Jellyfin and for the TMDB key lead to that part alone. */
+const only = ["jellyfin", "tmdb"].find(name => location.pathname.endsWith("/" + name));
 /** Moving pictures sent from this phone, by profile: the TV only hands back a still one. */
 const sentMoving = {};
 
@@ -166,7 +191,7 @@ function paint(face, person, source) {
 }
 
 function show(...ids) {
-  for (const id of ["login", "people", "lock", "backup", "another", "edit"]) $("#" + id).hidden = !ids.includes(id);
+  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "tmdb", "toJellyfin", "toTmdb"]) $("#" + id).hidden = !ids.includes(id);
   scrollTo(0, 0);
 }
 
@@ -177,6 +202,7 @@ function home() {
     $("#loginBack").hidden = true;
     return show("login");
   }
+  if (only) return extra(only);
   $("#hello").textContent = "Changes show up on the TV right away.";
   const list = $(".people");
   list.replaceChildren();
@@ -197,7 +223,21 @@ function home() {
   }
   $("#pinState").textContent = state.pin ? "One is set." : "None is set.";
   $("#pinOff").hidden = !state.pin;
-  show("people", "backup", "another", ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+  show("people", "backup", "another", "toTmdb", ...(state.kids ? [] : ["toJellyfin"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+}
+
+/** What is saved on the TV never comes back here: only whether there is something. */
+function extra(name) {
+  document.querySelectorAll(".back").forEach(b => b.hidden = !!only);
+  if (name === "jellyfin" && state.kids) {
+    $("#hello").textContent = "The TV is on a kids profile, which has no movies and shows. Change the profile there, then scan the code again.";
+    return show();
+  }
+  $("#hello").textContent = "It goes straight to your Apple TV and stays there.";
+  $("#jellyfinState").textContent = state.jellyfin ? state.person + " is signed in already. Signing in again replaces that."
+    : "Movies and shows for " + state.person + " then come from this server. Live TV and sports stay as they are.";
+  $("#tmdbState").textContent = state.tmdb ? "There is one on the TV. A new one replaces it." : "Adds cast photos, logos and more to your provider's movies and shows. Not needed with Jellyfin.";
+  show(name);
 }
 
 function edit(person) {
@@ -317,6 +357,36 @@ $("#login").onsubmit = e => {
     home();
   });
 };
+
+$("#jellyfin").onsubmit = e => {
+  e.preventDefault();
+  const form = $("#jellyfin");
+  busy(form, async () => {
+    if (!$("#jellyfinServer").value.trim()) throw new Error("Fill in the address of your server.");
+    say(form, "Signing in…");
+    state = await ask("jellyfin", { server: $("#jellyfinServer").value, username: $("#jellyfinName").value, password: $("#jellyfinPassword").value });
+    form.reset();
+    extra("jellyfin");
+    say(form, "Signed in. Your movies and shows are on the TV.");
+  });
+};
+
+$("#tmdb").onsubmit = e => {
+  e.preventDefault();
+  const form = $("#tmdb");
+  busy(form, async () => {
+    if (!$("#tmdbKey").value.trim()) throw new Error("Paste your key first.");
+    say(form, "Checking the key…");
+    state = await ask("tmdb", { key: $("#tmdbKey").value });
+    form.reset();
+    extra("tmdb");
+    say(form, "Saved on the TV.");
+  });
+};
+
+$("#toJellyfin").onclick = () => { say($("#jellyfin"), ""); extra("jellyfin"); };
+$("#toTmdb").onclick = () => { say($("#tmdb"), ""); extra("tmdb"); };
+document.querySelectorAll(".back").forEach(b => b.onclick = home);
 
 $("#edit").onsubmit = e => {
   e.preventDefault();

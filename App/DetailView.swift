@@ -168,7 +168,7 @@ struct DetailView: View {
         HStack(spacing: 26) {
             switch title {
             case .movie(let movie):
-                let resume = model.library.resumeSeconds(movie)
+                let resume = model.resumeSeconds(movie)
                 Button { model.play(movie) } label: {
                     Label(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", systemImage: "play.fill")
                 }
@@ -177,15 +177,17 @@ struct DetailView: View {
                     Button { model.play(movie, fromStart: true) } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
                         .buttonStyle(PillStyle())
                 }
+                versions(movie)
             case .series(let series):
                 if let next = nextUp(series) {
                     Button { model.play(next.queue, at: next.index) } label: { Label(next.label, systemImage: "play.fill") }
                         .buttonStyle(PillStyle(primary: true))
+                    versions(next.queue[next.index])
                 } else if failed {
-                    Text("The provider didn't send any episodes.").font(.system(size: 26)).foregroundStyle(Theme.faint)
+                    Text(title.remote == nil ? "The provider didn't send any episodes." : "Your Jellyfin server didn't send any episodes.").font(.system(size: 26)).foregroundStyle(Theme.faint)
                 }
             }
-            let saved = model.library.isFavourite(title.playable)
+            let saved = model.isFavourite(title.playable)
             Button { model.toggleFavourite(title.playable) } label: { MovingSymbol(saved ? "heart.fill" : "heart") }
                 .buttonStyle(PillStyle())
                 .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
@@ -193,7 +195,16 @@ struct DetailView: View {
         .focusSection()
     }
 
+    /// A Jellyfin server can have the same thing several times over.
+    @ViewBuilder private func versions(_ item: Playable) -> some View {
+        if item.remote != nil {
+            Button { model.drawer = .files(item) } label: { Label("Versions", systemImage: "square.stack.3d.up") }.buttonStyle(PillStyle())
+        }
+    }
+
     // MARK: Episodes
+
+    private func isWatched(_ episode: Episode, _ series: Series) -> Bool { episode.played || model.jelly.done.contains(episode.playable(of: series).id) }
 
     /// The number at The Movie Database goes along with each episode: it is what skipping intros and Trakt go by.
     private func queue(_ series: Series) -> [Playable] {
@@ -204,7 +215,7 @@ struct DetailView: View {
 
     private func nextPoint(_ all: [Playable]) -> ResumePoint? {
         let ids = Set(all.map(\.id))
-        return model.library.resume.first { ids.contains($0.id) }
+        return model.resumePoints.first { ids.contains($0.id) }
     }
 
     /// The latest half-watched episode, or the first one.
@@ -215,7 +226,10 @@ struct DetailView: View {
         if let point = nextPoint(all), let i = all.firstIndex(where: { $0.id == point.id }) {
             return (all, i, (point.seconds > 0 ? "Resume" : "Play") + place(i))
         }
-        let first = detail?.seasons.first(where: { $0.number > 0 })?.episodes.first
+        let proper = (detail?.seasons ?? []).filter { $0.number > 0 }.flatMap(\.episodes)
+        // After the last one that was watched, where the server knows about that.
+        let later = title.remote == nil ? nil : proper.lastIndex { isWatched($0, series) }.flatMap { proper.indices.contains($0 + 1) ? proper[$0 + 1] : nil }
+        let first = later ?? proper.first
         let i = all.firstIndex { $0.streamID == first?.id } ?? 0
         return (all, i, "Play" + place(i))
     }
@@ -241,8 +255,11 @@ struct DetailView: View {
             ForEach(seasons.first { $0.number == season }?.episodes ?? []) { episode in
                 Button {
                     if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                } label: { EpisodeRow(episode: episode, resume: model.library.resume.first { $0.seconds > 0 && $0.id == episode.playable(of: series).id }) }
+                } label: { EpisodeRow(episode: episode, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
                 .buttonStyle(RowStyle())
+                .contextMenu {
+                    if episode.remote != nil, let item = all.first(where: { $0.streamID == episode.id }) { Button("Choose a version") { model.drawer = .files(item) } }
+                }
             }
         }
         .padding(.horizontal, Theme.edge - 22)
@@ -288,6 +305,7 @@ private struct PersonCard: View {
 struct EpisodeRow: View {
     let episode: Episode
     let resume: ResumePoint?
+    var watched = false
 
     private var facts: [String?] {
         // "2019-10-04" becomes "Oct 4, 2019".
@@ -307,6 +325,11 @@ struct EpisodeRow: View {
             .frame(width: 256, height: 144)
             .overlay(alignment: .bottom) {
                 if let resume { ProgressLine(value: resume.fraction).padding(12) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if watched, resume == nil {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 28)).foregroundStyle(.white).shadow(radius: 6).padding(10).accessibilityLabel("Watched")
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {

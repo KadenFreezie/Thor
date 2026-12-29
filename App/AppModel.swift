@@ -43,6 +43,8 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
+    /// The versions that a Jellyfin server has of a movie or episode.
+    case files(Playable)
     /// What was on a channel, for playing it.
     case past(Playable)
 }
@@ -90,14 +92,17 @@ extension Title {
         switch self {
         case .movie(let m): return m
         case .series(let s):
-            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source)
+            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source, remote: s.remote)
         }
     }
 
     init?(_ item: Playable) {
         switch item.kind {
         case .movie: self = .movie(item)
-        case .series: self = .series(Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source))
+        case .series:
+            var series = Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
+            series.remote = item.remote
+            self = .series(series)
         case .live, .episode: return nil
         }
     }
@@ -137,6 +142,8 @@ final class AppModel {
     let recordings = Recordings()
     let sync = Sync()
     let titleStore = TitleStore()
+    /// The viewer's own Jellyfin server.
+    let jelly = JellyfinHome()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
@@ -269,6 +276,8 @@ final class AppModel {
         if !Demo.isOn { page = startPage }
         settingUp = Demo.showsPhone
         guard !Demo.isOn else { return }
+        MovieDatabase.own = Vault.load(String.self, "tmdb")
+        attachJellyfin()
         fence()
         LiveRecorder.tidy()
         if !UserDefaults.standard.bool(forKey: "artMoved") {
@@ -466,6 +475,7 @@ final class AppModel {
         openedAt = Date()
         visits += 1
         sync.wake()
+        jelly.wake()
     }
 
     /// Fetches the guide and the lists again if they are older than Settings allows. Asked at every opening, and every few minutes after that.
@@ -647,7 +657,22 @@ final class AppModel {
         copies = [:]; allCopies = nil
         categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; extraCache = [:]; guideCache = [:]; guideMissed = [:]
         listDates = [:]; listTries = [:]; listsUpdated = nil
+        jelly.forgetLists()
         generation += 1
+    }
+
+    /// Movies and shows come from somewhere else now, or there are others. Channels stay as they are.
+    func titlesMoved() {
+        detailCache = [:]
+        extraCache = [:]
+        listRound += 1
+    }
+
+    /// Another key for The Movie Database, which may know what the last one didn't get to say.
+    func useMovieKey(_ key: String?) {
+        Vault.save(key, "tmdb")
+        MovieDatabase.own = key
+        extraCache = [:]
     }
 
     // MARK: Catalogue
@@ -664,6 +689,7 @@ final class AppModel {
 
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
+        if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
         if let hit = categoryCache[section] { return hit }
         let names: [[String]] = try await kept("groups|\(section)", isEmpty: \.isEmpty) {
             try await self.askGroups(section)
@@ -804,7 +830,7 @@ final class AppModel {
 
     var favouriteChannels: [Playable] { folded(library.favourites.filter(\.isLive)) }
     var recentChannels: [Playable] { folded(library.recentChannels) }
-    func isFavourite(_ item: Playable) -> Bool { versions(of: item).contains(where: library.isFavourite) }
+    func isFavourite(_ item: Playable) -> Bool { item.remote != nil ? jelly.own.isFavourite(item) : versions(of: item).contains(where: library.isFavourite) }
 
     /// Plays this version from now on. Nil goes back to the sharpest.
     func pick(_ version: Playable?, of channel: Playable) { change { $0.pick(version, among: versions(of: channel) + [channel]) } }
@@ -835,7 +861,20 @@ final class AppModel {
         return [group, playlist].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// The titles of a Jellyfin server. One can be in several of its groups, and stays as long as one of them is shown.
+    private func ownTitles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
+        let lists = try await jelly.lists(), all = lists.titles[section] ?? []
+        if let category {
+            let byID = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+            return (lists.members[category] ?? []).compactMap { byID[$0] }
+        }
+        guard library.hidesGroups else { return all }
+        let shown = Set((lists.groups[section] ?? []).filter { !library.isHidden(section, group: $0.id) }.flatMap { lists.members[$0.id] ?? [] })
+        return all.filter { shown.contains($0.id) }
+    }
+
     func titles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
+        if section != .live, jellyfin != nil { return try await ownTitles(section, category) }
         let key = "\(section.rawValue)|\(category ?? "all")"
         func visible(_ list: [Title]) -> [Title] {
             category != nil || !library.hidesGroups ? list : list.filter { !library.isHidden(section, group: $0.group) }
@@ -871,6 +910,11 @@ final class AppModel {
     func detail(_ title: Title) async throws -> TitleDetail {
         if let hit = detailCache[title.id] { return hit }
         let round = generation
+        if title.remote != nil {
+            let found = try await jelly.detail(title)
+            if round == generation { detailCache[title.id] = found.detail; extraCache[title.id] = found.extra }
+            return found.detail
+        }
         let result: TitleDetail
         switch title {
         case .movie(let movie):
@@ -890,10 +934,10 @@ final class AppModel {
     /// More about a title, where this version of Thor has a key for The Movie Database. By the number the provider sends, or else by its name.
     func extra(_ title: Title, _ detail: TitleDetail?) async -> TitleExtra? {
         if let hit = extraCache[title.id] { return hit }
-        guard let key = MovieDatabase.key, !isDemo else { return nil }
+        guard title.remote == nil, let key = MovieDatabase.key, !isDemo else { return nil }
         let round = generation
         func ask(_ url: URL?) async -> Data? {
-            guard let url, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+            guard let url, let answer = try? await URLSession.shared.data(for: MovieDatabase.request(url, key: key)),
                   (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return answer.0
         }
@@ -960,6 +1004,7 @@ final class AppModel {
             saveHousehold()
             library = Self.stored(Self.libraryKey(account, next.id)) ?? Library()
             fence()
+            attachJellyfin()
             startOver()
         }
         choosingProfile = false
@@ -1020,7 +1065,7 @@ final class AppModel {
         saveHousehold()
         let limited = home.profiles.first { $0.id == saved }?.kids == true
         edit(library: saved) { $0.allowOnly(live: limited ? groups ?? [] : nil) }
-        if saved == home.activeID { startOver() }
+        if saved == home.activeID { attachJellyfin(); startOver() }
         return saved
     }
 
@@ -1053,11 +1098,13 @@ final class AppModel {
         for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id)) }
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
         tracker.forget(profile: id)
+        jelly.keep(nil, for: id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
             library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
             fence()
+            attachJellyfin()
             startOver()
         }
         return true
@@ -1246,7 +1293,8 @@ final class AppModel {
         }
         household = home
         saveHousehold()
-        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id) }
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id) }
+        attachJellyfin()
         let link = preferences.extraGuide
         setPreferences {
             $0 = backup.preferences
@@ -1318,8 +1366,11 @@ final class AppModel {
                     for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, gone.id)) }
                     UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
                     tracker.forget(profile: gone.id)
+                    jelly.keep(nil, for: gone.id)
                     ProfilePhoto.keep(nil, for: gone, replacing: gone)
                 }
+                // Someone can have become a kid.
+                attachJellyfin()
             }
         }
         let switched = household.activeID != old.activeID
@@ -1545,6 +1596,8 @@ final class AppModel {
     /// `from` is where to start in a past show, in seconds. The provider starts at the minute before it.
     func streamURL(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
         if item.isRecording { return recordings.file(for: item) }
+        // Has to be asked for, see PlayerModel.askServer.
+        if item.remote != nil { return nil }
         if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
         return try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
     }
@@ -1612,7 +1665,7 @@ final class AppModel {
             return
         }
         playing = PlayRequest(queue: queue, index: index,
-                              startAt: fromStart ? nil : library.resumeSeconds(queue[index]))
+                              startAt: fromStart ? nil : resumeSeconds(queue[index]))
     }
 
     func play(_ item: Playable, fromStart: Bool = false) { play([item], at: 0, fromStart: fromStart) }
@@ -1637,12 +1690,15 @@ final class AppModel {
     /// Every episode of the show that this one belongs to.
     private func episodes(around item: Playable) async -> [Playable]? {
         guard let id = item.series else { return nil }
-        let series = Series(id: id, title: item.title, art: item.art, source: item.source)
+        var series = Series(id: id, title: item.title, art: item.art, source: item.source)
+        series.remote = item.show
         return try? await detail(.series(series)).queue(of: series)
     }
 
     /// Watched to the end. An episode that was played alone has to look up what comes after it.
     func finish(_ item: Playable, next: Playable?) {
+        // The server knows by itself what comes next.
+        if item.remote != nil { jelly.finish(item, next: next); return }
         change { $0.finish(item, next: next) }
         guard next == nil, item.kind == .episode, item.series != nil else { return }
         Task {
@@ -1679,6 +1735,7 @@ final class AppModel {
     // MARK: Library
 
     func toggleFavourite(_ item: Playable) {
+        if item.remote != nil { jelly.toggleFavourite(item); return }
         let saved = versions(of: item).filter(library.isFavourite)
         change { library in
             if saved.isEmpty { library.toggleFavourite(item) } else { saved.forEach { library.toggleFavourite($0) } }
@@ -1686,8 +1743,9 @@ final class AppModel {
     }
     func watched(_ channel: Playable) { change { $0.watched(channel: channel) } }
     func unwatched(_ channel: Playable) { change { $0.unwatched(channel: channel) } }
-    func forget(_ item: Playable) { change { $0.forget(item) } }
+    func forget(_ item: Playable) { if item.remote != nil { jelly.forget(item) } else { change { $0.forget(item) } } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {
+        if item.remote != nil { jelly.progress(item, seconds: seconds, duration: duration); return }
         // Every few seconds, so it waits for the next time something else is synced.
         change(quietly: true) { $0.progress(item, seconds: seconds, duration: duration) }
     }

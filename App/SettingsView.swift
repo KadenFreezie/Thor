@@ -56,7 +56,7 @@ struct SettingsView: View {
         case order, groups, sections, reminders
         case accent, motion, launch, menu, home
         case playlist, link, storage
-        case layout, movieOrder, seriesOrder, movies, series, tracking
+        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, movieKey
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
@@ -95,6 +95,8 @@ struct SettingsView: View {
             case .movies: return "Movie Categories"
             case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
+            case .jellyfin: return "Jellyfin"
+            case .movieKey: return "TMDB Key"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Sync"
             case .news: return "What's New"
@@ -133,6 +135,8 @@ struct SettingsView: View {
             case .link: return "link"
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
+            case .jellyfin: return "server.rack"
+            case .movieKey: return "key.fill"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
@@ -152,7 +156,7 @@ struct SettingsView: View {
             case .order, .groups, .sections, .reminders: return .guide
             case .accent, .motion, .launch, .menu, .home: return .look
             case .playlist, .link, .storage: return .lists
-            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking: return .titles
+            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .movieKey: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -724,6 +728,9 @@ struct SettingsView: View {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
         }
+        PanelHeading(text: "Where they come from")
+        link("Jellyfin", .jellyfin, note: "Your own server's movies and TV shows, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
+        link("TMDB key", .movieKey, note: "Your own key, for cast photos, logos and more. Not needed with Jellyfin.", value: MovieDatabase.own == nil ? "Not set" : "Set")
         if model.preferences.series {
             PanelHeading(text: "Episodes")
             toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
@@ -811,6 +818,8 @@ struct SettingsView: View {
                     case .link: guideLink
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
+                    case .jellyfin: JellyfinRows()
+                    case .movieKey: MovieKeyRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()
                     case .log: TestLogRows()

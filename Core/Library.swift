@@ -301,6 +301,12 @@ struct Library: Codable, Equatable {
 
     mutating func forget(_ item: Playable) { resume.removeAll { $0.id == item.id } }
 
+    /// For a library that a server keeps: what it says takes the place of what is here. Nil leaves a part as it is.
+    mutating func take(favourites: [Playable]? = nil, resume: [ResumePoint]? = nil) {
+        if let favourites { self.favourites = favourites }
+        if let resume { self.resume = resume }
+    }
+
     /// Watched to the end. The next episode takes the place of this one.
     mutating func finish(_ item: Playable, next: Playable?) {
         guard !item.isLive, !item.isRecording, item.past == nil else { forget(item); return }

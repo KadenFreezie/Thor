@@ -154,6 +154,9 @@ struct Playable: Codable, Identifiable, Hashable {
     var catchup: String?
     /// A show from that archive, rather than the channel itself.
     var past: Past?
+    /// What a Jellyfin server calls it, and the show it belongs to. Nil for everything from a provider.
+    var remote: String?
+    var show: String?
 
     var id: String {
         (past.map { "past-\(streamID)-\(Int($0.start.timeIntervalSince1970))" } ?? "\(kind.rawValue)-\(streamID)") + (source.map { "@\($0)" } ?? "")
@@ -206,6 +209,8 @@ struct Series: Decodable, Identifiable, Hashable {
     var year: Int?
     /// When it last got a new episode.
     var added: Int?
+    /// What a Jellyfin server calls it.
+    var remote: String?
 
     init(id: Int, title: String, art: String?, plot: String? = nil, rating: String? = nil, group: String? = nil, source: String? = nil) {
         self.group = group
@@ -280,6 +285,25 @@ struct Episode: Decodable, Identifiable, Hashable {
     let fileExtension: String
     var released: String?
     var rating: String?
+    /// What a Jellyfin server calls it, and whether it says that this one was watched.
+    var remote: String?
+    var played = false
+
+    init(id: Int, number: Int, season: Int, title: String, plot: String?, duration: String?, art: String?, fileExtension: String,
+         released: String? = nil, rating: String? = nil, remote: String? = nil, played: Bool = false) {
+        self.id = id
+        self.number = number
+        self.season = season
+        self.title = title
+        self.plot = plot
+        self.duration = duration
+        self.art = art
+        self.fileExtension = fileExtension
+        self.released = released
+        self.rating = rating
+        self.remote = remote
+        self.played = played
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
@@ -302,7 +326,7 @@ struct Episode: Decodable, Identifiable, Hashable {
     func playable(of series: Series, tmdb: Int? = nil, year: Int? = nil) -> Playable {
         Playable(kind: .episode, streamID: id, title: series.title,
                  subtitle: "S\(season) E\(number) · \(title)", art: series.art ?? art,
-                 fileExtension: fileExtension, rating: nil, source: series.source, tmdb: tmdb, year: year, series: series.id)
+                 fileExtension: fileExtension, rating: nil, source: series.source, tmdb: tmdb, year: year, series: series.id, remote: remote, show: series.remote)
     }
 }
 

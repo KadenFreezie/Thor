@@ -49,7 +49,7 @@ final class ArtLoader: @unchecked Sendable {
 
     private func fetch(_ url: String, _ maxPixel: Int) async -> UIImage? {
         if let hit = cached(url, maxPixel) { return hit }
-        guard let address = URL(string: url) else { return nil }
+        guard let real = JellyfinArt.address(url, width: maxPixel), let address = URL(string: real) else { return nil }
         let data: Data
         do { data = try await session.data(from: address).0 } catch {
             // Not when it is this end that has no connection, or when nobody was waiting any more.

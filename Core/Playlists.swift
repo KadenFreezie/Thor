@@ -46,6 +46,7 @@ extension Series {
         copy.genre = genre
         copy.year = year
         copy.added = added
+        copy.remote = remote
         return copy
     }
 }

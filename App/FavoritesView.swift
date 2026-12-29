@@ -5,7 +5,7 @@ struct FavoritesView: View {
     @Environment(\.pageInset) private var inset
 
     var body: some View {
-        let favourites = model.library.favourites.filter { model.shows($0.kind) }
+        let favourites = model.favourites.filter { model.shows($0.kind) }
         let channels = model.favouriteChannels
         ZStack {
             AmbientBackground(art: favourites.first { !$0.isLive }?.art)

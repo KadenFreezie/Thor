@@ -254,7 +254,7 @@ final class Tracker {
 
 /// Asks tvOS for a moment more when Thor is being left.
 @MainActor
-private final class Stay {
+final class Stay {
     private var id = UIBackgroundTaskIdentifier.invalid
 
     init() {
