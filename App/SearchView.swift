@@ -56,7 +56,7 @@ struct SearchView: View {
                             .padding(.top, 190)
                             .entrance(4)
                     } else if query.count >= 2, answered != query {
-                        HammerWait().frame(maxWidth: .infinity).padding(.leading, inset)
+                        ShieldWait().frame(maxWidth: .infinity).padding(.leading, inset)
                     } else if query.count >= 2, guide.isEmpty, movies.isEmpty, series.isEmpty {
                         Text("Nothing found for “\(query)”")
                             .font(.system(size: 30))

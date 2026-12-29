@@ -88,7 +88,7 @@ struct LeagueTable: View {
             } else if failed {
                 Text("The table can't be reached right now.").font(.system(size: 30)).foregroundStyle(Theme.secondary).padding(.vertical, 80)
             } else {
-                HammerWait().frame(maxWidth: .infinity, minHeight: 400)
+                ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
             }
         }
         .task {

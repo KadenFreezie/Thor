@@ -150,7 +150,7 @@ struct SportsView: View {
     @ViewBuilder private func placeholder(_ text: String) -> some View {
         Group {
             if sports.loading {
-                HammerWait()
+                ShieldWait()
             } else {
                 Text(sports.unreachable ? "Scores can't be reached right now. Trying again shortly." : text)
                     .font(.system(size: 30))

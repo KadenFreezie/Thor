@@ -44,7 +44,7 @@ struct BrowseView: View {
 
     @ViewBuilder private var grid: some View {
         if loading {
-            HammerWait().frame(maxWidth: .infinity, minHeight: 500)
+            ShieldWait().frame(maxWidth: .infinity, minHeight: 500)
         } else if titles.isEmpty {
             Text(categories.isEmpty ? "Nothing here. Your playlist has none, or all of it is hidden in Settings" : "Nothing in this category").font(.system(size: 28)).foregroundStyle(Theme.faint)
                 .frame(maxWidth: .infinity, minHeight: 500)

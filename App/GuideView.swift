@@ -380,7 +380,7 @@ struct GuideView: View {
                 }
             }
             if loading {
-                HammerWait().padding(.top, 200)
+                ShieldWait().padding(.top, 200)
             } else if channels.isEmpty {
                 Text(nothing).font(.system(size: 28)).foregroundStyle(Theme.faint).padding(.top, 220)
             }

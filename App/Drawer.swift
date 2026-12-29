@@ -474,7 +474,7 @@ private struct PastPanel: View {
                     if searched {
                         Text("Your provider has nothing for this channel.").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(22)
                         PanelRow(title: "Close", icon: "xmark") { model.drawer = nil }.focused($focus, equals: .distantPast)
-                    } else { HammerWait().frame(maxWidth: .infinity, minHeight: 400) }
+                    } else { ShieldWait().frame(maxWidth: .infinity, minHeight: 400) }
                 }
                 ForEach(days, id: \.day) { day in
                     PanelHeading(text: name(day.day))
