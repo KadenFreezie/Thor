@@ -467,7 +467,7 @@ struct GuideView: View {
                 .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionColumn(groups: groups, counts: counts, current: groupID, start: aimed ?? groupID, radius: style.radius, held: $held,
+                SectionColumn(groups: groups, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
                               aim: { aimed = $0 }, rest: { if choosing { model.category[.live] = $0 } }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
