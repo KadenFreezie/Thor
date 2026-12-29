@@ -291,6 +291,8 @@ struct ChannelCard: View {
     let item: Playable
     /// A programme to show instead of what's on now.
     var programme: Programme?
+    /// What the second line says instead.
+    var note: String?
     @Environment(AppModel.self) private var model
     @Environment(\.cardFocused) private var focused
     @State private var tone = Color(white: 0.16)
@@ -325,7 +327,7 @@ struct ChannelCard: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text((programme ?? now)?.title ?? item.title).font(.system(size: 23, weight: .semibold))
-                Text(programme.map(when) ?? (now == nil ? "No guide" : item.title)).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
+                Text(note ?? programme.map(when) ?? (now == nil ? "No guide" : item.title)).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -467,6 +469,7 @@ struct Notice: View {
     let icon: String
     let title: String
     var message: String?
+    var button = "Try again"
     var retry: (() -> Void)?
     @Environment(\.motion) private var motion
 
@@ -478,7 +481,7 @@ struct Notice: View {
             if let message {
                 Text(message).font(.system(size: 27)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             }
-            if let retry { Button("Try again", action: retry).buttonStyle(PillStyle()).padding(.top, 12) }
+            if let retry { Button(button, action: retry).buttonStyle(PillStyle()).padding(.top, 12) }
         }
         .frame(maxWidth: 820)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

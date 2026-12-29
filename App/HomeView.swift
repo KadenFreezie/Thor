@@ -34,15 +34,8 @@ struct HomeView: View {
                     if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites }.entrance(2) }
                     if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
                     if model.preferences.homeRecordings, !model.recordings.watchable.isEmpty {
-                        Rail(title: "Recordings") {
-                            ForEach(model.recordings.watchable.prefix(20)) { one in
-                                Button { model.play(one.playable) } label: { ChannelCard(item: one.channel, programme: one.programme) }
-                                    .buttonStyle(CardStyle())
-                                    .contextMenu {
-                                        Button("Start from the beginning") { model.play(one.playable, fromStart: true) }
-                                        Button("Delete", role: .destructive) { model.recordings.delete(one.id) }
-                                    }
-                            }
+                        Rail(title: "Recordings", viewAll: model.inMenu(.recordings) ? { model.page = .recordings } : nil) {
+                            ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
                         }
                         .entrance(5)
                     }
