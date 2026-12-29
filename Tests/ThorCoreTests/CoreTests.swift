@@ -667,9 +667,49 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(p.look, .standard)
         XCTAssertEqual(PlayerSettings.Shape.classic.next, .original)
         XCTAssertTrue(PlayerSettings.Tone.allCases.allSatisfy { ($0.bands?.count ?? 10) == 10 })
+        let old: PlayerSettings = try decode(#"{"tone":"voices"}"#)
+        XCTAssertEqual(old.tone, .normal)
+        XCTAssertEqual(old.voices, .medium)
+        XCTAssertEqual(old.bands?.count, 10)
+        XCTAssertNil(PlayerSettings().bands)
+        XCTAssertFalse(PlayerSettings().isTuned)
+        XCTAssertEqual(PlayerSettings().tuning.contrast, 1)
+        var new = old
+        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true
+        new.textLanguage = .spanish; new.textStyle = .boldYellow; new.pieces = .saver
+        XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
+        XCTAssertTrue(new.isTuned)
+        new.resetPicture()
+        XCTAssertFalse(new.isTuned)
+        XCTAssertEqual((0..<5).reduce(into: [0]) { list, _ in list.append(PlayerSettings.after(list.last!)) }, [0, 1, 2, -2, -1, 0])
+        XCTAssertEqual(PlayerSettings.delay(after: 0), 50)
+        XCTAssertEqual(PlayerSettings.delay(before: -400), -400)
+        XCTAssertEqual(PlayerSettings.delay(-150), "150 ms earlier")
         XCTAssertEqual(StreamFacts.codec(0x34363268), "H.264")
         XCTAssertEqual(StreamFacts.codec(0x20323561), "Dolby Digital")
         XCTAssertEqual(StreamFacts.rate(bytes: 1_000_000, over: 2), "4.0 Mbps")
+    }
+
+    func testSurround() {
+        typealias T = Surround.Track
+        let stereo = T(id: 1, language: "eng", channels: 2), wide = T(id: 2, language: "eng", channels: 6), foreign = T(id: 3, language: "spa", channels: 8)
+        XCTAssertEqual(Surround.better(than: 1, in: [stereo, foreign, wide, T(id: 4, language: "eng", channels: 6)]), 2)
+        XCTAssertNil(Surround.better(than: 1, in: [stereo, foreign]), "Not in another language")
+        XCTAssertNil(Surround.better(than: 2, in: [stereo, wide]), "Already there")
+        XCTAssertNil(Surround.better(than: nil, in: [stereo, wide]))
+    }
+
+    func testAgent() throws {
+        XCTAssertEqual(Agent.clean(" My\r\nX-Evil: 1 Player\u{e9} "), "MyX-Evil: 1 Player")
+        XCTAssertEqual(Agent.name("something"), "My own")
+        defer { Agent.use("") }
+        Agent.use("VLC")
+        XCTAssertEqual(Agent.current, "VLC")
+        Agent.use(" ")
+        XCTAssertEqual(Agent.current, Agent.standard)
+        var prefs = Preferences()
+        prefs.askPause = true; prefs.patience = 10; prefs.agent = "VLC"; prefs.previewWait = 20
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs)), prefs)
     }
 
     func testMultiviewLayoutsFit() {

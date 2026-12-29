@@ -145,6 +145,14 @@ struct Preferences: Codable, Equatable {
     var captions = false
     /// Stop after this many hours without a press on the remote. 0 never does.
     var idleHours = 0
+    /// Leaving a paused channel asks first.
+    var askPause = false
+    /// Seconds without a picture before a channel is opened again. 0 leaves it to Thor.
+    var patience = 0
+    /// What providers are told Thor is. Empty is the usual.
+    var agent = ""
+    /// Tenths of a second the highlight rests on a channel in the guide before it plays. 0 leaves it to Thor.
+    var previewWait = 0
     /// Pages left out of the menu.
     var menuOff: [String] = []
     var menuStyle = MenuStyle.drop
@@ -231,6 +239,10 @@ struct Preferences: Codable, Equatable {
         controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))
         captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
+        askPause = (try? c.decode(Bool.self, forKey: .askPause)) ?? false
+        patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
+        agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")
+        previewWait = min(100, max(0, (try? c.decode(Int.self, forKey: .previewWait)) ?? 0))
         menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
         menuStyle = (try? c.decode(MenuStyle.self, forKey: .menuStyle)) ?? .drop
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true

@@ -62,7 +62,28 @@ struct SettingsTiles: View {
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
-        case "Preferred language": return p.player.language.name
+        case "Ask before leaving a pause": return on(p.rewind && p.askPause)
+        case "Aspect ratio": return p.player.shape.name
+        case "Smooth motion": return p.player.smoothing.name
+        case "Upscaling": return on(p.player.upscale)
+        case "Look": return p.player.look.name
+        case "Brightness": return PlayerSettings.step(p.player.brightness)
+        case "Contrast": return PlayerSettings.step(p.player.contrast)
+        case "Color": return PlayerSettings.step(p.player.color)
+        case "Audio language": return p.player.language.name
+        case "Surround by default": return on(p.player.surround)
+        case "Clearer voices": return p.player.voices.name
+        case "Tone": return p.player.tone.name
+        case "Volume boost": return p.player.loudness.name
+        case "Volume leveling": return p.player.leveling.name
+        case "Audio delay": return PlayerSettings.delay(p.player.soundDelay)
+        case "Subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
+        case "Subtitle size": return p.player.textSize.name
+        case "Subtitle style": return p.player.textStyle.name
+        case "HLS quality": return p.player.pieces.name
+        case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
+        case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
+        case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
         case "Buffer": return p.buffer.name
         case "Live stream format": return p.format.name

@@ -186,10 +186,7 @@ final class GuidePreview {
         // What the player uses, since it may get this picture.
         media.addOption(":network-caching=\(app.preferences.buffer.milliseconds)")
         if local == nil { media.addOption(":http-reconnect") }
-        if let codes = app.preferences.player.language.codes {
-            media.addOption(":audio-language=\(codes)")
-            media.addOption(":sub-language=\(codes)")
-        }
+        media.follow(app.preferences)
         let vlc = self.vlc ?? VLCMediaPlayer()
         self.vlc = vlc
         vlc.drawable = surface

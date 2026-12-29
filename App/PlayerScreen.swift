@@ -30,6 +30,8 @@ private struct PlayerControls: View {
     @Environment(\.moves) private var moves
     @State private var listing = false
     @State private var options = false
+    /// Asking whether to leave a paused channel.
+    @State private var asking = false
     @State private var menu: Menu?
     @State private var overlay = true
     @State private var touched = Date()
@@ -121,6 +123,18 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: menu)
         .onPlayPauseCommand { player.togglePause(); wake() }
         .onExitCommand(perform: options ? nil : back)
+        .alert("Leave this channel?", isPresented: $asking) {
+            Button("Leave", role: .destructive) {
+                Task {
+                    // The question has to be gone before the player can close.
+                    try? await Task.sleep(for: .seconds(0.6))
+                    leave()
+                }
+            }
+            Button("Stay", role: .cancel) { wake() }
+        } message: {
+            Text("It's paused, and you may lose your place.")
+        }
         .defaultFocus($focus, .bar)
         .onAppear {
             focus = .bar
@@ -245,7 +259,7 @@ private struct PlayerControls: View {
     private func back() {
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
-        if player.failure == nil, overlay || onButtons { clear() } else { leave() }
+        if player.failure == nil, overlay || onButtons { clear() } else if live, player.paused, player.rewindable, app.preferences.askPause { asking = true } else { leave() }
     }
 
     /// Nothing but the picture.

@@ -117,18 +117,21 @@ struct PlayerPanel: View {
 
     @ViewBuilder private var sound: some View {
         PanelHeading(text: "Sound")
+        row("first", "Clearer voices", value: settings.voices.name) { app.setPlayer { $0.voices = $0.voices.next } }
+        if player.onAether { row("leveling", "Volume leveling", value: settings.leveling.name) { app.setPlayer { $0.leveling = $0.leveling.next } } }
         if !player.onAether {
-            row("first", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
+            row("tone", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
             row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
         }
         if player.soundDelay != 0 { delay(player.soundDelay) }
-        row(player.onAether ? "first" : "later", "Play sound later", icon: "plus") { player.shiftSound(50) }
+        row("later", "Play sound later", icon: "plus") { player.shiftSound(50) }
         row("earlier", "Play sound earlier", icon: "minus") { player.shiftSound(-50) }
     }
 
     @ViewBuilder private var subtitles: some View {
         PanelHeading(text: "Subtitles")
         row("first", "Size", value: settings.textSize.name) { app.setPlayer { $0.textSize = $0.textSize.next } }
+        row("style", "Style", value: settings.textStyle.name) { app.setPlayer { $0.textStyle = $0.textStyle.next } }
         if player.textDelay != 0 { delay(player.textDelay) }
         row("later", "Show later", icon: "plus") { player.shiftText(250) }
         row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }

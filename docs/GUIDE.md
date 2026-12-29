@@ -22,11 +22,21 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Playback
 
-**Settings > Starting Up** can open Thor on the last channel, and **Settings > Playback** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+**Settings > Starting Up** can open Thor on the last channel, and **Settings > Playback > Picture** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
-**Settings > Playback > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
+**Settings > Playback > Picture > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
 **Settings > Playback > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine doesn't show subtitles in Thor yet, has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. For subtitles on live channels, pick **VLC**. To compare the two, turn on **Options > Stream info** in the player.
+
+**Settings > Playback** also has:
+
+- **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC, which also plays all movies and series.
+- **Sound:** the language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
+- **Subtitles:** language, size and style, with VLC.
+- **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels that went over to VLC try AetherEngine again.
+- **Ask before leaving a pause:** a question before Back closes a paused channel.
+
+These start switched off or on automatic, and take effect when the next channel opens.
 
 ## Playlists
 

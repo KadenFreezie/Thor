@@ -47,6 +47,7 @@ final class MultiTile: Identifiable {
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(max(app.preferences.buffer.milliseconds, 1500))")
         media.addOption(":http-reconnect")
+        media.follow(app.preferences)
         vlc.media = media
         vlc.play()
     }

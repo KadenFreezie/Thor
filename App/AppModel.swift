@@ -242,6 +242,7 @@ final class AppModel {
         household = home
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
         preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
+        Agent.use(preferences.agent)
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1 || preferences.askProfile
         launching = choosingProfile
         if !Demo.isOn { page = startPage }
@@ -583,6 +584,7 @@ final class AppModel {
         let old = preferences
         edit(&preferences)
         if preferences.guideShift != old.guideShift { guideVersion += 1 }
+        if preferences.agent != old.agent { Agent.use(preferences.agent) }
         if preferences.guideSpan != old.guideSpan || preferences.guideRefresh != old.guideRefresh || preferences.listRefresh != old.listRefresh {
             let read = preferences.guideSpan != old.guideSpan || rereads
             rereads = read

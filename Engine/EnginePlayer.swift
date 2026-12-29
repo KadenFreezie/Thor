@@ -29,6 +29,15 @@ public final class EnginePlayer {
         public var languages: [String]
         /// Seconds. More is later.
         public var soundDelay: Double
+        /// What the provider is told Thor is.
+        public var agent = "Thor/1.0"
+        public var mix = Mix()
+        /// Makes standard and 720p pictures sharper on a larger TV.
+        public var upscale = false
+        /// 1080i as 60 pictures a second. Otherwise as 30.
+        public var smooth = true
+        /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
+        public var lines = 0
 
         public init(rewind: Double?, steady: Bool, alone: Bool, matching: Bool, languages: [String], soundDelay: Double) {
             self.rewind = rewind
@@ -37,6 +46,22 @@ public final class EnginePlayer {
             self.matching = matching
             self.languages = languages
             self.soundDelay = soundDelay
+        }
+    }
+
+    /// What is done to the sound. Anything at all means that Dolby Atmos is played as ordinary surround.
+    public struct Mix: Equatable, Sendable {
+        /// How much louder voices are, in decibels.
+        public var voices: Double
+        /// How loud a quiet channel is made, in LUFS. Nil leaves it.
+        public var target: Double?
+        /// Loud moments softer, quiet ones louder.
+        public var night: Bool
+
+        public init(voices: Double = 0, target: Double? = nil, night: Bool = false) {
+            self.voices = voices
+            self.target = target
+            self.night = night
         }
     }
 
@@ -99,6 +124,8 @@ public final class EnginePlayer {
     /// Replaces the connection if the channel has sent nothing for so long. The channel goes on where it is.
     public func renew(ifSilentFor seconds: Double) -> Bool { core.engine.renewSilentLiveSource(after: seconds) }
     public func shift(sound seconds: Double) { core.engine.setAudioDelay(seconds) }
+    /// Takes a moment, in which the picture stands still. Does nothing if it is the same as before.
+    public func mix(_ mix: Mix) { core.engine.setAudioShaping(Core.shaping(mix)) }
     public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
     public var status: Status { core.status }
     /// The last things the engine said about itself, for finding out why a channel didn't play. Without addresses and logins.
@@ -141,6 +168,11 @@ private final class Core {
     private var asked = false
     /// The viewer paused.
     private var held = false
+    private var lines = 0
+
+    static func shaping(_ mix: EnginePlayer.Mix) -> AudioShaping {
+        AudioShaping(dialogueGainDB: mix.voices, compressor: mix.night ? AudioShaping.Compressor.night : nil, loudnessTargetLUFS: mix.target)
+    }
 
     init() throws {
         engine = try AetherEngine()
@@ -166,8 +198,9 @@ private final class Core {
         held = false
         Notes.shared.clear()
         Notes.shared.hide(url)
-        let options = LoadOptions(
-            httpHeaders: ["User-Agent": "Thor/1.0"],
+        lines = plan.lines
+        var wanted = LoadOptions(
+            httpHeaders: ["User-Agent": plan.agent],
             matchContentEnabled: plan.matching,
             isLive: true,
             dvrWindowSeconds: plan.rewind,
@@ -176,6 +209,10 @@ private final class Core {
             preferredAudioLanguages: plan.languages,
             audioDelaySeconds: plan.soundDelay
         )
+        wanted.audioShaping = Self.shaping(plan.mix)
+        wanted.upscalesLowResolutionVideo = plan.upscale
+        wanted.deinterlaceFieldRate = plan.smooth ? .field : .frame
+        let options = wanted
         loading = Task { [weak self, engine] in
             guard !Task.isCancelled else { return }
             // From here to the engine letting go of the last channel nothing else gets a turn.
@@ -243,6 +280,10 @@ private final class Core {
     var status: EnginePlayer.Status {
         var now = EnginePlayer.Status()
         guard !asked else { return now }
+        // A channel in several sizes is Apple's player's to choose from.
+        if lines > 0, let item = engine.currentAVPlayerItem, Int(item.preferredMaximumResolution.height) != lines {
+            item.preferredMaximumResolution = CGSize(width: lines * 16 / 9, height: lines)
+        }
         now.state = state
         now.hasPicture = hasPicture
         let clock = engine.clock

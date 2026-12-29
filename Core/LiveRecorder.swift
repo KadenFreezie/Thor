@@ -87,7 +87,7 @@ final class LiveRecorder: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         fresh = 0
         heard()
         var request = URLRequest(url: url)
-        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
         let next = session.dataTask(with: request)
         task = next
         next.resume()

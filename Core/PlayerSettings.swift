@@ -17,6 +17,103 @@ struct PlayerSettings: Codable, Equatable {
     var loudness = Loudness.normal
     var textSize = TextSize.normal
     var language = Language.automatic
+    /// Lifts speech. AetherEngine raises the voices themselves, VLC the tones they are in.
+    var voices = Voices.off
+    /// AetherEngine only.
+    var leveling = Leveling.off
+    /// Start with 5.1 where a channel has it besides stereo.
+    var surround = false
+    /// Milliseconds the sound of every channel comes later, for a soundbar or receiver that is out of step.
+    var soundDelay = 0
+    /// Five steps each, from -2 to 2. VLC only.
+    var brightness = 0
+    var contrast = 0
+    var color = 0
+    /// AetherEngine only.
+    var upscale = false
+    /// Automatic is the language of the sound.
+    var textLanguage = Language.automatic
+    var textStyle = TextStyle.white
+    var pieces = Pieces.best
+
+    /// Up from off, then around from the bottom.
+    static func after(_ step: Int) -> Int { step >= 2 ? -2 : step + 1 }
+    static func delay(before now: Int) -> Int { delays.last { $0 < now } ?? delays[0] }
+    static func delay(after now: Int) -> Int { delays.first { $0 > now } ?? delays[delays.count - 1] }
+
+    static let delays = [-400, -300, -200, -150, -100, -50, 0, 50, 100, 150, 200, 300, 400]
+
+    /// "Off", "+1", "-2".
+    static func step(_ value: Int) -> String { value == 0 ? "Off" : String(format: "%+d", value) }
+
+    static func delay(_ milliseconds: Int) -> String { milliseconds == 0 ? "Off" : "\(abs(milliseconds)) ms \(milliseconds > 0 ? "later" : "earlier")" }
+
+    /// The look and the steps together, as VLC takes them. 1 leaves a value alone.
+    var tuning: (contrast: Double, brightness: Double, saturation: Double, gamma: Double) {
+        let v = look.values
+        return (v.contrast * (1 + 0.07 * Double(contrast)), v.brightness * (1 + 0.06 * Double(brightness)), v.saturation * (1 + 0.18 * Double(color)), v.gamma)
+    }
+    var isTuned: Bool { look != .standard || brightness != 0 || contrast != 0 || color != 0 }
+
+    /// The tone and the lift for voices together, for VLC's equalizer.
+    var bands: [Float]? {
+        guard voices != .off else { return tone.bands }
+        let lift: [Float] = [-6, -4, -1, 2, 4, 5, 4, 1, 0, 0], own = tone.bands ?? Array(repeating: 0, count: lift.count)
+        return zip(own, lift).map { max(-20, min(20, $0 + $1 * voices.share)) }
+    }
+
+    mutating func resetPicture() {
+        shape = .original
+        look = .standard
+        brightness = 0
+        contrast = 0
+        color = 0
+        upscale = false
+    }
+
+    enum Voices: String, Codable, CaseIterable {
+        case off, light, medium, strong
+        var name: String { rawValue.capitalized }
+        /// For AetherEngine.
+        var decibels: Double { self == .off ? 0 : self == .light ? 3 : self == .medium ? 6 : 9 }
+        fileprivate var share: Float { self == .off ? 0 : self == .light ? 0.6 : self == .medium ? 1 : 1.5 }
+    }
+
+    enum Leveling: String, Codable, CaseIterable {
+        case off, even, night
+        var name: String { rawValue.capitalized }
+        var note: String {
+            switch self {
+            case .off: return "Every channel as loud as it is sent"
+            case .even: return "Brings quiet channels up to the others"
+            case .night: return "Loud moments come down and quiet ones up"
+            }
+        }
+        /// How loud a quiet channel is made, in LUFS.
+        var target: Double? { self == .even ? -20 : nil }
+    }
+
+    enum TextStyle: String, Codable, CaseIterable {
+        case white, yellow, boldWhite, boldYellow
+        var name: String {
+            switch self {
+            case .white: return "White"
+            case .yellow: return "Yellow"
+            case .boldWhite: return "Bold white"
+            case .boldYellow: return "Bold yellow"
+            }
+        }
+        var color: Int { self == .white || self == .boldWhite ? 0xFFFFFF : 0xFFE34D }
+        var isBold: Bool { self == .boldWhite || self == .boldYellow }
+    }
+
+    /// The most lines to ask for, where a channel comes in several sizes. That is only so with HLS.
+    enum Pieces: String, Codable, CaseIterable {
+        case best, full, saver
+        var name: String { self == .best ? "Best" : self == .full ? "Up to 1080p" : "Up to 720p" }
+        /// 0 for no limit.
+        var height: Int { self == .best ? 0 : self == .full ? 1080 : 720 }
+    }
 
     enum Shape: String, Codable, CaseIterable {
         case original, fill, stretch, classic
@@ -54,11 +151,10 @@ struct PlayerSettings: Codable, Equatable {
     }
 
     enum Tone: String, Codable, CaseIterable {
-        case normal, voices, bass, soft
+        case normal, bass, soft
         var name: String {
             switch self {
             case .normal: return "Normal"
-            case .voices: return "Clear voices"
             case .bass: return "More bass"
             case .soft: return "Less bass"
             }
@@ -67,7 +163,6 @@ struct PlayerSettings: Codable, Equatable {
         var bands: [Float]? {
             switch self {
             case .normal: return nil
-            case .voices: return [-6, -4, -1, 2, 4, 5, 4, 1, 0, 0]
             case .bass: return [6, 5, 3, 1, 0, 0, 0, 0, 0, 0]
             case .soft: return [-10, -8, -4, -1, 0, 0, -1, -2, -2, -2]
             }
@@ -115,6 +210,18 @@ struct PlayerSettings: Codable, Equatable {
         loudness = (try? c.decode(Loudness.self, forKey: .loudness)) ?? .normal
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .normal
         language = (try? c.decode(Language.self, forKey: .language)) ?? .automatic
+        // Up to 4.0.116 this was one of the tones.
+        voices = (try? c.decode(Voices.self, forKey: .voices)) ?? ((try? c.decode(String.self, forKey: .tone)) == "voices" ? .medium : .off)
+        leveling = (try? c.decode(Leveling.self, forKey: .leveling)) ?? .off
+        surround = (try? c.decode(Bool.self, forKey: .surround)) ?? false
+        soundDelay = min(400, max(-400, (try? c.decode(Int.self, forKey: .soundDelay)) ?? 0))
+        brightness = min(2, max(-2, (try? c.decode(Int.self, forKey: .brightness)) ?? 0))
+        contrast = min(2, max(-2, (try? c.decode(Int.self, forKey: .contrast)) ?? 0))
+        color = min(2, max(-2, (try? c.decode(Int.self, forKey: .color)) ?? 0))
+        upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
+        textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
+        textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
+        pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best
     }
 }
 

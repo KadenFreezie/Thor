@@ -43,6 +43,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var task: URLSessionDataTask?
     private var timer: DispatchSourceTimer?
     private var languages: [String]
+    private let surround: Bool
     private let lead: Double
     private var dolby: Data?
     private var settings: [Data] = []
@@ -64,7 +65,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
     private var done = false
 
     /// `lead` is how many seconds to collect before the picture starts.
-    @MainActor init(lead: Double, languages: [String]) {
+    @MainActor init(lead: Double, languages: [String], surround: Bool) {
         let host = Host()
         view = host
         // The view is made of nothing but this layer.
@@ -73,6 +74,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
         video = layer.sampleBufferRenderer
         self.lead = lead
         self.languages = languages
+        self.surround = surround
         super.init()
         clock.addRenderer(video)
         clock.addRenderer(audio)
@@ -97,7 +99,7 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
             let session = URLSession(configuration: config, delegate: self, delegateQueue: work)
             var request = URLRequest(url: url)
-            request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+            request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
             let task = session.dataTask(with: request)
             self.session = session
             self.task = task
@@ -197,7 +199,9 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
         guard picture.codec == .hevc, !own.isEmpty || tracks.count == 1 else { give(up: .unsuited); return }
         dolby = picture.dolby
         let wanted = own.first { track in track.language.map { languages.contains($0.lowercased()) } ?? false } ?? own.first
-        update { $0.sounds = own; $0.sound = wanted?.pid }
+        // Beside stereo in AAC, the surround sound is the Dolby one.
+        let wide = surround && wanted?.codec == .aac ? own.first { $0.codec != .aac && $0.language == wanted?.language } : nil
+        update { $0.sounds = own; $0.sound = (wide ?? wanted)?.pid }
         restart()
     }
 

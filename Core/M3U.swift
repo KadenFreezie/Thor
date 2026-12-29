@@ -133,7 +133,7 @@ actor M3UShelf {
     private static func fetch(_ link: String, _ session: URLSession) async throws -> M3UList {
         guard let url = URL(string: link) else { throw XtreamError.unreachable("The address isn't valid.") }
         var request = URLRequest(url: url, timeoutInterval: 60)
-        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
         let (data, code) = try await XtreamClient.load(request, session)
         guard (200..<300).contains(code) else { throw XtreamError.http(code) }
         let list = M3UList(data)

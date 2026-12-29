@@ -16,6 +16,9 @@ struct SettingsView: View {
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
     @State private var link = ""
+    @State private var agent = ""
+    /// The failovers were just cleared.
+    @State private var cleared = false
     @State private var query = ""
     /// What was opened from the search.
     @State private var found: SettingsIndex.Entry?
@@ -24,6 +27,7 @@ struct SettingsView: View {
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
         case start, look, accent, launch, menu, homePage
+        case picture, sound, subtitles, connection
         case guideUpdates, listUpdates, guideTime, guidePast, guideAhead
         case order, groups, titles, movies, series, tracking
         case home, playlist, storage, news, log, about, licenses, privacy
@@ -37,6 +41,10 @@ struct SettingsView: View {
             switch self {
             case .playback: return "Playback"
             case .player: return "Player"
+            case .picture: return "Picture"
+            case .sound: return "Sound"
+            case .subtitles: return "Subtitles"
+            case .connection: return "Connection"
             case .start: return "Starting Up"
             case .look: return "Look and Feel"
             case .accent: return "Colors"
@@ -75,6 +83,10 @@ struct SettingsView: View {
             switch self {
             case .playback: return "play.fill"
             case .player: return "slider.horizontal.3"
+            case .picture: return "photo.fill"
+            case .sound: return "speaker.wave.3.fill"
+            case .subtitles: return "captions.bubble.fill"
+            case .connection: return "wifi"
             case .start: return "power"
             case .look: return "paintbrush.fill"
             case .accent: return "paintpalette.fill"
@@ -113,6 +125,7 @@ struct SettingsView: View {
             case .accent, .launch, .menu: return .look
             case .order, .groups: return .channels
             case .guideUpdates, .listUpdates, .guideTime, .guidePast, .guideAhead: return .guide
+            case .picture, .sound, .subtitles, .connection: return .playback
             case .home: return .homePage
             case .licenses, .news, .privacy: return .about
             default: return nil
@@ -157,7 +170,10 @@ struct SettingsView: View {
         // What was found takes the highlight only right after it was opened or left.
         .onChange(of: query) { _, _ in found = nil }
         .onChange(of: model.steps) { _, _ in if section != nil { back() } else if !query.isEmpty { clear() } }
-        .onAppear { link = model.preferences.extraGuide }
+        .onAppear {
+            link = model.preferences.extraGuide
+            if !Agent.known.contains(where: { $0.value == model.preferences.agent }) { agent = model.preferences.agent }
+        }
         .onDisappear {
             if model.stepPage == .settings { model.stepPage = nil }
             apply()
@@ -259,6 +275,10 @@ struct SettingsView: View {
                     switch section {
                     case .playback: playback
                     case .player: playerRows
+                    case .picture: picture
+                    case .sound: sound
+                    case .subtitles: subtitles
+                    case .connection: connection
                     case .start: start
                     case .look: look
                     case .launch: launch
@@ -325,8 +345,6 @@ struct SettingsView: View {
         PanelHeading(text: "Leaving a channel goes to")
         pick([("The guide, at that channel", true), ("The page you came from", false)], \.toGuide)
         Text("Games you open from Sports always go back to Sports.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 22)
-        PanelHeading(text: "Subtitles")
-        toggle("Switch on by themselves", note: "When a stream has them", \.captions)
         PanelHeading(text: "Stop when nobody presses anything for")
         pick([("Never stop", 0), ("2 hours", 2), ("4 hours", 4), ("6 hours", 6)], \.idleHours)
     }
@@ -402,13 +420,17 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var playback: some View {
-        let preferences = model.preferences
+        let preferences = model.preferences, player = preferences.player
+        PanelHeading(text: "Picture and sound")
+        choice("Picture", note: "Shape, colors, upscaling and motion", player.shape.name, .picture)
+        choice("Sound", note: "Surround, voices, leveling and delay", player.language.name, .sound)
+        choice("Subtitles", note: "Language, size and style", preferences.captions ? "On" : "Off", .subtitles)
+        choice("Connection", note: "Buffer, reconnecting, format and User-Agent", preferences.buffer.name, .connection)
+        PanelHeading(text: "Live TV")
         toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel", \.rewind)
-        if preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays) }
-        toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
-        toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range", \.hdr)
-        PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
-            model.setPlayer { $0.language = $0.language.next }
+        if preferences.rewind {
+            toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays)
+            toggle("Ask before leaving a pause", note: "So that Back doesn't lose your place", \.askPause)
         }
         PanelHeading(text: "Engine for live channels")
         ForEach(PlayEngine.allCases, id: \.self) { choice in
@@ -417,14 +439,94 @@ struct SettingsView: View {
                 model.setPreferences { $0.engine = choice }
             }
         }
+    }
+
+    /// Goes to the next choice with every click.
+    private func cycle(_ title: String, note: String? = nil, _ value: String, _ change: @escaping (inout PlayerSettings) -> Void) -> some View {
+        PanelRow(title: title, note: note, value: value) { model.setPlayer(change) }
+    }
+
+    @ViewBuilder private var picture: some View {
+        let player = model.preferences.player
+        PanelHeading(text: "Picture")
+        cycle("Aspect ratio", player.shape.name) { $0.shape = $0.shape.next }
+        cycle("Smooth motion", note: "Deinterlacing, for channels sent in 1080i", player.smoothing.name) { $0.smoothing = $0.smoothing.next }
+        cycle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine", player.upscale ? "On" : "Off") { $0.upscale.toggle() }
+        toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
+        toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range", \.hdr)
+        PanelHeading(text: "Colors, with VLC")
+        cycle("Look", player.look.name) { $0.look = $0.look.next }
+        cycle("Brightness", PlayerSettings.step(player.brightness)) { $0.brightness = PlayerSettings.after($0.brightness) }
+        cycle("Contrast", PlayerSettings.step(player.contrast)) { $0.contrast = PlayerSettings.after($0.contrast) }
+        cycle("Color", PlayerSettings.step(player.color)) { $0.color = PlayerSettings.after($0.color) }
+        PanelRow(title: "Reset picture", icon: "arrow.counterclockwise") { model.setPlayer { $0.resetPicture() } }
+        hint("Movies and series always play with VLC. AetherEngine shows live channels in their own colors.")
+    }
+
+    @ViewBuilder private var sound: some View {
+        let player = model.preferences.player
+        PanelHeading(text: "Sound")
+        cycle("Audio language", note: "When a channel has several", player.language.name) { $0.language = $0.language.next }
+        cycle("Surround by default", note: "Starts with 5.1 when a channel has stereo too", player.surround ? "On" : "Off") { $0.surround.toggle() }
+        cycle("Clearer voices", player.voices.name) { $0.voices = $0.voices.next }
+        cycle("Tone", note: "With VLC", player.tone.name) { $0.tone = $0.tone.next }
+        cycle("Volume boost", note: "With VLC", player.loudness.name) { $0.loudness = $0.loudness.next }
+        PanelHeading(text: "Volume leveling, with AetherEngine")
+        ForEach(PlayerSettings.Leveling.allCases, id: \.self) { one in
+            PanelRow(title: one.name, note: one.note, icon: radio(one == player.leveling)) { model.setPlayer { $0.leveling = one } }
+        }
+        PanelHeading(text: "Audio delay, for lip sync")
+        HStack(spacing: 10) {
+            PanelRow(title: "Sound earlier", icon: "minus") { model.setPlayer { $0.soundDelay = PlayerSettings.delay(before: $0.soundDelay) } }
+            PanelRow(title: "Sound later", icon: "plus") { model.setPlayer { $0.soundDelay = PlayerSettings.delay(after: $0.soundDelay) } }
+        }
+        hint(player.soundDelay == 0 ? "Off. Every channel starts with what you set here." : "\(PlayerSettings.delay(player.soundDelay)), on every channel.")
+        if player.voices != .off || player.leveling != .off { hint("With AetherEngine, clearer voices and leveling turn Dolby Atmos into ordinary surround.") }
+    }
+
+    @ViewBuilder private var subtitles: some View {
+        let player = model.preferences.player
+        PanelHeading(text: "Subtitles")
+        toggle("Switch on by themselves", note: "When a stream has them", \.captions)
+        cycle("Subtitle language", player.textLanguage == .automatic ? "Same as the sound" : player.textLanguage.name) { $0.textLanguage = $0.textLanguage.next }
+        cycle("Subtitle size", player.textSize.name) { $0.textSize = $0.textSize.next }
+        cycle("Subtitle style", player.textStyle.name) { $0.textStyle = $0.textStyle.next }
+        hint("Only VLC shows subtitles. For subtitles on live channels, pick VLC in Settings > Playback.")
+    }
+
+    @ViewBuilder private var connection: some View {
+        let preferences = model.preferences
         PanelHeading(text: "Buffer")
         ForEach(Buffer.allCases, id: \.self) { choice in
             PanelRow(title: choice.name, note: choice.note, icon: radio(choice == preferences.buffer)) { model.setPreferences { $0.buffer = choice } }
+        }
+        PanelHeading(text: "When a stream fails")
+        PanelRow(title: "Reconnect", note: "How long the picture may stand still first", value: preferences.patience == 0 ? "Automatic" : "After \(preferences.patience) s") {
+            let all = [0, 5, 10, 20, 30]
+            model.setPreferences { $0.patience = all[((all.firstIndex(of: $0.patience) ?? 0) + 1) % all.count] }
+        }
+        PanelRow(title: "Clear failovers", note: "Channels that went over to VLC try AetherEngine again", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
+            EngineMemory.forget()
+            cleared = true
         }
         PanelHeading(text: "Live stream format")
         ForEach(StreamFormat.allCases, id: \.self) { choice in
             PanelRow(title: choice.name, icon: radio(choice == preferences.format)) { model.setPreferences { $0.format = choice } }
         }
+        cycle("HLS quality", note: "For HLS channels that come in several sizes", preferences.player.pieces.name) { $0.pieces = $0.pieces.next }
+        PanelHeading(text: "User-Agent")
+        ForEach(Agent.known, id: \.name) { one in
+            PanelRow(title: one.value.isEmpty ? "Default" : one.name, icon: radio(preferences.agent == one.value)) {
+                agent = ""
+                model.setPreferences { $0.agent = one.value }
+            }
+        }
+        TextField("Your own, optional", text: $agent)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .fieldBase()
+            .onSubmit { model.setPreferences { $0.agent = Agent.clean(agent) } }
+        hint("What your provider is told Thor is. Leave it on Default unless your provider only lets certain apps in.")
     }
 
     @ViewBuilder private var scores: some View {
@@ -479,7 +581,13 @@ struct SettingsView: View {
         toggle("Reminders change the channel", note: "By themselves, when the show or game starts", \.remindSwitch)
         PanelHeading(text: "Moving through the guide")
         toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel", \.preview)
-        if preferences.preview { toggle("Sound for every channel", note: "When off, you only hear the channel you just watched", \.previewAllSound) }
+        if preferences.preview {
+            PanelRow(title: "Wait before a channel plays", note: "How long the highlight has to rest on it", value: preferences.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(preferences.previewWait) / 10)) {
+                let all = [0, 5, 10, 20, 30]
+                model.setPreferences { $0.previewWait = all[((all.firstIndex(of: $0.previewWait) ?? 0) + 1) % all.count] }
+            }
+            toggle("Sound for every channel", note: "When off, you only hear the channel you just watched", \.previewAllSound)
+        }
     }
 
     @ViewBuilder private var guideUpdates: some View {

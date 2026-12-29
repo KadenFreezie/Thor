@@ -129,7 +129,7 @@ struct GuideView: View {
             }
             // Wait until the highlight settles, so passing over a channel never opens it. A channel that was just left
             // goes on at once, and where the plan has no second stream for it, a short look around doesn't end it.
-            if !model.carries(shown) { try? await Task.sleep(for: .seconds(preview.kept && !model.hasRoom(shown) ? 6 : 1.2)) }
+            if !model.carries(shown) { try? await Task.sleep(for: .seconds(preview.kept && !model.hasRoom(shown) ? 6 : model.preferences.previewWait == 0 ? 1.2 : Double(model.preferences.previewWait) / 10)) }
             if !Task.isCancelled { preview.play(shown, app: model) }
         }
         .onDisappear {

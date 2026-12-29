@@ -121,6 +121,8 @@ final class PlayerModel {
     /// Subtitles were switched on by themselves for this stream, or the viewer has decided.
     @ObservationIgnored private var captioned = false
     @ObservationIgnored private var choseText = false
+    /// The widest sound was looked for in this stream.
+    @ObservationIgnored private var widened = false
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var dressed = false
     /// How VLC was last told to put 1080i together.
@@ -544,7 +546,7 @@ final class PlayerModel {
         subtitleTracks = []
         chapters = []
         speed = 1
-        soundDelay = 0
+        soundDelay = app.preferences.player.soundDelay
         textDelay = 0
         choseText = false
         chosenSound = nil
@@ -603,6 +605,7 @@ final class PlayerModel {
         buffering = !hasPicture
         dressed = false
         captioned = false
+        widened = false
     }
 
     /// Gives the running channel to the guide, so that leaving doesn't end it.
@@ -707,16 +710,14 @@ final class PlayerModel {
         media.addOption(":network-caching=\(cache ?? max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
-        if let codes = app.preferences.player.language.codes {
-            media.addOption(":audio-language=\(codes)")
-            media.addOption(":sub-language=\(codes)")
-        }
+        media.follow(app.preferences)
         vlc.media = media
         setMotion()
         vlc.play()
         paceAt = nil
         dressed = false
         captioned = false
+        widened = false
     }
 
     // MARK: AetherEngine
@@ -743,9 +744,20 @@ final class PlayerModel {
         dress()
         soundIsNew = true
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
-        player.open(url, EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
-                                           alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000))
+        let settings = app.preferences.player
+        var plan = EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
+                                     alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000)
+        plan.agent = Agent.current
+        plan.mix = Self.mix(settings)
+        plan.upscale = settings.upscale
+        plan.smooth = settings.smoothing != .off
+        plan.lines = settings.pieces.height
+        player.open(url, plan)
         return true
+    }
+
+    private static func mix(_ s: PlayerSettings) -> EnginePlayer.Mix {
+        EnginePlayer.Mix(voices: s.voices.decibels, target: s.leveling.target, night: s.leveling == .night)
     }
 
     /// Whether the Apple TV may switch the TV to what a channel is made in.
@@ -802,6 +814,10 @@ final class PlayerModel {
             if soundIsNew, !audioTracks.isEmpty {
                 soundIsNew = false
                 if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
+                if chosenSound == nil, app.preferences.player.surround,
+                   let wide = Surround.better(than: status.sound, in: status.sounds.map { Surround.Track(id: $0.id, language: $0.language, channels: $0.channels) }) {
+                    aether.choose(sound: wide)
+                }
             }
             readFacts(status)
         case .paused:
@@ -881,7 +897,7 @@ final class PlayerModel {
         Trail.risk(.hdr, for: 30)
         Trail.mark(.hdr)
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
-        let player = BroadcastPlayer(lead: max(1, Double(lead ?? app.preferences.buffer.milliseconds) / 1000), languages: codes)
+        let player = BroadcastPlayer(lead: max(1, Double(lead ?? app.preferences.buffer.milliseconds) / 1000), languages: codes, surround: app.preferences.player.surround)
         player.view.frame = surface.bounds
         player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         surface.addSubview(player.view)
@@ -1035,6 +1051,7 @@ final class PlayerModel {
         let s = app.preferences.player
         if let aether {
             aether.shape(s.shape == .fill ? .resizeAspectFill : s.shape == .stretch ? .resize : .resizeAspect)
+            aether.mix(Self.mix(s))
             return
         }
         if let cast {
@@ -1045,17 +1062,17 @@ final class PlayerModel {
         Self.with(s.shape.aspect) { vlc.videoAspectRatio = $0 }
 
         let filter = vlc.adjustFilter
-        if s.look != .standard || filter.isEnabled {
-            let v = s.look.values
+        if s.isTuned || filter.isEnabled {
+            let v = s.tuning
             filter.contrast.value = NSNumber(value: v.contrast)
             filter.brightness.value = NSNumber(value: v.brightness)
             filter.saturation.value = NSNumber(value: v.saturation)
             filter.gamma.value = NSNumber(value: v.gamma)
-            filter.isEnabled = s.look != .standard
+            filter.isEnabled = s.isTuned
         }
         setMotion()
 
-        if let bands = s.tone.bands {
+        if let bands = s.bands {
             let equalizer = VLCAudioEqualizer()
             equalizer.preAmplification = 12 // What VLC itself uses for an unchanged volume.
             for (band, gain) in zip(equalizer.bands, bands) { band.amplification = gain }
@@ -1069,6 +1086,9 @@ final class PlayerModel {
         // Not in VLCKit's public header; VLC's own iPhone app sets it the same way.
         let size = Selector(("setTextRendererFontSize:"))
         if vlc.responds(to: size) { vlc.perform(size, with: NSNumber(value: s.textSize.lines)) }
+        let color = Selector(("setTextRendererFontColor:")), bold = Selector(("setTextRendererFontForceBold:"))
+        if vlc.responds(to: color) { vlc.perform(color, with: NSNumber(value: s.textStyle.color)) }
+        if vlc.responds(to: bold) { vlc.perform(bold, with: NSNumber(value: s.textStyle.isBold)) }
     }
 
     /// Left alone, VLC makes one picture out of the two halves that 1080i sends, which halves the movement: 30 pictures a second
@@ -1188,7 +1208,7 @@ final class PlayerModel {
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
             if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(item) }
             readTracks()
-            if !dressed, vlc.hasVideoOut { dressed = true; dress(); choiceAgain(); Trail.mark(.watching) }
+            if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
                 if recorder != nil { play(from: position, live: place.atLive) } else { open(at: nil) }
@@ -1208,13 +1228,17 @@ final class PlayerModel {
                 if playing, stalled() { return }
             }
             nudge(still)
-            if still > (item.isLive ? patience : 30) { reconnect(hung: true) }
+            if still > (item.isLive ? patience : max(30, patience)) { reconnect(hung: true) }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
     }
 
     /// Seconds without a picture before something is done about it. A channel that never came up is given less when a copy is waiting.
-    private var patience: Double { !hasPicture && hasSpare ? 8 : 12 + cushion }
+    /// What is set in Settings is for one that was playing: opening takes some of them longer than that.
+    private var patience: Double {
+        let chosen = Double(app.preferences.patience)
+        return !hasPicture && hasSpare ? 8 : hasPicture && chosen > 0 ? chosen + cushion : 12 + cushion
+    }
 
     private var hasSpare: Bool {
         guard item.isLive else { return false }
@@ -1311,7 +1335,23 @@ final class PlayerModel {
             captioned = true
             if subtitleTrack < 0 { vlc.currentVideoSubTitleIndex = first.id; subtitleTrack = first.id }
         }
+        widen()
         readChapters()
+    }
+
+    /// Goes to the surround sound, if Settings says so and the viewer hasn't picked one.
+    private func widen() {
+        guard !widened, app.preferences.player.surround, chosenSound == nil, audioTracks.count > 1, let media = vlc.media else { return }
+        let tracks = media.tracksInformation.compactMap { $0 as? [String: Any] }
+            .filter { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio }
+            .map { track in
+                Surround.Track(id: (track[VLCMediaTracksInformationId] as? NSNumber)?.intValue ?? -1, language: track[VLCMediaTracksInformationLanguage] as? String,
+                               channels: (track[VLCMediaTracksInformationAudioChannelsNumber] as? NSNumber)?.intValue ?? 0)
+            }
+        // How many channels there are only shows once the sound has been running.
+        guard tracks.count > 1, tracks.allSatisfy({ $0.channels > 0 }) else { return }
+        widened = true
+        if let wide = Surround.better(than: Int(audioTrack), in: tracks) { vlc.currentAudioTrackIndex = Int32(wide); audioTrack = Int32(wide) }
     }
 
     private func readChapters() {
