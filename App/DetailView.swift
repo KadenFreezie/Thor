@@ -159,7 +159,9 @@ struct DetailView: View {
             .padding(.top, 20)
         }
         .padding(.horizontal, Theme.edge)
-        .frame(minHeight: 640, alignment: .top)
+        .frame(maxWidth: .infinity, minHeight: 640, alignment: .topLeading)
+        // Play stands beside the poster, so nothing is straight above the first faces of the cast: from there, up found nothing.
+        .focusSection()
     }
 
     private var name: some View { Text(title.name).font(.system(size: 70, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6) }
