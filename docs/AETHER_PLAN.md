@@ -3,6 +3,9 @@
 Written 2026-12-29 for whoever works on this next, also from another Claude account. Read `CLAUDE.md` first: it has how to build, commit and
 name things. Tick off steps here as they are done, in the same commit. Nothing below is started unless it is ticked.
 
+**Steps 1 to 3 are written (2026-12-29) and not yet tried on a TV.** Next: Kaden tries the list at the bottom, with Settings > Player > Engine for
+movies and episodes on AetherEngine. Step 4 waits for his word.
+
 What was checked by reading the code says so with a file name. What only a TV can tell is under "Not known yet". Nobody has played a film with
 AetherEngine in Thor so far.
 
@@ -43,7 +46,7 @@ mends that: AetherEngine decodes TrueHD and DTS-HD and passes them on as Dolby D
 
 Each one ends with a build that is no worse than the one before.
 
-### [ ] 1. Teach EnginePlayer about films
+### [x] 1. Teach EnginePlayer about films
 
 In `Engine/EnginePlayer.swift`:
 
@@ -60,7 +63,7 @@ In `Engine/EnginePlayer.swift`:
 - `Notes.hide(url)` hides the parts of a channel's address. A source's address can hold keys in its query and in short parts too: hide every part of the
   path and every value of the query before anything can reach the test log.
 
-### [ ] 2. Let PlayerModel use it
+### [x] 2. Let PlayerModel use it
 
 - A setting `titleEngine: PlayEngine = .vlc`, "Engine for movies and episodes", beside `engine`. A setting touches five places, see `CLAUDE.md`.
 - `wantsAether`: for a film go by that setting. Not for `item.isRecording`, `item.past != nil` or the demo: those stay with VLC for now.
@@ -85,7 +88,7 @@ In `Engine/EnginePlayer.swift`:
 
 Try after this step: TrueHD is heard, resume, seek, pause, the next episode. Subtitles are missing, and the setting should say so.
 
-### [ ] 3. Subtitles
+### [x] 3. Subtitles
 
 The engine reads them but doesn't draw them: `AetherPlayerView` only shows the picture.
 
@@ -99,6 +102,13 @@ The engine reads them but doesn't draw them: `AetherPlayerView` only shows the p
 - The language from Settings, forced subtitles and the choice of the viewer: `speak()` has the rules, and they should stay in one place.
 - Then take out the lines that say AetherEngine has none: `PlayerScreen.swift`, two places in `PlayerPanel.swift`, `PlayEngine.note`, `docs/GUIDE.md`.
   Channels get subtitles with it too.
+
+Decided along the way:
+
+- A source that can only be read from its beginning goes to VLC at once, and so does one that the server converts.
+- With subtitles off, AetherEngine shows forced ones in the language of the sound.
+- Words are drawn by `App/CaptionView.swift`. What styles a file asks for beyond color, bold, italics, underline and place is left out.
+- To the next episode the engine rests (`EnginePlayer.rest`) instead of stopping, so that the TV stays in its mode.
 
 ### [ ] 4. Make it the default
 

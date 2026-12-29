@@ -120,6 +120,30 @@ enum TrackChoice {
         return best(others.map { (id: $0.id, name: $0.name) }, avoiding: ["commentary", "description", "descriptive"])
     }
 
+    /// What to call a sound or subtitles where the player only says what they are made of: "English · Dolby TrueHD 7.1 · Commentary".
+    /// The languages in Settings are found by their English names, so for comparing it has to be called in English.
+    static func label(_ title: String?, language: String?, extras: [String] = [], number: Int, locale: Locale = .current) -> String {
+        let code = language?.split(separator: "-").first.map { older[$0.lowercased()] ?? $0.lowercased() }
+        let tongue = code.flatMap { ["und", "mis", "mul", "zxx"].contains($0) ? nil : locale.localizedString(forLanguageCode: $0) }
+        let said = Set(TitleWords.of(title ?? ""))
+        // What the title already says isn't said twice.
+        func isNew(_ part: String) -> Bool { !Set(TitleWords.of(part)).isSubset(of: said) }
+        let parts = [tongue].compactMap { $0 }.filter(isNew) + [title].compactMap { $0 }.filter { !$0.isEmpty } + extras.filter(isNew)
+        return parts.isEmpty ? "Track \(number)" : parts.joined(separator: " · ")
+    }
+
+    /// Many files use codes that tvOS has no names for.
+    private static let older = ["ger": "de", "fre": "fr", "dut": "nl", "chi": "zh", "gre": "el", "cze": "cs", "per": "fa", "rum": "ro", "slo": "sk", "ice": "is",
+                                "alb": "sq", "arm": "hy", "baq": "eu", "bur": "my", "geo": "ka", "mac": "mk", "may": "ms", "wel": "cy"]
+
+    struct Text: Equatable { let id: Int32; let language: String?; let isForced: Bool; let isDefault: Bool }
+
+    /// With subtitles off: those for a few foreign words, if they go with the sound that is on.
+    static func forced(_ texts: [Text], sound: String?) -> Int32? {
+        let forced = texts.filter(\.isForced)
+        return (forced.first { $0.language != nil && $0.language == sound } ?? forced.first { $0.language == nil && $0.isDefault })?.id
+    }
+
     static func isForced(_ name: String) -> Bool { TitleWords.of(name).contains("forced") }
 
     private static func best(_ tracks: [(id: Int32, name: String)], avoiding: Set<String>) -> Int32? {

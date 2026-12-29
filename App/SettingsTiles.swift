@@ -95,6 +95,7 @@ struct SettingsTiles: View {
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
+        case "Engine for movies and episodes": return p.titleEngine.name
         case "Buffer": return p.buffer.name
         case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"

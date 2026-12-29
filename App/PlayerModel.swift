@@ -40,7 +40,7 @@ final class PlayerModel {
     private(set) var textDelay = 0
     private(set) var sleep = Sleep.off
     private(set) var facts: [(name: String, value: String)] = []
-    /// AetherEngine has the channel, rather than VLC.
+    /// AetherEngine plays, rather than VLC.
     private(set) var onAether = false
     /// "HDR10", "HLG" or "Dolby Vision" while Apple's decoders are at work. Nil with VLC.
     private(set) var range: String?
@@ -96,10 +96,14 @@ final class PlayerModel {
     /// Takes over from VLC on HDR channels.
     @ObservationIgnored private var cast: BroadcastPlayer?
     @ObservationIgnored private var castShown = false
-    /// Plays the channel in place of VLC. Nil while it doesn't.
+    /// Plays in place of VLC. Nil while it doesn't.
     @ObservationIgnored private var aether: EnginePlayer?
     /// The same one, kept for the next channel.
     @ObservationIgnored private var engine: EnginePlayer?
+    /// AetherEngine reads subtitles and leaves drawing them to Thor.
+    @ObservationIgnored private var captions: CaptionView?
+    /// What to blame if Thor closes by itself while AetherEngine plays.
+    @ObservationIgnored private var risk: Trail.Risk?
     /// It couldn't play this channel, so VLC does.
     @ObservationIgnored private var skipsAether = false
     /// It gave up on this channel before it had played it for a while. Counts once VLC turns out to play it.
@@ -107,6 +111,8 @@ final class PlayerModel {
     @ObservationIgnored private var aetherWorked = false
     /// It was opened anew, and starts with the channel's first sound rather than the one the viewer picked.
     @ObservationIgnored private var soundIsNew = false
+    /// The same for the subtitles.
+    @ObservationIgnored private var textIsNew = false
     /// When the channel was asked for, and how long its picture took.
     @ObservationIgnored private var asked: Date?
     @ObservationIgnored private var took: Double?
@@ -216,7 +222,7 @@ final class PlayerModel {
         self.app = app
         let live = request.queue.indices.contains(request.index) && request.queue[request.index].isLive
         // AetherEngine opens the channel itself.
-        let own = live && app.preferences.engine.usesAether && !EngineMemory.needsVLC(request.queue[request.index])
+        let own = live && app.preferences.engine.usesAether && !EngineMemory.needsVLC(request.queue[request.index].id)
         let found = live && !own ? app.collect(request.queue[request.index]) : nil
         if let picture = found?.vlc, let view = found?.surface {
             vlc = picture
@@ -325,7 +331,7 @@ final class PlayerModel {
 
     func shiftText(_ by: Int) {
         textDelay = max(-10000, min(10000, textDelay + by))
-        vlc.currentVideoSubTitleDelay = textDelay * 1000
+        if let aether { aether.shift(text: Double(textDelay) / 1000) } else { vlc.currentVideoSubTitleDelay = textDelay * 1000 }
     }
 
     func togglePause() {
@@ -339,12 +345,12 @@ final class PlayerModel {
             paused = false
             lastMove = Date()
             // Still waiting for the server: it starts by itself.
-            if item.isLive { open(at: nil) } else if asking == nil { vlc.play() }
+            if item.isLive { open(at: nil) } else if asking == nil { if let aether { aether.play() } else { vlc.play() } }
         } else {
             paused = true
             if item.isLive { halt(); return }
             // Already standing still while the TV changes its mode. A second pause could start it again.
-            if held { held = false } else { vlc.pause() }
+            if held { held = false } else if let aether { if asking == nil { aether.pause() } } else { vlc.pause() }
             save()
             tell(.paused)
         }
@@ -491,7 +497,7 @@ final class PlayerModel {
 
     /// Keeps track of where the viewer is.
     private func follow() {
-        if let aether { follow(aether); return }
+        if let aether { if item.isLive { follow(aether) }; return }
         guard let recorder, local != nil else { return }
         let kept = recorder.buffer.status
         let clock = cast?.time ?? Double(vlc.time.intValue) / 1000
@@ -551,7 +557,7 @@ final class PlayerModel {
                 self.open(at: target)
                 return
             }
-            self.vlc.time = VLCTime(int: Int32(target * 1000))
+            if let aether = self.aether { aether.seek(to: Double(target)) } else { self.vlc.time = VLCTime(int: Int32(target * 1000)) }
             self.lastMove = Date()
             self.seekTarget = nil
         }
@@ -565,11 +571,21 @@ final class PlayerModel {
     /// Somebody is there.
     func touch() { touched = Date() }
 
-    func choose(subtitle track: Track) { choseText = true; chosenText = track.id; vlc.currentVideoSubTitleIndex = track.id; subtitleTrack = track.id }
+    func choose(subtitle track: Track) {
+        choseText = true
+        chosenText = track.id
+        put(text: track.id)
+    }
+
+    /// Below 0 is none.
+    private func put(text id: Int32) {
+        if let aether { aether.choose(text: id < 0 ? nil : Int(id)) } else { vlc.currentVideoSubTitleIndex = id }
+        subtitleTrack = id
+    }
 
     func choose(speed value: Float) {
         guard !item.isLive else { return }
-        vlc.rate = value
+        if let aether { aether.setRate(value) } else { vlc.rate = value }
         speed = value
     }
 
@@ -703,7 +719,7 @@ final class PlayerModel {
         asked = Date()
         took = nil
         if item.isLive { app.watched(item) }
-        if wantsAether {
+        if item.isLive, wantsAether {
             // What the guide was playing ends here, because a plan may allow one stream only.
             if app.carries(item) { app.carried = nil }
             open(at: nil)
@@ -814,7 +830,7 @@ final class PlayerModel {
             failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > Recordings."
             return
         }
-        if wantsAether, beginAether(url) { return }
+        if wantsAether, beginAether(url, at: start) { return }
         endAether()
         // After two failures the channel is played the plain way.
         if attempt < 2, app.canKeep(item, url), let recorder = LiveRecorder(url) {
@@ -834,9 +850,10 @@ final class PlayerModel {
         vlc.stop()
         endCast()
         endRecording()
-        endAether()
+        // Going on to the next episode shouldn't have the TV change its mode twice.
+        if wantsAether, let aether { aether.rest(); captions?.clear() } else { endAether() }
         asking?.cancel()
-        let wanted = item, number = version, jelly = app.jelly, language = app.preferences.player.textLanguage == .automatic ? app.preferences.player.language : app.preferences.player.textLanguage
+        let wanted = item, number = version, jelly = app.jelly, language = textLanguage
         asking = Task { [weak self] in
             let answer: Result<JellyfinHome.Stream?, Error>
             do { answer = .success(try await jelly.stream(wanted, version: number, language: language)) } catch { answer = .failure(error) }
@@ -848,12 +865,16 @@ final class PlayerModel {
             case .success(let found?):
                 self.stream = found
                 testLog("Player: source \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
+                if self.wantsAether, self.beginAether(found.url, at: start) { return }
+                self.endAether()
                 self.run(found.url, at: start)
             case .success(nil):
+                self.endAether()
                 self.buffering = false
                 self.failure = number == 0 ? "Your Jellyfin server has nothing to play for this title." : "None of the sources that Thor tried would play."
             case .failure(let error):
                 if let known = error as? JellyfinError, known == .unreachable, self.attempt < 2 { self.reconnect(); return }
+                self.endAether()
                 self.buffering = false
                 self.failure = error is CancellationError ? JellyfinError.unreachable.localizedDescription : error.localizedDescription
             }
@@ -940,26 +961,45 @@ final class PlayerModel {
     // MARK: AetherEngine
 
     private var wantsAether: Bool {
-        item.isLive && app.preferences.engine.usesAether && !skipsAether && !Demo.isOn && !EngineMemory.needsVLC(item)
+        guard !skipsAether, !Demo.isOn, !EngineMemory.needsVLC(memory) else { return false }
+        if item.isLive { return app.preferences.engine.usesAether }
+        // What the server converts is the last resort, and made for any player.
+        return app.preferences.titleEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
     }
 
+    /// What is playing, for EngineMemory.
+    private var memory: String { stream.map { "\(item.id)|\($0.source.id)" } ?? item.id }
+
     /// False if the engine can't be had at all.
-    private func beginAether(_ url: URL) -> Bool {
+    private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
-        Trail.hold(.aether)
+        let now = item.isLive ? Trail.Risk.aether : .aetherTitles
+        if let risk, risk != now { Trail.release(risk) }
+        risk = now
+        Trail.hold(now)
+        // Or it would hear that the TV has two channels.
+        StereoSound.use(false)
         engine = player
         if aether == nil {
             aether = player
             player.view.frame = surface.bounds
             player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             surface.addSubview(player.view)
+            let words = CaptionView(player)
+            words.frame = surface.bounds
+            words.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            surface.addSubview(words)
+            captions = words
         }
+        captions?.clear()
         note(\.onAether, true)
         // From here on the engine tells the TV what is coming.
         castShown = false
         screenRate = nil
         dress()
         soundIsNew = true
+        textIsNew = true
+        captioned = false
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
         let settings = app.preferences.player
         var plan = EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
@@ -969,7 +1009,17 @@ final class PlayerModel {
         plan.upscale = settings.upscale
         plan.smooth = settings.smoothing != .off
         plan.lines = settings.pieces.height
+        if !item.isLive {
+            plan.live = false
+            plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
+            // How many streams there may be at once is about the provider's plan.
+            if item.remote != nil { plan.alone = false }
+            plan.headers = stream?.source.headers ?? [:]
+            plan.texts = stream?.texts ?? []
+        }
         player.open(url, plan)
+        if speed != 1 { player.setRate(speed) }
+        if textDelay != 0 { player.shift(text: Double(textDelay) / 1000) }
         return true
     }
 
@@ -992,7 +1042,10 @@ final class PlayerModel {
         onAether = false
         aether.stop()
         aether.view.removeFromSuperview()
-        Trail.release(.aether)
+        captions?.removeFromSuperview()
+        captions = nil
+        if let risk { Trail.release(risk) }
+        risk = nil
     }
 
     private func follow(_ aether: EnginePlayer) {
@@ -1019,31 +1072,165 @@ final class PlayerModel {
             if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             if !described, let steadySince, Date().timeIntervalSince(steadySince) > 5 { described = true; describe(status) }
-            if let steadySince, Date().timeIntervalSince(steadySince) > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(item) }
+            if let steadySince, Date().timeIntervalSince(steadySince) > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
             pictured()
             note(\.range, status.range)
             if status.height > 0 { app.saw(item, lines: status.height) }
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 Track(id: Int32(sound.id), name: sound.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
             })
-            note(\.subtitleTracks, [])
             note(\.audioTrack, status.sound.map(Int32.init) ?? -1)
-            if soundIsNew, !audioTracks.isEmpty {
-                soundIsNew = false
-                if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
-                if chosenSound == nil, app.preferences.player.surround,
-                   let wide = Surround.better(than: status.sound, in: status.sounds.map { Surround.Track(id: $0.id, language: $0.language, channels: $0.channels) }) {
-                    aether.choose(sound: wide)
-                }
-            }
+            pickSound(aether, status)
+            readTexts(status)
             readFacts(status)
         case .paused:
             // Not by the viewer.
             aether.play()
             waitForAether()
-        case .opening, .waiting:
+        case .opening, .waiting, .ended:
             waitForAether()
         }
+    }
+
+    /// Once after opening: what the viewer had picked, or else the widest, where Settings says so.
+    private func pickSound(_ aether: EnginePlayer, _ status: EnginePlayer.Status) {
+        guard soundIsNew, !audioTracks.isEmpty else { return }
+        soundIsNew = false
+        if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
+        if chosenSound == nil, app.preferences.player.surround,
+           let wide = Surround.better(than: status.sound, in: status.sounds.filter { !$0.isCommentary }.map { Surround.Track(id: $0.id, language: $0.language, channels: $0.channels) }) {
+            aether.choose(sound: wide)
+        }
+    }
+
+    private func readTexts(_ status: EnginePlayer.Status) {
+        func names(_ locale: Locale) -> [(id: Int32, name: String)] {
+            status.texts.enumerated().map { i, one in
+                let extras = [one.isForced ? "Forced" : nil, one.isForDeaf ? "SDH" : nil, one.isCommentary ? "Commentary" : nil].compactMap { $0 }
+                return (id: Int32(one.id), name: TrackChoice.label(one.name, language: one.language, extras: extras, number: i + 1, locale: locale))
+            }
+        }
+        note(\.subtitleTracks, status.texts.isEmpty ? [] : [Track(id: -1, name: "Off")] + names(.current).map { Track(id: $0.id, name: $0.name) })
+        note(\.subtitleTrack, status.text.map(Int32.init) ?? -1)
+        // Some channels only show later that they have any.
+        guard !status.texts.isEmpty else { return }
+        if textIsNew {
+            textIsNew = false
+            if let chosenText, chosenText != subtitleTrack, subtitleTracks.contains(where: { $0.id == chosenText }) { put(text: chosenText) }
+        }
+        guard !captioned, !choseText else { return }
+        guard app.preferences.captions else {
+            captioned = true
+            let sound = status.sounds.first { $0.id == status.sound }?.language
+            if let few = TrackChoice.forced(status.texts.map { TrackChoice.Text(id: Int32($0.id), language: $0.language, isForced: $0.isForced, isDefault: $0.isDefault) }, sound: sound) { put(text: few) }
+            return
+        }
+        guard let best = TrackChoice.subtitles(names(Locale(identifier: "en_US")), textLanguage) else { return }
+        captioned = true
+        put(text: best)
+    }
+
+    // MARK: Movies and episodes with AetherEngine
+
+    private func tick(film aether: EnginePlayer) {
+        let status = aether.status
+        // The engine needs to be able to jump, and VLC copes better with a source that can't.
+        if status.canSeek == false { lostFilm("the source can only be read from its beginning", forGood: true); return }
+        switch status.state {
+        case .failed(let reason):
+            lostFilm(reason)
+            return
+        case .ended:
+            filmEnded()
+            return
+        case .playing:
+            lastMove = Date()
+            note(\.buffering, false)
+            if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
+            let steady = Date().timeIntervalSince(steadySince ?? Date())
+            if steady > 15 { attempt = 0 }
+            if !described, steady > 5 { described = true; describe(status) }
+            if steady > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
+            if seekTarget == nil, status.position > 0 { note(\.seconds, Int(status.position)) }
+            if status.duration > 0 { note(\.duration, Int(status.duration)) }
+            pictured()
+            tell(.playing)
+            note(\.range, status.range)
+            note(\.audioTracks, status.sounds.enumerated().map { i, sound in
+                let kind = "\(StreamFacts.codec(named: sound.codec)) \(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels))"
+                return Track(id: Int32(sound.id), name: TrackChoice.label(sound.name, language: sound.language, extras: [kind] + (sound.isCommentary ? ["Commentary"] : []), number: i + 1))
+            })
+            note(\.audioTrack, status.sound.map(Int32.init) ?? -1)
+            pickSound(aether, status)
+            readTexts(status)
+            if chapters.isEmpty, status.chapters.count > 1 {
+                let found = status.chapters.map { (name: $0.name, start: Int($0.start)) }
+                chapters = found.map(\.start).sorted()
+                fileMarks = EpisodeMarks.chapters(found)
+            }
+            // Some servers have to go looking for the next episode first.
+            if let next, next.remote != nil, duration > 0, duration - seconds < 150 { app.jelly.prepare(next) }
+            let current = item.id
+            lookAhead()
+            // It went on to the next episode.
+            guard item.id == current else { return }
+            readFacts(status)
+        case .paused:
+            // Not by the viewer. At the very end, playing on would start it from the beginning.
+            if duration > 0, status.position > Double(duration) - 1.5 { filmEnded(); return }
+            aether.play()
+            waitForFilm()
+        case .opening, .waiting:
+            waitForFilm()
+        }
+        if Date().timeIntervalSince(lastSave) > 15 { save() }
+    }
+
+    private func filmEnded() {
+        guard !finished else { return }
+        if duration > 0, Double(seconds) > Double(duration) * 0.95 { advance() } else { lostFilm("it ended after \(seconds) of \(duration) s") }
+    }
+
+    private func waitForFilm() {
+        let still = Date().timeIntervalSince(lastMove)
+        if still > 1.5 {
+            note(\.buffering, true)
+            if steadySince != nil, hasPicture { stops += 1 }
+            steadySince = nil
+        }
+        if still > max(30, patience) { lostFilm("nothing came for \(Int(still)) s") }
+    }
+
+    /// One more try for a film that was playing. After that VLC goes on from the same place, and only if that fails too comes the next source.
+    private func lostFilm(_ reason: String, forGood: Bool = false) {
+        let again = !forGood && attempt == 0 && hasPicture, place = seekTarget ?? seconds
+        testLog("Player: AetherEngine stopped at \(place) s: \(reason). \(again ? "Once more" : "VLC takes over")")
+        for one in aether?.notes.suffix(12) ?? [] { testLog("  \(one)") }
+        if again {
+            attempt = 1
+            open(at: place)
+            return
+        }
+        skipsAether = true
+        aetherFailed = !aetherWorked
+        // The two number sounds and subtitles differently.
+        chosenSound = nil
+        if let picked = chosenText, picked >= 0 { chosenText = nil; choseText = false }
+        audioTracks = []
+        subtitleTracks = []
+        attempt = 0
+        let isFresh = !hasPicture
+        // So that a source VLC can't play either gives way to the next one.
+        hasPicture = false
+        // The address was only just given.
+        guard isFresh, item.remote != nil, let stream else { open(at: place); return }
+        endAether()
+        buffering = true
+        lastTime = -1
+        lastMove = Date()
+        openedAt = Date()
+        steadySince = nil
+        run(stream.url, at: place)
     }
 
     private func waitForAether() {
@@ -1084,7 +1271,10 @@ final class PlayerModel {
         if let sound = status.sounds.first(where: { $0.id == status.sound }) {
             words.append("sound \(sound.codec) \(sound.channels)\(sound.isAtmos ? " Atmos" : "")")
         } else { words.append("no sound") }
-        words.append("rewind \(status.canRewind ? "yes" : "no")")
+        if let way = status.soundWay { words.append("by \(way)") }
+        let session = AVAudioSession.sharedInstance()
+        words.append("\(session.outputNumberOfChannels) of \(session.maximumOutputNumberOfChannels) channels to the TV")
+        words.append(item.isLive ? "rewind \(status.canRewind ? "yes" : "no")" : "\(status.texts.count) subtitles, \(status.chapters.count) chapters")
         words.append("\(status.dropped ?? 0) dropped")
         testLog("Player: " + words.joined(separator: ", "))
     }
@@ -1101,6 +1291,7 @@ final class PlayerModel {
         }
         if let frames = status.frames, frames > 0 { found.append(("Frames", "\(Int(frames.rounded())) per second")) }
         if let rate = status.rate, rate > 0 { found.append(("Speed", String(format: "%.1f Mbps", rate))) }
+        if let stream, item.remote != nil { found.append(("Version", String(stream.source.name.prefix(60)))) }
         if let ahead = status.ahead { found.append(("Buffer", String(format: "%.1f s", max(0, ahead)))) }
         found.append(("Stalls", "\(stops)"))
         if let dropped = status.dropped { found.append(("Dropped", "\(dropped) frames")) }
@@ -1377,6 +1568,7 @@ final class PlayerModel {
         if let aether {
             aether.shape(s.shape == .fill ? .resizeAspectFill : s.shape == .stretch ? .resize : .resizeAspect)
             aether.mix(Self.mix(s))
+            captions?.dress(s)
             return
         }
         if let cast {
@@ -1487,8 +1679,9 @@ final class PlayerModel {
         follow()
         // A pause that came before there was anything to pause.
         if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        if paused, !item.isLive, asking == nil, let aether, aether.status.state == .playing { aether.pause() }
         guard !paused, retry == nil, asking == nil else { return }
-        if let aether { tick(aether); return }
+        if let aether { if item.isLive { tick(aether) } else { tick(film: aether) }; return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
             if Date().timeIntervalSince(openedAt) > patience { reconnect(hung: true) }
@@ -1525,7 +1718,7 @@ final class PlayerModel {
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { pictured() }
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
-            if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(item) }
+            if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(memory) }
             readTracks()
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
@@ -1596,7 +1789,12 @@ final class PlayerModel {
         attempt += 1
         buffering = true
         let refused = item.remote != nil && !hasPicture
-        if refused, stream != nil { version += 1 }
+        if refused, stream != nil {
+            version += 1
+            // The next one can be another kind of file.
+            skipsAether = false
+            aetherFailed = false
+        }
         // There is more to play, so only the player has to start again.
         if let recorder, local != nil, attempt < 4, recorder.buffer.status.end - position > 5 { play(from: position, live: place.atLive); return }
         // One that never answers won't the third time either. One that refuses may only be waiting for the last channel to end,
@@ -1758,6 +1956,12 @@ final class PlayerModel {
         readChapters()
     }
 
+    /// The one for subtitles. Automatic is the one for the sound.
+    private var textLanguage: PlayerSettings.Language {
+        let player = app.preferences.player
+        return player.textLanguage == .automatic ? player.language : player.textLanguage
+    }
+
     /// The languages in Settings, unless the viewer has picked something. VLC goes by them too, but only where a file is marked properly.
     private func speak() {
         let player = app.preferences.player
@@ -1777,8 +1981,7 @@ final class PlayerModel {
             if !TrackChoice.isForced(on.name) { vlc.currentVideoSubTitleIndex = -1; subtitleTrack = -1 }
             return
         }
-        let wanted = player.textLanguage == .automatic ? player.language : player.textLanguage
-        guard let best = TrackChoice.subtitles(subtitleTracks.map { (id: $0.id, name: $0.name) }, wanted) else { return }
+        guard let best = TrackChoice.subtitles(subtitleTracks.map { (id: $0.id, name: $0.name) }, textLanguage) else { return }
         captioned = true
         if subtitleTrack != best { vlc.currentVideoSubTitleIndex = best; subtitleTrack = best }
     }

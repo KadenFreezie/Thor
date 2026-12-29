@@ -79,7 +79,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - App/SetupView.swift: the first start, with the shield as guide. model.needsSetup shows it, finishSetup ends it. account can be nil
   for good: Jellyfin alone is enough (model.ready). App/LoginView.swift: another TV login, from Settings.
 - App/PhoneSetup.swift and Resources/setup.html: phone page
-- Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels only VLC can play.
+- Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels and titles only VLC can play.
+  PlayerModel has a tick of its own for films with it, tick(film:). App/CaptionView.swift draws the subtitles it reads. Next steps: docs/AETHER_PLAN.md.
 - Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
   One download goes to disk, and both players read it from a local address.
 - App/Carried.swift: hands a running channel from the guide to the player and back.

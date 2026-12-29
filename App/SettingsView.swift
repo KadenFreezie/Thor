@@ -404,13 +404,19 @@ struct SettingsView: View {
                 model.setPreferences { $0.engine = one }
             }
         })
+        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.titleEngine.name, PlayEngine.allCases.map { one in
+            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.titleEngine) {
+                EngineMemory.forget()
+                model.setPreferences { $0.titleEngine = one }
+            }
+        })
         pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }
         pick("Reconnect", note: "How long the picture may stand still before Thor asks for the channel again.",
              [("Automatic", 0), ("After 5 s", 5), ("After 10 s", 10), ("After 20 s", 20), ("After 30 s", 30)], \.patience)
         pick("Live stream format", note: "Only change this if channels don't start.", named: { $0.name }, \.format)
         pick("HLS quality", note: "For HLS channels that come in several sizes.", named: { $0.name }, \.player.pieces)
         link("User-Agent", .agent, note: "What your provider is told Thor is. For providers that only let certain apps in.", value: preferences.agent.isEmpty ? "Default" : Agent.name(preferences.agent))
-        PanelRow(title: "Clear failovers", note: "Channels that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
+        PanelRow(title: "Clear failovers", note: "Channels and titles that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
             EngineMemory.forget()
             cleared = true
         }
@@ -497,7 +503,7 @@ struct SettingsView: View {
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
         pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
         PanelHeading(text: "Subtitles")
-        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels on VLC.", \.captions)
+        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels that have them.", \.captions)
         pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)

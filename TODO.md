@@ -7,8 +7,8 @@
 
 ## Next: everything through AetherEngine
 
-Kaden wants to switch fully to AetherEngine (2026-12-29). Live channels use it already, movies and episodes still play with VLC, in stereo.
-**The plan with all steps is in `docs/AETHER_PLAN.md`.** Nothing of it is started. Begin with step 1.
+Kaden wants to switch fully to AetherEngine (2026-12-29). Live channels use it already. Movies and episodes can, with Settings > Player > Engine for
+movies and episodes, which starts on VLC. **The plan with all steps is in `docs/AETHER_PLAN.md`.** Steps 1 to 3 are written and wait for a try on the TV.
 
 ## In progress: lists, and trying Discover and Home (started 2026-12-29)
 

@@ -1309,6 +1309,32 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(TrackChoice.audible(insteadOf: 9, in: [truehd, dolby], silent: []))
     }
 
+    func testTrackLabels() {
+        let english = Locale(identifier: "en_US")
+        func label(_ title: String?, _ language: String?, _ extras: [String] = []) -> String { TrackChoice.label(title, language: language, extras: extras, number: 2, locale: english) }
+        XCTAssertEqual(label(nil, "eng"), "English")
+        XCTAssertEqual(label(nil, "ger", ["Forced"]), "German · Forced")
+        XCTAssertEqual(label("English (SDH)", "en-US", ["SDH"]), "English (SDH)")
+        XCTAssertEqual(label("Director", "fre", ["DTS 5.1", "Commentary"]), "French · Director · DTS 5.1 · Commentary")
+        XCTAssertEqual(label(nil, "und"), "Track 2")
+        XCTAssertEqual(label(nil, nil), "Track 2")
+        // They are found by the languages in Settings, and the plain ones come first.
+        let all: [(id: Int32, name: String)] = [(id: 3, name: label(nil, "eng", ["Forced"])), (id: 4, name: label(nil, "ger")), (id: 5, name: label(nil, "eng", ["SDH"])), (id: 6, name: label(nil, "eng"))]
+        XCTAssertEqual(TrackChoice.subtitles(all, .english), 6)
+        XCTAssertEqual(TrackChoice.subtitles(all, .german), 4)
+        XCTAssertNil(TrackChoice.subtitles(all, .italian))
+    }
+
+    func testForcedTexts() {
+        typealias T = TrackChoice.Text
+        let plain = T(id: 1, language: "eng", isForced: false, isDefault: true), few = T(id: 2, language: "eng", isForced: true, isDefault: false)
+        let french = T(id: 3, language: "fre", isForced: true, isDefault: true), nameless = T(id: 4, language: nil, isForced: true, isDefault: true)
+        XCTAssertEqual(TrackChoice.forced([plain, french, few], sound: "eng"), 2)
+        XCTAssertNil(TrackChoice.forced([plain, french], sound: "eng"), "Not those for another sound")
+        XCTAssertEqual(TrackChoice.forced([plain, nameless], sound: "eng"), 4)
+        XCTAssertNil(TrackChoice.forced([plain], sound: nil))
+    }
+
     func testTrackChoice() throws {
         let sounds: [(id: Int32, name: String)] = [(1, "Track 1 - [Japanese]"), (2, "Commentary - [English]"), (3, "Surround - [English]")]
         XCTAssertEqual(TrackChoice.sound(sounds, now: 1, .english), 3)
@@ -1369,6 +1395,7 @@ final class CoreTests: XCTestCase {
         here.accent = "Red"
         here.hdr = true
         here.engine = .vlc
+        here.titleEngine = .aether
         here.player.textSize = .large
         here.player.soundDelay = 200
         there.matchRate = true
@@ -1379,6 +1406,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(now.hdr)
         XCTAssertTrue(now.matchRate)
         XCTAssertEqual(now.engine, .aether)
+        XCTAssertEqual(now.titleEngine, .vlc)
         XCTAssertEqual(now.player.soundDelay, -100)
         XCTAssertEqual(SyncState.style(now), style)
         XCTAssertNil(style["extraGuide"])
@@ -2077,6 +2105,10 @@ final class CoreTests: XCTestCase {
         var chosen = Preferences()
         chosen.engine = .vlc
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .vlc)
+        XCTAssertEqual(Preferences().titleEngine, .vlc)
+        chosen.titleEngine = .aether
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).titleEngine, .aether)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).titleEngine, .vlc)
         // Settings from before there was a choice, and from a version with more to choose from.
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .aether)
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"automatic"}"#.utf8)).engine, .aether)

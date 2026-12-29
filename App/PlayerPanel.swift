@@ -104,7 +104,7 @@ struct PlayerPanel: View {
         }
         row("picture", "Picture", icon: "chevron.right") { show(.picture, from: "picture") }
         row("sound", "Sound", icon: "chevron.right") { show(.sound, from: "sound") }
-        if !player.onAether { row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") } }
+        row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
             if item.isLive, show != nil { all.append(.end) }

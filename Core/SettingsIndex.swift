@@ -32,6 +32,7 @@ enum SettingsIndex {
         Entry("Leaving a channel goes to", "player", "Player", "back exit guide page"),
         Entry("Stop when nobody presses anything", "player", "Player", "sleep timer idle hours asleep off"),
         Entry("Engine for live channels", "player", "Player", "vlc aether aetherengine atmos playback"),
+        Entry("Engine for movies and episodes", "player", "Player", "vlc aether aetherengine truehd dts surround hdr playback films shows series"),
         Entry("Buffer", "player", "Player", "buffering loading stutter slow internet lag"),
         Entry("Reconnect", "player", "Player", "stream fails freeze frozen retry seconds failover"),
         Entry("Live stream format", "player", "Player", "hls ts mpeg m3u8"),

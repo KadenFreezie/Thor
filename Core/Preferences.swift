@@ -36,7 +36,7 @@ enum Buffer: String, Codable, CaseIterable {
     }
 }
 
-/// What plays the live channels. All of them play inside Thor.
+/// What plays the live channels, and what plays movies and episodes. All of them play inside Thor.
 enum PlayEngine: String, Codable, CaseIterable {
     case aether, vlc
     var name: String {
@@ -48,7 +48,14 @@ enum PlayEngine: String, Codable, CaseIterable {
     var note: String {
         switch self {
         case .aether: return "HDR, Dolby Atmos and smoother 1080i. VLC steps in if needed"
-        case .vlc: return "Has subtitles, picture looks and volume boost"
+        case .vlc: return "Has picture looks and volume boost"
+        }
+    }
+    /// The same for movies and episodes.
+    var titleNote: String {
+        switch self {
+        case .aether: return "New: surround, Dolby TrueHD and HDR. VLC steps in if needed"
+        case .vlc: return "Stereo, with picture looks and volume boost"
         }
     }
     var usesAether: Bool { self == .aether }
@@ -335,6 +342,8 @@ struct Preferences: Codable, Equatable {
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
     var engine = PlayEngine.aether
+    /// For movies and episodes. VLC until the other one has proven itself on a real Apple TV.
+    var titleEngine = PlayEngine.vlc
     /// With several playlists: use them as one.
     var together = true
     /// Start with the channel watched last.
@@ -443,6 +452,7 @@ struct Preferences: Codable, Equatable {
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         // Up to 4.0.110 there was "automatic" too, which was VLC.
         engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
+        titleEngine = (try? c.decode(PlayEngine.self, forKey: .titleEngine)) ?? .vlc
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false

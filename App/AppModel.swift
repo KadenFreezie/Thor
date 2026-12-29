@@ -297,6 +297,7 @@ final class AppModel {
         case .frameRate?: preferences.matchRate = false
         case .hdr?: preferences.hdr = false
         case .aether?: preferences.engine = .vlc
+        case .aetherTitles?: preferences.titleEngine = .vlc
         case .rewind?: preferences.rewind = false
         case nil: break
         }
