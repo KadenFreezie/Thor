@@ -35,4 +35,12 @@ final class TitleShelfTests: XCTestCase {
         // Without it, a provider's page is as before.
         XCTAssertEqual(TitleShelf.plan(all, kind: .movies, groups: groups).map(\.name).first, "Recently added")
     }
+
+    func testOrderOfSearchResults() {
+        XCTAssertEqual(SearchPart.whole([]), [.live, .movies, .series])
+        XCTAssertEqual(SearchPart.whole([.series, .series]), [.series, .live, .movies])
+        XCTAssertEqual(SearchPart.moved(.movies, to: 0, in: [.live, .movies, .series]), [.movies, .live, .series])
+        XCTAssertEqual(SearchPart.moved(.live, to: 2, in: [.live, .movies, .series]), [.series, .movies, .live])
+        XCTAssertEqual(SearchPart.moved(.live, to: 9, in: [.live, .movies, .series]), [.live, .movies, .series])
+    }
 }

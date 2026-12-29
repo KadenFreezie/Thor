@@ -107,6 +107,8 @@ enum SettingsIndex {
         Entry("Recent channels", "look", "Appearance", "home page rows show history"),
         Entry("Recorded shows", "look", "Appearance", "home page rows show recordings"),
         Entry("Apple TV home screen row", "home", "Appearance", "top shelf above apps channels", row: "Channels and games above your apps"),
+        Entry("Search in", "search", "Appearance", "find live tv channels movies shows only everything default", row: "Everything"),
+        Entry("Order of the search results", "search", "Appearance", "sort first live tv movies shows top", row: "First"),
         Entry("Start with", "look", "Appearance", "first page home opens startup launch"),
         Entry("Open on the last channel", "look", "Appearance", "startup resume autoplay start"),
         Entry("Always ask who's watching", "look", "Appearance", "profiles account choose picker start"),

@@ -80,7 +80,7 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
-The search keeps looking while you type or speak, and the results are there when you close the keyboard.
+To search in Movies and TV, press up from the first row. The search keeps looking while you type or speak, and the results are there when you close the keyboard.
 
 In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
 
@@ -174,7 +174,7 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Search
 
-**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time.
+**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Appearance > Search** picks what it looks through, and whether live TV, movies or TV shows come first.
 
 ## Player
 

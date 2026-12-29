@@ -114,6 +114,8 @@ struct SettingsTiles: View {
         case "Show movies": return on(p.movies)
         case "Show TV shows": return on(p.series)
         case "Movies & TV layout": return p.titleLook.name
+        case "Search in": return p.searchScope.name
+        case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
         case "Choose a source first": return model.jellyfin?.catalogs == true ? on(p.pickSource) : "Needs Jellyfin"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)

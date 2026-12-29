@@ -67,6 +67,44 @@ enum StartPage: String, Codable, CaseIterable {
     }
 }
 
+/// What Search looks through.
+enum SearchScope: String, Codable, CaseIterable {
+    case all, live, titles
+    var name: String {
+        switch self {
+        case .all: return "Everything"
+        case .live: return "Live TV only"
+        case .titles: return "Movies and TV shows only"
+        }
+    }
+}
+
+/// The kinds of results in Search, in the order the viewer likes.
+enum SearchPart: String, Codable, CaseIterable {
+    case live, movies, series
+    var name: String {
+        switch self {
+        case .live: return "Live TV"
+        case .movies: return "Movies"
+        case .series: return "TV shows"
+        }
+    }
+
+    /// Every part once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [SearchPart]) -> [SearchPart] {
+        var seen = Set<SearchPart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Puts one part in a place, and what was there where the part came from.
+    static func moved(_ part: SearchPart, to place: Int, in order: [SearchPart]) -> [SearchPart] {
+        var out = whole(order)
+        guard out.indices.contains(place), let from = out.firstIndex(of: part) else { return out }
+        out.swapAt(from, place)
+        return out
+    }
+}
+
 /// How Sports > Leagues looks.
 enum LeagueLook: String, Codable, CaseIterable {
     case columns, tiles
@@ -165,6 +203,8 @@ struct Preferences: Codable, Equatable {
     var guideSections = SectionStyle.unfold
     /// How Movies & TV is laid out.
     var titleLook = TitleLook.shelves
+    var searchScope = SearchScope.all
+    var searchOrder: [SearchPart] = SearchPart.allCases
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -281,6 +321,8 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
+        searchScope = (try? c.decode(SearchScope.self, forKey: .searchScope)) ?? .all
+        searchOrder = SearchPart.whole((try? c.decode([SearchPart].self, forKey: .searchOrder)) ?? [])
         guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow

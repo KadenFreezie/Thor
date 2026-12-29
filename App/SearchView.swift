@@ -28,31 +28,13 @@ struct SearchView: View {
                         .frame(maxWidth: .infinity)
                         .entrance(0)
                         .focusSection()
-                    if !guide.now.isEmpty {
-                        Rail(title: "On now") {
-                            ForEach(guide.now) { hit in
-                                Button { model.play([hit.channel], at: 0) } label: { ChannelCard(item: hit.channel, programme: hit.programme) }
-                                    .buttonStyle(CardStyle())
-                                    .contextMenu { FavouriteButton(item: hit.channel) }
-                            }
+                    ForEach(SearchPart.whole(model.preferences.searchOrder), id: \.self) { part in
+                        switch part {
+                        case .live: channels
+                        case .movies: if !movies.isEmpty { Rail(title: "Movies") { ForEach(movies) { PosterLink(title: $0) } } }
+                        case .series: if !series.isEmpty { Rail(title: "TV shows") { ForEach(series) { PosterLink(title: $0) } } }
                         }
                     }
-                    if !guide.channels.isEmpty {
-                        Rail(title: "Channels") {
-                            ForEach(guide.channels.indices, id: \.self) { ChannelButton(channels: guide.channels, index: $0) }
-                        }
-                    }
-                    if !guide.later.isEmpty {
-                        // Opens the guide at that time.
-                        Rail(title: "Coming up") {
-                            ForEach(guide.later) { hit in
-                                Button { model.showInGuide(hit.channel, at: hit.programme.start) } label: { ChannelCard(item: hit.channel, programme: hit.programme) }
-                                    .buttonStyle(CardStyle())
-                            }
-                        }
-                    }
-                    if !movies.isEmpty { Rail(title: "Movies") { ForEach(movies) { PosterLink(title: $0) } } }
-                    if !series.isEmpty { Rail(title: "TV shows") { ForEach(series) { PosterLink(title: $0) } } }
                     if text.isEmpty {
                         Notice(icon: "magnifyingglass", title: "Find something to watch",
                                message: "A channel, a show or a team. With the keyboard open, hold the Siri button to say it instead.")
@@ -77,14 +59,44 @@ struct SearchView: View {
         .task(id: text) { await searchServer() }
         .task {
             // Fetched while the first word is still being typed or said.
-            if model.shows(.movie) { _ = try? await model.titles(.movies, nil) }
-            if model.shows(.series) { _ = try? await model.titles(.series, nil) }
+            if wants(.movie) { _ = try? await model.titles(.movies, nil) }
+            if wants(.series) { _ = try? await model.titles(.series, nil) }
         }
     }
 
+    @ViewBuilder private var channels: some View {
+        if !guide.now.isEmpty {
+            Rail(title: "On now") {
+                ForEach(guide.now) { hit in
+                    Button { model.play([hit.channel], at: 0) } label: { ChannelCard(item: hit.channel, programme: hit.programme) }
+                        .buttonStyle(CardStyle())
+                        .contextMenu { FavouriteButton(item: hit.channel) }
+                }
+            }
+        }
+        if !guide.channels.isEmpty {
+            Rail(title: "Channels") {
+                ForEach(guide.channels.indices, id: \.self) { ChannelButton(channels: guide.channels, index: $0) }
+            }
+        }
+        if !guide.later.isEmpty {
+            // Opens the guide at that time.
+            Rail(title: "Coming up") {
+                ForEach(guide.later) { hit in
+                    Button { model.showInGuide(hit.channel, at: hit.programme.start) } label: { ChannelCard(item: hit.channel, programme: hit.programme) }
+                        .buttonStyle(CardStyle())
+                }
+            }
+        }
+    }
+
+    /// Movies and shows that are switched off leave only live TV to search, whatever was picked.
+    private var scope: SearchScope { model.showsTitles ? model.preferences.searchScope : .live }
+    private func wants(_ kind: Playable.Kind) -> Bool { scope != .live && model.shows(kind) }
+
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
 
-    private var asksServer: Bool { model.jellyfin != nil && model.showsTitles }
+    private var asksServer: Bool { model.jellyfin != nil && scope != .live }
 
     /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
     private func beyond(_ known: [Title], series: Bool) -> [Title] {
@@ -111,7 +123,10 @@ struct SearchView: View {
     }
 
     private var prompt: String {
-        switch (model.shows(.movie), model.shows(.series)) {
+        if scope == .titles {
+            return !model.shows(.series) ? "Search movies" : !model.shows(.movie) ? "Search TV shows" : "Search movies and TV shows"
+        }
+        switch (wants(.movie), wants(.series)) {
         case (true, true): return "Search channels, movies and TV shows"
         case (true, false): return "Search channels, shows and movies"
         case (false, true): return "Search channels and TV shows"
@@ -128,13 +143,13 @@ struct SearchView: View {
         try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
         // The full lists are fetched once, then every later search is instant.
-        let found = await model.searchGuide(query)
+        let found = scope == .titles ? GuideSearch.Result() : await model.searchGuide(query)
         guard !Task.isCancelled else { return }
         guide = found
-        let m = model.shows(.movie) ? await Self.match((try? await model.titles(.movies, nil)) ?? [], query, \.name) : []
+        let m = wants(.movie) ? await Self.match((try? await model.titles(.movies, nil)) ?? [], query, \.name) : []
         guard !Task.isCancelled else { return }
         movies = m
-        let s = model.shows(.series) ? await Self.match((try? await model.titles(.series, nil)) ?? [], query, \.name) : []
+        let s = wants(.series) ? await Self.match((try? await model.titles(.series, nil)) ?? [], query, \.name) : []
         guard !Task.isCancelled else { return }
         series = s
         answered = query
