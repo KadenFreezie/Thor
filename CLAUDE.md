@@ -27,6 +27,7 @@ Where these notes and the code disagree, the code is right: correct the note.
   "Internal" are left out.
 - No GPL-only libraries. A new library needs its text in Licenses/, and a
   line in Licenses/NOTICE.txt and App/LicenseRows.swift.
+- No two Swift files may have the same name, not even in different folders.
 - VLCKit is pinned in the Podfile. Update it, or AetherEngine, in a release of its own.
   What differs from the original AetherEngine is in Packages/AetherEngine/CHANGES.md: keep it up to date.
 
@@ -44,7 +45,7 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Live TV and sports first. Movies and TV shows are off by default, and share one page.
 - Player: up/down never changes channel. First Back hides the controls,
   second leaves, to the guide unless Settings says otherwise. Click pauses, a swipe rewinds. No buttons for either.
-- Guide: left opens the sections, in one of four ways (Core/GuideSections.swift). Back closes them,
+- Guide: left opens the sections, in one of four ways (Core/SectionStyle.swift). Back closes them,
   then goes to the top, then to the menu.
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
 - Back button: pages set model.stepPage and answer model.steps.
