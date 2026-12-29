@@ -164,7 +164,7 @@ private struct CardDress: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay { if focused, let spot, motion.highlight == .light { Shine(radius: radius).id(ObjectIdentifier(spot)) } }
-            .overlay { if focused, let spot, motion.highlight == .glide { GlideRing(spot: spot, trace: trace, radius: radius + 10) } }
+            .overlay { if focused, let spot, motion.highlight == .glide { GlideRing(spot: spot, trace: trace, radius: radius + 10).briefly() } }
             .background {
                 if spot != nil, motion.highlight == .glide || motion.highlight == .lean {
                     Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot?.framed = $0 }

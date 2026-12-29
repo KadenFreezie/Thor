@@ -526,16 +526,19 @@ struct LiveBadge: View {
 }
 
 /// A film or series poster that opens its page. Holding the click offers favorites.
-/// Goes on where a movie or episode was left, or with the episode that comes next.
+/// Opens the page of a movie or show that was started, where it goes on from there or another episode can be picked.
 struct ResumeCard: View {
     let point: ResumePoint
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let waits = point.seconds == 0
-        Button { model.carryOn(point.item) } label: {
-            WideCard(item: point.item, progress: waits ? nil : point.fraction,
-                     note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        let card = WideCard(item: point.item, progress: waits ? nil : point.fraction,
+                            note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        return Group {
+            if let title = Title(continuing: point.item) { NavigationLink(value: title) { card } } else {
+                Button { model.carryOn(point.item) } label: { card }
+            }
         }
         .buttonStyle(CardStyle())
         .contextMenu {

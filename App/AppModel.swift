@@ -97,6 +97,18 @@ extension Title {
         }
     }
 
+    /// The page a started movie or episode belongs to. Recordings and past shows have none.
+    init?(continuing item: Playable) {
+        guard !item.isRecording, item.past == nil else { return nil }
+        guard item.kind == .episode else { self.init(item); return }
+        guard let id = item.series else { return nil }
+        var series = Series(id: id, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
+        series.remote = item.show
+        // A server's episode without its show's name on the server has no page to ask for.
+        if item.remote != nil, item.show == nil { return nil }
+        self = .series(series)
+    }
+
     init?(_ item: Playable) {
         switch item.kind {
         case .movie: self = .movie(item)

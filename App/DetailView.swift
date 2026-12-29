@@ -294,7 +294,8 @@ private struct PersonCard: View {
                 }
                 .frame(width: 160, height: 160)
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(focused ? Theme.accent : Theme.hairline, lineWidth: focused ? 4 : 1))
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                .overlay { if focused { Circle().strokeBorder(Theme.accent, lineWidth: 4).briefly() } }
                 VStack(spacing: 3) {
                     Text(person.name).font(.system(size: 23, weight: .semibold)).foregroundStyle(focused ? Color.white : Color.white.opacity(0.85))
                     if let role = person.role { Text(role).font(.system(size: 20)).foregroundStyle(Theme.faint) }

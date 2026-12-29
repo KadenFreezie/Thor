@@ -295,7 +295,8 @@ struct CardFrame: ViewModifier {
         let thick = Theme.filled(focused) && !rainbow && !glides
         content
             .clipShape(shape)
-            .overlay(shape.strokeBorder(thick ? Theme.accent : Theme.hairline, lineWidth: thick ? 4 : 1))
+            .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
+            .overlay { if thick { shape.strokeBorder(Theme.accent, lineWidth: 4).briefly() } }
             .rainbow(focused && !glides, shape)
             .cardDress(focused, radius: Theme.cardRadius)
             .shadow(color: .black.opacity(focused ? 0.6 : 0.25), radius: focused ? 34 : 10, y: focused ? 22 : 6)

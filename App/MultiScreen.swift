@@ -186,7 +186,7 @@ struct MultiScreen: View {
                 }
             }
             .clipped()
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(here && tiles.count > 1 ? overlay ? 1 : 0.3 : 0), lineWidth: 5))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(here && tiles.count > 1 ? 1 : 0), lineWidth: 5).briefly(here))
         }
         .buttonStyle(UnseenStyle())
         .focused($focus, equals: .tile(tile.id))

@@ -43,7 +43,8 @@ private struct FaceLabel: View {
         let thick = Theme.filled(focused) && !rainbow
         VStack(spacing: 26) {
             Face(profile: profile, size: 210)
-                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(thick ? Theme.accent : Theme.hairline, lineWidth: thick ? 6 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                .overlay { if thick { RoundedRectangle(cornerRadius: 105, style: .continuous).strokeBorder(Theme.accent, lineWidth: 6).briefly() } }
                 .rainbow(focused, Circle())
                 .scaleEffect(focused ? 1.1 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 28, y: 18)
