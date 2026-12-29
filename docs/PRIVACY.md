@@ -2,7 +2,7 @@
 
 Last updated December 28, 2026
 
-Thor is a TV player for Apple TV, made by Kaden Ward. It needs no account, and has no ads, no analytics and no tracking. Kaden Ward doesn't receive your login, your playlists or what you watch.
+Thor is a TV player for Apple TV, made by Kaden Ward. It needs no account, and has no ads, no analytics and no tracking. Kaden Ward can't see your login, your playlists or what you watch, also not when you use sync.
 
 ## What stays on your Apple TV
 
@@ -29,6 +29,16 @@ Scores. Thor asks its scores server for games, teams and tables. The request doe
 Trakt and Simkl, only if you connect your account there under Settings, Movies and Series. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
+
+## Sync, only if you switch it on
+
+Sync keeps several devices the same. It is off until you start it under Settings, Profiles and Help, Sync across devices. It asks for no name, email or password. Thor makes a random code instead, and every device with that code shares the same data.
+
+Synced are your profiles with their names and pictures, colors and other styles, favorites, recent channels, the order of channels, hidden groups, teams, reminders and where you left off. Your TV login is included only if you switch that on. The PIN, recordings, and the keys to Trakt and Simkl are never synced.
+
+Thor encrypts all of it on your Apple TV before it is sent, with a key made from your code. The code and the key never leave your devices on their own, so neither Kaden Ward nor anyone else who runs the server can read what is stored. The server keeps the encrypted data, the day it was last used, and a number that stands for it. It runs at Cloudflare, which handles the connection under its own privacy policy.
+
+You can delete it at any time with Delete my synced data, in the same place. It is gone from the server at once, and your devices stop syncing. Data that no device has used for 400 days is deleted by itself.
 
 ## Setup from your phone
 

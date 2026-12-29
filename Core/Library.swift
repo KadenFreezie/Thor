@@ -133,6 +133,23 @@ struct Library: Codable, Equatable {
         return copy
     }
 
+    /// For other devices: nothing that only this one has, such as a recording.
+    var forSync: Library {
+        var copy = withoutLinks()
+        copy.resume = resume.isEmpty ? [] : copy.resume.filter { !$0.item.isRecording && $0.item.past == nil }
+        return copy
+    }
+
+    /// Every address that is known here, for things that came from another device without one.
+    var linked: [Playable] { (favourites + recentChannels + picks + hiddenChannels + resume.map(\.item) + reminders.compactMap(\.channel)).filter { $0.link != nil || $0.archive != nil } }
+
+    /// Recordings that were being watched here stay in the list.
+    mutating func keepOwn(from old: Library) {
+        let own = old.resume.filter { $0.item.isRecording }
+        if !own.isEmpty { resume = Array((own + resume).prefix(40)) }
+        if !old.linked.isEmpty { relink(from: old.linked) }
+    }
+
     /// Takes in what was saved for another playlist, once, so that using both together loses nothing.
     mutating func absorb(_ other: Library, from mark: String) {
         guard joined.insert(mark).inserted else { return }

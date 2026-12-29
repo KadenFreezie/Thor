@@ -127,6 +127,7 @@ enum SettingsIndex {
         Entry("Profiles", "people", "Profiles and Help", "people users accounts kids family pin photo picture gif avatar name"),
         Entry("Phone setup", "people", "Profiles and Help", "qr code scan iphone web"),
         Entry("Backup and restore", "people", "Profiles and Help", "save export import copy"),
+        Entry("Sync across devices", "sync", "Profiles and Help", "account cloud icloud code share several second apple tv same", row: "Start syncing"),
         Entry("Report a problem", "log", "Profiles and Help", "bug crash issue support broken", row: "Refresh"),
         Entry("Test log", "log", "Profiles and Help", "logs debug clear delete", row: "Clear the log"),
         Entry("Community", "community", "Profiles and Help", "discord chat support join"),

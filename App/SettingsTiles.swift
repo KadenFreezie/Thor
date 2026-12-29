@@ -30,7 +30,7 @@ struct SettingsTiles: View {
     private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ViewBuilder private var results: some View {
-        let hits = SettingsIndex.find(query).filter { ($0.section != "community" || Community.isShown) && ($0.section != "tracking" || !TrackService.offered.isEmpty) }
+        let hits = SettingsIndex.find(query).filter { ($0.section != "community" || Community.isShown) && ($0.section != "tracking" || !TrackService.offered.isEmpty) && ($0.section != "sync" || Sync.isOffered) }
         VStack(alignment: .leading, spacing: 22) {
             Text(hits.isEmpty ? "No setting found" : hits.count == 1 ? "1 setting" : "\(hits.count) settings")
                 .font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary)
@@ -136,6 +136,7 @@ struct SettingsTiles: View {
         case "Recorded shows": return on(p.homeRecordings)
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
+        case "Sync across devices": return on(model.sync.code != nil)
         case "Version": return AppModel.version
         default: return nil
         }

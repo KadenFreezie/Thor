@@ -42,7 +42,7 @@ struct LoginView: View {
                         .fieldBase()
                     TextField("Username", text: $username).textContentType(.username).fieldBase()
                     SecureField("Password", text: $password).textContentType(.password).fieldBase()
-                    Text(error ?? "For an M3U link, fill in only the server box.")
+                    Text(error ?? "For an M3U link, fill in only the server box." + (Sync.isOffered ? " The same goes for a sync code from your other Apple TV." : ""))
                         .font(.system(size: 24))
                         .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))
                         .fixedSize(horizontal: false, vertical: true)
@@ -75,7 +75,21 @@ struct LoginView: View {
         }
     }
 
+    /// Everything from another Apple TV, and its login too if that one sends it along.
+    private func join() {
+        busy = true
+        error = nil
+        Task {
+            if await model.sync.join(server, model) {
+                server = ""
+                if model.account == nil { error = "Your profiles and styles are here. Sign in once with your TV login, and your favorites follow." }
+            } else { error = model.sync.trouble }
+            busy = false
+        }
+    }
+
     private func signIn() {
+        if Sync.isOffered, SyncCode.read(server) != nil { join(); return }
         guard let account = Account.parse(server: server, username: username, password: password) else {
             error = "Fill in the server, username and password, or just an M3U link."
             return

@@ -69,6 +69,7 @@ final class SportsModel {
         if hid, !hidesScores { fetched = [:]; missed = [:] }
         guard !Demo.isOn, !samples, let data = try? JSONEncoder().encode(choices) else { return }
         UserDefaults.standard.set(data, forKey: Self.key(profile))
+        Sync.touched = Date()
     }
 
     // MARK: Reading

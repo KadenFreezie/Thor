@@ -10,6 +10,8 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: false
     # Where the scores server is, see server/README.md. The build gets it from a variable of the GitHub repository.
     SCORES_URL: ''
+    # Where sync keeps its boxes, see sync/README.md. Without it Thor has no sync.
+    SYNC_URL: ''
     # Thor's public numbers at Trakt and Simkl ("client ID", never a secret). A service without one isn't offered in Settings.
     # See store/APP_STORE.md, "Trakt and Simkl".
     TRAKT_ID: 'NKZ429WmYBBazZGIG6gj8gareOWZbaaw7capSKXYHno'
@@ -73,6 +75,7 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         ThorScores: $(SCORES_URL)
+        ThorSync: $(SYNC_URL)
         ThorTrakt: $(TRAKT_ID)
         ThorSimkl: $(SIMKL_ID)
         NSLocalNetworkUsageDescription: To reach a TV server on your home network.

@@ -76,7 +76,7 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                if model.awake { model.recordings.check(model) }
+                if model.awake { model.recordings.check(model); model.sync.tick(model) }
                 if let now = model.checkReminders() { await model.go(to: now, sports) }
             }
         }
@@ -101,6 +101,7 @@ struct RootView: View {
             testLog("tvOS: in the background")
             front = false
             model.wentAway()
+            model.syncOnLeaving()
             model.askAgain()
             open()
         }

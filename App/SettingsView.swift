@@ -53,7 +53,7 @@ struct SettingsView: View {
         case accent, motion, launch, menu, home
         case playlist, link, storage
         case movies, series, tracking
-        case people, news, log, community, about, privacy, licenses
+        case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
         static let tiles: [Section] = [.player, .recordings, .media, .guide, .sports, .look, .lists, .titles, .help]
@@ -88,6 +88,7 @@ struct SettingsView: View {
             case .series: return "Series Categories"
             case .tracking: return "Trakt and Simkl"
             case .people: return "Profiles and Phone Setup"
+            case .sync: return "Sync"
             case .news: return "What's New"
             case .log: return "Report a Problem"
             case .community: return "Community"
@@ -123,6 +124,7 @@ struct SettingsView: View {
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
             case .people: return "iphone"
+            case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
             case .log: return "questionmark"
             case .community: return "ellipsis.bubble"
@@ -141,7 +143,7 @@ struct SettingsView: View {
             case .accent, .motion, .launch, .menu, .home: return .look
             case .playlist, .link, .storage: return .lists
             case .movies, .series, .tracking: return .titles
-            case .people, .news, .log, .community, .about: return .help
+            case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
             }
@@ -717,6 +719,7 @@ struct SettingsView: View {
     @ViewBuilder private var helping: some View {
         PanelHeading(text: "Profiles")
         link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
+        if Sync.isOffered { link("Sync across devices", .sync, note: "The same favorites and styles on every Apple TV, without an account.", value: model.sync.code == nil ? "Off" : "On") }
         PanelHeading(text: "Help")
         link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
         if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }
@@ -779,6 +782,7 @@ struct SettingsView: View {
                     case .link: guideLink
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
+                    case .sync: SyncRows()
                     case .news: NewVersionRows()
                     case .log: TestLogRows()
                     case .about: about

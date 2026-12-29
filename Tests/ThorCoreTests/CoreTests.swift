@@ -1151,6 +1151,109 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(odd.startPage, .home)
     }
 
+    // MARK: Sync
+
+    private func json(_ text: String) throws -> Json { try decode(text) }
+
+    func testSyncJoins() throws {
+        let base = try json(#"{"style":{"accent":"White","rainbow":false},"list":["a","b","c"],"favourites":[{"kind":"live","streamID":1,"title":"One"},{"kind":"live","streamID":2,"title":"Two"}]}"#)
+        // One device changes the colour and drops a channel. The other adds one, renames one and switches the rainbow on.
+        let mine = try json(#"{"style":{"accent":"Red","rainbow":false},"list":["a","b","c"],"favourites":[{"kind":"live","streamID":1,"title":"One"}]}"#)
+        let theirs = try json(#"{"style":{"accent":"White","rainbow":true},"list":["c","a","b"],"favourites":[{"kind":"live","streamID":1,"title":"One HD"},{"kind":"live","streamID":2,"title":"Two"},{"kind":"live","streamID":3,"title":"Three"}]}"#)
+        let both = try json(#"{"style":{"accent":"Red","rainbow":true},"list":["c","a","b"],"favourites":[{"kind":"live","streamID":1,"title":"One HD"},{"kind":"live","streamID":3,"title":"Three"}]}"#)
+        XCTAssertEqual(Json.join(base, mine, theirs, mine: true), both)
+        XCTAssertEqual(Json.join(base, theirs, mine, mine: true), both)
+        XCTAssertEqual(Json.join(base, base, theirs, mine: true), theirs)
+        XCTAssertEqual(Json.join(base, mine, base, mine: true), mine)
+        // Both picked a colour.
+        let blue = try json(#"{"accent":"Blue"}"#), red = try json(#"{"accent":"Red"}"#), white = try json(#"{"accent":"White"}"#)
+        XCTAssertEqual(Json.join(white, red, blue, mine: true), red)
+        XCTAssertEqual(Json.join(white, red, blue, mine: false), blue)
+        // A device that joins: its own channels come along, and it takes over the look.
+        XCTAssertEqual(Json.join(nil, try json(#"{"accent":"Red","list":["x"],"only":1}"#), try json(#"{"accent":"Blue","list":["a"]}"#), mine: false),
+                       try json(#"{"accent":"Blue","list":["a","x"],"only":1}"#))
+        // The newest of both stays in front.
+        let recent = try json(#"["a","b"]"#)
+        XCTAssertEqual(Json.join(recent, try json(#"["c","a","b"]"#), try json(#"["d","a","b"]"#), mine: true), try json(#"["d","c","a","b"]"#))
+    }
+
+    func testSyncKeepsNumbers() throws {
+        let whole = try json(#"{"id":9007199254740991,"zero":0,"part":1.5,"yes":true,"no":null,"words":"ä"}"#)
+        let again = try JSONDecoder().decode(Json.self, from: JSONEncoder().encode(whole))
+        XCTAssertEqual(again, whole)
+        struct Row: Decodable { let id: Int; let zero: Int; let yes: Bool }
+        let row = try XCTUnwrap(whole.read(Row.self))
+        XCTAssertEqual(row.zero, 0)
+        XCTAssertTrue(row.yes)
+    }
+
+    func testSyncStyle() throws {
+        var here = Preferences(), there = Preferences()
+        here.accent = "Red"
+        here.hdr = true
+        here.engine = .vlc
+        here.player.textSize = .large
+        here.player.soundDelay = 200
+        there.matchRate = true
+        there.player.soundDelay = -100
+        let style = try XCTUnwrap(SyncState.style(here)), now = SyncState.apply(style, to: there)
+        XCTAssertEqual(now.accent, "Red")
+        XCTAssertEqual(now.player.textSize, .large)
+        XCTAssertFalse(now.hdr)
+        XCTAssertTrue(now.matchRate)
+        XCTAssertEqual(now.engine, .aether)
+        XCTAssertEqual(now.player.soundDelay, -100)
+        XCTAssertEqual(SyncState.style(now), style)
+        XCTAssertNil(style["extraGuide"])
+    }
+
+    func testSyncShelf() throws {
+        let one = Playable(kind: .live, streamID: 1, title: "One", fileExtension: "ts", link: "http://tv.example/me/secret/1.ts")
+        var library = Library()
+        library.toggleFavourite(one)
+        library.setHidden(true, .live, groups: ["5", "3", "9", "7"])
+        let taped = Recording(channel: one, title: "Game", start: Date(), end: Date()).playable
+        library.progress(taped, seconds: 600, duration: 6000)
+        let shelf = try XCTUnwrap(SyncState.shelf(library))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(shelf), as: UTF8.self).contains("secret"))
+        XCTAssertEqual(shelf, SyncState.shelf(library))
+        var back = try XCTUnwrap(shelf.read(Library.self))
+        XCTAssertNil(back.favourites[0].link)
+        back.keepOwn(from: library)
+        XCTAssertEqual(back, library)
+        XCTAssertEqual(SyncState.shelf(back), shelf)
+    }
+
+    func testSyncPeople() {
+        var here = Household()
+        here.edit("main") { $0.name = "Kaden"; $0.photo = Data([1, 2]); $0.step = 0.1; $0.stamp = 4 }
+        here.setPin("1234")
+        var there = Household()
+        let sent: [Profile] = SyncState.people(here).read() ?? []
+        there.take(sent)
+        XCTAssertEqual(there.active.name, "Kaden")
+        XCTAssertNil(there.pin)
+        XCTAssertNil(there.active.step)
+        XCTAssertEqual(there.active.stamp, 1)
+        // What comes back changes nothing.
+        let before = here
+        here.take(SyncState.people(there).read() ?? [])
+        XCTAssertEqual(here, before)
+        here.take([])
+        XCTAssertEqual(here, before)
+    }
+
+    func testSyncCode() {
+        let code = SyncCode.make()
+        XCTAssertEqual(code.count, 24)
+        XCTAssertEqual(SyncCode.read(code), code)
+        XCTAssertEqual(SyncCode.read(" " + code.lowercased().replacingOccurrences(of: "-", with: " ")), code)
+        XCTAssertNotEqual(SyncCode.make(), code)
+        XCTAssertNil(SyncCode.read("http://example.com:80"))
+        XCTAssertNil(SyncCode.read("demo"))
+        XCTAssertNil(SyncCode.read("K7RM-2QXP-9DHT-WB4N-6EG0"))
+    }
+
     // MARK: Past shows and recordings
 
     func testArchive() throws {

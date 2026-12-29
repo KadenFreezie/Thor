@@ -124,6 +124,7 @@ final class AppModel {
     /// Trakt and Simkl.
     let tracker = Tracker()
     let recordings = Recordings()
+    let sync = Sync()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
@@ -450,6 +451,7 @@ final class AppModel {
         away = false
         openedAt = Date()
         visits += 1
+        sync.wake()
     }
 
     /// Fetches the guide and the lists again if they are older than Settings allows. Asked at every opening, and every few minutes after that.
@@ -589,6 +591,7 @@ final class AppModel {
     func setPreferences(_ edit: (inout Preferences) -> Void) {
         let old = preferences
         edit(&preferences)
+        Sync.touched = Date()
         if preferences.guideShift != old.guideShift { guideVersion += 1 }
         if preferences.agent != old.agent { Agent.use(preferences.agent) }
         if preferences.guideSpan != old.guideSpan || preferences.guideRefresh != old.guideRefresh || preferences.listRefresh != old.listRefresh {
@@ -923,7 +926,7 @@ final class AppModel {
         generation += 1
     }
 
-    private func saveHousehold() { Self.store(household, "household") }
+    private func saveHousehold() { Self.store(household, "household"); Sync.touched = Date() }
 
     /// A kids profile never opens without its limits, even with a playlist it hasn't seen before.
     /// The first time playlists are used together, what was saved for each comes along.
@@ -1206,6 +1209,120 @@ final class AppModel {
         return "Restored \(people)." + (lost ? " Favorites for a TV login that isn't on this Apple TV were left out." : "")
     }
 
+    // MARK: Sync
+
+    /// Where a playlist's favorites are in the box. The same login has the same place on every device, also after its address has changed.
+    private func shelfKeys(_ state: Json?, _ profile: String) -> [(key: String, account: Account)] {
+        let shelves = state?["shelves"]
+        return accounts.filter { $0.server != Account.demo }.map { one in
+            let usual = SyncState.key(Backup.fingerprint(one.id), profile)
+            guard shelves?[usual] == nil, !one.isList else { return (usual, one) }
+            let user = Json.text(Backup.fingerprint(one.username))
+            return (shelves?.keys.first { $0.hasSuffix("|" + profile) && shelves?[$0]?["user"] == user } ?? usual, one)
+        }
+    }
+
+    private func saved(_ account: Account, _ profile: String) -> Library? {
+        account.id == self.account?.id && profile == household.activeID ? library : Self.stored(Self.libraryKey(account, profile))
+    }
+
+    /// Everything that is synced, as it is on this device. What it knows nothing about, such as the favorites of a playlist that is only on
+    /// another one, stays as it was in `old`. Also says which favorites are this device's own.
+    func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
+        var state = old ?? .object([:]), own = Set<String>()
+        state["people"] = SyncState.people(household)
+        state["style"] = SyncState.style(preferences)
+        var sports = Json.object([:]), shelves = Json.object([:])
+        let profiles = household.profiles.map(\.id)
+        for key in old?["shelves"]?.keys ?? [] where profiles.contains(where: { key.hasSuffix("|" + $0) }) { shelves[key] = old?["shelves"]?[key] }
+        for id in profiles {
+            let choices: SportsChoices? = Self.stored(SportsModel.key(id))
+            sports[id] = choices.flatMap(SyncState.sports) ?? old?["sports"]?[id]
+            for (key, account) in shelfKeys(old, id) {
+                guard let library = saved(account, id), var shelf = SyncState.shelf(library) else { continue }
+                shelf["user"] = .text(Backup.fingerprint(account.isList ? account.id : account.username))
+                shelves[key] = shelf
+                own.insert(key)
+            }
+        }
+        state["sports"] = sports
+        state["shelves"] = shelves
+        let mine = accounts.filter { $0.server != Account.demo }.compactMap { Json($0) }, others = (old?["logins"]?.items ?? []).filter { !mine.contains($0) }
+        state["logins"] = others.isEmpty && !logins ? nil : Json.list(others + (logins ? mine : []))
+        return (state, own)
+    }
+
+    /// Takes over what the other devices have, in place. Nobody notices more than that something is new.
+    func take(_ state: Json, logins: Bool) {
+        let old = household
+        if let people: [Profile] = state["people"]?.read() {
+            var home = household
+            home.take(people)
+            if home != household {
+                household = home
+                saveHousehold()
+                for gone in old.profiles where !home.profiles.contains(where: { $0.id == gone.id }) {
+                    for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, gone.id)) }
+                    UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
+                    tracker.forget(profile: gone.id)
+                    ProfilePhoto.keep(nil, for: gone, replacing: gone)
+                }
+            }
+        }
+        let switched = household.activeID != old.activeID
+        if switched { library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library() }
+        if let style = state["style"] {
+            let next = SyncState.apply(style, to: preferences)
+            if next != preferences { setPreferences { $0 = next } }
+        }
+        if logins, let sent: [Account] = state["logins"]?.read() {
+            let new = sent.filter { one in !accounts.contains { $0.id == one.id } }
+            if !new.isEmpty {
+                accounts += new
+                Keychain.save(accounts)
+                if account == nil { use(new[0]); addingPlaylist = false } else if preferences.together { fence(); clearCaches() }
+            }
+        }
+        var moved = false, games = false
+        for profile in household.profiles {
+            for (key, account) in shelfKeys(state, profile.id) {
+                guard var next: Library = state["shelves"]?[key]?.read() else { continue }
+                let was = saved(account, profile.id) ?? Library()
+                next.keepOwn(from: was)
+                guard next != was else { continue }
+                Self.store(next, Self.libraryKey(account, profile.id))
+                guard account.id == self.account?.id, profile.id == household.activeID else { continue }
+                moved = next.hiddenGroups != was.hiddenGroups || next.allowedGroups != was.allowedGroups || next.hiddenChannels != was.hiddenChannels
+                    || next.groupOrder != was.groupOrder || next.channelOrder != was.channelOrder
+                library = next
+            }
+            if let choices: SportsChoices = state["sports"]?[profile.id]?.read(), choices != Self.stored(SportsModel.key(profile.id)) {
+                Self.store(choices, SportsModel.key(profile.id))
+                games = true
+            }
+        }
+        fence()
+        // Sports reads its teams again.
+        if games { restores += 1 }
+        if switched { startOver() } else if moved { finder = nil; generation += 1 }
+    }
+
+    /// Thor is being left. tvOS gives it a few more seconds for this.
+    func syncOnLeaving() {
+        guard sync.isWaiting else { return }
+        var task = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { end() }
+        Task {
+            await sync.now(self)
+            end()
+        }
+    }
+
     // MARK: Guide
 
     /// Channels by name, and what's on now or later by title.
@@ -1484,14 +1601,16 @@ final class AppModel {
     func unwatched(_ channel: Playable) { change { $0.unwatched(channel: channel) } }
     func forget(_ item: Playable) { change { $0.forget(item) } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {
-        change { $0.progress(item, seconds: seconds, duration: duration) }
+        // Every few seconds, so it waits for the next time something else is synced.
+        change(quietly: true) { $0.progress(item, seconds: seconds, duration: duration) }
     }
 
-    private func change(_ edit: (inout Library) -> Void) {
+    private func change(quietly: Bool = false, _ edit: (inout Library) -> Void) {
         var next = library
         edit(&next)
         guard next != library else { return }
         library = next
+        if !quietly { Sync.touched = Date() }
         Self.store(next, Self.libraryKey(account, household.activeID))
     }
 }

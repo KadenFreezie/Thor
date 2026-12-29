@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS boxes (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  seen INTEGER NOT NULL,
+  body TEXT NOT NULL
+);

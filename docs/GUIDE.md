@@ -111,6 +111,20 @@ The page is served by the Apple TV itself, only while the code is on screen, and
 
 Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
+## Sync across devices
+
+**Settings > Profiles and Help > Sync across devices** keeps your profiles, colors and styles, favorites, order, hidden groups, teams, reminders and places in movies the same on every Apple TV. It needs no account:
+
+1. On the Apple TV that has everything, choose **Start syncing**. It shows a code.
+2. On the other one, type that code in the same place. On a new Apple TV, you can also type it as the server on the first screen. With an iPhone nearby, scan the code and paste it with the phone's keyboard.
+
+A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive within about ten minutes, or as soon as Thor is opened. If two devices change the same thing, the one that syncs last wins.
+
+- **Sync the TV login too** signs new devices in by themselves. It is off at first.
+- Recordings, the PIN, Trakt and Simkl, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
+- Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose the code and all your devices, what was synced is lost.
+- **Delete my synced data** removes it from the server for good. What is on each device stays.
+
 ## Test log
 
 **Settings > Profiles and Help > Report a problem** lists what Thor did, for finding out why something didn't work. Its code opens the log on your phone, to copy and to report a problem with. It stays on the Apple TV otherwise. It clears itself: the newest 600 lines stay, for three days at most. Addresses, links and logins are left out, channel names are not.
