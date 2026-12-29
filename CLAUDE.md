@@ -31,6 +31,13 @@ Where these notes and the code disagree, the code is right: correct the note.
 - VLCKit is pinned in the Podfile. Update it, or AetherEngine, in a release of its own.
   What differs from the original AetherEngine is in Packages/AetherEngine/CHANGES.md: keep it up to date.
 
+## Saving usage
+Kaden wants Claude to use as little as it can, and doesn't mind if updates take longer. Every step reads the whole chat again.
+- Read only the parts of a file that matter: search first, then those lines. That goes before the thor-build skill's "read the whole file".
+  Keep what commands print short.
+- No screenshots, browser or helper agents unless he asks for them.
+- Wait for a build with one command in the background that ends when the build does. No looking in between.
+
 ## Keep as is
 - Bundle id com.kadenfreezie.odintv and keychain service "OdinTV".
   Changing them signs people out.
