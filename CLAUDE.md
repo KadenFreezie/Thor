@@ -51,7 +51,7 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - The GitHub build is the only real compile check. If it fails, the errors are in errors.txt
   of the release failed-<run number>.
 - Wait for a build with one command in the background that ends when the build does. No looking in between.
-- `swift test` runs the Core/ tests, on Linux too. For server/: `python3 -m unittest`.
+- `swift test` runs the Core/ tests, on Linux too. In a cloud session without Swift, use the `swift:6.1-noble` Docker image (docs/PERFORMANCE.md). For server/: `python3 -m unittest`.
   For sync/: `node --test --experimental-sqlite`.
 - The repo is public: no logins, certificates or provider addresses, and nothing that leads to the scores server's
   own address. Add nothing that only works while it is public, see store/GOING_PRIVATE.md.
