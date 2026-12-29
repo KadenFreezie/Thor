@@ -475,7 +475,7 @@ struct GuideView: View {
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
                 SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
-                              aim: { aimed = $0 }, rest: { if choosing { model.category[.live] = $0 } }, pick: pick, open: leaveSections(for:)) { group in
+                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
                     model.applyHiding()
@@ -766,7 +766,7 @@ struct GuideView: View {
         guard let group = groupID else { return }
         let mark = Self.mark(model.generation, group)
         missing = false
-        // While the sections are gone through, the channels of the last one stay until the next ones are there.
+        // With the sections open, the channels there stay until the next ones are.
         if listed != mark, !choosing {
             loading = true
             channels = []
@@ -834,8 +834,6 @@ private struct SectionColumn: View {
     /// Whether the list has the highlight.
     @Binding var held: Bool
     let aim: (String) -> Void
-    /// The highlight stayed on a section.
-    let rest: (String) -> Void
     let pick: (String?) -> Void
     let open: (Drawer) -> Void
     let hide: (Category) -> Void
@@ -866,12 +864,6 @@ private struct SectionColumn: View {
                 if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
                 else if now == SectionList.exit { pick(aimed ?? start) }
                 else if now != SectionList.edit { aimed = now; aim(now) }
-            }
-            // What is in a section shows once the highlight rests on it.
-            .task(id: section) {
-                guard let id = section, id != SectionList.exit, id != SectionList.edit, id != current, !sides.contains(where: { $0.id == id }) else { return }
-                try? await Task.sleep(for: .milliseconds(450))
-                if !Task.isCancelled { rest(id) }
             }
     }
 }

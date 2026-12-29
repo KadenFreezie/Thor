@@ -55,6 +55,12 @@ struct EpisodeMarks: Equatable {
         return EpisodeMarks(parts: parts + other.parts.filter { !known.contains($0.kind.rawValue) })
     }
 
+    /// What can be true of something this long. A short can be one chapter called "Intro" from start to end.
+    func fitting(_ duration: Int) -> [Part] {
+        guard duration > 0 else { return parts }
+        return parts.filter { $0.kind == .credits ? $0.start > duration / 2 : ($0.end ?? duration) - $0.start <= duration / 2 }
+    }
+
     // MARK: TheIntroDB
 
     /// The show's number at The Movie Database, the episode and its length. Nothing about the viewer.

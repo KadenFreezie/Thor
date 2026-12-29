@@ -1306,6 +1306,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(file.parts, [.init(kind: .intro, start: 100, end: 190), .init(kind: .credits, start: 1300, end: nil)])
         XCTAssertEqual(EpisodeMarks.chapters([("Intro", 0), ("Part A", 900)]), EpisodeMarks())
         XCTAssertEqual(file.adding(marks).parts.map(\.kind), [.intro, .credits, .recap])
+        // A short that is one long "Intro" isn't striped from end to end.
+        XCTAssertEqual(EpisodeMarks.chapters([("Intro", 0), ("End", 118)]).fitting(122), [])
+        XCTAssertEqual(file.fitting(1400), file.parts)
         XCTAssertEqual(EpisodeMarks.address(tmdb: 7, season: 1, number: 2, seconds: 60)?.query, "tmdb_id=7&season=1&episode=2&duration_ms=60000")
     }
 

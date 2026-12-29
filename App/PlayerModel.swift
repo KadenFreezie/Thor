@@ -44,7 +44,7 @@ final class PlayerModel {
     }
 
     /// The intro, recap and credits, as far as they are known.
-    var parts: [EpisodeMarks.Part] { item.isLive ? [] : fileMarks.adding(foundMarks).parts }
+    var parts: [EpisodeMarks.Part] { item.isLive ? [] : fileMarks.adding(foundMarks).fitting(duration) }
 
     /// What of that begins with a chapter and can be jumped over.
     func skippable(at start: Int) -> EpisodeMarks.Kind? {
