@@ -203,6 +203,8 @@ struct Preferences: Codable, Equatable {
     var guideSections = SectionStyle.unfold
     /// How Movies & TV is laid out.
     var titleLook = TitleLook.shelves
+    /// Lists that aren't shown on Home and Discover, by their keys.
+    var listsOff: [String] = []
     var searchScope = SearchScope.all
     var searchOrder: [SearchPart] = SearchPart.allCases
     var animations = true
@@ -321,6 +323,7 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         titleLook = (try? c.decode(TitleLook.self, forKey: .titleLook)) ?? .shelves
+        listsOff = (try? c.decode([String].self, forKey: .listsOff)) ?? []
         searchScope = (try? c.decode(SearchScope.self, forKey: .searchScope)) ?? .all
         searchOrder = SearchPart.whole((try? c.decode([SearchPart].self, forKey: .searchOrder)) ?? [])
         guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold

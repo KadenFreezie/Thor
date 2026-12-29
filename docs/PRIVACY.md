@@ -32,6 +32,10 @@ Your Jellyfin server, only if you sign in to one under Settings, Movies and TV. 
 
 Trakt and Simkl, only if you connect your account there under Settings, Movies and TV. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
 
+Trakt's public lists, while movies or TV shows are switched on: Home and Discover ask Trakt for what is trending and popular, and load some of the pictures from there. Nothing about you is sent beyond what every connection shows, such as your IP address. If you connected Trakt, Thor also asks for your watchlist. Switch lists off under Settings, Movies and TV, Lists.
+
+Links to lists, only if you add one in the same place. Thor asks that address for its lists and their titles, and loads pictures from where the lists say. The link stays in this Apple TV's keychain, and isn't part of a backup or of sync.
+
 TheIntroDB, while you play an episode, to find out when its intro and credits are. Thor sends the show's number at The Movie Database, the season, the episode and its length, and nothing about you. To stop it, switch off both Play the next episode and Skip intros and recaps under Settings, Movies and TV.
 
 The Movie Database (TMDB), only in versions of Thor that show its information. When you open the page of a movie or show, or rest on it in the list, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent. Titles from a Jellyfin server aren't looked up there.

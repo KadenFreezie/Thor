@@ -56,7 +56,7 @@ struct SettingsView: View {
         case order, groups, sections, reminders
         case accent, motion, launch, menu, home, search
         case playlist, link, storage
-        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin
+        case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
@@ -97,6 +97,7 @@ struct SettingsView: View {
             case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
             case .jellyfin: return "Jellyfin"
+            case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Sync"
             case .news: return "What's New"
@@ -137,6 +138,7 @@ struct SettingsView: View {
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
             case .jellyfin: return "server.rack"
+            case .rows: return "list.star"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
@@ -156,7 +158,7 @@ struct SettingsView: View {
             case .order, .groups, .sections, .reminders: return .guide
             case .accent, .motion, .launch, .menu, .home, .search: return .look
             case .playlist, .link, .storage: return .lists
-            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin: return .titles
+            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -742,6 +744,7 @@ struct SettingsView: View {
         if model.preferences.movies || model.preferences.series {
             link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
         }
+        if model.showsTitles { link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.") }
         toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
         if model.preferences.movies {
             link("Movie categories", .movies, note: "Pick the ones to show.")
@@ -841,6 +844,7 @@ struct SettingsView: View {
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
                     case .jellyfin: JellyfinRows()
+                    case .rows: ListRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()
                     case .log: TestLogRows()

@@ -69,7 +69,7 @@ struct TitlesView: View {
     private var look: TitleLook { steps.last?.look ?? (discover ? .shelves : model.preferences.titleLook) }
     private var onDiscover: Bool { discover && steps.isEmpty }
     private var page: Page { discover ? .discover : .movies }
-    private var picks: [Spotlight.Pick] { Spotlight.mix(answer.shelves.map(\.titles), most: 8) }
+    private var picks: [Spotlight.Pick] { Spotlight.mix(model.lists.rows.map(\.titles) + answer.shelves.map(\.titles), most: 8) }
     private var both: Bool { model.shows(.movie) && model.shows(.series) }
     private var words: String { let typed = text.trimmingCharacters(in: .whitespaces); return typed.count >= 2 ? typed : "" }
     private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup, discover: onDiscover) }
@@ -96,6 +96,7 @@ struct TitlesView: View {
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
+        .task(id: discover ? model.lists.stamp(model) : "") { if discover { await model.lists.keepFresh(model) } }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .task(id: onShelves ? lit?.id : nil) { await learn() }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
@@ -219,6 +220,7 @@ struct TitlesView: View {
                         }
                     }
                 }
+                ForEach(model.lists.rows) { ListRail(row: $0) }
                 ForEach(answer.shelves) { shelf in
                     rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
                 }

@@ -30,7 +30,7 @@ struct HomeView: View {
         let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         // The first game even when it is still to come, and up to two more that are on right now.
         let leads: [Game] = model.preferences.homeGames ? Array(games.prefix(1) + games.dropFirst().filter { $0.state == .live }.prefix(2)) : []
-        let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(shelves.map(\.titles), most: 8 - leads.count)
+        let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(model.lists.rows.map(\.titles) + shelves.map(\.titles), most: 8 - leads.count)
         let more = games.filter { !leads.contains($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
@@ -66,7 +66,11 @@ struct HomeView: View {
                         .entrance(6)
                     }
                     if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
-                    ForEach(shelves) { posterRail($0.name, $0.titles) }
+                    // A server made of catalogs can have dozens of rows, so they are only made as they come up.
+                    LazyVStack(alignment: .leading, spacing: 56) {
+                        ForEach(model.lists.rows) { ListRail(row: $0) }
+                        ForEach(shelves) { posterRail($0.name, $0.titles) }
+                    }
                 }
                 .padding(.top, 54)
                 .padding(.bottom, 100)
@@ -81,6 +85,7 @@ struct HomeView: View {
             settled = true
         }
         .task(id: "\(model.generation)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await load() }
+        .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: sports.choices.needed.map(\.path).joined()) {
             while !Task.isCancelled {
                 await sports.loadAhead()
@@ -118,16 +123,18 @@ struct HomeView: View {
             if Task.isCancelled { return }
             if list != liveNow { liveNow = list }
         }
-        // Providers list the same film in several categories. Each title appears once on this page.
+        // Providers list the same film in several categories, and each title appears once on this page. A server's catalogs stand for something,
+        // such as what is popular, so all of them are here and stay whole.
+        let whole = model.titlesByGroup
         var seen = Set(model.favourites.map(\.id) + model.resumePoints.map(\.id))
         var names = Set<String>()
         for section in [Catalogue.movies, .series] where model.shows(section == .movies ? .movie : .series) {
             guard let categories = try? await model.groups(section) else { continue }
-            for category in categories.prefix(3) {
+            for category in categories.prefix(whole ? 40 : 3) {
                 guard let all = try? await model.titles(section, category.id) else { continue }
                 if Task.isCancelled { return }
                 var fresh: [Title] = []
-                for title in all where fresh.count < 32 && seen.insert(title.playable.id).inserted { fresh.append(title) }
+                for title in all where fresh.count < 32 && (whole || seen.insert(title.playable.id).inserted) { fresh.append(title) }
                 guard !fresh.isEmpty else { continue }
                 // Movies and shows can both have a "Drama".
                 let name = names.insert(category.name.lowercased()).inserted ? category.name : "\(category.name) shows"

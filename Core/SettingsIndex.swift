@@ -124,6 +124,7 @@ enum SettingsIndex {
         Entry("Extra guide link", "lists", "Playlists", "xmltv epg url source"),
         Entry("Storage", "storage", "Playlists", "cache delete clear space size logos", row: "Delete all of it"),
 
+        Entry("Lists", "titles", "Movies and TV", "trending popular anime trakt watchlist catalogs rows home discover link manifest add"),
         Entry("Show movies", "titles", "Movies and TV", "films vod"),
         Entry("Show TV shows", "titles", "Movies and TV", "series vod"),
         Entry("Movies & TV layout", "layout", "Movies and TV", "movies series shelves filter bar side genre tiles style design", row: TitleLook.shelves.name),

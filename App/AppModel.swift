@@ -145,6 +145,8 @@ final class AppModel {
     let recordings = Recordings()
     let sync = Sync()
     let titleStore = TitleStore()
+    /// Rows for Home and Discover that others keep up to date.
+    let lists = ListStore()
     /// The viewer's own Jellyfin server.
     let jelly = JellyfinHome()
     /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
@@ -1119,6 +1121,7 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
         tracker.forget(profile: id)
         jelly.keep(nil, for: id)
+        lists.forget(id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
@@ -1313,7 +1316,7 @@ final class AppModel {
         }
         household = home
         saveHousehold()
-        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id) }
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id); jelly.keep(nil, for: gone.id); lists.forget(gone.id) }
         attachJellyfin()
         let link = preferences.extraGuide
         setPreferences {
@@ -1387,6 +1390,7 @@ final class AppModel {
                     UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
                     tracker.forget(profile: gone.id)
                     jelly.keep(nil, for: gone.id)
+                    lists.forget(gone.id)
                     ProfilePhoto.keep(nil, for: gone, replacing: gone)
                 }
                 // Someone can have become a kid.
