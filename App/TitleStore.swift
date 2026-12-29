@@ -17,11 +17,24 @@ final class TitleStore {
     private(set) var error: String?
     /// What the lists on show were made from.
     private(set) var stamp = ""
+    /// Whose titles these are: the playlists', or a Jellyfin server's.
+    private(set) var source = ""
 
     func load(_ model: AppModel) async {
-        let movies = model.shows(.movie), series = model.shows(.series)
-        let wanted = "\(model.generation)|\(model.listRound)|\(movies)|\(series)|\(model.profile.id)|\(model.lineup)"
+        let movies = model.shows(.movie), series = model.shows(.series), from = model.titleSource
+        let wanted = "\(model.generation)|\(model.listRound)|\(movies)|\(series)|\(model.profile.id)|\(model.lineup)|\(from)"
         guard wanted != stamp else { return }
+        if source != from {
+            // The old ones can't be opened any more, and may be somebody else's. Otherwise they stay until the new ones are there.
+            if !titles.isEmpty {
+                model.rearrange()
+                titles = []
+                facts = []
+                groups = []
+                stamp = ""
+            }
+            source = from
+        }
         loading = true
         defer { if !Task.isCancelled { loading = false } }
         error = nil
@@ -36,12 +49,13 @@ final class TitleStore {
                 trouble = error.localizedDescription
             }
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, from == model.titleSource else { return }
         // Something is better than nothing: movies still show when the shows didn't come.
         if all.isEmpty, let trouble { error = trouble; return }
+        let members = model.jellyfin == nil ? [:] : model.jelly.members
         let raw = all, known = found, now = Calendar.current.component(.year, from: Date())
-        let made = await Task.detached(priority: .userInitiated) { Self.sift(raw, known, now) }.value
-        guard !Task.isCancelled else { return }
+        let made = await Task.detached(priority: .userInitiated) { Self.sift(raw, known, members, now) }.value
+        guard !Task.isCancelled, from == model.titleSource else { return }
         titles = made.titles
         facts = made.facts
         groups = known
@@ -49,13 +63,16 @@ final class TitleStore {
     }
 
     /// Some lists name the same title twice, and nothing in a grid may be there twice.
-    private nonisolated static func sift(_ raw: [Title], _ groups: [Group], _ now: Int) -> (titles: [Title], facts: [TitleFacts]) {
+    private nonisolated static func sift(_ raw: [Title], _ groups: [Group], _ members: [String: [String]], _ now: Int) -> (titles: [Title], facts: [TitleFacts]) {
         let names = Dictionary(groups.map { ($0.id, $0.name) }) { a, _ in a }
+        // By title: the groups it is in, and where in each. Empty for a provider's lists.
+        var spots: [String: [(group: String, place: Int)]] = [:]
+        for (group, ids) in members { for (place, id) in ids.enumerated() { spots[id, default: []].append((group: group, place: place)) } }
         var titles: [Title] = [], facts: [TitleFacts] = [], seen = Set<String>()
         titles.reserveCapacity(raw.count)
         facts.reserveCapacity(raw.count)
         for title in raw where seen.insert(title.id).inserted {
-            let one: TitleFacts
+            var one: TitleFacts
             switch title {
             case .movie(let m):
                 one = TitleFacts(id: title.id, title: m.title, year: m.year, genre: m.genre, rating: m.rating, added: m.added, isSeries: false, group: m.group.map { TitleFilter.mark($0, series: false) },
@@ -63,6 +80,9 @@ final class TitleStore {
             case .series(let s):
                 one = TitleFacts(id: title.id, title: s.title, year: s.year, genre: s.genre, rating: s.rating, added: s.added, isSeries: true, group: s.group.map { TitleFilter.mark($0, series: true) },
                                  groupName: s.group.flatMap { names[TitleFilter.mark($0, series: true)] }, now: now)
+            }
+            if let found = spots[title.id] {
+                for spot in found { one.spots[TitleFilter.mark(spot.group, series: one.isSeries)] = spot.place }
             }
             titles.append(title)
             facts.append(one)
@@ -79,6 +99,8 @@ struct TitleQuery: Equatable, Sendable {
     var words = ""
     /// How many titles were finished or started.
     var seen = 0
+    /// Every group has a row of its own, see AppModel.titlesByGroup.
+    var byGroup = false
 }
 
 struct TitleAnswer: Sendable {
@@ -118,7 +140,7 @@ struct TitleAnswer: Sendable {
         }
         switch query.look {
         case .shelves:
-            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) })
+            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) }, byGroup: query.byGroup)
                 .map { Shelf(name: $0.name, filter: $0.filter, titles: $0.places.map { titles[$0] }) }
         case .bar, .side:
             out.titles = filter.pick(facts, seen: seen).map { titles[$0] }
@@ -136,7 +158,7 @@ struct TitleAnswer: Sendable {
             }
             out.tiles = Genre.allCases.compactMap { genre in tile(genre.name) { $0.genre = genre } }
             out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
-            out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = .added } }
+            out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = query.byGroup ? .listed : .added } }
         }
         return out
     }

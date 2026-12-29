@@ -12,6 +12,10 @@ struct TitlesView: View {
     /// How much of the grid there is so far. It grows as the end comes near.
     @State private var most = Self.batch
     @State private var lit: Lit?
+    /// What was found out about it since.
+    @State private var more = Known()
+    /// What a Jellyfin server found, and for which words.
+    @State private var far = Far()
     @State private var tab = Tab.genres
     @FocusState private var spot: Spot?
     /// Where the highlight was before it went to the menu.
@@ -48,33 +52,40 @@ struct TitlesView: View {
         }
     }
 
+    private struct Known { var id: String?; var detail: TitleDetail?; var extra: TitleExtra? }
+
+    private struct Far { var words = ""; var titles: [Title] = [] }
+
     private var store: TitleStore { model.titleStore }
     private var look: TitleLook { steps.last?.look ?? model.preferences.titleLook }
     private var both: Bool { model.shows(.movie) && model.shows(.series) }
     private var words: String { let typed = text.trimmingCharacters(in: .whitespaces); return typed.count >= 2 ? typed : "" }
-    private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.library.seen.count : 0) }
+    private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup) }
 
     private var points: [ResumePoint] {
-        model.library.resume.filter { point in
+        model.resumePoints.filter { point in
             guard model.shows(point.item.kind), !point.item.isRecording, point.item.past == nil else { return false }
             return filter.kind == .all || (point.item.kind == .episode) == (filter.kind == .series)
         }
     }
 
     private var saved: [Title] {
-        model.library.favourites.filter { model.shows($0.kind) && (filter.kind == .all || ($0.kind == .series) == (filter.kind == .series)) }.compactMap(Title.init)
+        model.favourites.filter { model.shows($0.kind) && (filter.kind == .all || ($0.kind == .series) == (filter.kind == .series)) }.compactMap(Title.init)
     }
 
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if look == .shelves, words.isEmpty { TitleBackdrop(art: art, title: litTitle) }
+            if onShelves { HeroBackdrop(wide: wide, poster: art) }
             page
                 .ignoresSafeArea()
                 .besideMenu()
         }
-        .task(id: "\(model.generation)|\(model.listRound)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
+        .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
+        .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
+        .task(id: onShelves ? lit?.id : nil) { await learn() }
+        .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
         .onChange(of: spot) { _, now in if let now { last = now }; light(now) }
         .onChange(of: model.entries) { _, _ in if let place = last ?? first { spot = place } }
         // Back clears the search, then leaves a genre, then opens the menu.
@@ -157,12 +168,13 @@ struct TitlesView: View {
         }
     }
 
+    /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TitleFactsView(title: litTitle, point: litPoint)
-                .frame(height: 236, alignment: .topLeading)
+            HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
+                .frame(height: 344, alignment: .topLeading)
                 .padding(.leading, inset)
-                .padding(.top, 26)
+                .padding(.top, 72)
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 46) {
                     continuing
@@ -174,6 +186,13 @@ struct TitlesView: View {
                 }
                 .padding(.top, 20)
                 .padding(.bottom, 80)
+            }
+            // The row above fades out: a hard edge would cut through the picture.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                    Color.black
+                }
             }
         }
     }
@@ -248,7 +267,7 @@ struct TitlesView: View {
     /// Sorting and the other filters, as a row of buttons or as rows of the panel.
     @ViewBuilder private func controls(rows: Bool) -> some View {
         let year = Calendar.current.component(.year, from: Date())
-        TitleMenu(name: "Sort", value: filter.sort.name, row: rows, options: TitleSort.allCases.map { ($0.name, $0) }, now: filter.sort) { filter.sort = $0 }
+        TitleMenu(name: "Sort", value: filter.sort.name, row: rows, options: TitleSort.allCases.filter { $0 != .listed || model.jellyfin != nil }.map { ($0.name, $0) }, now: filter.sort) { filter.sort = $0 }
         TitleMenu(name: "Year", value: filter.years?.name ?? "Any", row: rows, options: choices("Any", YearSpan.choices(now: year).map { ($0.name, $0) }), now: filter.years) { filter.years = $0 }
         TitleMenu(name: "Category", value: store.groups.first { $0.id == filter.group }?.name ?? "All", row: rows,
                   options: choices("All", store.groups.filter { filter.kind == .all || $0.series == (filter.kind == .series) }.map { ($0.name, $0.id) }), now: filter.group) { filter.group = $0 }
@@ -275,7 +294,7 @@ struct TitlesView: View {
     }
 
     @ViewBuilder private var tiles: some View {
-        HStack(spacing: 6) { ForEach(Tab.allCases, id: \.self) { one in chip(one.rawValue, tab == one) { tab = one } } }
+        HStack(spacing: 6) { ForEach(Tab.allCases, id: \.self) { one in chip(one == .playlist && model.jellyfin != nil ? "Your libraries" : one.rawValue, tab == one) { tab = one } } }
             .padding(.leading, inset)
             .focusSection()
         let list = tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups
@@ -293,12 +312,14 @@ struct TitlesView: View {
     }
 
     @ViewBuilder private var results: some View {
-        let movies = answer.titles.filter { if case .movie = $0 { return true } else { return false } }
-        let series = answer.titles.filter { if case .series = $0 { return true } else { return false } }
         // What was found a letter ago stays until there is something newer.
-        if answer.titles.isEmpty || answer.query?.words.isEmpty != false, answer.query?.words != words {
+        let near = answer.query?.words.isEmpty == false ? answer.titles : []
+        let found = near + beyond(near)
+        let movies = found.filter { if case .movie = $0 { return true } else { return false } }
+        let series = found.filter { if case .series = $0 { return true } else { return false } }
+        if found.isEmpty, answer.query?.words != words || model.jellyfin != nil && far.words != words {
             ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
-        } else if answer.titles.isEmpty {
+        } else if found.isEmpty {
             Text("Nothing found for “\(words)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.leading, inset)
         } else {
             if !movies.isEmpty { rail("movies", "Movies", movies) }
@@ -314,7 +335,7 @@ struct TitlesView: View {
             } else if store.stamp.isEmpty || store.loading || answer.query != query {
                 ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
             } else {
-                Text(store.titles.isEmpty ? "Nothing here. Your playlist has none, or all of it is hidden in Settings" : "Nothing fits these filters")
+                Text(store.titles.isEmpty ? "Nothing here. Your \(model.jellyfin == nil ? "playlist" : "Jellyfin server") has none, or all of it is hidden in Settings" : "Nothing fits these filters")
                     .font(.system(size: 28)).foregroundStyle(Theme.faint).frame(maxWidth: .infinity, minHeight: 300)
             }
         }
@@ -331,13 +352,47 @@ struct TitlesView: View {
         guard !asked.stamp.isEmpty else { return }
         if !asked.words.isEmpty { try? await Task.sleep(for: .milliseconds(120)) }
         guard !Task.isCancelled else { return }
-        let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.library.seen : []
+        let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.seenTitles : []
         let year = Calendar.current.component(.year, from: Date())
         let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
         answer = found
         if lit == nil { light(first) }
+    }
+
+    /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
+    private func beyond(_ near: [Title]) -> [Title] {
+        guard !far.titles.isEmpty else { return [] }
+        let ids = Set(near.map(\.id)), wanted = far.words == words ? [] : TitleWords.of(words)
+        return far.titles.filter { title in
+            guard !ids.contains(title.id), filter.kind == .all || (title.playable.kind == .series) == (filter.kind == .series) else { return false }
+            guard !wanted.isEmpty else { return true }
+            let plain = TitleWords.plain(title.name)
+            return wanted.allSatisfy { plain.contains($0) }
+        }
+    }
+
+    private func searchServer() async {
+        let asked = words
+        guard !asked.isEmpty, model.jellyfin != nil else { far = Far(); return }
+        // Not for every letter.
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        let found = await model.searchTitles(asked)
+        guard !Task.isCancelled else { return }
+        far = Far(words: asked, titles: found)
+    }
+
+    /// The titles come from somewhere else now, so nothing that was picked or found here still means anything.
+    private func startAgain() {
+        model.rearrange()
+        steps = []
+        filter = TitleFilter()
+        answer = TitleAnswer()
+        lit = nil
+        last = nil
+        more = Known()
     }
 
     private func pick(_ kind: TitleKind) {
@@ -391,9 +446,43 @@ struct TitlesView: View {
 
     // MARK: The highlighted title
 
-    private var litTitle: Title? { if case .title(let one)? = lit { return one } else { return nil } }
+    private var onShelves: Bool { look == .shelves && words.isEmpty }
     private var litPoint: ResumePoint? { if case .point(let one)? = lit { return one } else { return nil } }
-    private var art: String? { litTitle?.art ?? litPoint?.item.art }
+    private var art: String? { about?.art ?? litPoint?.item.art }
+
+    /// What the hero is about: the title itself, or the one that an episode belongs to.
+    private var about: Title? {
+        switch lit {
+        case .title(let one)?: return one
+        case .point(let point)?:
+            guard point.item.kind == .episode else { return Title(point.item) }
+            guard let id = point.item.series else { return nil }
+            var series = Series(id: id, title: point.item.title, art: point.item.art, source: point.item.source)
+            series.remote = point.item.show
+            return .series(series)
+        case nil: return nil
+        }
+    }
+
+    private var known: Known? { more.id != nil && more.id == lit?.id ? more : nil }
+    private var wide: String? { about.flatMap { model.glance($0) }?.backdrop ?? known?.detail?.backdrop ?? known?.extra?.backdrop }
+
+    /// Asks for the rest once the highlight stays somewhere. Going past a row of posters asks for nothing: many providers answer slowly.
+    private func learn() async {
+        guard onShelves, let id = lit?.id, let title = about, more.id != id else { return }
+        // A Jellyfin server has sent nearly all of it with the list. Only what is in the file is missing.
+        let film: Bool
+        if case .movie = title { film = true } else { film = false }
+        guard title.remote == nil || model.glance(title) == nil || film && !model.titlesByGroup else { return }
+        try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled else { return }
+        let detail = try? await model.detail(title)
+        guard !Task.isCancelled else { return }
+        more = Known(id: id, detail: detail)
+        try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled, let extra = await model.extra(title, detail), !Task.isCancelled else { return }
+        more = Known(id: id, detail: detail, extra: extra)
+    }
 
     /// Keeps the last one while the highlight is up in the header.
     private func light(_ spot: Spot?) {
@@ -408,73 +497,133 @@ struct TitlesView: View {
     }
 }
 
-/// Name, facts and plot of the highlighted title. The plot is asked for once the highlight rests.
-private struct TitleFactsView: View {
+/// Name, facts and plot of the highlighted title. What the list says is there at once, the rest follows.
+private struct HeroFacts: View {
     let title: Title?
     let point: ResumePoint?
-    @Environment(AppModel.self) private var model
-    @State private var detail: TitleDetail?
+    let glance: TitleGlance?
+    let detail: TitleDetail?
+    let extra: TitleExtra?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title?.name ?? point?.item.title ?? "").font(.system(size: 60, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
-            if let point {
-                Facts(items: [point.item.subtitle, point.seconds == 0 ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60)) minutes left"])
-            } else if let title {
-                Facts(items: [title.rating.map { "★ \($0)" }, detail?.year ?? year, detail?.genre ?? genre, detail?.duration, detail?.age] + (detail?.badges ?? []))
-                if let plot = detail?.plot { Text(plot).font(.system(size: 25)).foregroundStyle(.white.opacity(0.8)).lineLimit(3).transition(.opacity) }
+        VStack(alignment: .leading, spacing: 14) {
+            if let logo = glance?.logo ?? extra?.logo {
+                Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { name }
+                    .frame(width: 560, height: 124)
+                    .accessibilityLabel(title?.name ?? "")
+            } else {
+                name.frame(height: 124, alignment: .leading)
+            }
+            HStack(spacing: 18) {
+                if let point {
+                    Facts(items: [point.item.subtitle, point.seconds == 0 ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60)) minutes left"])
+                } else {
+                    Facts(items: [rating, year, length, genre])
+                }
+                ForEach(badges, id: \.self) { badge in
+                    Text(badge).font(.system(size: 20, weight: .bold)).fixedSize().padding(.horizontal, 11).padding(.vertical, 4)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
+                }
+            }
+            if let plot = glance?.plot ?? detail?.plot ?? extra?.plot {
+                Text(plot).font(.system(size: 26)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
             }
         }
-        .frame(width: 900, alignment: .leading)
-        .task(id: title?.id) {
-            detail = nil
-            guard let title else { return }
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled, let found = try? await model.detail(title), !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) { detail = found }
-        }
+        .frame(width: 960, alignment: .leading)
+        .shadow(color: .black.opacity(0.6), radius: 12, y: 2)
     }
+
+    private var name: some View {
+        Text(title?.name ?? point?.item.title ?? "").font(.system(size: 60, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.6)
+    }
+
+    private var rating: String? { (title?.rating.flatMap(Double.init) ?? extra?.score).flatMap { $0 > 0 ? String(format: "★ %.1f", $0) : nil } }
 
     private var year: String? {
         switch title {
-        case .movie(let one)?: return one.year.map(String.init)
-        case .series(let one)?: return one.year.map(String.init)
+        case .movie(let one)?: return one.year.map(String.init) ?? detail?.year
+        case .series(let one)?: return one.year.map(String.init) ?? detail?.year
         case nil: return nil
         }
     }
+
+    private var length: String? {
+        guard let minutes = glance?.minutes ?? extra?.minutes else { return detail?.duration }
+        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
+    }
+
+    /// The first two: some titles come with ten.
     private var genre: String? {
+        let own: String?
         switch title {
-        case .movie(let one)?: return one.genre
-        case .series(let one)?: return one.genre
-        case nil: return nil
+        case .movie(let one)?: own = one.genre
+        case .series(let one)?: own = one.genre
+        case nil: own = nil
         }
+        return (own ?? detail?.genre).map { $0.split(separator: ",").prefix(2).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ") }
     }
+
+    private var badges: [String] { [glance?.age ?? detail?.age ?? extra?.age].compactMap { $0 } + (detail?.badges ?? []) }
 }
 
-/// The highlighted title's picture in the corner, fading into the page.
-private struct TitleBackdrop: View {
-    let art: String?
-    let title: Title?
-    @Environment(AppModel.self) private var model
-    @State private var wide: String?
+/// The highlighted title's picture over the whole screen, darker to the left and towards the rows. Without one, its poster lights the page.
+/// The last picture stays until the next one is there, so the screen never goes black in between.
+private struct HeroBackdrop: View {
+    let wide: String?
+    let poster: String?
+    @Environment(\.moves) private var moves
+    @State private var shown: Shown?
+
+    private struct Shown {
+        let url: String
+        let image: UIImage
+        let soft: Bool
+    }
+
+    private struct Wish: Equatable { let wide: String?; let poster: String? }
 
     var body: some View {
-        Art(url: wide ?? art, maxPixel: 1280) { Color.clear }
-            .frame(width: 1200, height: 675)
-            .mask(LinearGradient(colors: [.clear, .black.opacity(0.75), .black], startPoint: .leading, endPoint: .trailing))
-            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
-            .opacity(0.7)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .task(id: art) {
-                wide = nil
-                guard let title else { return }
-                try? await Task.sleep(for: .milliseconds(900))
-                guard !Task.isCancelled, let found = try? await model.detail(title), !Task.isCancelled else { return }
-                wide = found.backdrop
+        ZStack {
+            if let shown {
+                // The clear base takes the screen's size, so the picture can't push it around.
+                Color.clear
+                    .overlay {
+                        Image(uiImage: shown.image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                            .blur(radius: shown.soft ? 50 : 0, opaque: true)
+                    }
+                    .clipped()
+                    .opacity(shown.soft ? 0.45 : 0.9)
+                    .id(shown.url)
+                    .transition(.opacity)
             }
+            LinearGradient(stops: [.init(color: Theme.canvas.opacity(0.92), location: 0), .init(color: Theme.canvas.opacity(0.6), location: 0.36), .init(color: .clear, location: 0.72)],
+                           startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: Theme.canvas.opacity(0.55), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36),
+                                   .init(color: Theme.canvas.opacity(0.9), location: 0.68), .init(color: Theme.canvas, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: Wish(wide: wide, poster: poster)) { await load() }
+    }
+
+    private func load() async {
+        // Going past a row of posters loads nothing.
+        try? await Task.sleep(for: .milliseconds(180))
+        guard !Task.isCancelled else { return }
+        if let wide, let image = await ArtLoader.shared.load(wide, 1920) {
+            show(Shown(url: wide, image: image, soft: false))
+        } else if !Task.isCancelled, let poster, let image = await ArtLoader.shared.load(poster, 48) {
+            show(Shown(url: poster, image: image, soft: true))
+        } else {
+            show(nil)
+        }
+    }
+
+    private func show(_ next: Shown?) {
+        guard !Task.isCancelled, next?.url != shown?.url else { return }
+        withAnimation(moves ? Animation.easeInOut(duration: 0.45) : nil) { shown = next }
     }
 }
 

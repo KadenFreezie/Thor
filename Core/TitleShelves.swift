@@ -34,6 +34,8 @@ enum TitleKind: String, CaseIterable {
 
 enum TitleSort: String, CaseIterable {
     case added, rated, newest, oldest, title
+    /// As a Jellyfin server has them, which for a list of what is popular is the point of it.
+    case listed
     var name: String {
         switch self {
         case .added: return "Recently added"
@@ -41,6 +43,7 @@ enum TitleSort: String, CaseIterable {
         case .newest: return "Newest"
         case .oldest: return "Oldest"
         case .title: return "A to Z"
+        case .listed: return "Your server's order"
         }
     }
 }
@@ -119,6 +122,8 @@ struct TitleFacts: Equatable, Sendable {
     let isSeries: Bool
     /// See TitleFilter.mark.
     let group: String?
+    /// All its groups with its place in each, where it can be in several: only on a Jellyfin server. A provider names one.
+    var spots: [String: Int] = [:]
 
     /// Without a genre of its own, a title has the one its category is named after.
     init(id: String, title: String, year: Int?, genre: String?, rating: String?, added: Int?, isSeries: Bool, group: String?, groupName: String?, now: Int) {
@@ -165,7 +170,7 @@ struct TitleFilter: Equatable, Sendable {
         if kind != .all, one.isSeries != (kind == .series) { return false }
         if let genre, !one.genres.contains(genre) { return false }
         if let years { guard let year = one.year, years.years.contains(year) else { return false } }
-        if let group, one.group != group { return false }
+        if let group, one.group != group, one.spots[group] == nil { return false }
         return !unseen || !seen.contains(one.id)
     }
 
@@ -182,6 +187,9 @@ struct TitleFilter: Equatable, Sendable {
         case .newest: return sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         case .oldest: return sorted { ($0.year ?? 9999) < ($1.year ?? 9999) }
         case .title: return sorted { $0.key < $1.key }
+        case .listed:
+            guard let group else { return fits }
+            return sorted { ($0.spots[group] ?? .max) < ($1.spots[group] ?? .max) }
         }
     }
 }
@@ -195,13 +203,18 @@ struct TitleShelf: Equatable, Sendable {
     private static let most = 30
 
     /// New ones, the best rated, and a row per genre. Without genres it is the playlist's own categories.
-    static func plan(_ all: [TitleFacts], kind: TitleKind, groups: [(id: String, name: String)]) -> [TitleShelf] {
+    /// With `byGroup` it is nothing but the groups, each in the server's order.
+    static func plan(_ all: [TitleFacts], kind: TitleKind, groups: [(id: String, name: String)], byGroup: Bool = false) -> [TitleShelf] {
         var shelves: [TitleShelf] = []
         func add(_ name: String, _ filter: TitleFilter) {
             // The same title in 4K and HD, or in two categories, is one here.
             var names = Set<String>(), places: [Int] = []
             for i in filter.pick(all) where places.count < most && names.insert(all[i].key).inserted { places.append(i) }
             if !places.isEmpty { shelves.append(TitleShelf(name: name, filter: filter, places: places)) }
+        }
+        if byGroup {
+            for group in turns(groups).prefix(30) { add(group.name, TitleFilter(kind: kind, sort: .listed, group: group.id)) }
+            return shelves
         }
         let mixed = kind == .all && all.contains(where: \.isSeries) && all.contains { !$0.isSeries }
         for one in mixed ? [TitleKind.movies, .series] : [kind] {
@@ -222,5 +235,19 @@ struct TitleShelf: Equatable, Sendable {
             for group in groups.prefix(14) { add(group.name, TitleFilter(kind: kind, group: group.id)) }
         }
         return shelves
+    }
+
+    /// Movies and shows take turns, or the shows would all be at the bottom. Where both have a "Popular", the name says which is which.
+    private static func turns(_ groups: [(id: String, name: String)]) -> [(id: String, name: String)] {
+        let series = groups.filter { $0.id.hasPrefix("series|") }, movies = groups.filter { !$0.id.hasPrefix("series|") }
+        let twice = Set(series.map { $0.name.lowercased() }).intersection(movies.map { $0.name.lowercased() })
+        var out: [(id: String, name: String)] = []
+        for i in 0..<max(movies.count, series.count) {
+            for (list, what) in [(movies, "movies"), (series, "TV shows")] where list.indices.contains(i) {
+                let one = list[i]
+                out.append((id: one.id, name: twice.contains(one.name.lowercased()) ? "\(one.name) · \(what)" : one.name))
+            }
+        }
+        return out
     }
 }
