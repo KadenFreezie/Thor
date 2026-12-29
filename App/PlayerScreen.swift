@@ -75,7 +75,7 @@ private struct PlayerControls: View {
             if live { RemoteTouchArea(touch: remote).frame(width: 1, height: 1) }
 
             if player.buffering, player.hasPicture, player.failure == nil {
-                HammerWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
+                ShieldWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
             PauseSign(paused: player.paused && player.failure == nil)
             controls
@@ -518,6 +518,19 @@ private struct PlayerControls: View {
 
     // MARK: Channel list
 
+    /// Brings the channel that is on to the middle, with the highlight on it. Once isn't enough: while the list slides in it doesn't
+    /// have its final place yet, and taking the highlight scrolls it again. This stops as soon as the viewer moves on.
+    private func highlight(_ scroll: ScrollViewProxy) async {
+        let now = player.item.id
+        for wait in [0, 60, 200, 300] {
+            try? await Task.sleep(for: .milliseconds(wait))
+            if Task.isCancelled { return }
+            if case .row(let id)? = focus, id != now { return }
+            scroll.scrollTo(now, anchor: .center)
+            focus = .row(now)
+        }
+    }
+
     private var channelList: some View {
         HStack {
             ScrollViewReader { scroll in
@@ -529,6 +542,8 @@ private struct PlayerControls: View {
                                     ChannelLogo(item: channel)
                                     ChannelLine(channel: channel)
                                 }
+                                // All as high, also before the guide is there: the list has to know where a row far down will be.
+                                .frame(height: 64)
                             }
                             .buttonStyle(RowStyle(selected: i == player.index))
                             .focused($focus, equals: .row(channel.id))
@@ -537,10 +552,7 @@ private struct PlayerControls: View {
                     }
                     .padding(24)
                 }
-                .onAppear {
-                    scroll.scrollTo(player.item.id, anchor: .center)
-                    focus = .row(player.item.id)
-                }
+                .task { await highlight(scroll) }
             }
             .frame(width: 620)
             .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
@@ -564,7 +576,7 @@ private struct Tuning: View {
                 }
                 .frame(width: 520, height: 240)
                 .arrive(rise: 0)
-                HammerWait(height: 120)
+                ShieldWait(height: 120)
             }
         }
         .ignoresSafeArea()
@@ -603,6 +615,7 @@ private struct Scrubber: View {
     var kept: ClosedRange<Double>?
     /// Scores.
     var dots: [Double] = []
+    @Environment(\.rainbow) private var rainbow
 
     var body: some View {
         GeometryReader { box in
@@ -631,7 +644,8 @@ private struct Scrubber: View {
                         .frame(width: length, height: thick)
                         .offset(x: start)
                 }
-                Color.clear.frame(width: width, height: thick).rainbow(lit, Capsule())
+                // Never in a rainbow, which would be a lot of color right over the picture. The line and its marker grow anyway.
+                Color.clear.frame(width: width, height: thick).rainbow(lit && !rainbow, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
                     Circle().fill(Theme.accent).frame(width: 11, height: 11)
                         .overlay(Circle().stroke(Color.black, lineWidth: 3).padding(-3))
