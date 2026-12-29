@@ -85,27 +85,32 @@ struct TitlesView: View {
 
     // MARK: Layouts
 
-    @ViewBuilder private var page: some View {
-        if !words.isEmpty {
-            scrolling { results }
-        } else {
-            switch look {
-            case .shelves: shelves
-            case .bar: scrolling { continuing; bar; grid(6, spacing: 45).padding(.leading, inset) }
-            case .side: side
-            case .tiles: scrolling { continuing; tiles }
+    /// The search field stays the same one whatever is below it. It used to belong to each layout, so the change to the results
+    /// after two letters put a new one in its place, and the keyboard closed in the middle of a word.
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.top, 100)
+            if !words.isEmpty {
+                scrolling { results }
+            } else {
+                switch look {
+                case .shelves: shelves
+                case .bar: scrolling { continuing; bar; grid(6, spacing: 45).padding(.leading, inset) }
+                case .side: side
+                case .tiles: scrolling { continuing; tiles }
+                }
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func scrolling<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 44) {
-                header
                 if let step = steps.last, words.isEmpty { Text(step.name).font(.system(size: 52, weight: .bold)).lineLimit(1).padding(.leading, inset) }
                 content()
             }
-            .padding(.top, 100)
+            .padding(.top, 40)
             .padding(.bottom, 100)
         }
     }
@@ -154,7 +159,6 @@ struct TitlesView: View {
 
     private var shelves: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.top, 100)
             TitleFactsView(title: litTitle, point: litPoint)
                 .frame(height: 236, alignment: .topLeading)
                 .padding(.leading, inset)
@@ -181,22 +185,20 @@ struct TitlesView: View {
     }
 
     private var side: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            header.padding(.top, 100)
-            HStack(alignment: .top, spacing: 20) {
-                panel
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 44) {
-                        continuing.environment(\.pageInset, 24)
-                        grid(5, spacing: 20).padding(.leading, 24)
-                    }
-                    .padding(.top, 20)
-                    .padding(.bottom, 100)
+        HStack(alignment: .top, spacing: 20) {
+            panel
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 44) {
+                    continuing.environment(\.pageInset, 24)
+                    grid(5, spacing: 20).padding(.leading, 24)
                 }
-                .focusSection()
+                .padding(.top, 20)
+                .padding(.bottom, 100)
             }
-            .padding(.leading, inset)
+            .focusSection()
         }
+        .padding(.top, 30)
+        .padding(.leading, inset)
     }
 
     private var panel: some View {
@@ -293,7 +295,8 @@ struct TitlesView: View {
     @ViewBuilder private var results: some View {
         let movies = answer.titles.filter { if case .movie = $0 { return true } else { return false } }
         let series = answer.titles.filter { if case .series = $0 { return true } else { return false } }
-        if answer.query?.words != words {
+        // What was found a letter ago stays until there is something newer.
+        if answer.titles.isEmpty || answer.query?.words.isEmpty != false, answer.query?.words != words {
             ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
         } else if answer.titles.isEmpty {
             Text("Nothing found for “\(words)”").font(.system(size: 30)).foregroundStyle(Theme.faint).padding(.leading, inset)
@@ -326,7 +329,7 @@ struct TitlesView: View {
     private func find() async {
         let asked = query
         guard !asked.stamp.isEmpty else { return }
-        if !asked.words.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+        if !asked.words.isEmpty { try? await Task.sleep(for: .milliseconds(120)) }
         guard !Task.isCancelled else { return }
         let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.library.seen : []
         let year = Calendar.current.component(.year, from: Date())
@@ -418,7 +421,7 @@ private struct TitleFactsView: View {
             if let point {
                 Facts(items: [point.item.subtitle, point.seconds == 0 ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60)) minutes left"])
             } else if let title {
-                Facts(items: [title.rating.map { "★ \($0)" }, detail?.year ?? year, detail?.genre ?? genre, detail?.duration])
+                Facts(items: [title.rating.map { "★ \($0)" }, detail?.year ?? year, detail?.genre ?? genre, detail?.duration, detail?.age] + (detail?.badges ?? []))
                 if let plot = detail?.plot { Text(plot).font(.system(size: 25)).foregroundStyle(.white.opacity(0.8)).lineLimit(3).transition(.opacity) }
             }
         }

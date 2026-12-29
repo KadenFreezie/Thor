@@ -109,6 +109,8 @@ struct TitleFacts: Equatable, Sendable {
     let id: String
     /// For sorting by name, and for telling the same title in two categories apart from two titles.
     let key: String
+    /// For searching.
+    let plain: String
     let year: Int?
     let genres: [Genre]
     let rating: Double
@@ -122,6 +124,7 @@ struct TitleFacts: Equatable, Sendable {
     init(id: String, title: String, year: Int?, genre: String?, rating: String?, added: Int?, isSeries: Bool, group: String?, groupName: String?, now: Int) {
         self.id = id
         key = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).trimmingCharacters(in: .whitespaces)
+        plain = TitleWords.plain(title)
         self.year = year ?? Self.year(in: title, now: now)
         let own = genre.map(Genre.of) ?? []
         genres = own.isEmpty ? groupName.map(Genre.of) ?? [] : own

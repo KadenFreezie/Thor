@@ -107,11 +107,12 @@ struct TitleAnswer: Sendable {
         var out = TitleAnswer(query: query)
         let filter = query.filter, fitting = groups.filter { filter.kind == .all || $0.series == (filter.kind == .series) }
         if !query.words.isEmpty {
-            let words = query.words.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split(separator: " ")
-            let hits = TitleFilter(kind: filter.kind).pick(facts).filter { i in words.allSatisfy { facts[i].key.contains($0) } }
+            let words = TitleWords.of(query.words)
+            guard !words.isEmpty else { return out }
+            let hits = TitleFilter(kind: filter.kind).pick(facts).filter { i in words.allSatisfy { facts[i].plain.contains($0) } }
             // Names that begin with what was typed come first.
-            let first = words.first.map(String.init) ?? ""
-            let (near, far) = (hits.filter { facts[$0].key.hasPrefix(first) }, hits.filter { !facts[$0].key.hasPrefix(first) })
+            let first = words[0]
+            let (near, far) = (hits.filter { facts[$0].plain.hasPrefix(first) }, hits.filter { !facts[$0].plain.hasPrefix(first) })
             out.titles = (near + far).prefix(120).map { titles[$0] }
             return out
         }

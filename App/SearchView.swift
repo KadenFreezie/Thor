@@ -70,6 +70,11 @@ struct SearchView: View {
             .besideMenu()
         }
         .task(id: text) { await search() }
+        .task {
+            // Fetched while the first word is still being typed or said.
+            if model.shows(.movie) { _ = try? await model.titles(.movies, nil) }
+            if model.shows(.series) { _ = try? await model.titles(.series, nil) }
+        }
     }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
@@ -89,7 +94,7 @@ struct SearchView: View {
             guide = GuideSearch.Result(); movies = []; series = []; answered = ""
             return
         }
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
         // The full lists are fetched once, then every later search is instant.
         let found = await model.searchGuide(query)
@@ -105,9 +110,15 @@ struct SearchView: View {
     }
 
     private nonisolated static func match<T: Sendable>(_ all: [T], _ query: String, _ name: KeyPath<T, String>) async -> [T] {
-        let words = query.split(separator: " ").map(String.init)
-        return Array(all.lazy.filter { item in
-            words.allSatisfy { item[keyPath: name].range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }.prefix(40))
+        let words = TitleWords.of(query)
+        guard !words.isEmpty else { return [] }
+        var found: [T] = []
+        for item in all where found.count < 40 {
+            // The next letter was typed, so nobody waits for this any more.
+            if Task.isCancelled { return [] }
+            let plain = TitleWords.plain(item[keyPath: name])
+            if words.allSatisfy({ plain.contains($0) }) { found.append(item) }
+        }
+        return found
     }
 }
