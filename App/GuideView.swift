@@ -146,6 +146,9 @@ struct GuideView: View {
         }
         .task(id: shown?.id) {
             guard let art = shown?.art else { return }
+            // Only for a channel that is rested on: going down the list would fetch and fade a colour for every one passed.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
             let first = shown?.id == channels.first?.id
             let next = await ArtLoader.shared.glow(art)[0]
             if !Task.isCancelled, first { topTone = next }
@@ -930,7 +933,7 @@ private struct CellStyle: ButtonStyle {
                 .rainbow(focused, shape)
                 .zIndex(focused ? 1 : 0)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
-                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 16, y: 8)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: focused ? 16 : 0, y: 8)
                 .animation(.easeOut(duration: 0.16), value: focused)
         }
     }

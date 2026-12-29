@@ -148,7 +148,8 @@ struct Art<Placeholder: View>: View {
         // The clear base takes the offered size, so a large image can never push the layout around.
         Color.clear
             .overlay(alignment: anchor) {
-                if let image {
+                // One that is in memory shows in the very first frame, or a card scrolled back to would blink.
+                if let image = image ?? url.flatMap({ ArtLoader.shared.cached($0, maxPixel) }) {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: fit ? .fit : .fill)
