@@ -909,6 +909,9 @@ final class PlayerModel {
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
         media.follow(app.preferences)
+        // VLC said a film was played over HDMI while nothing was heard. Its surround output is the likely reason, so films are mixed down to stereo as they are decoded.
+        // The first name is for older versions of FFmpeg, the second for newer ones. Each skips the one it doesn't know.
+        if !item.isLive { media.addOption(":avcodec-options={request_channel_layout=3,downmix=stereo}") }
         if item.remote != nil {
             if let agent = stream?.source.headers["user-agent"] { media.addOption(":http-user-agent=\(agent)") }
             if let from = stream?.source.headers["referer"] { media.addOption(":http-referrer=\(from)") }
@@ -1303,6 +1306,7 @@ final class PlayerModel {
         if stats.playedAudioBuffers > 0 {
             heard = true
             testLog(String(format: "Player: first sound %.1f s after the picture, started again %d times", silent, rescues))
+            noteSound()
             return
         }
         guard rescues < 2, silent > 1.2 * Double(rescues + 1), (chosenSound ?? 0) >= 0, let first = audioTracks.first(where: { $0.id >= 0 }) else { return }
@@ -1312,6 +1316,17 @@ final class PlayerModel {
         let now = vlc.currentAudioTrackIndex, wanted = now >= 0 ? now : first.id
         vlc.currentAudioTrackIndex = -1
         vlc.currentAudioTrackIndex = wanted
+    }
+
+    /// Buffers that were played can still be silent, so the log says what they were and where they went.
+    private func noteSound() {
+        let session = AVAudioSession.sharedInstance()
+        let all = (vlc.media?.tracksInformation ?? []).compactMap { $0 as? [String: Any] }
+        let track = all.first { ($0[VLCMediaTracksInformationId] as? NSNumber)?.int32Value == vlc.currentAudioTrackIndex }
+        let codec = StreamFacts.codec((track?[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value ?? 0)
+        let channels = (track?[VLCMediaTracksInformationAudioChannelsNumber] as? NSNumber)?.intValue ?? 0
+        let audio: VLCAudio? = vlc.audio
+        testLog("Player: sound \(codec), \(channels) channels in the file, \(session.outputNumberOfChannels) of \(session.maximumOutputNumberOfChannels) to the TV, volume \(audio?.volume ?? -1), muted \(audio?.isMuted ?? false), track \(vlc.currentAudioTrackIndex) of \(audioTracks.count)")
     }
 
     /// Puts the player's settings to work. Some only take hold once there is a picture, so this runs then too.
