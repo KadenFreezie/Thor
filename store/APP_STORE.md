@@ -107,12 +107,15 @@ Everyone gets a profile with their own favorites and teams. A kids profile shows
 EASY TO SET UP
 Scan a code and type your login on your phone.
 
+YOUR OWN MOVIES
+Have a Jellyfin server? Sign in, and its movies and shows are in Thor, with your place in each of them.
+
 KEEP TRACK
 Connect Trakt or Simkl, and the movies and episodes you watch are added to your profile there.
 
 No Thor account, no ads and no tracking.
 
-Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider. Thor uses Trakt but is not endorsed or certified by Trakt.
+Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider, or to the Jellyfin project. Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## App privacy
 
@@ -122,7 +125,7 @@ Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn
 |---|---|---|---|
 | Usage Data > Product Interaction | App Functionality | Yes | No |
 
-Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
+Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. A Jellyfin server belongs to the viewer, so what it hears stays with them. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
 
 ## The Movie Database and TheIntroDB
 
@@ -135,7 +138,19 @@ Apple means by "collect" that data is sent off the device and kept for longer th
 
 **TheIntroDB** says when intros and credits are. It needs no key and is open to other apps, but no terms of use were found on 2026-12-29. Ask its makers for a line in writing before the App Store, for guideline 5.2.2.
 
+**A key of the viewer's own** goes in under Settings > Movies and TV > TMDB key, and works without `TMDB_KEY`. That doesn't settle the question of money: TMDB's [terms](https://www.themoviedb.org/api-terms-of-use) allow no commercial use without a written agreement, and nothing in them says that a key from the viewer changes that. As long as Thor is free and has no ads it isn't an issue. Before Thor earns anything, ask TMDB in writing.
+
 Not used on purpose: Stremio's own server (Cinemeta), which has no terms that allow other apps to use it.
+
+## Jellyfin
+
+Thor is a client for the viewer's own Jellyfin server, like other Jellyfin apps in the App Store. It uses the server's public API and none of Jellyfin's code, comes with no server and suggests none. In every text about Thor:
+
+- Call it "works with your own Jellyfin server". Jellyfin's logo isn't used, and Thor isn't made by or connected to the Jellyfin project.
+- Name no particular server, add-on or source of films.
+- Take no store pictures with posters from a server.
+
+Apple has to be able to try it. Jellyfin's own public demo server, https://demo.jellyfin.org/stable, works for that: user `demo`, no password. It belongs to the Jellyfin project and starts over from time to time, so check that it answers on the day of the upload.
 
 ## Trakt and Simkl
 
@@ -184,7 +199,9 @@ The answer is given in your name, so read Apple's "Complying with Encryption Exp
 >
 > TRAKT AND SIMKL: Optional, under Settings, Movies and TV. The user signs in on the service's own page with a phone, and can disconnect in the same place. Thor then adds the movies and episodes they play to their own profile there. Nothing in Thor needs it. The keys are stored only on the Apple TV.
 >
-> LOCAL NETWORK: Some users have a TV server at home. Setup from a phone also runs over the local network, only while its code is on screen.
+> JELLYFIN: Optional, under Settings, Movies and TV. It signs in to the user's own Jellyfin media server and shows the movies and shows on it. Thor contains no server and suggests none. To try it, use the Jellyfin project's public demo: address https://demo.jellyfin.org/stable, name demo, no password. Signing out is in the same place.
+>
+> LOCAL NETWORK: Some users have a TV server or a Jellyfin server at home. Setup from a phone also runs over the local network, only while its code is on screen.
 >
 > OPEN SOURCE: Playback uses VLCKit (LGPL 2.1) and AetherEngine (LGPL 3 with an app store exception). Texts and source are listed under Settings, About, Licenses.
 

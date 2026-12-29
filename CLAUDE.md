@@ -86,8 +86,12 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/TitlesView.swift and Core/TitleShelves.swift: the page with movies and TV shows, and its four layouts
-- App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY.
+- App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY or the viewer
+  has typed in a key of their own (MovieKeyRows in App/JellyfinRows.swift).
 - Core/EpisodeMarks.swift: skipping intros and the next episode, from chapters or TheIntroDB. PlayerModel.lookAhead decides, OfferCard shows it.
+- Core/Jellyfin.swift, App/JellyfinHome.swift and App/JellyfinRows.swift: the viewer's own Jellyfin server, whose movies and shows then stand in place
+  of the provider's. The first asks the server, the second holds what it said and is app.jelly, the third signs in. Signed in per profile. Favorites and places
+  are the server's and never go into Library. Pictures are noted as "jellyfin:...", because addresses can hold secrets. Name no particular server or add-on in public.
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
 - App/Sync.swift, Core/SyncState.swift and sync/: the same favorites and styles on every Apple TV, with a code.
   Encrypted on the Apple TV. Without SYNC_URL on GitHub, Thor leaves it out of Settings.

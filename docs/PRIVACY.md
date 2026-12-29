@@ -10,6 +10,8 @@ Your TV provider's address and your login are stored in the Apple TV's keychain.
 
 If you connect Trakt or Simkl, the keys to that account are stored in the same way. They are not part of a backup.
 
+The same goes for a Jellyfin server and for a TMDB key of your own. The server's address, the key it gives Thor and your TMDB key stay on this Apple TV. They are in no backup, not synced and not in the log. Your Jellyfin password is used once to sign in and isn't stored.
+
 Profiles, photos, favorites, watch history, teams, reminders and settings are stored in the app.
 
 Channel lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Playlists, Storage. What pause and rewind records is deleted when you change the channel. Shows you record are files on the Apple TV. They stay until you delete them, until the number of days you set has passed, or until the Apple TV needs the space. They are not part of a backup and don't leave the Apple TV.
@@ -26,11 +28,13 @@ Addresses in your playlist, such as those of the TV guide and channel logos.
 
 Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
+Your Jellyfin server, only if you sign in to one under Settings, Movies and TV. Thor then loads your movies and shows from it and plays them. It tells the server what you play, how far you are, when you start, pause and stop, what you search for there, and what you add to your favorites. Some servers send Thor on to another address for the video itself, and that address then sees yours. What the server keeps is up to whoever runs it. Many servers at home use connections without encryption. Sign out in the same place to stop it.
+
 Trakt and Simkl, only if you connect your account there under Settings, Movies and TV. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
 
 TheIntroDB, while you play an episode, to find out when its intro and credits are. Thor sends the show's number at The Movie Database, the season, the episode and its length, and nothing about you. To stop it, switch off both Play the next episode and Skip intros and recaps under Settings, Movies and TV.
 
-The Movie Database (TMDB), only in versions of Thor that show its information. When you open the page of a movie or show, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent.
+The Movie Database (TMDB), only in versions of Thor that show its information, or if you add a key of your own under Settings, Movies and TV. When you open the page of a movie or show, or rest on it in the list, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent, other than your key if you use your own. Titles from a Jellyfin server aren't looked up there.
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
 
@@ -38,7 +42,7 @@ GitHub, to show what is new in your version. If you type "demo" as the server, t
 
 Sync keeps several devices the same. It is off until you start it under Settings, Profiles and Help, Sync across devices. It asks for no name, email or password. Thor makes a random code instead, and every device with that code shares the same data.
 
-Synced are your profiles with their names and pictures, colors and other styles, favorites, recent channels, the order of channels, hidden groups, teams, reminders and where you left off. Your TV login is included only if you switch that on. The PIN, recordings, and the keys to Trakt and Simkl are never synced.
+Synced are your profiles with their names and pictures, colors and other styles, favorites, recent channels, the order of channels, hidden groups, teams, reminders and where you left off. Your TV login is included only if you switch that on. The PIN, recordings, the keys to Trakt and Simkl, your Jellyfin server and your TMDB key are never synced.
 
 Thor encrypts all of it on your Apple TV before it is sent, with a key made from your code. The code and the key never leave your devices on their own, so neither Kaden Ward nor anyone else who runs the server can read what is stored. The server keeps the encrypted data, the day it was last used, and a number that stands for it. It runs at Cloudflare, which handles the connection under its own privacy policy.
 
@@ -46,7 +50,7 @@ You can delete it at any time with Delete my synced data, in the same place. It 
 
 ## Setup from your phone
 
-When you scan the code on the TV, your phone talks to the Apple TV directly over your home network. Nothing goes through the internet. The connection isn't encrypted and works only while the code is on screen, so use your own Wi-Fi.
+When you scan the code on the TV, your phone talks to the Apple TV directly over your home network. What you type there goes to the Apple TV and not through the internet. The connection isn't encrypted and works only while the code is on screen, so use your own Wi-Fi.
 
 ## Sharing
 
@@ -56,7 +60,7 @@ If you test Thor through TestFlight, Apple passes crash reports, how often you o
 
 ## Deleting your data
 
-Remove your playlists under Settings, Playlist, disconnect Trakt and Simkl if you use them, and then delete the app. Do it in that order, because an Apple TV can keep logins in its keychain after an app is deleted.
+Remove your playlists under Settings, Playlist, disconnect Trakt and Simkl, sign out of Jellyfin and remove your TMDB key if you use them, and then delete the app. Do it in that order, because an Apple TV can keep logins in its keychain after an app is deleted.
 
 ## Children
 

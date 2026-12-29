@@ -76,7 +76,11 @@ Both start hidden. **Settings** has a switch for each, which adds it to the side
 
 The search keeps looking while you type or speak, and the results are there when you close the keyboard.
 
+In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
+
 A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist.
+
+**Settings > Movies and TV > TMDB key** takes a key of your own from [The Movie Database](https://www.themoviedb.org), under Settings > API there. Thor then adds cast photos, logos, age ratings and more to your provider's titles. Keys are long, so scan the code on that page and paste it on your phone. The key stays on the Apple TV, in no backup and no sync. With Jellyfin you don't need one. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 **Settings > Movies and TV > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
 
@@ -85,6 +89,24 @@ A title's page shows what your provider sends: plot, cast, director, age rating,
 Films are recognized by the number your provider sends along, or else by name and year. When neither is clear, Thor leaves it out rather than add the wrong one, and the line under the service says so.
 
 Thor uses Trakt but is not endorsed or certified by Trakt.
+
+## Jellyfin
+
+If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows can take the place of your provider's. Live TV and sports stay with your provider. Without a server, nothing changes.
+
+**Settings > Movies and TV > Jellyfin** signs in, for the profile you're using:
+
+1. Type the server's address, such as `jellyfin.example.com` or `mynas.local:8096`. For a long one, scan the code and paste it on your phone.
+2. Pick your name and type your password. If your server uses a PIN, type it as the password. Or choose **Quick Connect** and type the code in a Jellyfin app that is signed in already.
+
+Each profile signs in by itself. A kids profile doesn't, because it has no movies and shows.
+
+- Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps.
+- The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
+- Where a title has several versions, you can choose one on its page. Thor plays the server's first choice otherwise, and tries the next one if it doesn't start.
+- Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.
+- If your server reports to Trakt or Simkl itself, don't connect them in Thor as well, or everything is counted twice.
+- The server's address and its key stay on this Apple TV, in no backup and no sync. **Sign out** on the same page goes back to your provider's movies and shows.
 
 ## Look, storage and updates
 
@@ -127,7 +149,7 @@ Each profile has its own favorites, order, hidden groups and teams. Playlists an
 A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive as soon as Thor is opened, or within half an hour while it is open. If two devices change the same thing, the one that syncs last wins.
 
 - **Sync the TV login too** signs new devices in by themselves. It is off at first.
-- Recordings, the PIN, Trakt and Simkl, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
+- Recordings, the PIN, Trakt and Simkl, Jellyfin, a TMDB key, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
 - Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose the code and all your devices, what was synced is lost.
 - **Delete my synced data** removes it from the server for good. What is on each device stays.
 
