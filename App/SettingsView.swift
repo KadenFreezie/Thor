@@ -813,25 +813,16 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var playlist: some View {
-        VStack(spacing: 14) {
-            line("Provider", model.account?.name ?? "–")
-            line(model.account?.isList == true ? "Kind" : "Username", model.account?.isList == true ? "M3U list" : model.account?.username ?? "–")
-            line("Status", model.info?.status ?? "–")
-            line("Expires", model.info?.expires.map { $0.formatted(date: .long, time: .omitted) } ?? "No end date")
-            line("Streams at once", model.info?.maxConnections.map(String.init) ?? "–")
-        }
-        .padding(30)
-        if model.accounts.count > 1 {
-            PanelHeading(text: "Remove a playlist")
-            ForEach(model.accounts) { account in
-                PanelRow(title: account.name, note: account.isList ? "M3U list" : account.username, value: account.id == model.account?.id ? "Main" : nil, icon: "trash") {
-                    removed = account
-                    removing = true
-                }
+        let several = model.accounts.count > 1
+        PanelHeading(text: several ? "Your playlists" : "Your playlist")
+        ForEach(model.accounts) { account in
+            PlaylistCard(account: account, info: model.infos[account.id], main: several && account.id == model.account?.id,
+                         first: account.id == model.accounts.first?.id) {
+                removed = account
+                removing = true
             }
-        } else {
-            PanelRow(title: "Remove this playlist", icon: "trash") { removed = nil; removing = true }
         }
+        hint("Click a playlist to remove it. Thor asks first.")
     }
 
     // MARK: Movies and series
@@ -990,14 +981,57 @@ struct SettingsView: View {
             }
         }
     }
+}
 
-    private func line(_ name: String, _ value: String) -> some View {
-        HStack {
-            Text(name).foregroundStyle(Theme.secondary)
-            Spacer()
-            Text(value).fontWeight(.semibold).lineLimit(1)
+/// A playlist and everything known about its subscription. A click removes it.
+private struct PlaylistCard: View {
+    let account: Account
+    let info: AccountInfo?
+    let main: Bool
+    /// The one a search result lands on.
+    let first: Bool
+    let remove: () -> Void
+    @Environment(\.sought) private var sought
+    @FocusState private var here: Bool
+
+    var body: some View {
+        Button(action: remove) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 20) {
+                    Text(account.name).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                    Spacer()
+                    if main {
+                        Text("Main").font(.system(size: 21, weight: .bold)).padding(.horizontal, 12).padding(.vertical, 4)
+                            .overlay(Theme.badge.strokeBorder(lineWidth: 2))
+                    }
+                    Image(systemName: "trash").font(.system(size: 28))
+                }
+                Divider()
+                HStack(alignment: .top, spacing: 20) {
+                    fact(account.isList ? "Kind" : "Username", account.isList ? "M3U list" : account.username)
+                    fact("Status", info?.status ?? "–")
+                    fact("Expires", info.map { $0.expires?.formatted(date: .abbreviated, time: .omitted) ?? "No end date" } ?? "–")
+                    fact("Streams at once", info?.maxConnections.map(String.init) ?? "–")
+                }
+            }
+            .padding(.vertical, 14)
         }
-        .font(.system(size: 26))
+        .buttonStyle(RowStyle(selected: true))
+        .focused($here)
+        .task(id: sought) {
+            guard first, sought == "Remove this playlist" else { return }
+            // Once the list is on screen.
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { here = true }
+        }
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(.system(size: 20, weight: .medium)).opacity(0.6)
+            Text(value).font(.system(size: 26, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
