@@ -184,6 +184,8 @@ final class BroadcastPlayer: NSObject, URLSessionDataDelegate, @unchecked Sendab
         // Megabytes without a single picture: not a broadcast stream after all.
         if format == nil, status.bytes > 12_000_000 { give(up: .unsuited); return }
         pump()
+        // Starts as soon as enough has arrived, not only at the next look.
+        if !done, !running, !paused { look() }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

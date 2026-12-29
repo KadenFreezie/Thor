@@ -39,6 +39,8 @@ private struct PlayerControls: View {
     @State private var exiting = false
     /// It was playing when the question came up.
     @State private var held = false
+    /// The place that question names.
+    @State private var leftAt = 0
     /// The answer was yes.
     @State private var gone = false
     @State private var menu: Menu?
@@ -173,7 +175,7 @@ private struct PlayerControls: View {
             }
             Button("Keep watching", role: .cancel) {}
         } message: {
-            Text("Your place at \(Duration.seconds(player.seconds).formatted(.time(pattern: player.seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))) is saved.")
+            Text("Your place at \(Duration.seconds(leftAt).formatted(.time(pattern: leftAt >= 3600 ? .hourMinuteSecond : .minuteSecond))) is saved.")
         }
         // However the question went away. The answer may come a moment after it.
         .onChange(of: exiting) { _, now in
@@ -386,6 +388,8 @@ private struct PlayerControls: View {
     private func askExit() {
         held = !player.paused
         if held { player.togglePause() }
+        // Read here: read by the alert itself, the whole player would be redrawn every second.
+        leftAt = player.seconds
         exiting = true
     }
 

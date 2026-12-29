@@ -107,7 +107,9 @@ final class TransportStream {
         if pid == 0 || pid == tableID { table(pid, start, body, &events); return }
         guard let track = tracks.first(where: { $0.pid == pid }), track.isVideo || track.isSound else { return }
 
-        var parcel = parcels[pid] ?? Parcel()
+        // Taken out rather than copied: with a second hold on it, every packet would copy the whole frame gathered so far.
+        var parcel = parcels.removeValue(forKey: pid) ?? Parcel()
+        defer { parcels[pid] = parcel }
         let counter = p[3] & 0x0F
         if let last = parcel.counter, !jump {
             if counter == last { return } // Sent twice.
@@ -122,7 +124,6 @@ final class TransportStream {
             parcel.data.append(contentsOf: body)
         }
         if let length = parcel.length, parcel.started, parcel.data.count >= length { finish(track, &parcel, &events) }
-        parcels[pid] = parcel
     }
 
     private func open(_ parcel: inout Parcel, _ body: UnsafeRawBufferPointer) {

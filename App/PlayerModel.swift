@@ -300,7 +300,9 @@ final class PlayerModel {
         line.start(queue: .global(qos: .utility))
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                // Looks more often while there is no picture yet, so the loading cover goes as soon as there is one.
+                let waiting = self.map { !$0.hasPicture && $0.failure == nil } ?? false
+                try? await Task.sleep(for: .milliseconds(waiting ? 100 : 500))
                 guard let self else { return }
                 self.tick()
             }
