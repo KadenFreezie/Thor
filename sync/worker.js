@@ -24,7 +24,7 @@ function same(a, b) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const path = new URL(request.url).pathname.split("/").filter(Boolean);
     if (path.length !== 3 || path[0] !== "v1" || path[1] !== "box" || !ID.test(path[2])) return answer(404);
     const id = path[2];
@@ -61,6 +61,8 @@ export default {
           if (env.NEW && !(await env.NEW.limit({ key: asker })).success) return answer(429, { "Retry-After": "60" });
           const made = await env.DB.prepare("INSERT INTO boxes (id, owner, version, seen, body) VALUES (?, ?, 1, ?, ?) ON CONFLICT DO NOTHING")
             .bind(id, owner, day, body).run();
+          // A good moment to throw away what nobody has opened for 400 days. Whoever waits for the answer doesn't wait for this.
+          context.waitUntil(env.DB.prepare("DELETE FROM boxes WHERE seen < ?").bind(day - 400).run());
           return made.meta.changes === 1 ? answer(201, { "Thor-Version": "1" }) : answer(409);
         }
         const saved = await env.DB.prepare("UPDATE boxes SET body = ?, version = version + 1, seen = ? WHERE id = ? AND version = ?")
@@ -73,10 +75,5 @@ export default {
       default:
         return answer(405, { Allow: "GET, PUT, DELETE" });
     }
-  },
-
-  /** Once a day: boxes that nobody has opened for 400 days. */
-  async scheduled(event, env) {
-    await env.DB.prepare("DELETE FROM boxes WHERE seen < ?").bind(Math.floor(Date.now() / 86_400_000) - 400).run();
   },
 };

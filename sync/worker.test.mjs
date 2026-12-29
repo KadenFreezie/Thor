@@ -21,7 +21,7 @@ function world(limits = {}) {
 
 const id = "ab".repeat(16), key = "cd".repeat(32), body = "QUJD".repeat(20);
 const call = (env, method, { headers = {}, at = id, token = key, data } = {}) =>
-  worker.fetch(new Request(`https://sync.example/v1/box/${at}`, { method, body: data, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers } }), env);
+  worker.fetch(new Request(`https://sync.example/v1/box/${at}`, { method, body: data, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers } }), env, { waitUntil: (work) => work });
 
 test("a box is made, read, changed and deleted", async () => {
   const env = world();
@@ -73,13 +73,15 @@ test("odd requests are turned away", async () => {
 });
 
 test("boxes nobody opens are thrown away", async () => {
-  const env = world(), today = Math.floor(Date.now() / 86_400_000);
-  await call(env, "PUT", { data: body, headers: { "Thor-Version": "0" } });
+  const env = world(), today = Math.floor(Date.now() / 86_400_000), other = "12".repeat(16), another = "34".repeat(16);
+  const make = (at) => call(env, "PUT", { at, data: body, headers: { "Thor-Version": "0" } });
+  await make(id);
   env.db.prepare("UPDATE boxes SET seen = ?").run(today - 30);
-  await worker.scheduled({}, env);
+  await make(other);
   assert.equal((await call(env, "GET")).status, 200);
-  assert.equal(env.db.prepare("SELECT seen FROM boxes").get().seen, today);
-  env.db.prepare("UPDATE boxes SET seen = ?").run(today - 401);
-  await worker.scheduled({}, env);
+  assert.equal(env.db.prepare("SELECT seen FROM boxes WHERE id = ?").get(id).seen, today);
+  env.db.prepare("UPDATE boxes SET seen = ? WHERE id = ?").run(today - 401, id);
+  await make(another);
   assert.equal((await call(env, "GET")).status, 404);
+  assert.equal((await call(env, "GET", { at: other })).status, 200);
 });

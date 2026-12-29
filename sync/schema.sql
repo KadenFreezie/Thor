@@ -5,3 +5,4 @@ CREATE TABLE IF NOT EXISTS boxes (
   seen INTEGER NOT NULL,
   body TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS boxes_seen ON boxes (seen);

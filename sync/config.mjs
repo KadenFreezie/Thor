@@ -21,6 +21,5 @@ writeFileSync(new URL("./wrangler.json", import.meta.url), JSON.stringify({
     { name: "CALLS", namespace_id: "7301", simple: { limit: 60, period: 60 } },
     { name: "NEW", namespace_id: "7302", simple: { limit: 3, period: 60 } },
   ],
-  triggers: { crons: ["17 9 * * *"] },
   observability: { enabled: false },
 }, null, 2));
