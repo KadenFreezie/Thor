@@ -75,7 +75,7 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                model.checkReminders()
+                if let now = model.checkReminders() { await model.go(to: now, sports) }
             }
         }
         .task {
@@ -97,10 +97,11 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             testLog("tvOS: in the background")
             front = false
+            model.wentAway()
             model.askAgain()
             open()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true; model.cameBack() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in testLog("tvOS: no longer in front"); front = false }
         .onChange(of: phase, initial: true) { _, now in testLog("SwiftUI: \(now)"); if now == .active { front = true } }
         // Leaving for the home screen is when its row is about to be seen.
@@ -167,6 +168,15 @@ extension AppModel {
         if let best = matches.first { watch(matches, from: best); return }
         playing = nil
         page = .sports
+    }
+
+    /// Changes to what a reminder is about, without asking. Where no channel can be found for it, the reminder comes up as usual.
+    func go(to due: Reminder, _ sports: SportsModel) async {
+        if let channel = due.channel { play(channel); return }
+        await sports.load(day: due.start, also: due.gameID.components(separatedBy: "|").first.flatMap(League.at))
+        guard let game = sports.game(due.gameID), game.state != .final else { show(due); return }
+        let matches = await channels(for: game)
+        if let best = matches.first { watch(matches, from: best) } else { show(due) }
     }
 }
 
@@ -316,15 +326,13 @@ struct MainView: View {
             guard now == nil else { return }
             model.applyHiding()
         }
-        .task(id: model.lineup) {
+        .task(id: "\(model.lineup)|\(model.visits)") {
             // Nothing on screen waits for this.
             async let info: Void = model.refreshInfo()
-            var again = false
+            await model.refreshLinks()
             while !Task.isCancelled {
-                await model.refreshLinks(again: again)
-                await model.loadGuide()
-                try? await Task.sleep(for: .seconds(4 * 3600))
-                again = true
+                await model.keepUpToDate()
+                try? await Task.sleep(for: .seconds(600))
             }
             await info
         }

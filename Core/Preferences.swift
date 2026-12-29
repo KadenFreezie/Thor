@@ -172,6 +172,12 @@ struct Preferences: Codable, Equatable {
     var autoplayNext = true
     /// For providers whose guide runs early or late.
     var guideShift = 0
+    /// When the guide and the playlists are fetched again by themselves.
+    var guideRefresh = Refresh.halfDay
+    var listRefresh = Refresh.opening
+    /// Hours of the guide to go back, and to look ahead.
+    var guidePast = 0
+    var guideAhead = 36
     /// Play the highlighted channel in the guide's corner.
     var preview = true
     /// Every channel in that corner is heard. Otherwise only the one that was just watched is.
@@ -203,8 +209,14 @@ struct Preferences: Codable, Equatable {
     var leagueLook = LeagueLook.columns
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
+    /// A reminder goes to its channel instead of asking.
+    var remindSwitch = false
 
     init() {}
+
+    var guideSpan: GuideSpan { GuideSpan(past: guidePast, ahead: guideAhead) }
+    /// Changing the channel before the show has started would be too soon.
+    var remindLead: Int { remindSwitch ? 0 : remindEarly }
 
     /// Whether the launch animation plays. It has a switch of its own: Animations is only about moving around inside the app.
     /// `still` is the Apple TV's Reduce Motion.
@@ -238,6 +250,10 @@ struct Preferences: Codable, Equatable {
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
+        guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
+        listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
+        guidePast = min(48, max(0, (try? c.decode(Int.self, forKey: .guidePast)) ?? 0))
+        guideAhead = min(72, max(12, (try? c.decode(Int.self, forKey: .guideAhead)) ?? 36))
         preview = (try? c.decode(Bool.self, forKey: .preview)) ?? true
         previewAllSound = (try? c.decode(Bool.self, forKey: .previewAllSound)) ?? false
         extraGuide = (try? c.decode(String.self, forKey: .extraGuide)) ?? ""
@@ -256,6 +272,7 @@ struct Preferences: Codable, Equatable {
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
+        remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }
 }

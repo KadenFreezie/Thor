@@ -24,6 +24,7 @@ struct SettingsView: View {
     enum Section: String, Hashable {
         case playback, player, scores, guide, reminders
         case start, look, accent, launch, menu, homePage
+        case guideUpdates, listUpdates, guideTime, guidePast, guideAhead
         case order, groups, titles, movies, series, tracking
         case home, playlist, storage, news, log, about, licenses, privacy
         case channels, people, community
@@ -44,6 +45,11 @@ struct SettingsView: View {
             case .homePage: return "Home Page"
             case .scores: return "Live Scores"
             case .guide: return "TV Guide"
+            case .guideUpdates: return "Guide Updates"
+            case .listUpdates: return "Playlist Updates"
+            case .guideTime: return "Time Offset"
+            case .guidePast: return "Past Shows"
+            case .guideAhead: return "Upcoming Shows"
             case .reminders: return "Reminders"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
@@ -77,6 +83,10 @@ struct SettingsView: View {
             case .homePage: return "house.fill"
             case .scores: return "trophy.fill"
             case .guide: return "tv"
+            case .guideUpdates, .listUpdates: return "arrow.clockwise"
+            case .guideTime: return "clock.fill"
+            case .guidePast: return "backward.fill"
+            case .guideAhead: return "forward.fill"
             case .reminders: return "bell.fill"
             case .order: return "arrow.up.arrow.down"
             case .groups: return "eye"
@@ -102,6 +112,7 @@ struct SettingsView: View {
             case .movies, .series, .tracking: return .titles
             case .accent, .launch, .menu: return .look
             case .order, .groups: return .channels
+            case .guideUpdates, .listUpdates, .guideTime, .guidePast, .guideAhead: return .guide
             case .home: return .homePage
             case .licenses, .news, .privacy: return .about
             default: return nil
@@ -256,6 +267,11 @@ struct SettingsView: View {
                     case .homePage: homePage
                     case .scores: scores
                     case .guide: guide
+                    case .guideUpdates: guideUpdates
+                    case .listUpdates: listUpdates
+                    case .guideTime: guideTime
+                    case .guidePast: guidePast
+                    case .guideAhead: guideAhead
                     case .reminders: reminders
                     case .titles: titles
                     case .tracking: TrackingRows()
@@ -429,18 +445,23 @@ struct SettingsView: View {
         }
     }
 
+    /// A row that leads to its choices, and says which one is picked.
+    private func choice(_ title: String, note: String? = nil, _ value: String, _ target: Section) -> some View {
+        PanelRow(title: title, note: note, value: value, icon: "chevron.right") { open(target) }.focused($focus, equals: target)
+    }
+
+    private func hint(_ words: String) -> some View {
+        Text(words).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
+
+    static func offset(_ hours: Int) -> String { hours == 0 ? "On time" : String(format: "%+d h", hours) }
+
     @ViewBuilder private var guide: some View {
-        let shift = model.preferences.guideShift
-        PanelHeading(text: "Moving through the guide")
-        toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel", \.preview)
-        if model.preferences.preview { toggle("Sound for every channel", note: "When off, you only hear the channel you just watched", \.previewAllSound) }
-        PanelHeading(text: "Guide data")
-        PanelRow(title: "Refresh now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
-        HStack(spacing: 10) {
-            PanelRow(title: "Earlier", icon: "minus") { model.setPreferences { $0.guideShift = max(-12, $0.guideShift - 1) } }
-            Text(shift == 0 ? "On time" : String(format: "%+d h", shift)).font(.system(size: 26, weight: .semibold)).frame(width: 150)
-            PanelRow(title: "Later", icon: "plus") { model.setPreferences { $0.guideShift = min(12, $0.guideShift + 1) } }
-        }
+        let preferences = model.preferences
+        PanelHeading(text: "Updates")
+        choice("Update TV guide", preferences.guideRefresh.name, .guideUpdates)
+        choice("Update playlists", note: model.listsUpdated.map { "Updated \(AppModel.moment($0))" }, preferences.listRefresh.name, .listUpdates)
+        PanelRow(title: "Update TV guide now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
         TextField("Extra guide link (XMLTV), optional", text: $link)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
@@ -450,6 +471,53 @@ struct SettingsView: View {
                 model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                 Task { await model.loadGuide(force: true) }
             }
+        PanelHeading(text: "Time")
+        choice("Time offset", note: "For shows listed too early or too late", Self.offset(preferences.guideShift), .guideTime)
+        choice("Past shows", GuideSpan.name(preferences.guidePast), .guidePast)
+        choice("Upcoming shows", GuideSpan.name(preferences.guideAhead), .guideAhead)
+        PanelHeading(text: "Reminders")
+        toggle("Reminders change the channel", note: "By themselves, when the show or game starts", \.remindSwitch)
+        PanelHeading(text: "Moving through the guide")
+        toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel", \.preview)
+        if preferences.preview { toggle("Sound for every channel", note: "When off, you only hear the channel you just watched", \.previewAllSound) }
+    }
+
+    @ViewBuilder private var guideUpdates: some View {
+        PanelHeading(text: "Update the TV guide")
+        pick(Refresh.allCases.map { ($0.name, $0) }, \.guideRefresh)
+        hint("This happens while Thor is open. An update that was missed is made up for when you open it.")
+    }
+
+    @ViewBuilder private var listUpdates: some View {
+        PanelHeading(text: "Update the playlists")
+        pick(Refresh.allCases.map { ($0.name, $0) }, \.listRefresh)
+        hint("New channels show up in the guide by themselves. Favorites, order and hidden channels stay as they are.")
+    }
+
+    @ViewBuilder private var guideTime: some View {
+        let shift = model.preferences.guideShift
+        let eight = Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: Date()) ?? Date()
+        let moved = eight.addingTimeInterval(Double(shift) * 3600)
+        PanelHeading(text: "Move every show")
+        HStack(spacing: 10) {
+            PanelRow(title: "Earlier", icon: "minus") { model.setPreferences { $0.guideShift = max(-12, $0.guideShift - 1) } }
+            Text(Self.offset(shift)).font(.system(size: 26, weight: .semibold)).frame(width: 150)
+            PanelRow(title: "Later", icon: "plus") { model.setPreferences { $0.guideShift = min(12, $0.guideShift + 1) } }
+        }
+        hint(shift == 0 ? "Shows are at the times your provider gives."
+                        : "What your provider lists at \(eight.formatted(date: .omitted, time: .shortened)) is shown at \(moved.formatted(date: .omitted, time: .shortened)).")
+    }
+
+    @ViewBuilder private var guidePast: some View {
+        PanelHeading(text: "Go back in the guide")
+        pick(GuideSpan.pasts.map { (GuideSpan.name($0), $0) }, \.guidePast)
+        hint("When this is on, left in the guide goes back in time first. Back still opens the menu. Some providers don't list past shows.")
+    }
+
+    @ViewBuilder private var guideAhead: some View {
+        PanelHeading(text: "Look ahead in the guide")
+        pick(GuideSpan.aheads.map { (GuideSpan.name($0), $0) }, \.guideAhead)
+        hint("As far as your provider's guide goes. More days take longer to load.")
     }
 
     @ViewBuilder private var reminders: some View {
@@ -459,6 +527,7 @@ struct SettingsView: View {
                 model.setPreferences { $0.remindEarly = minutes }
             }
         }
+        if model.preferences.remindSwitch { hint("Reminders wait for the start, because they change the channel. That switch is in Settings > TV Guide.") }
         PanelHeading(text: "Try it").task { await sports.loadAhead() }
         PanelRow(title: "Test a game reminder", note: testing ? "On its way. Go to any screen, or start a channel" : "Comes up in about 10 seconds, on whatever screen you're on",
                  value: testing ? "Sent" : nil, icon: "bell.badge") {

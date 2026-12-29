@@ -72,7 +72,12 @@ struct SettingsTiles: View {
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
         case "Preview sound": return on(p.preview && p.previewAllSound)
-        case "Guide times are off": return p.guideShift == 0 ? "On time" : String(format: "%+d h", p.guideShift)
+        case "Update TV guide": return p.guideRefresh.name
+        case "Update playlists": return p.listRefresh.name
+        case "Time offset": return SettingsView.offset(p.guideShift)
+        case "Past shows": return GuideSpan.name(p.guidePast)
+        case "Upcoming shows": return GuideSpan.name(p.guideAhead)
+        case "Reminders change the channel": return on(p.remindSwitch)
         case "Hide all scores": return on(sports.hidesScores)
         case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
         case "When reminders come": return now(.reminders)
@@ -133,9 +138,9 @@ struct SettingsTiles: View {
         switch section {
         case .playback: return "\(p.engine.name), \(p.buffer.name.lowercased()) buffer"
         case .player: return "Controls stay \(p.controlsTime) seconds"
-        case .guide: return p.preview ? "Plays as you highlight" : "Plays when you click"
+        case .guide: return p.guideRefresh == .never ? "Updates only by hand" : "Updates \(p.guideRefresh.name.prefix(1).lowercased())\(p.guideRefresh.name.dropFirst())"
         case .scores: return sports.hidesScores ? "All hidden" : p.scores.title
-        case .reminders: return p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
+        case .reminders: return p.remindSwitch ? "Change the channel" : p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case .channels: return "Order, groups and hiding"
         case .titles: return p.movies && p.series ? "Both on" : p.movies ? "Movies on" : p.series ? "Series on" : "Off"
         case .start: return p.openLast ? "Opens the last channel" : "Opens \(p.startPage.name)"

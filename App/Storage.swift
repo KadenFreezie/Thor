@@ -15,7 +15,7 @@ enum Kept: CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .lists: return "Why channels are there the moment Thor opens"
-        case .guide: return "The guide from your provider, kept for 8 hours"
+        case .guide: return "The guide from your provider, kept until the next update"
         case .art: return "So they appear without downloading again"
         }
     }

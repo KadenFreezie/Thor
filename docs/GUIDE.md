@@ -4,11 +4,19 @@
 
 **Live TV** is a timeline guide with a preview of the highlighted channel. Programme data comes from three places, in this order:
 
-1. your provider's guide file, downloaded in the background and refreshed every eight hours
+1. your provider's guide file, downloaded in the background
 2. the provider's listing for that one channel, when the file doesn't cover it
 3. an extra XMLTV link of your own (`.xml` or `.xml.gz`), set in **Settings**
 
-If times are off by whole hours, correct them in **Settings** with **Earlier** and **Later**. If your plan allows one stream and you watch on another device too, turn off **Play channels as you highlight them** in **Settings > TV Guide**. The guide then shows a channel's logo, and nothing plays until you click.
+**Settings > TV Guide** has everything about it:
+
+- **Update TV guide** and **Update playlists:** every time Thor opens, every 4, 8, 12 or 24 hours, or only by hand. The guide starts at every 12 hours, the playlists at every time Thor opens. New channels appear in place, without the page reloading. Thor can't update while it is closed, so a missed update happens when you open it. Coming back within ten minutes doesn't count as opening. An M3U list is always read when Thor starts, because its links can change.
+- **Time offset:** moves every show by whole hours, when your provider's times are off.
+- **Past shows:** how far the timeline goes back, up to two days. It starts switched off. With it on, left goes back in time before it reaches the menu, and Back still opens the menu. Past shows are there to look up: Thor can't play them.
+- **Upcoming shows:** how far it looks ahead, from half a day to three days.
+- **Reminders change the channel:** when the show or game starts, Thor goes to its channel without asking. If it has been on for more than five minutes, or Thor finds no channel for a game, it asks as usual.
+
+If your plan allows one stream and you watch on another device too, turn off **Play channels as you highlight them** in **Settings > TV Guide**. The guide then shows a channel's logo, and nothing plays until you click.
 
 Click a show that hasn't started to be reminded of it. Upcoming games have a **Remind me** button. The reminder comes up on whatever screen of Thor is open, and **Settings > Reminders** lists them all and can send a test. Apple TV doesn't let apps show reminders while they are closed.
 

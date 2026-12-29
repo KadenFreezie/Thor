@@ -434,6 +434,43 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ArtGlow.pick([]).allSatisfy { $0 == nil })
     }
 
+    func testRefresh() {
+        let opened = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ hours: Double) -> Date { opened.addingTimeInterval(hours * 3600) }
+        for one in Refresh.allCases { XCTAssertTrue(one.isDue(nil, opened: opened, now: at(0)), "Nothing there yet: \(one)") }
+        XCTAssertTrue(Refresh.opening.isDue(at(-1), opened: opened, now: at(0)))
+        XCTAssertFalse(Refresh.opening.isDue(at(-0.1), opened: opened, now: at(0)), "Only gone for a moment")
+        XCTAssertFalse(Refresh.opening.isDue(at(-0.1), opened: opened, now: at(3)), "And not later on either")
+        XCTAssertFalse(Refresh.opening.isDue(at(0.01), opened: opened, now: at(23)))
+        XCTAssertTrue(Refresh.opening.isDue(at(0.01), opened: opened, now: at(24.1)), "Left open for days")
+        XCTAssertFalse(Refresh.halfDay.isDue(at(-11), opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.halfDay.isDue(at(-12), opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.fourHours.isDue(at(5), opened: opened, now: at(0)), "The clock was wrong")
+        XCTAssertFalse(Refresh.never.isDue(at(-500), opened: opened, now: at(0)))
+        XCTAssertFalse(Refresh.isResting(nil, opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.isResting(at(0.1), opened: opened, now: at(1)))
+        XCTAssertFalse(Refresh.isResting(at(0.1), opened: opened, now: at(1.2)))
+        XCTAssertFalse(Refresh.isResting(at(-0.5), opened: opened, now: at(0)), "Thor was opened again since")
+    }
+
+    func testGuideSpan() throws {
+        XCTAssertEqual(GuideSpan.pasts.map(GuideSpan.name), ["None", "½ day", "1 day", "2 days"])
+        XCTAssertEqual(GuideSpan.aheads.map(GuideSpan.name), ["½ day", "1 day", "1½ days", "2 days", "3 days"])
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(GuideSpan(past: 0, ahead: 36).window(now).lowerBound, now.addingTimeInterval(-7200))
+        XCTAssertEqual(GuideSpan(past: 24, ahead: 36).window(now).lowerBound, now.addingTimeInterval(-86_400))
+        let old: Preferences = try decode(#"{"guideShift":2,"remindEarly":5}"#)
+        XCTAssertEqual(old.guideSpan, GuideSpan(past: 0, ahead: 36))
+        XCTAssertEqual(old.guideRefresh, .halfDay)
+        XCTAssertEqual(old.listRefresh, .opening)
+        XCTAssertEqual(old.remindLead, 5)
+        var new = old
+        new.guidePast = 24; new.guideAhead = 72; new.guideRefresh = .daily; new.listRefresh = .never; new.remindSwitch = true
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(new)), new)
+        XCTAssertEqual(new.remindLead, 0, "Not before it starts")
+        XCTAssertTrue(SettingsIndex.find("epg").contains { $0.title == "Update TV guide" })
+    }
+
     func testMoviesAndSeriesStartHidden() throws {
         // Settings saved before the switches existed keep their values and leave both off.
         let old: Preferences = try decode(#"{"buffer":"long","guideShift":2}"#)

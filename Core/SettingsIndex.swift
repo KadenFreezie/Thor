@@ -41,9 +41,14 @@ enum SettingsIndex {
 
         Entry("Play channels as you highlight them", "guide", "TV Guide", "preview autoplay video picture epg"),
         Entry("Preview sound", "guide", "TV Guide", "audio mute volume epg", row: "Sound for every channel"),
-        Entry("Refresh the guide", "guide", "TV Guide", "epg update reload schedule", row: "Refresh now"),
-        Entry("Guide times are off", "guide", "TV Guide", "epg shift hours earlier later wrong time zone offset", row: "Earlier"),
-        Entry("Extra guide link", "guide", "TV Guide", "xmltv epg url source", row: "Refresh now"),
+        Entry("Update TV guide", "guide", "TV Guide", "epg automatic auto refresh reload schedule hours interval"),
+        Entry("Update playlists", "guide", "TV Guide", "automatic auto refresh reload channels lists m3u xtream hours interval"),
+        Entry("Update TV guide now", "guide", "TV Guide", "epg refresh reload schedule"),
+        Entry("Time offset", "guide", "TV Guide", "epg guide times off shift hours earlier later wrong zone correction"),
+        Entry("Past shows", "guide", "TV Guide", "epg days back history earlier programmes programs"),
+        Entry("Upcoming shows", "guide", "TV Guide", "epg days ahead future later programmes programs"),
+        Entry("Extra guide link", "guide", "TV Guide", "xmltv epg url source", row: "Update TV guide now"),
+        Entry("Reminders change the channel", "guide", "TV Guide", "notification alert switch automatic by themselves autotune"),
 
         Entry("Hide all scores", "scores", "Live Scores", "spoilers eye sports results games off"),
         Entry("Live scores in the player", "scores", "Live Scores", "sports game overlay show hide", row: ScoresBar.off.title),
