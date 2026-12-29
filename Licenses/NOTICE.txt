@@ -39,6 +39,12 @@ zimg 3.0.6
   By Sekrit-Twc. WTFPL: zimg.WTFPL.txt.
 
 
+Launch sound
+
+"Sword slash with metallic impact" by David Dumais Audio, from https://pixabay.com, under the Pixabay Content
+License. Mixed to 5.1 and timed to the launch animations.
+
+
 Source code
 
 The source of VLCKit, VLC, the libraries inside VLCKit, FFmpeg and libzvbi, at the versions used here, can be

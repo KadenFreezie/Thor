@@ -52,21 +52,21 @@ struct GameView: View {
             if let best = matches.first, game.state != .final { WatchButton(game: game, matches: matches, best: best) }
             if game.state == .upcoming, game.start > Date() {
                 let on = model.library.reminds(game.id)
-                Button { model.toggle(Reminder(game)) } label: { Label(on ? "Reminder set" : "Remind me", systemImage: on ? "bell.fill" : "bell") }
+                Button { model.toggle(Reminder(game)) } label: { Label { Text(on ? "Reminder set" : "Remind me") } icon: { MovingSymbol(on ? "bell.fill" : "bell") } }
                     .buttonStyle(PillStyle())
             }
             if game.sides.isEmpty {
                 // Races, fights and tournaments have no teams to follow.
                 let on = sports.choices.leagues.contains(game.league.path)
                 Button { sports.edit { $0.toggle(league: game.league.path) } } label: {
-                    Label(on ? "Following \(game.league.name)" : "Follow \(game.league.name)", systemImage: on ? "star.fill" : "star")
+                    Label { Text(on ? "Following \(game.league.name)" : "Follow \(game.league.name)") } icon: { MovingSymbol(on ? "star.fill" : "star") }
                 }
                 .buttonStyle(PillStyle())
             }
             ForEach(game.sides, id: \.team.id) { side in
                 let on = sports.choices.follows(side.team)
                 Button { sports.edit { $0.toggle(side.team) } } label: {
-                    Label(on ? "Following \(side.team.short)" : "Follow \(side.team.short)", systemImage: on ? "star.fill" : "star")
+                    Label { Text(on ? "Following \(side.team.short)" : "Follow \(side.team.short)") } icon: { MovingSymbol(on ? "star.fill" : "star") }
                 }
                 .buttonStyle(PillStyle())
             }

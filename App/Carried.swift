@@ -31,7 +31,7 @@ final class Carried {
         guard !taken else { return }
         if let vlc, let surface { VLCDisposal.free(vlc, drawingIn: surface) }
         local?.stop()
-        recorder?.stop()
+        recorder?.letGo()
     }
 
     /// Keeps recording, without a picture nobody sees.
@@ -80,10 +80,10 @@ extension AppModel {
     }
 
     /// Whether a second stream can run beside this one.
-    func hasRoom(_ item: Playable) -> Bool { (streamLimit(item) ?? 1) > 1 }
+    func hasRoom(_ item: Playable) -> Bool { streamsLeft(item) > 1 }
 
     /// Whether a channel can be kept while it plays.
-    func canKeep(_ item: Playable, _ url: URL) -> Bool { preferences.rewind && item.isLive && url.pathExtension != "m3u8" && !unkept.contains(item.id) }
+    func canKeep(_ item: Playable, _ url: URL) -> Bool { preferences.rewind && item.isLive && !url.isPieces && !unkept.contains(item.id) }
 }
 
 /// Shows a view that can move from one screen to another while it plays.

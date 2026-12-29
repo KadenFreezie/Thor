@@ -1,10 +1,17 @@
 import SwiftUI
 
-/// Settings > Look and Start > Accent Color. The whole app follows with one click.
+/// Settings > Appearance > Colors: where the colour goes, and which it is. The whole app follows with one click.
 struct AccentGrid: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "Whatever is selected")
+        PanelRow(title: "Fill", note: "The accent color fills it", icon: radio(!preferences.accentOutline)) { model.setPreferences { $0.accentOutline = false } }
+        // There is room for one line around it, so picking this one takes the rainbow's place.
+        PanelRow(title: "Outline", note: preferences.rainbow ? "A thin line in the accent color, in place of the rainbow" : "A thin line in the accent color around it",
+                 icon: radio(preferences.accentOutline)) { model.setPreferences { $0.accentOutline = true; $0.rainbow = false } }
+        PanelRow(title: "Rainbow outline", note: "A thin line of color around it", value: preferences.rainbow ? "On" : "Off") { model.setPreferences { $0.rainbow.toggle() } }
         PanelHeading(text: "Accent color")
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 5), spacing: 30) {
             ForEach(Accent.all) { accent in

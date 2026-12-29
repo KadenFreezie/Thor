@@ -4,7 +4,8 @@ import SwiftUI
 struct PlayerPanel: View {
     let player: PlayerModel
     /// When the programme on now ends, for the sleep timer.
-    let showEnds: Date?
+    /// What is on right now.
+    let show: Programme?
     let close: () -> Void
     /// Called on every move, so the panel stays while it is in use.
     let touch: () -> Void
@@ -73,6 +74,18 @@ struct PlayerPanel: View {
             row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
         if item.isLive {
+            let recording = app.recordings.running(on: item)
+            row("record", recording == nil ? "Record" : "Stop recording",
+                note: recording?.title ?? show.map { "\($0.title), until \($0.end.formatted(date: .omitted, time: .shortened))" } ?? "Three hours, or until you stop it",
+                icon: recording == nil ? "record.circle" : "stop.circle.fill") {
+                if let recording { app.recordings.stop(recording.id) } else { app.recordings.record(item, show, app) }
+            }
+            if let show, let source = app.archived(item), CatchUp.reaches(source, show.start) {
+                row("over", "Start over", note: show.title, icon: "backward.end.fill") {
+                    player.close()
+                    app.startOver(show, on: item)
+                }
+            }
             row("multi", "Multiview", icon: "rectangle.split.2x2") {
                 player.close()
                 app.multiview(player.queue, at: player.index)
@@ -88,8 +101,8 @@ struct PlayerPanel: View {
         if !player.onAether { row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") } }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
-            if item.isLive, showEnds != nil { all.append(.end) }
-            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: showEnds)
+            if item.isLive, show != nil { all.append(.end) }
+            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: show?.end)
         }
         row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
     }
@@ -117,18 +130,21 @@ struct PlayerPanel: View {
 
     @ViewBuilder private var sound: some View {
         PanelHeading(text: "Sound")
+        row("first", "Clearer voices", value: settings.voices.name) { app.setPlayer { $0.voices = $0.voices.next } }
+        if player.onAether { row("leveling", "Volume leveling", value: settings.leveling.name) { app.setPlayer { $0.leveling = $0.leveling.next } } }
         if !player.onAether {
-            row("first", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
+            row("tone", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
             row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
         }
         if player.soundDelay != 0 { delay(player.soundDelay) }
-        row(player.onAether ? "first" : "later", "Play sound later", icon: "plus") { player.shiftSound(50) }
+        row("later", "Play sound later", icon: "plus") { player.shiftSound(50) }
         row("earlier", "Play sound earlier", icon: "minus") { player.shiftSound(-50) }
     }
 
     @ViewBuilder private var subtitles: some View {
         PanelHeading(text: "Subtitles")
         row("first", "Size", value: settings.textSize.name) { app.setPlayer { $0.textSize = $0.textSize.next } }
+        row("style", "Style", value: settings.textStyle.name) { app.setPlayer { $0.textStyle = $0.textStyle.next } }
         if player.textDelay != 0 { delay(player.textDelay) }
         row("later", "Show later", icon: "plus") { player.shiftText(250) }
         row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }

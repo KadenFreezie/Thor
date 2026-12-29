@@ -191,6 +191,11 @@ final class SoftwarePlaybackHost {
         demuxer?.ioWindowDiagnostics
     }
 
+    /// Added for Thor, see `AVIOReader.endSilentLiveConnection`.
+    func endSilentLiveConnection(after seconds: TimeInterval) -> Bool {
+        demuxer?.endSilentLiveConnection(after: seconds) ?? false
+    }
+
     /// #240: lifetime bytes this pump pulled from the source, so the memprobe can put it next to the
     /// subtitle side reader's own total and say which one took the link.
     var demuxerBytesFetched: Int64? {

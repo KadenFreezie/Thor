@@ -58,10 +58,14 @@ final class PhoneSetup {
             MainActor.assumeIsolated {
                 guard let self, self.listener != nil else { connection.cancel(); return }
                 connection.start(queue: .main)
-                self.listen(to: connection, WebInbox())
-                // Browsers open spare connections and leave them hanging.
-                Task {
-                    try? await Task.sleep(for: .seconds(120))
+                let arriving = Arriving()
+                self.listen(to: connection, arriving)
+                // Browsers open spare connections and leave them hanging. One that still brings something may go on.
+                Task { [weak arriving] in
+                    repeat {
+                        arriving?.grew = false
+                        try? await Task.sleep(for: .seconds(120))
+                    } while arriving?.grew == true
                     connection.cancel()
                 }
             }
@@ -77,15 +81,22 @@ final class PhoneSetup {
 
     func restart() { stop(); start() }
 
-    private func listen(to connection: NWConnection, _ inbox: WebInbox) {
+    /// What came in on one connection. It stays in one place: copying it for every bit that arrives
+    /// takes longer and longer, and a large GIF would never get through.
+    @MainActor private final class Arriving {
+        var inbox = WebInbox()
+        var grew = false
+    }
+
+    private func listen(to connection: NWConnection, _ arriving: Arriving) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { [weak self] data, _, ended, error in
             MainActor.assumeIsolated {
                 guard let self, error == nil, let data, !data.isEmpty else { connection.cancel(); return }
-                var inbox = inbox
-                switch inbox.add(data) {
+                arriving.grew = true
+                switch arriving.inbox.add(data) {
                 case .waiting:
-                    if let part = inbox.progress { self.note = "Receiving, \(Int(part * 100))%" }
-                    if ended { connection.cancel(); self.note = nil } else { self.listen(to: connection, inbox) }
+                    if let part = arriving.inbox.progress { self.note = "Receiving, \(Int(part * 100))%" }
+                    if ended { connection.cancel(); self.note = nil } else { self.listen(to: connection, arriving) }
                 case .refused(let code): self.send(.problem("That can't be sent here.", code: code), on: connection)
                 case .ready(let request): Task { self.send(await self.answer(request), on: connection) }
                 }

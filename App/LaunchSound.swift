@@ -1,6 +1,7 @@
 import AVFoundation
 
-/// What is heard with the launch animation: Resources/launch.m4a, in 5.1. A soundbar or TV with fewer speakers gets it mixed down.
+/// What is heard with both launch animations: Resources/launch.m4a, in 5.1.
+/// A soundbar or TV with fewer speakers gets it mixed down.
 @MainActor
 enum LaunchSound {
     private enum State { case idle, loading, ready, playing }
@@ -10,7 +11,7 @@ enum LaunchSound {
     private static var player: AVAudioPlayer?
     /// Tells one opening's sound from the next one's.
     private static var round = 0
-    /// Up to here it still joins in, late: the crowd goes on for a while after the hit.
+    /// Up to here it still joins in, late: it goes on for a while after the shield has landed.
     private static let latest = 1.9
 
     /// How the last one went, for Settings. There is no Mac to look at logs with.

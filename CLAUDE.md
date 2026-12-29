@@ -26,7 +26,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 ## Keep as is
 - Bundle id com.kadenfreezie.odintv and keychain service "OdinTV".
   Changing them signs people out.
-- The name Thor, the hammer icon, and the credit to Kaden Ward.
+- The name Thor, the shield icon, the shield in the launch animation, the hammer as the loading sign, and the credit to Kaden Ward.
 
 ## Design
 - Like Odin, in tvOS Liquid Glass: black, graphite, white. No clutter, no duplicates.
@@ -43,8 +43,9 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 - Pages change with Following in ThorApp.swift: from below going down the menu, from above going up.
 - The left menu has six styles (MenuStyle in Core/Preferences.swift, Sidebar.swift). Closed, all but the
   strip leave nothing on screen: the highlight then enters through an unseen strip at the edge, the "door".
+- Half of the icon's shield stands by Thor's name in the left menu (ShieldLook in Core/Preferences.swift, App/ThorShield.swift). Settings > Look and Feel > Left Menu previews each look.
 - No LIVE label in the guide. The preview's quality stands after the channel's name.
-- Settings opens on tiles (SettingsTiles.swift). A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
+- Settings opens on 16 tiles, four by four (SettingsTiles.swift): keep the grid full. Everything visual goes under Look and Feel. A new setting also needs a line in Core/SettingsIndex.swift, for the search. The invite for the Discord goes in Community there, and its logo in CommunityCard.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
@@ -56,8 +57,10 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
   Many plans allow one stream: ask makeRoom and hasRoom before opening a second.
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
-- App/SportsModel.swift: ESPN's unofficial feed. It takes one day per request,
-  not a range, and turns away whoever asks too often.
+- Core/Tracking.swift and App/Tracker.swift: Trakt and Simkl, for movies and episodes only. The player reports to
+  app.tracker, which picks the moments to send. No client secret, ever. Keys stay on the Apple TV and out of backups.
+- App/SportsModel.swift and Core/ScoresFeed.swift: games, scores and tables from Thor's own scores server, which takes
+  them from TheSportsDB. Its code is in server/. When it is down, Thor says so and goes on without scores.
 - App/Trail.swift: what Thor was doing when it crashed, and what to switch off
 - HomeRow/ and Shared/: Apple TV home screen row
 - TODO.md: next ideas
@@ -65,7 +68,7 @@ No Mac: GitHub Actions compiles it, and Thor.ipa is sideloaded with atvloadly.
 ## On a real Apple TV (as of v3.3.42)
 Seen working: reminders, launch animation, accent colors, rainbow outline.
 Not confirmed: pause, rewind and swiping; big plays; guide preview to full screen
-and back; My Sports day by day; sharpest channel for games; saved channel lists;
+and back; sharpest channel for games; saved channel lists;
 Storage; What's New; HDR; frame rate matching since its crash fix; iPhone photo
 upload; backup and restore; Back inside Settings.
 Home screen row: never showed up to v3.3.37. v3.3.39 added the extension's missing

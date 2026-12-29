@@ -21,20 +21,17 @@ struct SportsView: View {
             Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 46) {
-                    header.padding(.leading, inset).padding(.trailing, Theme.edge)
-                    if let news = sports.news, shown != .leagues {
-                        Label(news, systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(Theme.secondary)
-                            .padding(.leading, inset)
-                            .padding(.trailing, Theme.edge)
+                    header.padding(.leading, inset).padding(.trailing, Theme.edge).entrance(0)
+                    if shown != .leagues { SportsNews() }
+                    VStack(alignment: .leading, spacing: 46) {
+                        switch shown {
+                        case .mine: mine
+                        case .all: all
+                        case .tables: tables
+                        case .leagues: LeaguesView()
+                        }
                     }
-                    switch shown {
-                    case .mine: mine
-                    case .all: all
-                    case .tables: tables
-                    case .leagues: LeaguesView()
-                    }
+                    .entrance(3)
                 }
                 .padding(.vertical, 54)
             }
@@ -112,7 +109,8 @@ struct SportsView: View {
         let live = games.filter { $0.state == .live }
         let next = games.filter { $0.state == .upcoming }
         let results = games.filter { $0.state == .final }
-        if !live.isEmpty { rail("Live now", live) }
+        // Without a title: the clocks on the cards say that these are on.
+        if !live.isEmpty { rail(nil, live) }
         let own = next.filter { $0.involves(teams) }
         if !own.isEmpty { rail("Your teams", own) }
         ForEach(sports.choices.needed) { league in
@@ -122,7 +120,7 @@ struct SportsView: View {
         if !results.isEmpty { rail("Results", results) }
     }
 
-    private func rail(_ name: String, _ games: [Game]) -> some View {
+    private func rail(_ name: String?, _ games: [Game]) -> some View {
         Rail(title: name) { ForEach(games.prefix(60)) { GameLink(game: $0) } }
     }
 
@@ -197,6 +195,22 @@ struct SportsView: View {
                 .padding(.trailing, Theme.edge)
         } else {
             placeholder("None of the leagues that are on has a table.")
+        }
+    }
+}
+
+/// What there is to know about the games on this page: scores that are down, or games that are made up.
+struct SportsNews: View {
+    @Environment(SportsModel.self) private var sports
+    @Environment(\.pageInset) private var inset
+
+    var body: some View {
+        if let news = sports.news {
+            Label(news, systemImage: sports.samples ? "info.circle" : "exclamationmark.triangle.fill")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+                .padding(.leading, inset)
+                .padding(.trailing, Theme.edge)
         }
     }
 }

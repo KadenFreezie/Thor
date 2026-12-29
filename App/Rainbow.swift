@@ -5,14 +5,6 @@ private struct RainbowRing<S: InsettableShape>: View {
     let shape: S
     /// Without one it is a rainbow.
     let plain: Color?
-    @Environment(\.moves) private var moves
-    @State private var turned = false
-
-    /// Softer than a pure rainbow, so it sits well on black and graphite.
-    private static var colours: [Color] {
-        [(1, 0.40, 0.48), (1, 0.65, 0.36), (0.97, 0.87, 0.45), (0.45, 0.85, 0.55), (0.40, 0.82, 0.90), (0.46, 0.58, 1), (0.74, 0.50, 0.97), (1, 0.40, 0.48)]
-            .map { Color(red: $0.0, green: $0.1, blue: $0.2) }
-    }
 
     var body: some View {
         ZStack {
@@ -20,28 +12,40 @@ private struct RainbowRing<S: InsettableShape>: View {
                 shape.inset(by: -5).stroke(plain, lineWidth: 5).blur(radius: 9).opacity(0.3)
                 shape.inset(by: -5).stroke(plain, lineWidth: 2.5)
             } else {
-                wheel.mask(shape.inset(by: -5).stroke(lineWidth: 5)).blur(radius: 9).opacity(0.3)
-                wheel.mask(shape.inset(by: -5).stroke(lineWidth: 2.5))
+                RainbowWheel().mask(shape.inset(by: -5).stroke(lineWidth: 5)).blur(radius: 9).opacity(0.3)
+                RainbowWheel().mask(shape.inset(by: -5).stroke(lineWidth: 2.5))
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { turned = moves && plain == nil }
     }
+}
 
-    /// One wheel of colours that covers the shape from every angle, so only its turn has to be drawn anew.
-    private var wheel: some View {
+/// One wheel of colours that covers a shape from every angle, so only its turn has to be drawn anew.
+struct RainbowWheel: View {
+    var turns = true
+    @Environment(\.moves) private var moves
+    @State private var turned = false
+
+    /// Softer than a pure rainbow, so it sits well on black and graphite.
+    static let colours: [Color] =
+        [(1, 0.40, 0.48), (1, 0.65, 0.36), (0.97, 0.87, 0.45), (0.45, 0.85, 0.55), (0.40, 0.82, 0.90), (0.46, 0.58, 1), (0.74, 0.50, 0.97), (1, 0.40, 0.48)]
+            .map { Color(red: $0.0, green: $0.1, blue: $0.2) }
+
+    var body: some View {
         GeometryReader { box in
             let across = hypot(box.size.width, box.size.height) + 60
             AngularGradient(colors: Self.colours, center: .center)
                 .frame(width: across, height: across)
                 // For the turn alone. As withAnimation it took along whatever else moved in that moment: the menu and the page
                 // then opened at the wheel's pace, over ten seconds.
-                .animation(moves ? Animation.linear(duration: 10).repeatForever(autoreverses: false) : nil) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
+                .animation(moves && turns ? Animation.linear(duration: 10).repeatForever(autoreverses: false) : nil) { $0.rotationEffect(.degrees(turned ? 360 : 0)) }
                 .position(x: box.size.width / 2, y: box.size.height / 2)
         }
         // Room for the line and its glow, which lie outside the shape.
         .padding(-30)
+        .onAppear { turned = moves && turns }
+        .onChange(of: turns) { _, on in turned = moves && on }
     }
 }
 

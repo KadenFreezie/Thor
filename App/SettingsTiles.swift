@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first page of Settings: a tile for each section, with what it is set to, and a search over all of them.
+/// The first page of Settings: nine tiles, and a search over everything behind them.
 struct SettingsTiles: View {
     let focus: FocusState<SettingsView.Section?>.Binding
     @Binding var query: String
@@ -9,8 +9,8 @@ struct SettingsTiles: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
 
-    private static let across = 4
-    private let all = SettingsView.Section.tiles.filter { $0 != .community || Community.isShown }
+    private static let across = 3
+    private let all = SettingsView.Section.tiles
 
     var body: some View {
         VStack(spacing: asked ? 40 : 34) {
@@ -30,7 +30,7 @@ struct SettingsTiles: View {
     private var asked: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     @ViewBuilder private var results: some View {
-        let hits = SettingsIndex.find(query).filter { $0.section != "community" || Community.isShown }
+        let hits = SettingsIndex.find(query).filter { ($0.section != "community" || Community.isShown) && ($0.section != "tracking" || !TrackService.offered.isEmpty) && ($0.section != "sync" || Sync.isOffered) }
         VStack(alignment: .leading, spacing: 22) {
             Text(hits.isEmpty ? "No setting found" : hits.count == 1 ? "1 setting" : "\(hits.count) settings")
                 .font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary)
@@ -59,10 +59,39 @@ struct SettingsTiles: View {
         switch title {
         case "Open on the last channel": return on(p.openLast)
         case "Pause and rewind live TV": return on(p.rewind)
+        case "Start over and past shows": return on(p.catchUp)
+        case "Past shows time correction": return SettingsView.offset(p.archiveShift)
+        case "Start early": return p.recordEarly == 0 ? "On time" : "\(p.recordEarly) min"
+        case "End late": return p.recordLate == 0 ? "On time" : "\(p.recordLate) min"
+        case "Delete old recordings": return p.recordKeep == 0 ? "Never" : "After \(p.recordKeep) days"
+        case "One entry per channel": return on(p.fold)
+        case "Use all playlists as one": return on(p.together)
+        case "Play the next episode": return on(p.autoplayNext)
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
-        case "Preferred language": return p.player.language.name
+        case "Ask before leaving a pause": return on(p.rewind && p.askPause)
+        case "Aspect ratio": return p.player.shape.name
+        case "Smooth motion": return p.player.smoothing.name
+        case "Upscaling": return on(p.player.upscale)
+        case "Look": return p.player.look.name
+        case "Brightness": return PlayerSettings.step(p.player.brightness)
+        case "Contrast": return PlayerSettings.step(p.player.contrast)
+        case "Color": return PlayerSettings.step(p.player.color)
+        case "Audio language": return p.player.language.name
+        case "Surround by default": return on(p.player.surround)
+        case "Clearer voices": return p.player.voices.name
+        case "Tone": return p.player.tone.name
+        case "Volume boost": return p.player.loudness.name
+        case "Volume leveling": return p.player.leveling.name
+        case "Audio delay": return PlayerSettings.delay(p.player.soundDelay)
+        case "Subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
+        case "Subtitle size": return p.player.textSize.name
+        case "Subtitle style": return p.player.textStyle.name
+        case "HLS quality": return p.player.pieces.name
+        case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
+        case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
+        case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
         case "Buffer": return p.buffer.name
         case "Live stream format": return p.format.name
@@ -71,27 +100,43 @@ struct SettingsTiles: View {
         case "Subtitles": return on(p.captions)
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
-        case "Preview sound": return on(p.preview && p.previewSound)
-        case "Guide times are off": return p.guideShift == 0 ? "On time" : String(format: "%+d h", p.guideShift)
+        case "Sound for every channel": return on(p.preview && p.previewAllSound)
+        case "Update TV guide": return p.guideRefresh.name
+        case "Update playlists": return p.listRefresh.name
+        case "Time offset": return SettingsView.offset(p.guideShift)
+        case "Past shows": return GuideSpan.name(p.guidePast)
+        case "Upcoming shows": return GuideSpan.name(p.guideAhead)
+        case "Reminders change the channel": return on(p.remindSwitch)
         case "Hide all scores": return on(sports.hidesScores)
         case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
-        case "When reminders come": return now(.reminders)
+        case "Remind me": return p.remindSwitch || p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case "Show movies": return on(p.movies)
         case "Show series": return on(p.series)
+        case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
         case "Accent color": return Accent.named(p.accent).name
-        case "Accent outline": return on(p.accentOutline)
+        case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
+        case "Thor's name in the menu": return p.nameLook.name
         case "Animations": return on(p.animations)
+        case "Changing pages": return p.pageMotion.name
+        case "Moving the highlight": return p.highlightMotion.name
+        case "Moving icons": return p.iconMotion.name
         case "Rainbow outline": return on(p.rainbow)
         case "Launch animation": return on(p.intro)
+        case "Which launch animation": return p.launchLook.name
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name
-        case "What Home shows": return now(.homePage)
+        case "Shield in the left menu": return p.shieldLook.name
+        case "Games": return on(p.homeGames)
+        case "Favorite channels": return on(p.homeFavorites)
+        case "Recent channels": return on(p.homeRecent)
+        case "Recorded shows": return on(p.homeRecordings)
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
+        case "Sync across devices": return on(model.sync.code != nil)
         case "Version": return AppModel.version
         default: return nil
         }
@@ -101,52 +146,32 @@ struct SettingsTiles: View {
         VStack(spacing: 24) {
             ForEach(Array(stride(from: 0, to: all.count, by: Self.across)), id: \.self) { first in
                 HStack(spacing: 24) {
-                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { tile($0) }
+                    ForEach(all[first..<min(first + Self.across, all.count)], id: \.self) { one in
+                        tile(one).entrance(1 + (all.firstIndex(of: one) ?? 0))
+                    }
                 }
             }
         }
         .focusSection()
     }
 
+    /// Its name says what is behind it, so there is nothing else on it.
     private func tile(_ section: SettingsView.Section) -> some View {
         Button { open(section) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Image(systemName: section.icon).font(.system(size: 38, weight: .semibold)).frame(height: 46)
+                HStack(alignment: .top) {
+                    Image(systemName: section.icon).font(.system(size: 56, weight: .semibold)).frame(height: 66)
+                    Spacer(minLength: 0)
+                    if section == .help, model.newVersion != nil { Circle().fill(Color.white).frame(width: 14, height: 14).accessibilityLabel("A new version is out") }
+                    if section == .recordings, model.recordings.isBusy { RecordingBadge() }
+                }
                 Spacer(minLength: 0)
-                Text(section.name).font(.system(size: 30, weight: .bold))
-                Text(now(section)).font(.system(size: 22, weight: .medium)).opacity(0.68).padding(.top, 4)
+                Text(section.name).font(.system(size: 38, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .lineLimit(1)
         }
         .buttonStyle(TileStyle())
         .focused(focus, equals: section)
-        .accessibilityLabel("\(section.name), \(now(section))")
-    }
-
-    /// What a section is set to, in a few words.
-    private func now(_ section: SettingsView.Section) -> String {
-        let p = model.preferences
-        switch section {
-        case .playback: return "\(p.engine.name), \(p.buffer.name.lowercased()) buffer"
-        case .player: return "Controls stay \(p.controlsTime) seconds"
-        case .guide: return p.preview ? "Plays as you highlight" : "Plays when you click"
-        case .scores: return sports.hidesScores ? "All hidden" : p.scores.title
-        case .reminders: return p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
-        case .channels: return "Order, groups and hiding"
-        case .titles: return p.movies && p.series ? "Both on" : p.movies ? "Movies on" : p.series ? "Series on" : "Off"
-        case .look: return "\(Accent.named(p.accent).name), starts on \(p.startPage.name)"
-        case .menu: return p.menuStyle.name
-        case .homePage:
-            let on = [(p.homeGames, "games"), (p.homeFavorites, "favorites"), (p.homeRecent, "recent")].filter { $0.0 }.map { $0.1 }.joined(separator: ", ")
-            return on.isEmpty ? "Nothing picked" : on.prefix(1).uppercased() + on.dropFirst()
-        case .people: return model.profile.name
-        case .playlist: return model.info?.status ?? model.account?.name ?? "–"
-        case .storage: return "What Thor keeps"
-        case .community: return Community.isOpen ? "Join us on Discord" : "Discord, opening soon"
-        case .log: return "Test log, report a problem"
-        case .about: return model.newVersion.map { "\($0.name) is out" } ?? "Version \(AppModel.version)"
-        default: return ""
-        }
+        .accessibilityLabel(section.name)
     }
 }
 
@@ -156,22 +181,25 @@ private struct TileStyle: ButtonStyle {
     private struct Tile: View {
         let configuration: Configuration
         @Environment(\.isFocused) private var focused
+        @Environment(\.motion) private var motion
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+            let glides = motion.highlight == .glide
+            let filled = Theme.filled(focused) && !glides
             configuration.label
-                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
-                .padding(.horizontal, 30)
-                .padding(.vertical, 26)
+                .foregroundStyle(filled ? Theme.onAccent : Color.white)
+                .padding(.horizontal, 38)
+                .padding(.vertical, 34)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 196)
-                .background(Theme.filled(focused) ? Theme.accent : Color(white: 0.086), in: shape)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(Theme.filled(focused) ? 0 : 1))
-                .rainbow(focused, shape)
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
+                .frame(height: 262)
+                .background(filled ? Theme.accent : Color(white: focused ? 0.14 : 0.086), in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(filled ? 0 : 1))
+                .rainbow(focused && !glides, shape)
+                .cardDress(focused, radius: 34)
                 .shadow(color: .black.opacity(focused ? 0.6 : 0), radius: 22, y: 14)
+                .modifier(CardMotion(focused: focused, pressed: configuration.isPressed, most: 1.045))
                 .zIndex(focused ? 1 : 0)
-                .animation(Theme.lift, value: focused)
         }
     }
 }
@@ -186,7 +214,7 @@ enum Community {
     static var code: String { isOpen ? invite : "Thor's Discord isn't open yet." }
 }
 
-/// Settings > Community: a card over the tiles.
+/// Settings > Profiles and Help > Community: a card over the tiles.
 struct CommunityCard: View {
     let close: () -> Void
     @Environment(AppModel.self) private var model

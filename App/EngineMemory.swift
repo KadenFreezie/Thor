@@ -9,6 +9,9 @@ enum EngineMemory {
 
     static func needsVLC(_ item: Playable) -> Bool { strikes[item.id, default: 0] >= 2 }
 
+    /// How many go straight to VLC by now.
+    static var count: Int { strikes.values.filter { $0 >= 2 }.count }
+
     static func failed(_ item: Playable) {
         // Small on purpose: tvOS limits what an app may keep.
         if strikes.count > 400 { strikes = [:] }

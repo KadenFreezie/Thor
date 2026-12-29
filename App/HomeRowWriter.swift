@@ -15,7 +15,7 @@ enum HomeRowWriter {
         }
         let starred = model.library.favourites.filter(\.isLive)
         let channels = (starred.isEmpty ? model.library.recentChannels : starred).prefix(10)
-        let games = sports.choices.isEmpty ? [] : sports.ahead.filter { $0.sides.count == 2 }.prefix(8).map { $0 }
+        let games = sports.choices.isEmpty || sports.samples ? [] : sports.ahead.filter { $0.sides.count == 2 }.prefix(8).map { $0 }
 
         var row = HomeRow()
         if !games.isEmpty {

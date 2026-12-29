@@ -1,13 +1,25 @@
 import Compression
 import Foundation
 
-/// Fetches guide files, keeps them on disk for eight hours and reads them off the main thread.
+/// Fetches guide files, keeps them on disk until the next update and reads them off the main thread.
 enum GuideLoader {
     struct Result {
         var providers: [(mark: String?, file: GuideFile)] = []
         var extra: GuideFile?
         /// Something is missing or older than it should be.
         var stale = false
+        /// When the oldest of them was downloaded.
+        var date: Date?
+
+        fileprivate mutating func note(_ one: Date) { date = date.map { min($0, one) } ?? one }
+    }
+
+    /// What Settings says about it.
+    struct Terms: Sendable {
+        let extra: String
+        let span: GuideSpan
+        let refresh: Refresh
+        let opened: Date
     }
 
     enum Way {
@@ -18,52 +30,54 @@ enum GuideLoader {
         case fresh
     }
 
-    static func load(_ sources: [(mark: String?, provider: any TVProvider)], extra: String, _ way: Way) async -> Result {
+    static func load(_ sources: [(mark: String?, provider: any TVProvider)], _ terms: Terms, _ way: Way) async -> Result {
         var result = Result()
         // One after the other: reading a large guide takes a lot of memory for a moment.
         for source in sources {
             var files: [GuideFile] = []
-            for url in await source.provider.guideFiles() { if let file = await read(url, way, &result.stale) { files.append(file) } }
+            for url in await source.provider.guideFiles() { if let file = await read(url, terms, way, &result) { files.append(file) } }
             if let all = GuideFile.joined(files) { result.providers.append((source.mark, all)) }
         }
-        if let url = URL(string: extra), url.scheme != nil { result.extra = await read(url, way, &result.stale) }
+        if let url = URL(string: terms.extra), url.scheme != nil { result.extra = await read(url, terms, way, &result) }
         return result
     }
 
-    private static func read(_ url: URL, _ way: Way, _ stale: inout Bool) async -> GuideFile? {
+    private static func read(_ url: URL, _ terms: Terms, _ way: Way, _ result: inout Result) async -> GuideFile? {
         let files = FileManager.default
         guard let folder = files.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
         // Named by a hash, so the login in the address never ends up in a file name.
         let hash = url.absoluteString.utf8.reduce(UInt64(5381)) { $0 &* 33 &+ UInt64($1) }
         let file = folder.appendingPathComponent("guide-\(hash).xml")
         let changed = (try? files.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
-        let old = changed.map { Date().timeIntervalSince($0) > 8 * 3600 } ?? true
-        if old { stale = true }
+        let old = terms.refresh.isDue(changed, opened: terms.opened)
+        if old { result.stale = true }
         if way == .kept, changed == nil { return nil }
         if way == .fresh || way == .normal && old {
             // It takes the old one's place only once it has turned out to be a guide. Until then, and if it isn't one, the old one is better than none.
             let new = files.temporaryDirectory.appendingPathComponent("guide-\(UUID().uuidString)")
             defer { try? files.removeItem(at: new) }
-            if (try? await XtreamClient.download(url, to: new, .shared)) != nil, (try? unpack(new)) != nil, let guide = parse(new) {
+            if (try? await XtreamClient.download(url, to: new, .shared)) != nil, (try? unpack(new)) != nil, let guide = parse(new, terms.span) {
                 try? files.setAttributes([.modificationDate: Date()], ofItemAtPath: new.path)
                 rename(new.path, file.path)
+                result.note(Date())
                 return guide
             }
             guard files.fileExists(atPath: file.path) else { return nil }
         }
-        guard let guide = parse(file) else {
+        guard let guide = parse(file, terms.span) else {
             try? files.removeItem(at: file)
-            stale = true
+            result.stale = true
             return nil
         }
+        if let changed { result.note(changed) }
         return guide
     }
 
     /// Nil when there is nothing in it for today.
-    private static func parse(_ file: URL) -> GuideFile? {
-        let now = Date()
-        let guide = try? GuideFile(contentsOf: file, window: now.addingTimeInterval(-2 * 3600)...now.addingTimeInterval(32 * 3600))
-        return guide.flatMap { $0.channels.isEmpty ? nil : $0 }
+    private static func parse(_ file: URL, _ span: GuideSpan) -> GuideFile? {
+        let now = Date(), guide = try? GuideFile(contentsOf: file, window: span.window(now))
+        // One that keeps the past could hold nothing but the past.
+        return guide.flatMap { $0.channels.values.contains { ($0.last?.end ?? .distantPast) > now } ? $0 : nil }
     }
 
     /// Guide links often point at .xml.gz files. A piece at a time: some hold hundreds of megabytes, more than an app may have in memory.

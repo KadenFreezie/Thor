@@ -18,6 +18,81 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(Account.parse(server: "", username: "u", password: "p"))
     }
 
+    func testDemo() {
+        let demo = Account.parse(server: " Demo ", username: "", password: "")
+        XCTAssertEqual(demo?.server, Account.demo)
+        XCTAssertEqual(demo?.isList, true)
+        XCTAssertEqual(demo?.name, "Demo")
+        // Some people fill in all three.
+        XCTAssertEqual(Account.parse(server: "demo", username: "demo", password: "demo"), demo)
+        for (link, pieces) in [("https://h/a.ism/.m3u8", true), ("https://h/a.M3U8?key=1", true), ("http://h/live/u/p/1.ts", false), ("http://h/u/p/1", false)] {
+            XCTAssertEqual(URL(string: link)?.isPieces, pieces, link)
+        }
+    }
+
+    func testSampleGames() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        func stamp(_ date: Date) -> String {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d%02d%02d", c.year!, c.month!, c.day!)
+        }
+        for minutes in stride(from: 0, to: 24 * 60, by: 95) {
+            let now = Date(timeIntervalSince1970: 1_798_480_000 + Double(minutes) * 60)
+            var games: [Game] = []
+            for day in -1...6 {
+                let page = try ScoresFeed.day(SampleGames.reply("/v1/day/\(stamp(now.addingTimeInterval(Double(day) * 86_400))).json", now: now))
+                XCTAssertFalse(page.scoresDown)
+                games += page.games.values.flatMap { $0 }
+            }
+            XCTAssertEqual(Set(games.map(\.id)).count, games.count)
+            let live = games.filter { $0.state == .live }
+            XCTAssertEqual(Set(live.map(\.league.path)), Set(SampleGames.series.map(\.path)))
+            XCTAssertEqual(live.count, 4)
+            // Nobody plays twice at once.
+            XCTAssertEqual(Set(live.flatMap(\.sides).map(\.team.teamID)).count, 8)
+            XCTAssertGreaterThan(games.filter { $0.state == .upcoming }.count, 40)
+            for game in games {
+                XCTAssertEqual(game.state == .upcoming, game.start > now)
+                XCTAssertEqual(game.note, SampleGames.note)
+                for side in game.sides where game.state != .upcoming {
+                    XCTAssertEqual(side.score.flatMap(Int.init), side.periods.compactMap(Int.init).reduce(0, +))
+                }
+            }
+
+            // The demo's own channel shows it, going by its guide.
+            let one = try XCTUnwrap(live.first { $0.league.path == "football/nfl" })
+            let channel = Playable(kind: .live, streamID: 1, title: "Summit Sports", fileExtension: "m3u8", guideID: "summit.sports")
+            let shown = Programme(title: "NFL: \(one.title)", summary: nil, start: one.start, end: one.start + SampleGames.length)
+            XCTAssertEqual(GameFinder.game(on: channel, showing: shown, of: live), one)
+        }
+        for number in 0..<400 {
+            for league in 0..<3 {
+                let end = SampleGames.score(league, number, 1)
+                XCTAssertNotEqual(end.away.reduce(0, +), end.home.reduce(0, +))
+                let half = SampleGames.score(league, number, 0.5)
+                XCTAssertLessThanOrEqual(half.home.reduce(0, +), end.home.reduce(0, +))
+            }
+        }
+        XCTAssertEqual(try ScoresFeed.tables(SampleGames.reply("/v1/tables.json")).count, 4)
+        for one in SampleGames.series {
+            let league = try XCTUnwrap(League.at(one.path))
+            XCTAssertEqual(league.name, one.name)
+            let table = try ScoresFeed.table(SampleGames.reply("v1/table/\(one.path).json"), league: league)
+            XCTAssertEqual(table.groups.flatMap(\.rows).count, 8)
+            XCTAssertFalse(table.groups.flatMap(\.rows).contains { $0.values.contains("-") && league.path.hasPrefix("soccer") })
+            XCTAssertEqual(try ScoresFeed.teams(SampleGames.reply("v1/teams/\(one.path).json"), league: one.path).count, 8)
+        }
+        XCTAssertTrue(SampleGames.choices.outdated.isEmpty)
+
+        // The guide of the demo playlist is written elsewhere, and has to hold the same games.
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("demo/make.py")
+        let text = try String(contentsOf: script, encoding: .utf8)
+        let clubs = SampleGames.clubs.map { "\"\($0.0) \($0.1)\"" }.joined(separator: ", ")
+        let series = SampleGames.series.map { "(\"\($0.name)\", \"\($0.network)\", \($0.pair.0), \($0.pair.1))" }.joined(separator: ", ")
+        XCTAssertTrue(text.contains("CLUBS = [\(clubs)]"))
+        XCTAssertTrue(text.contains("SERIES = [\(series)]"))
+    }
+
     func testURLsEscapeCredentials() {
         let c = XtreamClient(account: Account(server: "http://h:80", username: "a b", password: "p+/&"))
         XCTAssertEqual(c.apiURL("get_series", ["category_id": "4"])?.absoluteString,
@@ -359,6 +434,43 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ArtGlow.pick([]).allSatisfy { $0 == nil })
     }
 
+    func testRefresh() {
+        let opened = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ hours: Double) -> Date { opened.addingTimeInterval(hours * 3600) }
+        for one in Refresh.allCases { XCTAssertTrue(one.isDue(nil, opened: opened, now: at(0)), "Nothing there yet: \(one)") }
+        XCTAssertTrue(Refresh.opening.isDue(at(-1), opened: opened, now: at(0)))
+        XCTAssertFalse(Refresh.opening.isDue(at(-0.1), opened: opened, now: at(0)), "Only gone for a moment")
+        XCTAssertFalse(Refresh.opening.isDue(at(-0.1), opened: opened, now: at(3)), "And not later on either")
+        XCTAssertFalse(Refresh.opening.isDue(at(0.01), opened: opened, now: at(23)))
+        XCTAssertTrue(Refresh.opening.isDue(at(0.01), opened: opened, now: at(24.1)), "Left open for days")
+        XCTAssertFalse(Refresh.halfDay.isDue(at(-11), opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.halfDay.isDue(at(-12), opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.fourHours.isDue(at(5), opened: opened, now: at(0)), "The clock was wrong")
+        XCTAssertFalse(Refresh.never.isDue(at(-500), opened: opened, now: at(0)))
+        XCTAssertFalse(Refresh.isResting(nil, opened: opened, now: at(0)))
+        XCTAssertTrue(Refresh.isResting(at(0.1), opened: opened, now: at(1)))
+        XCTAssertFalse(Refresh.isResting(at(0.1), opened: opened, now: at(1.2)))
+        XCTAssertFalse(Refresh.isResting(at(-0.5), opened: opened, now: at(0)), "Thor was opened again since")
+    }
+
+    func testGuideSpan() throws {
+        XCTAssertEqual(GuideSpan.pasts.map(GuideSpan.name), ["None", "½ day", "1 day", "2 days", "3 days"])
+        XCTAssertEqual(GuideSpan.aheads.map(GuideSpan.name), ["½ day", "1 day", "1½ days", "2 days", "3 days"])
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(GuideSpan(past: 0, ahead: 36).window(now).lowerBound, now.addingTimeInterval(-7200))
+        XCTAssertEqual(GuideSpan(past: 24, ahead: 36).window(now).lowerBound, now.addingTimeInterval(-86_400))
+        let old: Preferences = try decode(#"{"guideShift":2,"remindEarly":5}"#)
+        XCTAssertEqual(old.guideSpan, GuideSpan(past: 0, ahead: 36))
+        XCTAssertEqual(old.guideRefresh, .halfDay)
+        XCTAssertEqual(old.listRefresh, .opening)
+        XCTAssertEqual(old.remindLead, 5)
+        var new = old
+        new.guidePast = 24; new.guideAhead = 72; new.guideRefresh = .daily; new.listRefresh = .never; new.remindSwitch = true
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(new)), new)
+        XCTAssertEqual(new.remindLead, 0, "Not before it starts")
+        XCTAssertTrue(SettingsIndex.find("epg").contains { $0.title == "Update TV guide" })
+    }
+
     func testMoviesAndSeriesStartHidden() throws {
         // Settings saved before the switches existed keep their values and leave both off.
         let old: Preferences = try decode(#"{"buffer":"long","guideShift":2}"#)
@@ -532,6 +644,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(request.query, ["id": "1", "name": "A&B"])
         XCTAssertEqual(request.type, "image/gif")
         XCTAssertEqual(request.body, Data("hello".utf8))
+        // A GIF of 26 MB, in pieces the size a network brings.
+        var large = WebInbox(), whole = false
+        let piece = Data(repeating: 7, count: 16_000), pieces = 1640
+        XCTAssertEqual(large.add(Data("POST /abc/photo?id=1 HTTP/1.1\r\nContent-Length: \(piece.count * pieces)\r\n\r\n".utf8)), .waiting)
+        for i in 1...pieces {
+            if case .ready(let request) = large.add(piece) { whole = i == pieces && request.body.count == piece.count * pieces }
+        }
+        XCTAssertTrue(whole)
         func one(_ text: String) -> WebInbox.Progress { var b = WebInbox(); return b.add(Data(text.utf8)) }
         XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n"), .refused(413))
         XCTAssertEqual(one("POST /a HTTP/1.1\r\nContent-Length: -5\r\n\r\n"), .refused(400))
@@ -547,9 +667,49 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(p.look, .standard)
         XCTAssertEqual(PlayerSettings.Shape.classic.next, .original)
         XCTAssertTrue(PlayerSettings.Tone.allCases.allSatisfy { ($0.bands?.count ?? 10) == 10 })
+        let old: PlayerSettings = try decode(#"{"tone":"voices"}"#)
+        XCTAssertEqual(old.tone, .normal)
+        XCTAssertEqual(old.voices, .medium)
+        XCTAssertEqual(old.bands?.count, 10)
+        XCTAssertNil(PlayerSettings().bands)
+        XCTAssertFalse(PlayerSettings().isTuned)
+        XCTAssertEqual(PlayerSettings().tuning.contrast, 1)
+        var new = old
+        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true
+        new.textLanguage = .spanish; new.textStyle = .boldYellow; new.pieces = .saver
+        XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
+        XCTAssertTrue(new.isTuned)
+        new.resetPicture()
+        XCTAssertFalse(new.isTuned)
+        XCTAssertEqual((0..<5).reduce(into: [0]) { list, _ in list.append(PlayerSettings.after(list.last!)) }, [0, 1, 2, -2, -1, 0])
+        XCTAssertEqual(PlayerSettings.delay(after: 0), 50)
+        XCTAssertEqual(PlayerSettings.delay(before: -400), -400)
+        XCTAssertEqual(PlayerSettings.delay(-150), "150 ms earlier")
         XCTAssertEqual(StreamFacts.codec(0x34363268), "H.264")
         XCTAssertEqual(StreamFacts.codec(0x20323561), "Dolby Digital")
         XCTAssertEqual(StreamFacts.rate(bytes: 1_000_000, over: 2), "4.0 Mbps")
+    }
+
+    func testSurround() {
+        typealias T = Surround.Track
+        let stereo = T(id: 1, language: "eng", channels: 2), wide = T(id: 2, language: "eng", channels: 6), foreign = T(id: 3, language: "spa", channels: 8)
+        XCTAssertEqual(Surround.better(than: 1, in: [stereo, foreign, wide, T(id: 4, language: "eng", channels: 6)]), 2)
+        XCTAssertNil(Surround.better(than: 1, in: [stereo, foreign]), "Not in another language")
+        XCTAssertNil(Surround.better(than: 2, in: [stereo, wide]), "Already there")
+        XCTAssertNil(Surround.better(than: nil, in: [stereo, wide]))
+    }
+
+    func testAgent() throws {
+        XCTAssertEqual(Agent.clean(" My\r\nX-Evil: 1 Player\u{e9} "), "MyX-Evil: 1 Player")
+        XCTAssertEqual(Agent.name("something"), "My own")
+        defer { Agent.use("") }
+        Agent.use("VLC")
+        XCTAssertEqual(Agent.current, "VLC")
+        Agent.use(" ")
+        XCTAssertEqual(Agent.current, Agent.standard)
+        var prefs = Preferences()
+        prefs.askPause = true; prefs.patience = 10; prefs.agent = "VLC"; prefs.previewWait = 20
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs)), prefs)
     }
 
     func testMultiviewLayoutsFit() {
@@ -977,10 +1137,194 @@ final class CoreTests: XCTestCase {
         new.startPage = .sports
         new.menuOff = ["search"]
         new.controlsTime = 10
+        new.nameLook = .rainbow
+        new.shieldLook = .behind
+        new.pageMotion = .parts
+        new.highlightMotion = .glide
+        new.iconMotion = .lively
+        XCTAssertEqual(new.motion(still: false), Motion(page: .parts, highlight: .glide, icons: .lively))
+        XCTAssertEqual(new.motion(still: true), Motion.none)
+        XCTAssertEqual(old.motion(still: false), Motion())
         XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(new), as: UTF8.self)) as Preferences, new)
         let odd: Preferences = try decode(#"{"controlsTime":0,"idleHours":-3,"startPage":"moon"}"#)
         XCTAssertEqual([odd.controlsTime, odd.idleHours], [2, 0])
         XCTAssertEqual(odd.startPage, .home)
+    }
+
+    // MARK: Sync
+
+    private func json(_ text: String) throws -> Json { try decode(text) }
+
+    func testSyncJoins() throws {
+        let base = try json(#"{"style":{"accent":"White","rainbow":false},"list":["a","b","c"],"favourites":[{"kind":"live","streamID":1,"title":"One"},{"kind":"live","streamID":2,"title":"Two"}]}"#)
+        // One device changes the colour and drops a channel. The other adds one, renames one and switches the rainbow on.
+        let mine = try json(#"{"style":{"accent":"Red","rainbow":false},"list":["a","b","c"],"favourites":[{"kind":"live","streamID":1,"title":"One"}]}"#)
+        let theirs = try json(#"{"style":{"accent":"White","rainbow":true},"list":["c","a","b"],"favourites":[{"kind":"live","streamID":1,"title":"One HD"},{"kind":"live","streamID":2,"title":"Two"},{"kind":"live","streamID":3,"title":"Three"}]}"#)
+        let both = try json(#"{"style":{"accent":"Red","rainbow":true},"list":["c","a","b"],"favourites":[{"kind":"live","streamID":1,"title":"One HD"},{"kind":"live","streamID":3,"title":"Three"}]}"#)
+        XCTAssertEqual(Json.join(base, mine, theirs, mine: true), both)
+        XCTAssertEqual(Json.join(base, theirs, mine, mine: true), both)
+        XCTAssertEqual(Json.join(base, base, theirs, mine: true), theirs)
+        XCTAssertEqual(Json.join(base, mine, base, mine: true), mine)
+        // Both picked a colour.
+        let blue = try json(#"{"accent":"Blue"}"#), red = try json(#"{"accent":"Red"}"#), white = try json(#"{"accent":"White"}"#)
+        XCTAssertEqual(Json.join(white, red, blue, mine: true), red)
+        XCTAssertEqual(Json.join(white, red, blue, mine: false), blue)
+        // A device that joins: its own channels come along, and it takes over the look.
+        XCTAssertEqual(Json.join(nil, try json(#"{"accent":"Red","list":["x"],"only":1}"#), try json(#"{"accent":"Blue","list":["a"]}"#), mine: false),
+                       try json(#"{"accent":"Blue","list":["a","x"],"only":1}"#))
+        // The newest of both stays in front.
+        let recent = try json(#"["a","b"]"#)
+        XCTAssertEqual(Json.join(recent, try json(#"["c","a","b"]"#), try json(#"["d","a","b"]"#), mine: true), try json(#"["d","c","a","b"]"#))
+    }
+
+    func testSyncKeepsNumbers() throws {
+        let whole = try json(#"{"id":9007199254740991,"zero":0,"part":1.5,"yes":true,"no":null,"words":"ä"}"#)
+        let again = try JSONDecoder().decode(Json.self, from: JSONEncoder().encode(whole))
+        XCTAssertEqual(again, whole)
+        struct Row: Decodable { let id: Int; let zero: Int; let yes: Bool }
+        let row = try XCTUnwrap(whole.read(Row.self))
+        XCTAssertEqual(row.zero, 0)
+        XCTAssertTrue(row.yes)
+    }
+
+    func testSyncStyle() throws {
+        var here = Preferences(), there = Preferences()
+        here.accent = "Red"
+        here.hdr = true
+        here.engine = .vlc
+        here.player.textSize = .large
+        here.player.soundDelay = 200
+        there.matchRate = true
+        there.player.soundDelay = -100
+        let style = try XCTUnwrap(SyncState.style(here)), now = SyncState.apply(style, to: there)
+        XCTAssertEqual(now.accent, "Red")
+        XCTAssertEqual(now.player.textSize, .large)
+        XCTAssertFalse(now.hdr)
+        XCTAssertTrue(now.matchRate)
+        XCTAssertEqual(now.engine, .aether)
+        XCTAssertEqual(now.player.soundDelay, -100)
+        XCTAssertEqual(SyncState.style(now), style)
+        XCTAssertNil(style["extraGuide"])
+    }
+
+    func testSyncShelf() throws {
+        let one = Playable(kind: .live, streamID: 1, title: "One", fileExtension: "ts", link: "http://tv.example/me/secret/1.ts")
+        var library = Library()
+        library.toggleFavourite(one)
+        library.setHidden(true, .live, groups: ["5", "3", "9", "7"])
+        let taped = Recording(channel: one, title: "Game", start: Date(), end: Date()).playable
+        library.progress(taped, seconds: 600, duration: 6000)
+        let shelf = try XCTUnwrap(SyncState.shelf(library))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(shelf), as: UTF8.self).contains("secret"))
+        XCTAssertEqual(shelf, SyncState.shelf(library))
+        var back = try XCTUnwrap(shelf.read(Library.self))
+        XCTAssertNil(back.favourites[0].link)
+        back.keepOwn(from: library)
+        XCTAssertEqual(back, library)
+        XCTAssertEqual(SyncState.shelf(back), shelf)
+    }
+
+    func testSyncPeople() {
+        var here = Household()
+        here.edit("main") { $0.name = "Kaden"; $0.photo = Data([1, 2]); $0.step = 0.1; $0.stamp = 4 }
+        here.setPin("1234")
+        var there = Household()
+        let sent: [Profile] = SyncState.people(here).read() ?? []
+        there.take(sent)
+        XCTAssertEqual(there.active.name, "Kaden")
+        XCTAssertNil(there.pin)
+        XCTAssertNil(there.active.step)
+        XCTAssertEqual(there.active.stamp, 1)
+        // What comes back changes nothing.
+        let before = here
+        here.take(SyncState.people(there).read() ?? [])
+        XCTAssertEqual(here, before)
+        here.take([])
+        XCTAssertEqual(here, before)
+    }
+
+    func testSyncCode() {
+        let code = SyncCode.make()
+        XCTAssertEqual(code.count, 24)
+        XCTAssertEqual(SyncCode.read(code), code)
+        XCTAssertEqual(SyncCode.read(" " + code.lowercased().replacingOccurrences(of: "-", with: " ")), code)
+        XCTAssertNotEqual(SyncCode.make(), code)
+        XCTAssertNil(SyncCode.read("http://example.com:80"))
+        XCTAssertNil(SyncCode.read("demo"))
+        XCTAssertNil(SyncCode.read("K7RM-2QXP-9DHT-WB4N-6EG0"))
+    }
+
+    // MARK: Past shows and recordings
+
+    func testArchive() throws {
+        let rows: LossyList<LiveRow> = try decode(#"[{"stream_id":7,"name":"One","tv_archive":1,"tv_archive_duration":"3"},{"stream_id":8,"name":"Two","tv_archive":0,"tv_archive_duration":5}]"#)
+        let one = rows.items[0].playable
+        XCTAssertEqual(rows.items.map(\.playable.archive), [3, nil])
+        let now = Date(timeIntervalSince1970: 1_798_508_400), start = now.addingTimeInterval(-7200)
+        XCTAssertTrue(CatchUp.reaches(one, start, now: now))
+        XCTAssertFalse(CatchUp.reaches(one, now.addingTimeInterval(-4 * 86_400), now: now))
+        XCTAssertFalse(CatchUp.reaches(one, now.addingTimeInterval(60), now: now))
+        XCTAssertFalse(CatchUp.reaches(rows.items[1].playable, start, now: now))
+        let show = CatchUp.show(Programme(title: "News", summary: nil, start: start, end: start.addingTimeInterval(1800)), on: one)
+        XCTAssertFalse(show.isLive)
+        XCTAssertNotEqual(show.id, one.id)
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(show), as: UTF8.self)) as Playable, show)
+        // 1798501200 is 2026-12-28 23:40 in London.
+        let account = Account(server: "http://tv.example:80", username: "u", password: "p/1")
+        XCTAssertEqual(CatchUp.xtream(account, id: 7, from: Date(timeIntervalSince1970: 1_798_501_200), minutes: 30, zone: TimeZone(secondsFromGMT: 3600)!, ending: "ts")?.absoluteString,
+                       "http://tv.example:80/timeshift/u/p%2F1/30/2026-12-29:00-40/7.ts")
+    }
+
+    func testServerClock() {
+        // 1798501200 is 23:40 UTC.
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: 1_798_501_200, saying: "2026-12-29 00:40:03")?.identifier, "Europe/Paris")
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: 1_798_501_200, saying: "2026-12-28 23:40:00")?.secondsFromGMT(), 0)
+        XCTAssertEqual(AccountInfo.zone(named: nil, at: 1_798_501_200, saying: "2026-12-28 18:40:00")?.secondsFromGMT(), -18_000)
+        XCTAssertEqual(AccountInfo.zone(named: "Europe/Paris", at: nil, saying: nil)?.identifier, "Europe/Paris")
+        XCTAssertNil(AccountInfo.zone(named: "Nowhere/Land", at: nil, saying: "soon"))
+    }
+
+    func testListArchive() {
+        let list = M3UList(Data("""
+        #EXTM3U catchup="append" catchup-days="5" catchup-source="?from=${start}&to=${end}"
+        #EXTINF:-1 tvg-id="a",A
+        http://tv.example/a.ts
+        #EXTINF:-1 tvg-id="b" catchup="default" catchup-days="2" catchup-source="http://tv.example/b/{utc}/{duration:60}/{utc:Y-m-d_H}.ts",B
+        http://tv.example/b.ts
+        #EXTINF:-1 tvg-id="c" catchup="shift",C
+        http://tv.example/c.ts?key=1
+        #EXTINF:-1 tvg-id="d" catchup="flussonic",D
+        http://tv.example/d/index.m3u8?token=x
+        #EXTINF:-1 tvg-id="e" catchup="xc",E
+        http://tv.example:8080/live/me/secret/12.ts
+        #EXTINF:-1 tvg-id="f" catchup="0",F
+        http://tv.example/f.ts
+        """.utf8)).channels
+        XCTAssertEqual(list.map(\.archive), [5, 2, 5, 5, 5, nil])
+        let start = Date(timeIntervalSince1970: 1_798_501_200), end = start.addingTimeInterval(1800), now = start.addingTimeInterval(7200)
+        let links = list.map { CatchUp.link($0, from: start, until: end, now: now, zone: TimeZone(secondsFromGMT: 0)!)?.absoluteString }
+        XCTAssertEqual(links, ["http://tv.example/a.ts?from=1798501200&to=1798503000", "http://tv.example/b/1798501200/30/2026-12-28_23.ts",
+                               "http://tv.example/c.ts?key=1&utc=1798501200&lutc=1798508400", "http://tv.example/d/archive-1798501200-1800.m3u8?token=x",
+                               "http://tv.example:8080/timeshift/me/secret/30/2026-12-28:23-40/12.ts", nil])
+    }
+
+    func testRecording() throws {
+        let channel = Playable(kind: .live, streamID: 3, title: "Three", fileExtension: "ts")
+        let start = Date(timeIntervalSince1970: 1_798_501_200)
+        var one = Recording(id: "x", channel: channel, title: "Game", start: start, end: start.addingTimeInterval(3600), lead: 1, tail: 10)
+        XCTAssertFalse(one.isDue(start.addingTimeInterval(-61)))
+        XCTAssertTrue(one.isDue(start.addingTimeInterval(-60)))
+        XCTAssertTrue(one.isDue(start.addingTimeInterval(4199)))
+        XCTAssertTrue(one.isOver(start.addingTimeInterval(4200)))
+        XCTAssertFalse(one.isExpired(days: 1, start.addingTimeInterval(9 * 86_400)))
+        one.state = .done
+        one.ended = start.addingTimeInterval(4200)
+        XCTAssertFalse(one.isDue(start))
+        XCTAssertTrue(one.isExpired(days: 1, start.addingTimeInterval(2 * 86_400)))
+        XCTAssertFalse(one.isExpired(days: 0, start.addingTimeInterval(99 * 86_400)))
+        XCTAssertTrue(one.playable.isRecording && !one.playable.isStream && !one.playable.isLive)
+        XCTAssertTrue(channel.isStream)
+        XCTAssertEqual(try decode(String(decoding: JSONEncoder().encode(one), as: UTF8.self)) as Recording, one)
     }
 
     func testSettingsSearch() {
@@ -994,7 +1338,161 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(names("launch sound").first == "Launch sound")
         XCTAssertEqual(names("  "), [])
         XCTAssertEqual(names("zebra"), [])
+        XCTAssertTrue(names("outline").contains("Accent fill or outline"))
+        XCTAssertTrue(names("logo").contains("Thor's name in the menu"))
+        XCTAssertEqual(names("simkl"), ["Trakt and Simkl"])
         XCTAssertEqual(Set(SettingsIndex.all.map(\.id)).count, SettingsIndex.all.count)
+    }
+
+    // MARK: Trakt and Simkl
+
+    func testTitleNames() {
+        let names: [(String, String, Int?)] = [
+            ("Inception", "Inception", nil), ("EN - Inception (2010) 4K", "Inception", 2010), ("|EN| Inception [2010]", "Inception", 2010),
+            ("4K-EN - Dune (2021)", "Dune", 2021), ("[FR] Le Samouraï (1967)", "Le Samouraï", 1967), ("US | The Office (US)", "The Office", nil),
+            ("Blade Runner 2049", "Blade Runner 2049", nil), ("Blade Runner 2049 (2017)", "Blade Runner 2049", 2017), ("1917 - 2019", "1917", 2019),
+            ("IT: Welcome to Derry", "IT: Welcome to Derry", nil), ("[REC] (2007)", "[REC]", 2007), ("2012 (2009) (1080p)", "2012", 2009),
+            ("(2012)", "(2012)", nil), ("X-Men (2000)", "X-Men", 2000), ("Heat 1080p", "Heat", nil), ("4K", "4K", nil), ("CSI: Miami", "CSI: Miami", nil),
+            ("Spider-Man: No Way Home (2021) [MULTI] HDR", "Spider-Man: No Way Home", 2021), ("EN - 4K - Up (2009)", "Up", 2009),
+        ]
+        for (raw, title, year) in names {
+            let name = Watched.name(raw)
+            XCTAssertEqual(name.title, title, raw)
+            XCTAssertEqual(name.year, year, raw)
+        }
+        XCTAssertEqual(Watched.plain("Law & Order"), Watched.plain("Law and Order"))
+        XCTAssertEqual(Watched.plain("Schitt\u{2019}s Creek"), "schitts creek")
+        XCTAssertEqual(TrackService.searchable("Mission: Impossible (Part 1)"), "Mission Impossible Part 1")
+    }
+
+    func testWatched() throws {
+        let film = Playable(kind: .movie, streamID: 1, title: "EN - Heat (1995)", fileExtension: "mkv")
+        let heat = try XCTUnwrap(Watched(film, tmdb: 949, year: 2000))
+        XCTAssertEqual([heat.year, heat.tmdb], [1995, 949])
+        let detail: SeriesDetail = try decode(#"{"info":{"tmdb":"1396","releaseDate":"2008-01-20"},"episodes":{"2":[{"id":9,"episode_num":5,"season":2,"title":"Breakage"}]}}"#)
+        XCTAssertEqual([detail.tmdb.map(String.init), detail.released], ["1396", "2008-01-20"])
+        let show = Series(id: 3, title: "Breaking Bad", art: nil)
+        let episode = detail.seasons[0].episodes[0].playable(of: show, tmdb: detail.tmdb, year: 2008)
+        let watched = try XCTUnwrap(Watched(episode))
+        XCTAssertEqual(watched.kind, .episode(season: 2, number: 5))
+        XCTAssertEqual([watched.year, watched.tmdb], [2008, 1396])
+        XCTAssertNil(Watched(Playable(kind: .live, streamID: 1, title: "ABC", fileExtension: "ts")))
+        XCTAssertNil(Watched(Playable(kind: .episode, streamID: 1, title: "X", subtitle: "Part 1", fileExtension: "ts")))
+        let none: MovieDetail = try decode(#"{"info":{"tmdb_id":"0"}}"#), some: MovieDetail = try decode(#"{"info":{"tmdb_id":949}}"#)
+        XCTAssertEqual([none.tmdb, some.tmdb], [nil, 949])
+        // Saved by an older version.
+        let old: Playable = try decode(#"{"kind":"movie","streamID":7,"title":"A","fileExtension":"mp4"}"#)
+        XCTAssertNil(old.tmdb)
+    }
+
+    func testTrackSession() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var s = TrackSession()
+        func say(_ state: TrackSession.State, _ seconds: Int, _ at: Double, _ key: String = "a") -> String? {
+            s.report(key, state, seconds: seconds, duration: 1000, now: t + at).map { "\($0.action.rawValue) \($0.progress)" }
+        }
+        // Looking in for a moment leaves no trace.
+        XCTAssertNil(say(.playing, 0, 0))
+        XCTAssertNil(say(.playing, 10, 10))
+        XCTAssertNil(say(.stopped, 10, 10))
+        XCTAssertNil(say(.playing, 0, 100, "b"))
+        XCTAssertEqual(say(.playing, 21, 121, "b"), "start 2.1")
+        XCTAssertNil(say(.playing, 22, 122, "b"))
+        XCTAssertEqual(say(.paused, 300, 400, "b"), "pause 30.0")
+        XCTAssertNil(say(.paused, 300, 410, "b"))
+        XCTAssertNil(say(.stopped, 300, 420, "b"), "The pause has left the place there")
+        XCTAssertEqual(say(.playing, 300, 500, "b"), "start 30.0")
+        XCTAssertEqual(say(.paused, 900, 1100, "b"), "pause 90.0")
+        XCTAssertEqual(say(.stopped, 900, 1101, "b"), "stop 90.0", "Only a stop counts as watched")
+        XCTAssertNil(say(.stopped, 900, 1102, "b"))
+        XCTAssertNil(s.report("c", .playing, seconds: 5, duration: 0, now: t))
+    }
+
+    func testTrackQueue() {
+        func job(_ action: TrackEvent.Action, _ id: Int, _ progress: Double) -> TrackQueue.Job {
+            TrackQueue.Job(event: TrackEvent(action: action, progress: progress), item: Playable(kind: .movie, streamID: id, title: "", fileExtension: ""), profile: "main")
+        }
+        var q = TrackQueue()
+        for one in [job(.start, 1, 1), job(.pause, 1, 2), job(.stop, 1, 90), job(.start, 1, 90), job(.start, 2, 1)] { q.add(one) }
+        XCTAssertEqual(q.jobs, [job(.stop, 1, 90), job(.start, 1, 90), job(.start, 2, 1)])
+        XCTAssertEqual(q.next(), job(.stop, 1, 90))
+    }
+
+    func testTrackConnecting() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        func data(_ text: String) -> Data { Data(text.utf8) }
+        let trakt = try TrackService.code(data(#"{"device_code":"d","user_code":"5055CC52","verification_url":"https://auth.trakt.tv/activate","expires_in":600,"interval":5}"#))
+        XCTAssertEqual([trakt.user, trakt.link], ["5055CC52", "https://auth.trakt.tv/activate"])
+        let simkl = try TrackService.code(data(#"{"device_code":"d","user_code":"BDWP-HQPK","verification_uri":"https://simkl.com/pin","verification_uri_complete":"https://simkl.com/pin?user_code=BDWP-HQPK","expires_in":900,"interval":5}"#))
+        XCTAssertEqual(simkl.link, "https://simkl.com/pin?user_code=BDWP-HQPK")
+        XCTAssertThrowsError(try TrackService.code(data("[]")))
+
+        XCTAssertEqual([400, 410, 418, 429, 403].map { TrackService.trakt.reply(Data(), $0) }, [.waiting, .expired, .denied, .slower, .broken(403)])
+        XCTAssertEqual(["authorization_pending", "slow_down", "expired_token", "invalid_client"].map { TrackService.simkl.reply(data(#"{"error":"\#($0)"}"#), 400) },
+                       [.waiting, .slower, .expired, .broken(400)])
+        let keys = TrackKeys(access: "a", refresh: "r", expires: now + 604_800)
+        XCTAssertEqual(TrackService.trakt.reply(data(#"{"access_token":"a","refresh_token":"r","expires_in":604800,"scope":"public"}"#), 200, now: now), .granted(keys))
+        XCTAssertEqual(TrackService.simkl.reply(data(#"{"access_token":"a","refresh_token":"r","scope":"media:read"}"#), 200, now: now), .readOnly)
+        XCTAssertEqual(TrackService.keys(data(#"{"access_token":"b"}"#), old: keys, now: now)?.refresh, "r")
+        XCTAssertFalse(keys.isOld(at: now))
+        XCTAssertTrue(keys.isOld(at: now + 6.5 * 86_400))
+
+        // Neither gets a secret: there is none that an app could keep.
+        for service in TrackService.allCases {
+            for request in [service.askForCode(client: "id", version: "4"), service.askForKeys(trakt, client: "id", version: "4"),
+                            service.renew(keys, client: "id", version: "4"), service.revoke(keys, client: "id", version: "4")] {
+                XCTAssertEqual(request.httpMethod, "POST")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Thor/4")
+                let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                XCTAssertTrue(body.contains("client_id") && !body.contains("secret"), body)
+            }
+        }
+        XCTAssertEqual(TrackService.simkl.askForCode(client: "id", version: "4").httpBody, data("client_id=id&scope=media%3Aread%20media%3Awrite"))
+    }
+
+    func testTrackTelling() throws {
+        let keys = TrackKeys(access: "key", refresh: "r", expires: Date()), stop = TrackEvent(action: .stop, progress: 92.5)
+        func body(_ request: URLRequest?) -> String { String(decoding: request?.httpBody ?? Data(), as: UTF8.self) }
+        let film = try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: "Heat (1995)", fileExtension: ""), tmdb: 949))
+        let episode = try XCTUnwrap(Watched(Playable(kind: .episode, streamID: 1, title: "Dark", subtitle: "S1 E2 · Lies", fileExtension: "", tmdb: 70523)))
+        let vague = try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: "Crash", fileExtension: "")))
+
+        let one = TrackService.trakt.tell(stop, film, keys: keys, client: "id", version: "4")
+        XCTAssertEqual(one?.url?.absoluteString, "https://api.trakt.tv/scrobble/stop")
+        XCTAssertEqual(one?.value(forHTTPHeaderField: "Authorization"), "Bearer key")
+        XCTAssertEqual(one?.value(forHTTPHeaderField: "trakt-api-key"), "id")
+        XCTAssertEqual(body(one), #"{"movie":{"ids":{"tmdb":949},"title":"Heat","year":1995},"progress":92.5}"#)
+        XCTAssertNil(TrackService.trakt.tell(stop, episode, keys: keys, client: "id", version: "4"))
+        XCTAssertEqual(body(TrackService.trakt.tell(stop, episode, trakt: 7, keys: keys, client: "id", version: "4")),
+                       #"{"episode":{"ids":{"trakt":7}},"progress":92.5}"#)
+
+        let two = TrackService.simkl.tell(stop, episode, keys: keys, client: "id", version: "4")
+        XCTAssertEqual(two?.url?.absoluteString, "https://api.simkl.com/scrobble/stop?client_id=id&app-name=thor&app-version=4")
+        XCTAssertEqual(body(two), #"{"episode":{"number":2,"season":1},"progress":92.5,"show":{"ids":{"tmdb":70523},"title":"Dark"}}"#)
+        // There are many films called Crash.
+        XCTAssertNil(TrackService.simkl.tell(stop, vague, keys: keys, client: "id", version: "4"))
+        XCTAssertNil(TrackService.trakt.tell(stop, vague, keys: keys, client: "id", version: "4"))
+
+        XCTAssertEqual([201, 409, 401, 404, 422, 0, 503].map { TrackService.outcome($0, Data()) }, [.done, .done, .locked, .unknown, .refused(422), .later(15), .later(15)])
+        XCTAssertEqual(TrackService.outcome(429, Data(), wait: "3"), .later(3))
+        XCTAssertEqual(TrackService.outcome(400, Data(#"{"error":"RATE_LIMIT"}"#.utf8)), .later(20))
+    }
+
+    func testTraktSearch() throws {
+        let found = Data(#"[{"type":"movie","score":9,"movie":{"title":"Crash","year":2005,"ids":{"trakt":1}}},{"type":"movie","movie":{"title":"Crash","year":1996,"ids":{"trakt":2}}},{"type":"movie","movie":{"title":"Crash Landing","year":1996,"ids":{"trakt":3}}},{"odd":true}]"#.utf8)
+        func pick(_ title: String) throws -> Int? {
+            TrackService.pick(found, for: try XCTUnwrap(Watched(Playable(kind: .movie, streamID: 1, title: title, fileExtension: ""))))
+        }
+        XCTAssertEqual(try pick("Crash (2004)"), 1)
+        XCTAssertEqual(try pick("CRASH (1996)"), 2)
+        XCTAssertNil(try pick("Crash"), "Two of them, and no telling which")
+        XCTAssertNil(try pick("Crash (2015)"))
+        XCTAssertEqual(try pick("Crash Landing"), 3)
+        XCTAssertEqual(TrackService.looked(up: Data(#"[{"type":"show","show":{"title":"Dark","ids":{"trakt":5}}}]"#.utf8)), 5)
+        XCTAssertNil(TrackService.looked(up: Data("[]".utf8)))
+        XCTAssertEqual(TrackService.episode(Data(#"{"season":1,"number":2,"title":"Lies","ids":{"trakt":8,"tvdb":1}}"#.utf8)), 8)
+        let request = TrackService.find("search/movie", [("query", "Fast & Furious")], keys: TrackKeys(access: "a", refresh: "r", expires: Date()), client: "id", version: "4")
+        XCTAssertEqual(request.url?.absoluteString, "https://api.trakt.tv/search/movie?query=Fast%20%26%20Furious")
     }
 
     func testTrialReminder() {
@@ -1342,6 +1840,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Accent.named("Something old").name, "White")
         XCTAssertEqual(Preferences().accent, "White")
         XCTAssertTrue(Preferences().introSound)
+        XCTAssertEqual((try? decode(#"{"launchLook":"wheel"}"#) as Preferences)?.launchLook, .behind)
+        XCTAssertEqual((try? decode(#"{"launchLook":"letter"}"#) as Preferences)?.launchLook, .letter)
         // Switching Animations off leaves the launch animation alone.
         var calm = Preferences()
         calm.animations = false
@@ -1350,6 +1850,10 @@ final class CoreTests: XCTestCase {
         calm.intro = false
         XCTAssertFalse(calm.introduces(still: false))
         XCTAssertFalse(Preferences().accentOutline)
+        XCTAssertEqual(Preferences().nameLook, .white)
+        XCTAssertEqual((try? decode(#"{"shieldLook":"round"}"#) as Preferences)?.shieldLook, .edge)
+        XCTAssertEqual(SettingsIndex.find("shield").map(\.target), [ShieldLook.behind.name])
+        XCTAssertEqual((try? decode(#"{"nameLook":"plaid"}"#) as Preferences)?.nameLook, .white)
     }
 
     func testLivePlace() {
@@ -1391,14 +1895,14 @@ final class CoreTests: XCTestCase {
     }
 
     func testEngine() throws {
-        XCTAssertEqual(Preferences().engine, .automatic)
-        XCTAssertFalse(PlayEngine.automatic.usesAether)
+        XCTAssertEqual(Preferences().engine, .aether)
+        XCTAssertTrue(PlayEngine.aether.usesAether && !PlayEngine.vlc.usesAether)
         var chosen = Preferences()
-        chosen.engine = .aether
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .aether)
+        chosen.engine = .vlc
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .vlc)
         // Settings from before there was a choice, and from a version with more to choose from.
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .automatic)
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"other"}"#.utf8)).engine, .automatic)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .aether)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"automatic"}"#.utf8)).engine, .aether)
         XCTAssertEqual(["h264", "hevc", "mpeg2video", "ac3", "eac3", "mp2"].map(StreamFacts.codec(named:)),
                        ["H.264", "HEVC", "MPEG-2", "Dolby Digital", "Dolby Digital Plus", "MPEG audio"])
     }

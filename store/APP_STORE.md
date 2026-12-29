@@ -2,7 +2,9 @@
 
 Everything App Store Connect asks for, ready to paste. Nothing here is part of the app.
 
-## Not before all of this is true
+TestFlight comes first and needs much less: "Uploading", then "TestFlight".
+
+## Before the App Store, not before TestFlight
 
 - [x] ESPN and theScore are out of the app
 - [ ] The scores server has a paid key and answers through its tunnel
@@ -29,8 +31,39 @@ Once, after the developer account is active:
 5. Here on GitHub, under Settings > Secrets and variables > Actions > Secrets, add `ASC_KEY_ID`, `ASC_ISSUER_ID`,
    `ASC_KEY` (everything in the .p8 file) and `APPLE_TEAM_ID`. They never go in a file or a chat.
 
+Until the secrets are there the upload stops at its first step and says which one is missing.
+
 Then, for each version: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
-The button is there once this workflow has reached stable.
+Take 4.0.108 or newer: older ones lack the sample games, or the privacy files Apple wants for the video players.
+
+## TestFlight
+
+**Yourself and up to 100 people in your App Store Connect team** can install it as soon as Apple has processed the upload, without a review:
+TestFlight > Internal Testing > add a group. Start with only yourself and go through the checklist.
+
+**Everyone else** needs the texts below and Apple's short review of the first build. The repository has to be public or
+`GOING_PRIVATE.md` done, because the demo playlist and the privacy policy are read from there.
+
+**Beta app description**
+
+> Thor is a live TV and sports player for Apple TV. It plays your own Xtream login or M3U playlist, with a fast guide, live scores and up to four channels at once. It comes with no channels. To look around without a playlist, type demo in the Server box.
+
+**Feedback email:** an address that isn't public elsewhere. On an Apple TV testers can't send feedback from TestFlight itself, so this is how they reach you.
+
+**Privacy policy:** the address under "Names"
+
+**What to test**
+
+> Sign in with your own playlist, or type demo in the Server box and leave the rest empty.
+>
+> - Change channels in the guide, open one full screen and go back
+> - Pause a live channel, then swipe back on the remote (not with the demo)
+> - Open Sports, press Teams and follow a few (with the demo, all games there are made up)
+> - Add Thor to the top row of the home screen and highlight it: your favorite channels should show above
+>
+> If something goes wrong, open Settings > Profiles and Help > Report a problem, scan the code and send the log along. It holds no logins or addresses.
+
+**Beta app review:** your name, phone number and email. Sign-in required: no. If it insists on a login, enter demo as the username and as the password: Thor takes that too. For the notes, use "Notes for the reviewer" below.
 
 ## Names
 
@@ -74,15 +107,35 @@ Everyone gets a profile with their own favorites and teams. A kids profile shows
 EASY TO SET UP
 Scan a code and type your login on your phone.
 
-No accounts, no ads and no tracking.
+KEEP TRACK
+Connect Trakt or Simkl, and the movies and episodes you watch are added to your profile there.
 
-Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider.
+No Thor account, no ads and no tracking.
+
+Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider. Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## App privacy
 
-**Do you or your third-party partners collect data from this app?** No.
+**Do you or your third-party partners collect data from this app?** Without the Trakt and Simkl numbers in `project.yml`: No. With them: Yes, and only this:
 
-Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Look at this again whenever Thor starts talking to something new.
+| Data | Used for | Linked to the user | Tracking |
+|---|---|---|---|
+| Usage Data > Product Interaction | App Functionality | Yes | No |
+
+Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
+
+## Trakt and Simkl
+
+Thor needs a public number (client ID) at each. Neither gives an app like this a secret, and none may ever go in here.
+Without its number a service isn't shown, so Apple never sees a page that doesn't work.
+
+1. Trakt: connect GitHub on https://app.trakt.tv/settings/apps/api and create an app called Thor, with `https://github.com/KadenFreezie/Thor` as the redirect URI. It starts as a Development app, for you and 16 people you invite.
+2. Simkl: create an app on https://simkl.com/settings/developer/ with the type "TV, devices & command line". The type can't be changed later.
+3. Put both client IDs in `project.yml` as `TRAKT_ID` and `SIMKL_ID`. Done, with the Development one for Trakt.
+4. Before the App Store, and before TestFlight for more than those 16: choose **Request Production access** at Trakt. It asks for the privacy policy and a page with the line about Trakt, which `docs/GUIDE.md` has. The Production app has a client ID of its own, which replaces the first one. Everyone connects again once.
+5. When Thor is live, ask Simkl to verify the app.
+
+Trakt deletes an app that nobody used for 30 days. Simkl is free until Thor earns $150 a month. Trakt doesn't allow apps that promote piracy, so keep it that way in every text about Thor.
 
 ## Age rating
 
@@ -92,7 +145,11 @@ Then set the higher rating **16+** yourself. A playlist can hold anything, much 
 
 ## Encryption
 
-Only the encryption that is part of tvOS. The build answers this question by itself.
+The build answers "no non-exempt encryption" (`ITSAppUsesNonExemptEncryption` in `project.yml`), so App Store Connect doesn't ask.
+
+What that rests on: Thor's own connections use the encryption in tvOS, and so do VLC's. VLC also has open-source
+encryption libraries inside (libgcrypt, and parts of mbedTLS). Thor offers no encryption of its own, and playing video is all it is for.
+The answer is given in your name, so read Apple's "Complying with Encryption Export Regulations" once before the first upload.
 
 ## Content rights
 
@@ -102,14 +159,17 @@ Only the encryption that is part of tvOS. The build answers this question by its
 
 > Thor is a player for the user's own live TV playlist. It contains no channels, and has no list of providers, links to any or way to buy one.
 >
-> TO TRY IT: On the first screen, put this address in the Server box and leave the other two empty:
-> https://github.com/KadenFreezie/Thor/releases/download/demo/thor.m3u
-> It has a few channels of films by Blender Studio under Creative Commons, and a TV guide. No account is needed.
-> You can also scan the code on that screen and paste the address on a phone on the same network.
+> TO TRY IT: On the first screen, type demo in the Server box and choose Sign in. Username and password can stay empty. The screen says so too.
+> No account is needed. It adds a few channels of films by Blender Studio under Creative Commons, a TV guide, and sample games in Sports.
+> The sample games have made-up teams and scores, and the app says so on Home, in Sports and on each game's page. Their channels play films.
+> The same list by its full address: https://github.com/KadenFreezie/Thor/releases/download/demo/thor.m3u
+> Pausing and rewinding live TV needs a provider that sends plain MPEG-TS, which these free channels don't.
 >
-> SCORES: Schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
+> SCORES: With a real playlist, schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
 >
 > CONNECTIONS WITHOUT ENCRYPTION: Thor allows them because users enter the address of their own TV server, and many of those only offer HTTP. Our own server uses HTTPS.
+>
+> TRAKT AND SIMKL: Optional, under Settings, Movies and Series. The user signs in on the service's own page with a phone, and can disconnect in the same place. Thor then adds the movies and episodes they play to their own profile there. Nothing in Thor needs it. The keys are stored only on the Apple TV.
 >
 > LOCAL NETWORK: Some users have a TV server at home. Setup from a phone also runs over the local network, only while its code is on screen.
 >

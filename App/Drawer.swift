@@ -3,6 +3,8 @@ import SwiftUI
 /// The glass panel on the right: the categories of a page, and what can be done with them.
 struct DrawerView: View {
     let drawer: Drawer
+    /// The league opened last, for the way back to the list.
+    @State private var league: String?
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -12,10 +14,11 @@ struct DrawerView: View {
                 case .categories(let section): CategoryPanel(section: section)
                 case .manage(let section): ManagePanel(section: section)
                 case .arrange(let section, let group, let start): ArrangePanel(section: section, group: group, start: start)
-                case .follow(let path): FollowPanel(league: path.flatMap(League.at)).id(path)
+                case .follow(let path): FollowPanel(league: path.flatMap(League.at), last: $league).id(path)
                 case .leagues(let sport): LeagueList(sport: sport, grabs: true)
                 case .guide(let channel): GuidePickPanel(channel: channel)
                 case .versions(let channel): VersionPanel(channel: channel)
+                case .past(let channel): PastPanel(channel: channel)
                 }
             }
             .frame(width: 800)
@@ -48,6 +51,7 @@ struct PanelRow: View {
     var icon: String?
     let action: () -> Void
     @Environment(\.sought) private var sought
+    @Environment(\.helpLine) private var help
     @FocusState private var here: Bool
 
     var body: some View {
@@ -55,15 +59,16 @@ struct PanelRow: View {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
-                    if let note { Text(note).font(.system(size: 21, weight: .medium)).opacity(0.6).lineLimit(1) }
+                    if let note, help == nil { Text(note).font(.system(size: 21, weight: .medium)).opacity(0.6).lineLimit(1) }
                 }
                 Spacer()
                 if let value { Text(value).font(.system(size: 26, weight: .semibold)).opacity(0.75) }
-                if let icon { Image(systemName: icon).font(.system(size: 28)) }
+                if let icon { MovingSymbol(icon).font(.system(size: 28)) }
             }
         }
         .buttonStyle(RowStyle(selected: true))
         .focused($here)
+        .onChange(of: here ? note ?? "" : nil) { _, words in if let words { help?.text = words } }
         .task(id: sought) {
             guard sought == title else { return }
             // Once the list is on screen. It scrolls to the row by itself.
@@ -243,10 +248,6 @@ struct ManagePanel: View {
         let hidden = model.library.hiddenChannels
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 10) {
-                if section == .live {
-                    PanelRow(title: "Fold copies of a channel", note: "ABC, ABC HD and ABC FHD become one entry", value: model.preferences.fold ? "On" : "Off", icon: "square.stack.3d.up") { model.toggleFold() }
-                        .padding(.bottom, 8)
-                }
                 PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
                 HStack(spacing: 10) {
                     PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
@@ -356,51 +357,85 @@ private struct GuidePickPanel: View {
 /// Leagues first; opening one lists its teams.
 private struct FollowPanel: View {
     let league: League?
+    @Binding var last: String?
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @State private var teams: [Team] = []
     @State private var failed = false
+    @FocusState private var focus: String?
+
+    /// The league just left, or else the first row.
+    private var start: String? {
+        if let league { return league.path }
+        return last ?? sports.choices.teams.first?.id ?? leagues.first?.path
+    }
+
+    private var leagues: [League] {
+        let followed = Set(sports.choices.needed)
+        return League.all.filter { sports.choices.shows($0) || followed.contains($0) }
+    }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if let league {
-                    let whole = sports.choices.leagues.contains(league.path)
-                    PanelHeading(text: league.name)
-                    PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
-                    if !teams.isEmpty { PanelHeading(text: "Teams") }
-                    ForEach(teams) { team in
-                        TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
-                    }
-                    if league.style == .teams, teams.isEmpty {
-                        if failed {
-                            Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity).padding(60)
+        ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if let league {
+                        let whole = sports.choices.leagues.contains(league.path)
+                        PanelHeading(text: league.name)
+                        PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
+                            .focused($focus, equals: league.path)
+                        if !teams.isEmpty { PanelHeading(text: "Teams") }
+                        ForEach(teams) { team in
+                            TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
+                                .focused($focus, equals: team.id)
                         }
-                    }
-                } else {
-                    if !sports.choices.teams.isEmpty {
-                        PanelHeading(text: "Your teams")
-                        ForEach(sports.choices.teams) { team in
-                            TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
+                        if league.style == .teams, teams.isEmpty {
+                            if failed {
+                                Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
+                            } else {
+                                ProgressView().frame(maxWidth: .infinity).padding(60)
+                            }
                         }
+                    } else {
+                        if !sports.choices.teams.isEmpty {
+                            PanelHeading(text: "Your teams")
+                            ForEach(sports.choices.teams) { team in
+                                TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
+                                    .focused($focus, equals: team.id)
+                            }
+                        }
+                        PanelHeading(text: "Leagues")
+                        ForEach(leagues) { item in
+                            PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
+                                     icon: "chevron.right") {
+                                last = item.path
+                                model.drawer = .follow(item.path)
+                            }
+                            .focused($focus, equals: item.path)
+                            .id(item.path)
+                        }
+                        Text("There are more to switch on under Leagues, on the Sports page.")
+                            .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                     }
-                    PanelHeading(text: "Leagues")
-                    let followed = Set(sports.choices.needed)
-                    ForEach(League.all.filter { sports.choices.shows($0) || followed.contains($0) }) { item in
-                        PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
-                                 icon: "chevron.right") { model.drawer = .follow(item.path) }
-                    }
-                    Text("There are more to switch on under Leagues, on the Sports page.")
-                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                 }
+                .padding(36)
             }
-            .padding(36)
+            .task { await highlight(scroll) }
         }
         .task {
             guard let league, league.style == .teams else { return }
             do { teams = try await sports.teams(league) } catch { failed = !Task.isCancelled }
+        }
+    }
+
+    /// The highlight doesn't come along from the page by itself, and the panel can't take it before it is on screen.
+    private func highlight(_ scroll: ScrollViewProxy) async {
+        guard let start else { return }
+        if league == nil, last != nil { scroll.scrollTo(start, anchor: .center) }
+        for (turn, wait) in [60, 200, 300, 300].enumerated() {
+            try? await Task.sleep(for: .milliseconds(wait))
+            if Task.isCancelled { return }
+            if turn == 0 || focus == nil { focus = start }
         }
     }
 
@@ -415,10 +450,66 @@ private struct FollowPanel: View {
                     TeamLine(team: team, height: 38)
                     Text(team.name).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 0)
-                    Image(systemName: on ? "star.fill" : "star").font(.system(size: 26))
+                    MovingSymbol(on ? "star.fill" : "star").font(.system(size: 26))
                 }
             }
             .buttonStyle(RowStyle(selected: true))
         }
+    }
+}
+
+/// What was on a channel, day by day, for as long as the provider keeps it.
+private struct PastPanel: View {
+    let channel: Playable
+    @Environment(AppModel.self) private var model
+    @State private var days: [(day: Date, shows: [Programme])] = []
+    @State private var searched = false
+    @FocusState private var focus: Date?
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                PanelHeading(text: "Past shows on \(channel.title)")
+                if days.isEmpty {
+                    if searched {
+                        Text("Your provider has nothing for this channel.").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(22)
+                        PanelRow(title: "Close", icon: "xmark") { model.drawer = nil }.focused($focus, equals: .distantPast)
+                    } else { HammerWait().frame(maxWidth: .infinity, minHeight: 400) }
+                }
+                ForEach(days, id: \.day) { day in
+                    PanelHeading(text: name(day.day))
+                    ForEach(day.shows) { show in
+                        PanelRow(title: show.title, value: show.start.formatted(date: .omitted, time: .shortened)) {
+                            model.drawer = nil
+                            Task {
+                                // The panel has to be gone before the player can open.
+                                try? await Task.sleep(for: .milliseconds(250))
+                                model.startOver(show, on: channel)
+                            }
+                        }
+                        .focused($focus, equals: show.start)
+                    }
+                }
+            }
+            .padding(36)
+        }
+        .task {
+            let found = await model.pastShows(channel)
+            guard !Task.isCancelled else { return }
+            days = Dictionary(grouping: found) { Calendar.current.startOfDay(for: $0.start) }
+                .map { (day: $0.key, shows: $0.value.sorted { $0.start > $1.start }) }.sorted { $0.day > $1.day }
+            searched = true
+            for wait in [60, 200, 300, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !Task.isCancelled, focus == nil else { return }
+                focus = days.first?.shows.first?.start ?? .distantPast
+            }
+        }
+    }
+
+    private func name(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
     }
 }

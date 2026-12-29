@@ -103,12 +103,14 @@ struct Library: Codable, Equatable {
 
     /// Addresses in M3U lists change from time to time. Everything saved gets the ones from a list just read.
     mutating func relink(from list: [Playable]) {
-        var links: [String: String] = [:]
-        for item in list { links[item.id] = item.link }
+        var all: [String: Playable] = [:]
+        for item in list { all[item.id] = item }
         func fresh(_ item: Playable) -> Playable {
-            guard let link = links[item.id], link != item.link else { return item }
+            guard let now = all[item.id], now.link != item.link || now.archive != item.archive || now.catchup != item.catchup else { return item }
             var copy = item
-            copy.link = link
+            copy.link = now.link
+            copy.archive = now.archive
+            copy.catchup = now.catchup
             return copy
         }
         favourites = favourites.map(fresh)
@@ -120,7 +122,7 @@ struct Library: Codable, Equatable {
 
     /// For a backup: addresses in M3U lists can hold a login. They are looked up again by ID.
     func withoutLinks() -> Library {
-        func bare(_ item: Playable) -> Playable { var copy = item; copy.link = nil; return copy }
+        func bare(_ item: Playable) -> Playable { var copy = item; copy.link = nil; copy.catchup = nil; return copy }
         var copy = self
         copy.favourites = favourites.map(bare)
         copy.recentChannels = recentChannels.map(bare)
@@ -129,6 +131,23 @@ struct Library: Codable, Equatable {
         copy.resume = resume.map { ResumePoint(item: bare($0.item), seconds: $0.seconds, duration: $0.duration) }
         copy.reminders = reminders.map { var r = $0; r.channel = r.channel.map(bare); return r }
         return copy
+    }
+
+    /// For other devices: nothing that only this one has, such as a recording.
+    var forSync: Library {
+        var copy = withoutLinks()
+        copy.resume = resume.isEmpty ? [] : copy.resume.filter { !$0.item.isRecording && $0.item.past == nil }
+        return copy
+    }
+
+    /// Every address that is known here, for things that came from another device without one.
+    var linked: [Playable] { (favourites + recentChannels + picks + hiddenChannels + resume.map(\.item) + reminders.compactMap(\.channel)).filter { $0.link != nil || $0.archive != nil } }
+
+    /// Recordings that were being watched here stay in the list.
+    mutating func keepOwn(from old: Library) {
+        let own = old.resume.filter { $0.item.isRecording }
+        if !own.isEmpty { resume = Array((own + resume).prefix(40)) }
+        if !old.linked.isEmpty { relink(from: old.linked) }
     }
 
     /// Takes in what was saved for another playlist, once, so that using both together loses nothing.

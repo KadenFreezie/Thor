@@ -21,28 +21,43 @@ struct HomeView: View {
         let games = sports.ahead
         let channels = model.favouriteChannels
         let recent = model.recentChannels.filter { !model.isFavourite($0) }
-        let resume = library.resume.filter { model.shows($0.item.kind) }
+        let resume = library.resume.filter { model.shows($0.item.kind) && !$0.item.isRecording }
         let titles = library.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
         ZStack {
             Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
+                    if sports.samples, model.preferences.homeGames { SportsNews() }
                     if model.preferences.homeGames, let lead = games.first {
-                        FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge)
+                        FeaturedGame(game: lead).padding(.leading, inset).padding(.trailing, Theme.edge).entrance(0)
                     }
-                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites } }
-                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil) }
+                    if model.preferences.homeFavorites, !channels.isEmpty { channelRail("Favorite channels", channels) { model.page = .favorites }.entrance(2) }
+                    if model.preferences.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
+                    if model.preferences.homeRecordings, !model.recordings.watchable.isEmpty {
+                        Rail(title: "Recordings") {
+                            ForEach(model.recordings.watchable.prefix(20)) { one in
+                                Button { model.play(one.playable) } label: { ChannelCard(item: one.channel, programme: one.programme) }
+                                    .buttonStyle(CardStyle())
+                                    .contextMenu {
+                                        Button("Start from the beginning") { model.play(one.playable, fromStart: true) }
+                                        Button("Delete", role: .destructive) { model.recordings.delete(one.id) }
+                                    }
+                            }
+                        }
+                        .entrance(5)
+                    }
                     // Something live to start with, until there is a history to show.
                     if (channels.isEmpty || !model.preferences.homeFavorites) && (recent.isEmpty || !model.preferences.homeRecent) && !liveNow.isEmpty {
-                        channelRail("Live TV", liveNow) { model.page = .live }
+                        channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
                     }
                     if model.preferences.homeGames, games.count > 1 {
                         Rail(title: "More games", viewAll: { model.page = .sports }) {
                             ForEach(games.dropFirst().prefix(24)) { GameLink(game: $0) }
                         }
+                        .entrance(6)
                     }
-                    if !resume.isEmpty { resumeRail(resume) }
-                    if !titles.isEmpty { posterRail("Saved to watch", titles) }
+                    if !resume.isEmpty { resumeRail(resume).entrance(7) }
+                    if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
                     ForEach(shelves) { posterRail($0.name, $0.titles) }
                 }
                 .padding(.top, 54)

@@ -21,6 +21,7 @@ concurrency:
 
 env:
   SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
+  SYNC_URL: ${{ vars.SYNC_URL }}
 
 jobs:
   apple:
@@ -89,7 +90,7 @@ jobs:
           # Apple wants another build number for each upload, also when the version is the same.
           xcodebuild archive -workspace Thor.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build/apple -archivePath build/Thor.xcarchive \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" THOR_ID=com.kadenfreezie.thor \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" THOR_ID=com.kadenfreezie.thor \
             CODE_SIGNING_ALLOWED=NO | tee build/apple.log | grep -E 'error:|ARCHIVE'
       # Nothing may change after signing, so the GPL part goes out of VLC first.
       # The signature here is a stand-in that carries the entitlements: the upload signs again and takes them from it.
@@ -100,6 +101,15 @@ jobs:
           chmod -R u+w "$app"
           python3 tools/vlc-lgpl.py "$app/Frameworks/TVVLCKit.framework/TVVLCKit"
           for text in Licenses/*.txt; do [ -s "$app/$text" ] || { echo "::error::$text is missing in the app"; exit 1; }; done
+          # Apple turns down an upload when code uses certain functions and nothing beside it says why.
+          cp store/VLC.xcprivacy "$app/Frameworks/TVVLCKit.framework/PrivacyInfo.xcprivacy"
+          cp "$app/AetherEngine_AetherEngine.bundle/PrivacyInfo.xcprivacy" "$app/Frameworks/ThorEngine.framework/"
+          for part in "$app" "$app"/PlugIns/*.appex "$app"/Frameworks/*.framework; do
+            name=$(basename "$part"); name=${name%.*}
+            asks=$(nm -u "$part/$name" | grep -cE '^ *_([fl]?stat|fstatat|f?statv?fs|f?getattrlist(bulk)?|mach_absolute_time|OBJC_CLASS_\$_NSUserDefaults|NSFileSystemFreeSize|NSFileSystemSize|NSURLVolume.*Capacity.*Key|NSFile(Modification|Creation)Date|NSURL(ContentModification|Creation)DateKey)$' || true)
+            [ "$asks" = 0 ] || plutil -lint "$part/PrivacyInfo.xcprivacy" || { echo "::error::$name uses functions that need a PrivacyInfo.xcprivacy"; exit 1; }
+            echo "$name: $asks functions that need a reason"
+          done
           for framework in "$app"/Frameworks/*.framework; do codesign --force --sign - --timestamp=none "$framework"; done
           codesign --force --sign - --timestamp=none --entitlements store/HomeRow.entitlements "$app/PlugIns/HomeRow.appex"
           codesign --force --sign - --timestamp=none --entitlements store/Thor.entitlements "$app"

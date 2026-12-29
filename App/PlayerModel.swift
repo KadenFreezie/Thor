@@ -121,6 +121,8 @@ final class PlayerModel {
     /// Subtitles were switched on by themselves for this stream, or the viewer has decided.
     @ObservationIgnored private var captioned = false
     @ObservationIgnored private var choseText = false
+    /// The widest sound was looked for in this stream.
+    @ObservationIgnored private var widened = false
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var dressed = false
     /// How VLC was last told to put 1080i together.
@@ -149,6 +151,8 @@ final class PlayerModel {
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
     @ObservationIgnored private var lastTime: Int32 = -1
+    /// Where in a past show the stream that is open began, in seconds.
+    @ObservationIgnored private var base = 0
     @ObservationIgnored private var lastMove = Date()
     @ObservationIgnored private var openedAt = Date()
     @ObservationIgnored private var steadySince: Date?
@@ -183,6 +187,7 @@ final class PlayerModel {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
+        app.player = self
         begin(at: request.startAt, found)
         line.pathUpdateHandler = { [weak self] path in
             let there = path.status == .satisfied
@@ -205,7 +210,7 @@ final class PlayerModel {
         cast?.stop()
         if let engine { Task { @MainActor in engine.stop() } }
         local?.stop()
-        recorder?.stop()
+        recorder?.letGo()
         VLCDisposal.free(vlc, drawingIn: canvas)
     }
 
@@ -217,6 +222,7 @@ final class PlayerModel {
         guard queue.indices.contains(newIndex), newIndex != index else { return }
         if !backups { tried = [] }
         save()
+        tell(.stopped)
         // Nobody wants to go back to a copy that didn't work.
         if item.isLive, byViewer { previous = (queue, index, backups) }
         index = newIndex
@@ -227,6 +233,7 @@ final class PlayerModel {
     func load(_ channels: [Playable], at newIndex: Int = 0, backups: Bool = false) {
         guard channels.indices.contains(newIndex) else { return }
         save()
+        tell(.stopped)
         if item.isLive, item.id != channels[newIndex].id { previous = (queue, index, self.backups) }
         tried = []
         queue = channels
@@ -286,7 +293,7 @@ final class PlayerModel {
             if item.isLive { open(at: nil) } else { vlc.play() }
         } else {
             paused = true
-            if item.isLive { halt() } else { vlc.pause(); save() }
+            if item.isLive { halt() } else { vlc.pause(); save(); tell(.paused) }
         }
     }
 
@@ -298,6 +305,26 @@ final class PlayerModel {
         vlc.stop()
         endCast()
         endAether()
+    }
+
+    // MARK: Recordings
+
+    /// What is being kept of the channel, for a recording to write down as well. Nil where nothing is.
+    func lend() -> LiveRecorder? { recorder.flatMap { $0.state == .recording && !closed ? $0 : nil } }
+
+    /// Gives up the stream, which a recording needs. `goOn` then picks up what it fetches.
+    func makeWay() {
+        guard !closed else { return }
+        halt()
+        buffering = true
+        lastMove = Date()
+    }
+
+    func goOn() {
+        guard !closed else { return }
+        attempt = 0
+        paused = false
+        open(at: nil)
     }
 
     // MARK: Going back in live TV
@@ -396,7 +423,7 @@ final class PlayerModel {
         dropAim()
         local?.stop()
         local = nil
-        recorder?.stop()
+        recorder?.letGo()
         recorder = nil
         rewindable = false
         position = 0
@@ -433,6 +460,13 @@ final class PlayerModel {
         seeking = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self else { return }
+            if self.item.past != nil {
+                // The provider sends it from any minute on, but can't be told to skip.
+                self.seekTarget = nil
+                self.paused = false
+                self.open(at: target)
+                return
+            }
             self.vlc.time = VLCTime(int: Int32(target * 1000))
             self.lastMove = Date()
             self.seekTarget = nil
@@ -482,16 +516,20 @@ final class PlayerModel {
             guard !paused || recorder != nil || aether != nil else { return }
             paused = true
             halt()
-        } else if !paused {
-            togglePause()
+        } else {
+            if !paused { togglePause() }
+            // Nobody knows whether they come back, so whatever was seen to the end counts now.
+            tell(.stopped)
         }
     }
 
     func close() {
         guard !closed else { return }
         closed = true
+        if app.player === self { app.player = nil }
         if app.playing == nil { Trail.mark(.leaving); Trail.mark(.browsing, after: 5) }
         save()
+        tell(.stopped)
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
@@ -503,7 +541,7 @@ final class PlayerModel {
         if app.playing == nil || app.playing?.multi == true { screen?.preferredDisplayCriteria = nil }
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
-        UIApplication.shared.isIdleTimerDisabled = false
+        UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy
         // The guide is playing on, sound and all.
         guard !handedOver, !LaunchSound.busy else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -531,7 +569,8 @@ final class PlayerModel {
         seekTarget = nil
         attempt = 0
         seconds = start ?? 0
-        duration = 0
+        duration = item.past.map { Int(min($0.end, Date()).timeIntervalSince($0.start)) } ?? 0
+        base = 0
         paused = false
         hasPicture = Demo.isOn
         failure = nil
@@ -539,7 +578,7 @@ final class PlayerModel {
         subtitleTracks = []
         chapters = []
         speed = 1
-        soundDelay = 0
+        soundDelay = app.preferences.player.soundDelay
         textDelay = 0
         choseText = false
         chosenSound = nil
@@ -598,6 +637,7 @@ final class PlayerModel {
         buffering = !hasPicture
         dressed = false
         captioned = false
+        widened = false
     }
 
     /// Gives the running channel to the guide, so that leaving doesn't end it.
@@ -645,14 +685,28 @@ final class PlayerModel {
             }
             return
         }
-        guard let url = app.streamURL(item, attempt: attempt) else {
-            failure = "This stream's address isn't valid."
+        guard let url = app.streamURL(item, attempt: attempt, from: start ?? 0) else {
+            failure = item.isRecording ? "This recording is gone. The Apple TV deletes files when it runs out of space." : "This stream's address isn't valid."
             return
         }
         vlc.stop() // Frees the provider's connection slot before asking for another.
         endCast()
         endRecording()
-        app.makeRoom(for: item)
+        if item.isStream { app.makeRoom(for: item) }
+        // A recording may have the plan's only stream. Its own channel is then watched from what it writes down.
+        if item.isLive, app.streamsLeft(item) < 1, let shared = app.recordings.feed(of: item) {
+            endAether()
+            shared.join()
+            recorder = shared
+            listen(to: shared)
+            return
+        }
+        if let recording = app.recordingInTheWay(of: item) {
+            endAether()
+            buffering = false
+            failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > Recordings."
+            return
+        }
         if wantsAether, beginAether(url) { return }
         endAether()
         // After two failures the channel is played the plain way.
@@ -662,7 +716,10 @@ final class PlayerModel {
             listen(to: recorder)
             return
         }
-        run(url, at: start)
+        if item.past != nil {
+            base = (start ?? 0) / 60 * 60
+            run(url, at: nil)
+        } else { run(url, at: start) }
     }
 
     /// Plays from a recording as soon as there is something in it.
@@ -688,7 +745,7 @@ final class PlayerModel {
 
     /// Starts one of the two players on an address, which may be the recording's.
     private func run(_ url: URL, at start: Int?, cache: Int? = nil) {
-        if item.isLive, url.pathExtension != "m3u8", wantsHDR {
+        if item.isLive, !url.isPieces, wantsHDR {
             beginCast(url, lead: cache)
             return
         }
@@ -702,16 +759,14 @@ final class PlayerModel {
         media.addOption(":network-caching=\(cache ?? max(app.preferences.buffer.milliseconds, item.isLive ? 0 : 3000))")
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
-        if let codes = app.preferences.player.language.codes {
-            media.addOption(":audio-language=\(codes)")
-            media.addOption(":sub-language=\(codes)")
-        }
+        media.follow(app.preferences)
         vlc.media = media
         setMotion()
         vlc.play()
         paceAt = nil
         dressed = false
         captioned = false
+        widened = false
     }
 
     // MARK: AetherEngine
@@ -738,9 +793,20 @@ final class PlayerModel {
         dress()
         soundIsNew = true
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
-        player.open(url, EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
-                                           alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000))
+        let settings = app.preferences.player
+        var plan = EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
+                                     alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000)
+        plan.agent = Agent.current
+        plan.mix = Self.mix(settings)
+        plan.upscale = settings.upscale
+        plan.smooth = settings.smoothing != .off
+        plan.lines = settings.pieces.height
+        player.open(url, plan)
         return true
+    }
+
+    private static func mix(_ s: PlayerSettings) -> EnginePlayer.Mix {
+        EnginePlayer.Mix(voices: s.voices.decibels, target: s.leveling.target, night: s.leveling == .night)
     }
 
     /// Whether the Apple TV may switch the TV to what a channel is made in.
@@ -797,6 +863,10 @@ final class PlayerModel {
             if soundIsNew, !audioTracks.isEmpty {
                 soundIsNew = false
                 if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
+                if chosenSound == nil, app.preferences.player.surround,
+                   let wide = Surround.better(than: status.sound, in: status.sounds.map { Surround.Track(id: $0.id, language: $0.language, channels: $0.channels) }) {
+                    aether.choose(sound: wide)
+                }
             }
             readFacts(status)
         case .paused:
@@ -814,6 +884,11 @@ final class PlayerModel {
             note(\.buffering, true)
             if steadySince != nil, hasPicture { stops += 1 }
             steadySince = nil
+        }
+        // The provider stopped sending without hanging up. By itself the engine would wait 20 seconds for more.
+        if still > 2, hasPicture, let aether, Date().timeIntervalSince(nudged) > 6, aether.renew(ifSilentFor: 4) {
+            nudged = Date()
+            testLog("Player: \(item.title) went silent, asking for it again")
         }
         // Opening takes it a little longer than VLC, and a TV that changes its mode adds to that.
         if still > (hasPicture ? patience : 15) { lostAether(hung: true, "nothing came for \(Int(still)) s") }
@@ -871,7 +946,7 @@ final class PlayerModel {
         Trail.risk(.hdr, for: 30)
         Trail.mark(.hdr)
         let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
-        let player = BroadcastPlayer(lead: max(1, Double(lead ?? app.preferences.buffer.milliseconds) / 1000), languages: codes)
+        let player = BroadcastPlayer(lead: max(1, Double(lead ?? app.preferences.buffer.milliseconds) / 1000), languages: codes, surround: app.preferences.player.surround)
         player.view.frame = surface.bounds
         player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         surface.addSubview(player.view)
@@ -1025,6 +1100,7 @@ final class PlayerModel {
         let s = app.preferences.player
         if let aether {
             aether.shape(s.shape == .fill ? .resizeAspectFill : s.shape == .stretch ? .resize : .resizeAspect)
+            aether.mix(Self.mix(s))
             return
         }
         if let cast {
@@ -1035,17 +1111,17 @@ final class PlayerModel {
         Self.with(s.shape.aspect) { vlc.videoAspectRatio = $0 }
 
         let filter = vlc.adjustFilter
-        if s.look != .standard || filter.isEnabled {
-            let v = s.look.values
+        if s.isTuned || filter.isEnabled {
+            let v = s.tuning
             filter.contrast.value = NSNumber(value: v.contrast)
             filter.brightness.value = NSNumber(value: v.brightness)
             filter.saturation.value = NSNumber(value: v.saturation)
             filter.gamma.value = NSNumber(value: v.gamma)
-            filter.isEnabled = s.look != .standard
+            filter.isEnabled = s.isTuned
         }
         setMotion()
 
-        if let bands = s.tone.bands {
+        if let bands = s.bands {
             let equalizer = VLCAudioEqualizer()
             equalizer.preAmplification = 12 // What VLC itself uses for an unchanged volume.
             for (band, gain) in zip(equalizer.bands, bands) { band.amplification = gain }
@@ -1059,6 +1135,9 @@ final class PlayerModel {
         // Not in VLCKit's public header; VLC's own iPhone app sets it the same way.
         let size = Selector(("setTextRendererFontSize:"))
         if vlc.responds(to: size) { vlc.perform(size, with: NSNumber(value: s.textSize.lines)) }
+        let color = Selector(("setTextRendererFontColor:")), bold = Selector(("setTextRendererFontForceBold:"))
+        if vlc.responds(to: color) { vlc.perform(color, with: NSNumber(value: s.textStyle.color)) }
+        if vlc.responds(to: bold) { vlc.perform(bold, with: NSNumber(value: s.textStyle.isBold)) }
     }
 
     /// Left alone, VLC makes one picture out of the two halves that 1080i sends, which halves the movement: 30 pictures a second
@@ -1170,14 +1249,15 @@ final class PlayerModel {
             note(\.buffering, false)
             if steadySince == nil { steadySince = Date() }
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
-            if seekTarget == nil, time > 0 { note(\.seconds, Int(time / 1000)) }
-            if let length = vlc.media?.length.intValue, length > 0 { note(\.duration, Int(length / 1000)) }
+            if seekTarget == nil, time > 0 { note(\.seconds, base + Int(time / 1000)) }
+            if item.past == nil, let length = vlc.media?.length.intValue, length > 0 { note(\.duration, Int(length / 1000)) }
+            tell(.playing)
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { pictured() }
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
             if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(item) }
             readTracks()
-            if !dressed, vlc.hasVideoOut { dressed = true; dress(); choiceAgain(); Trail.mark(.watching) }
+            if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
                 if recorder != nil { play(from: position, live: place.atLive) } else { open(at: nil) }
@@ -1197,13 +1277,17 @@ final class PlayerModel {
                 if playing, stalled() { return }
             }
             nudge(still)
-            if still > (item.isLive ? patience : 30) { reconnect(hung: true) }
+            if still > (item.isLive ? patience : max(30, patience)) { reconnect(hung: true) }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
     }
 
     /// Seconds without a picture before something is done about it. A channel that never came up is given less when a copy is waiting.
-    private var patience: Double { !hasPicture && hasSpare ? 8 : 12 + cushion }
+    /// What is set in Settings is for one that was playing: opening takes some of them longer than that.
+    private var patience: Double {
+        let chosen = Double(app.preferences.patience)
+        return !hasPicture && hasSpare ? 8 : hasPicture && chosen > 0 ? chosen + cushion : 12 + cushion
+    }
 
     private var hasSpare: Bool {
         guard item.isLive else { return false }
@@ -1250,7 +1334,8 @@ final class PlayerModel {
         guard attempt <= Reconnect.maxAttempts else {
             halt()
             buffering = false
-            failure = "The stream isn't responding. It may be offline, or another device may be using your connection."
+            failure = item.past != nil ? "Your provider didn't send this show. It may no longer have it."
+                : "The stream isn't responding. It may be offline, or another device may be using your connection."
             return
         }
         let resumeAt = item.isLive ? nil : seconds
@@ -1266,13 +1351,21 @@ final class PlayerModel {
     private func leaveOut() { if !hasPicture { app.unwatched(item) } }
 
     private func advance() {
+        tell(.stopped, at: duration)
         app.forget(item)
         if hasNext && app.preferences.autoplayNext { switchTo(index + 1) } else { finished = true }
     }
 
     private func save() {
         lastSave = Date()
+        guard item.past == nil else { return }
         app.progress(item, seconds: seconds, duration: duration)
+    }
+
+    /// For Trakt and Simkl, which only hear about films and episodes.
+    private func tell(_ state: TrackSession.State, at place: Int? = nil) {
+        guard !item.isLive, item.isStream, item.past == nil, !Demo.isOn else { return }
+        app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
 
     /// Going back starts the stream anew, which would forget what the viewer picked.
@@ -1293,7 +1386,23 @@ final class PlayerModel {
             captioned = true
             if subtitleTrack < 0 { vlc.currentVideoSubTitleIndex = first.id; subtitleTrack = first.id }
         }
+        widen()
         readChapters()
+    }
+
+    /// Goes to the surround sound, if Settings says so and the viewer hasn't picked one.
+    private func widen() {
+        guard !widened, app.preferences.player.surround, chosenSound == nil, audioTracks.count > 1, let media = vlc.media else { return }
+        let tracks = media.tracksInformation.compactMap { $0 as? [String: Any] }
+            .filter { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeAudio }
+            .map { track in
+                Surround.Track(id: (track[VLCMediaTracksInformationId] as? NSNumber)?.intValue ?? -1, language: track[VLCMediaTracksInformationLanguage] as? String,
+                               channels: (track[VLCMediaTracksInformationAudioChannelsNumber] as? NSNumber)?.intValue ?? 0)
+            }
+        // How many channels there are only shows once the sound has been running.
+        guard tracks.count > 1, tracks.allSatisfy({ $0.channels > 0 }) else { return }
+        widened = true
+        if let wide = Surround.better(than: Int(audioTrack), in: tracks) { vlc.currentAudioTrackIndex = Int32(wide); audioTrack = Int32(wide) }
     }
 
     private func readChapters() {

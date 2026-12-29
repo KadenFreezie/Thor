@@ -106,6 +106,7 @@ enum ScoresFeed {
         let home: Club?
         let tv: [String]?
         let venue: String?
+        let note: String?
 
         func game(_ league: League) -> Game {
             var begins = Date(timeIntervalSince1970: start)
@@ -113,7 +114,7 @@ enum ScoresFeed {
                let day = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) { begins = day }
             return Game(league: league, eventID: id, title: away.flatMap { a in home.map { "\(a.name) at \($0.name)" } } ?? name, start: begins,
                         state: Game.State(rawValue: state) ?? .upcoming, status: status ?? "", away: away?.side(league.path), home: home?.side(league.path),
-                        networks: tv ?? [], venue: venue, note: nil)
+                        networks: tv ?? [], venue: venue, note: note)
         }
     }
 }

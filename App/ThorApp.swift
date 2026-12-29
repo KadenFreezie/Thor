@@ -44,7 +44,7 @@ struct RootView: View {
             .disabled(model.pinAsk != nil)
             if let ask = model.pinAsk { PinPad(ask: ask).transition(.opacity) }
             if model.playing == nil { introduction }
-            if model.entering { LaunchAnimation(brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
+            if model.entering { LaunchAnimation(look: model.preferences.launchLook, brief: true) { model.entering = false }.transition(.identity).zIndex(1) }
         }
         .onChange(of: "\(model.preferences.accent)|\(model.preferences.accentOutline)", initial: true) { _, _ in
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
@@ -57,12 +57,14 @@ struct RootView: View {
         // Switching one of them on in Settings shows what it is.
         .onChange(of: model.preferences.intro) { _, on in if on { open() } }
         .onChange(of: model.preferences.introSound) { _, on in if on { open() } }
+        .onChange(of: model.preferences.launchLook) { _, _ in open() }
         .onChange(of: model.introShows) { _, _ in open() }
         .environment(\.moves, model.preferences.animations && !still)
+        .environment(\.motion, model.preferences.motion(still: still))
         .environment(\.rainbow, model.preferences.rainbow)
         .animation(.easeInOut(duration: 0.3), value: model.choosingProfile)
         .animation(.easeInOut(duration: 0.2), value: model.pinAsk == nil)
-        .onChange(of: "\(model.profile.id)|\(model.restores)", initial: true) { _, _ in sports.use(profile: model.profile.id) }
+        .onChange(of: "\(model.profile.id)|\(model.restores)|\(model.isDemo)", initial: true) { _, _ in sports.use(profile: model.profile.id, samples: model.isDemo) }
         .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")") { follow() }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)") {
@@ -74,7 +76,8 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                model.checkReminders()
+                if model.awake { model.recordings.check(model); model.sync.tick(model) }
+                if let now = model.checkReminders() { await model.go(to: now, sports) }
             }
         }
         .task {
@@ -86,6 +89,7 @@ struct RootView: View {
             }
         }
         .modifier(ReminderAlert(active: model.playing == nil))
+        .modifier(RecordingAlerts(active: model.playing == nil))
         .onChange(of: phase, initial: true) { _, now in
             model.awake = now == .active
             if now == .active { Trail.resume(); model.stir() } else if now == .background { Trail.pause(); model.carried = nil }
@@ -96,10 +100,12 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             testLog("tvOS: in the background")
             front = false
+            model.wentAway()
+            model.syncOnLeaving()
             model.askAgain()
             open()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true; model.cameBack() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in testLog("tvOS: no longer in front"); front = false }
         .onChange(of: phase, initial: true) { _, now in testLog("SwiftUI: \(now)"); if now == .active { front = true } }
         // Leaving for the home screen is when its row is about to be seen.
@@ -115,9 +121,11 @@ struct RootView: View {
                 introduction
             }
             .environment(\.moves, model.preferences.animations && !still)
+            .environment(\.motion, model.preferences.motion(still: still))
             .environment(\.rainbow, model.preferences.rainbow)
             .id(request.token)
             .modifier(ReminderAlert(active: true))
+            .modifier(RecordingAlerts(active: true))
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
@@ -125,7 +133,7 @@ struct RootView: View {
 
     @ViewBuilder private var introduction: some View {
         if model.opening, introduces {
-            LaunchAnimation(sound: model.preferences.introSound, run: front) { model.opening = false }
+            LaunchAnimation(look: model.preferences.launchLook, sound: model.preferences.introSound, run: front) { model.opening = false }
                 .id(openings).transition(.identity).zIndex(1)
         }
     }
@@ -167,6 +175,15 @@ extension AppModel {
         playing = nil
         page = .sports
     }
+
+    /// Changes to what a reminder is about, without asking. Where no channel can be found for it, the reminder comes up as usual.
+    func go(to due: Reminder, _ sports: SportsModel) async {
+        if let channel = due.channel { play(channel); return }
+        await sports.load(day: due.start, also: due.gameID.components(separatedBy: "|").first.flatMap(League.at))
+        guard let game = sports.game(due.gameID), game.state != .final else { show(due); return }
+        let matches = await channels(for: game)
+        if let best = matches.first { watch(matches, from: best) } else { show(due) }
+    }
 }
 
 /// Says that something is starting, on whatever screen is up.
@@ -193,19 +210,6 @@ struct ReminderAlert: ViewModifier {
             await sports.load(day: due.start, also: due.gameID.components(separatedBy: "|").first.flatMap(League.at))
             await model.open(sports.game(due.gameID).flatMap { $0.state == .final ? nil : $0 })
         }
-    }
-}
-
-/// A page comes from the side the highlight moved to in the menu, and the last one makes way in the same direction.
-private struct Following: Transition {
-    /// Asked at the moment of moving: the page that leaves was drawn before anyone knew where to.
-    let model: AppModel
-
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        let way: CGFloat = model.downwards ? 1 : -1
-        content
-            .opacity(phase.isIdentity ? 1 : 0)
-            .offset(y: phase.isIdentity ? 0 : phase == .willAppear ? 90 * way : -45 * way)
     }
 }
 
@@ -244,6 +248,7 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
     @Environment(\.moves) private var moves
+    @Environment(\.motion) private var motion
     @State private var path = NavigationPath()
     @State private var leaving = false
     @FocusState private var side: Sidebar.Item?
@@ -263,7 +268,7 @@ struct MainView: View {
                     Theme.canvas.ignoresSafeArea()
                     page
                         .id(model.page)
-                        .transition(Following(model: model))
+                        .transition(PageMove(motion: motion.page) { model.downwards })
                 }
                 .animation(moves ? Animation.easeOut(duration: 0.2) : nil, value: model.page)
                 .environment(\.pageInset, style.inset)
@@ -315,15 +320,13 @@ struct MainView: View {
             guard now == nil else { return }
             model.applyHiding()
         }
-        .task(id: model.lineup) {
+        .task(id: "\(model.lineup)|\(model.visits)") {
             // Nothing on screen waits for this.
             async let info: Void = model.refreshInfo()
-            var again = false
+            await model.refreshLinks()
             while !Task.isCancelled {
-                await model.refreshLinks(again: again)
-                await model.loadGuide()
-                try? await Task.sleep(for: .seconds(4 * 3600))
-                again = true
+                await model.keepUpToDate()
+                try? await Task.sleep(for: .seconds(600))
             }
             await info
         }

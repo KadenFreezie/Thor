@@ -113,6 +113,12 @@ struct XtreamClient: TVProvider {
         return r.programmes
     }
 
+    /// Everything the provider still knows about a channel, what is over included.
+    func past(_ channel: Playable) async throws -> [Programme] {
+        let r: EPGResponse = try await get("get_simple_data_table", ["stream_id": String(channel.streamID)])
+        return r.programmes
+    }
+
     /// The provider's whole guide in one file.
     var guideFileURL: URL? {
         URL(string: "\(account.server)/xmltv.php?username=\(Self.escape(account.username))&password=\(Self.escape(account.password))")
@@ -123,7 +129,7 @@ struct XtreamClient: TVProvider {
     /// Downloads straight to disk: guide files run to a hundred megabytes and more.
     static func download(_ url: URL, to destination: URL, _ session: URLSession) async throws {
         var request = URLRequest(url: url, timeoutInterval: 180)
-        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             session.downloadTask(with: request) { file, response, error in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -145,7 +151,7 @@ struct XtreamClient: TVProvider {
     private func get<T: Decodable>(_ action: String?, _ params: [String: String] = [:]) async throws -> T {
         guard let url = apiURL(action, params) else { throw XtreamError.unreachable("The address isn't valid.") }
         var request = URLRequest(url: url, timeoutInterval: patience)
-        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
         let (data, code) = try await Self.load(request, session)
         guard !Task.isCancelled else { throw CancellationError() }
         if code == 401 || code == 403 { throw XtreamError.badLogin }

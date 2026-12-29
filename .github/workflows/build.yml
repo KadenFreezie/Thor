@@ -24,6 +24,7 @@ concurrency:
 env:
   VERSION: 4.0.${{ github.run_number }}
   SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
+  SYNC_URL: ${{ vars.SYNC_URL }}
 
 jobs:
   # Beside the build rather than before it, so it holds nothing up. Nothing is published unless both pass.
@@ -43,6 +44,8 @@ jobs:
         if: always()
       - run: python3 -m unittest
         working-directory: server
+      - run: node --test --experimental-sqlite
+        working-directory: sync
       # Everyone who has the app can read this address, so it must never lead to somebody's home.
       - name: The scores address leads to Cloudflare
         if: always() && env.SCORES_URL != ''
@@ -113,7 +116,7 @@ jobs:
           set -o pipefail
           xcodebuild build -workspace Thor.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build/device \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" SCORES_URL="$SCORES_URL" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" \
             CODE_SIGNING_ALLOWED=NO | tee build/device.log | grep -E 'error:|warning: .*App/|BUILD' 
       - name: Publish the errors
         if: failure() && github.ref == 'refs/heads/dev' && (github.event_name == 'push' || inputs.publish)

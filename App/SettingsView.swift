@@ -1,7 +1,21 @@
 import SwiftUI
 import ThorEngine
 
-/// Settings as a screen of its own: tiles first, then for each a large mark on the left and what can be changed on the right.
+/// What the highlighted row does, in one line at the bottom of the page.
+@Observable
+final class HelpLine { var text = "" }
+
+private struct HelpKey: EnvironmentKey { static let defaultValue: HelpLine? = nil }
+
+extension EnvironmentValues {
+    /// Rows on a page with such a line leave their notes to it.
+    var helpLine: HelpLine? {
+        get { self[HelpKey.self] }
+        set { self[HelpKey.self] = newValue }
+    }
+}
+
+/// Settings as a screen of its own: nine tiles, and one page behind each. Only what needs a picture or a list of its own lies any deeper.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SportsModel.self) private var sports
@@ -16,94 +30,158 @@ struct SettingsView: View {
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
     @State private var link = ""
+    @State private var agent = ""
+    /// The failovers were just cleared.
+    @State private var cleared = false
+    @State private var clearing = false
     @State private var query = ""
     /// What was opened from the search.
     @State private var found: SettingsIndex.Entry?
+    /// The kind of motion on show beside the choices.
+    @State private var shownMotion: MotionChoice?
+    @State private var help = HelpLine()
+    /// The choices of a row, over the page.
+    @State private var asking: Asking?
     @FocusState private var focus: Section?
+    /// A row on one of the nine pages, by its title.
+    @FocusState private var row: String?
 
     enum Section: String, Hashable {
-        case playback, player, scores, guide, reminders
-        case look, accent, menu, homePage
-        case order, groups, titles, movies, series
-        case home, playlist, storage, news, log, about, licenses, privacy
-        case channels, people, community
+        case player, recordings, media, guide, sports, look, lists, titles, help
+        case colors, agent
+        case order, groups, reminders
+        case accent, motion, launch, menu, home
+        case playlist, link, storage
+        case movies, series, tracking
+        case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
-        static let tiles: [Section] = [.playback, .player, .guide, .scores, .reminders, .channels, .titles, .look,
-                                       .menu, .homePage, .people, .playlist, .storage, .community, .log, .about]
+        static let tiles: [Section] = [.player, .recordings, .media, .guide, .sports, .look, .lists, .titles, .help]
+        /// One of the nine, rather than something that lies deeper.
+        var isPlace: Bool { Self.tiles.contains(self) }
 
         var name: String {
             switch self {
-            case .playback: return "Playback"
             case .player: return "Player"
-            case .look: return "Look and Start"
-            case .accent: return "Accent Color"
-            case .menu: return "Menu"
-            case .homePage: return "Home Page"
-            case .scores: return "Live Scores"
+            case .recordings: return "Recordings"
+            case .media: return "Picture and Sound"
             case .guide: return "TV Guide"
-            case .reminders: return "Reminders"
+            case .sports: return "Sports"
+            case .look: return "Appearance"
+            case .lists: return "Playlists"
+            case .titles: return "Movies and Series"
+            case .help: return "Profiles and Help"
+            case .colors: return "Picture Colors"
+            case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
-            case .titles: return "Movies and Series"
+            case .reminders: return "Your Reminders"
+            case .accent: return "Colors"
+            case .motion: return "Animations"
+            case .launch: return "Launch"
+            case .menu: return "Left Menu"
+            case .home: return "Apple TV Home Screen"
+            case .playlist: return "Playlist Details"
+            case .link: return "Extra Guide Link"
+            case .storage: return "Storage"
             case .movies: return "Movie Categories"
             case .series: return "Series Categories"
-            case .home: return "Apple TV Home Screen"
-            case .playlist: return "Playlist"
-            case .storage: return "Storage"
+            case .tracking: return "Trakt and Simkl"
+            case .people: return "Profiles and Phone Setup"
+            case .sync: return "Sync"
             case .news: return "What's New"
-            case .log: return "Help"
-            case .channels: return "Channels"
-            case .people: return "Profiles and Phone"
+            case .log: return "Report a Problem"
             case .community: return "Community"
-            case .about: return "About"
-            case .licenses: return "Licenses"
+            case .about: return "About Thor"
             case .privacy: return "Privacy"
+            case .licenses: return "Licenses"
             }
         }
 
         var icon: String {
             switch self {
-            case .playback: return "play.fill"
-            case .player: return "slider.horizontal.3"
-            case .look: return "sparkles"
-            case .accent: return "paintpalette.fill"
-            case .menu: return "sidebar.left"
-            case .homePage: return "house.fill"
-            case .scores: return "trophy.fill"
-            case .guide: return "tv"
-            case .reminders: return "bell.fill"
+            case .player: return "play.fill"
+            case .recordings: return "record.circle"
+            case .media: return "speaker.wave.2.fill"
+            case .guide: return "calendar"
+            case .sports: return "trophy.fill"
+            case .look: return "paintbrush.fill"
+            case .lists: return "list.bullet"
+            case .titles, .movies, .series: return "film"
+            case .help: return "person.crop.circle"
+            case .colors: return "camera.filters"
+            case .agent: return "network"
             case .order: return "arrow.up.arrow.down"
             case .groups: return "eye"
-            case .titles, .movies, .series: return "film"
+            case .reminders: return "bell.fill"
+            case .accent: return "paintpalette.fill"
+            case .motion: return "wand.and.rays"
+            case .launch: return "sparkles"
+            case .menu: return "sidebar.left"
             case .home: return "square.grid.2x2.fill"
             case .playlist: return "list.bullet"
+            case .link: return "link"
             case .storage: return "internaldrive"
+            case .tracking: return "checkmark"
+            case .people: return "iphone"
+            case .sync: return "arrow.triangle.2.circlepath"
             case .news: return "gift.fill"
             case .log: return "questionmark"
-            case .channels: return "list.star"
-            case .people: return "iphone"
             case .community: return "ellipsis.bubble"
             case .about: return "info"
-            case .licenses: return "doc.text"
             case .privacy: return "hand.raised.fill"
+            case .licenses: return "doc.text"
             }
         }
 
         /// Where Back leads.
         var parent: Section? {
             switch self {
-            case .movies, .series: return .titles
-            case .accent: return .look
-            case .order, .groups: return .channels
-            case .home: return .homePage
-            case .licenses, .news, .privacy: return .about
+            case .agent: return .player
+            case .colors: return .media
+            case .order, .groups, .reminders: return .guide
+            case .accent, .motion, .launch, .menu, .home: return .look
+            case .playlist, .link, .storage: return .lists
+            case .movies, .series, .tracking: return .titles
+            case .people, .sync, .news, .log, .community, .about: return .help
+            case .privacy, .licenses: return .about
             default: return nil
             }
         }
     }
 
     var body: some View {
+        screen
+        .animation(.easeInOut(duration: 0.25), value: section)
+        .animation(Theme.menu, value: menuOpen)
+        .animation(Theme.spring, value: asking == nil)
+        .onChange(of: section != nil || !query.isEmpty, initial: true) { _, inside in if inside { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
+        // What was found takes the highlight only right after it was opened or left.
+        .onChange(of: query) { _, _ in found = nil }
+        .onChange(of: model.steps) { _, _ in if asking != nil { answered() } else if section != nil { back() } else if !query.isEmpty { clear() } }
+        .onAppear {
+            link = model.preferences.extraGuide
+            if !Agent.known.contains(where: { $0.value == model.preferences.agent }) { agent = model.preferences.agent }
+        }
+        .onDisappear {
+            if model.stepPage == .settings { model.stepPage = nil }
+            apply()
+        }
+        .alert("Remove this playlist?", isPresented: $removing) {
+            Button("Remove", role: .destructive) { if let gone = removed ?? model.account { model.removePlaylist(gone) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its login, favorites and resume points are removed from this Apple TV.")
+        }
+        .alert("Delete every recording?", isPresented: $clearing) {
+            Button("Delete all", role: .destructive) { model.rearrange(); model.recordings.deleteAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("What is being recorded or planned stays.")
+        }
+    }
+
+    private var screen: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
             if section == nil || section == .community {
@@ -117,7 +195,11 @@ struct SettingsView: View {
                     .besideMenu()
                     .disabled(section == .community)
                     .opacity(section == .community ? 0.28 : 1)
-                    .onChange(of: model.entries) { _, _ in if section == nil, query.isEmpty { focus = .playback } }
+                    .onChange(of: model.entries) { _, _ in if section == nil, query.isEmpty { focus = .player } }
+            } else if section?.isPlace == true {
+                place
+                    .disabled(asking != nil)
+                    .opacity(asking == nil ? 1 : 0.35)
             } else {
                 HStack(spacing: 0) {
                     emblem
@@ -133,23 +215,7 @@ struct SettingsView: View {
                 .ignoresSafeArea()
             }
             if section == .community { CommunityCard(close: back).transition(.scale(scale: 0.94).combined(with: .opacity)) }
-        }
-        .animation(.easeInOut(duration: 0.25), value: section)
-        .animation(Theme.menu, value: menuOpen)
-        .onChange(of: section != nil || !query.isEmpty, initial: true) { _, inside in if inside { model.stepPage = .settings } else if model.stepPage == .settings { model.stepPage = nil } }
-        // What was found takes the highlight only right after it was opened or left.
-        .onChange(of: query) { _, _ in found = nil }
-        .onChange(of: model.steps) { _, _ in if section != nil { back() } else if !query.isEmpty { clear() } }
-        .onAppear { link = model.preferences.extraGuide }
-        .onDisappear {
-            if model.stepPage == .settings { model.stepPage = nil }
-            apply()
-        }
-        .alert("Remove this playlist?", isPresented: $removing) {
-            Button("Remove", role: .destructive) { if let gone = removed ?? model.account { model.removePlaylist(gone) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Its login, favorites and resume points are removed from this Apple TV.")
+            if let asking { ChoiceCard(asking: asking, close: answered).transition(.move(edge: .trailing).combined(with: .opacity)) }
         }
     }
 
@@ -167,19 +233,22 @@ struct SettingsView: View {
         query = ""
         Task {
             try? await Task.sleep(for: .milliseconds(60))
-            focus = .playback
+            focus = .player
         }
     }
 
     private func open(_ next: Section) {
         model.rearrange()
+        help.text = ""
         section = next
     }
 
     private func back() {
         let from = section
         model.rearrange()
-        section = section?.parent
+        help.text = ""
+        // From the search it goes back to the results, however deep the setting lies.
+        if found != nil, !query.isEmpty { section = nil } else { section = section?.parent }
         apply()
         // The results highlight what was opened from them by themselves.
         if section == nil, !query.isEmpty { return }
@@ -192,6 +261,19 @@ struct SettingsView: View {
         }
     }
 
+    /// Closes the choices and goes back to their row.
+    private func answered() {
+        guard let title = asking?.title else { return }
+        model.rearrange()
+        asking = nil
+        Task {
+            for wait in [40, 150] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                if asking == nil { row = title }
+            }
+        }
+    }
+
     /// Lists elsewhere reload once, after a panel that rearranges them has saved.
     private func apply() {
         Task {
@@ -200,78 +282,49 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Left
+    // MARK: One of the nine
 
-    @ViewBuilder private var emblem: some View {
-        VStack(spacing: 34) {
-            if section == .about {
-                MakerFace(size: 230)
-            } else {
-                ZStack {
-                    LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let section { Image(systemName: section.icon).font(.system(size: 150, weight: .semibold)) }
-                }
-                .frame(width: 440, height: 440)
-                .clipShape(RoundedRectangle(cornerRadius: 104, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 104, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
-            }
-            Text(section == .about ? "Kaden Ward" : section?.name ?? "")
-                .font(.system(size: 42, weight: .bold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-            if section == .about {
-                Text("Made Thor, for live TV and sports on Apple TV").font(.system(size: 26)).foregroundStyle(Theme.secondary)
-            }
-        }
-        .id(section)
-        .transition(moves ? .opacity.combined(with: .scale(scale: 0.93)) : .opacity)
-    }
-
-    // MARK: Right
-
-    @ViewBuilder private var list: some View {
-        switch section {
-        // These bring their own scrolling.
-        case .order: ArrangePanel(section: .live, group: nil)
-        case .groups: ManagePanel(section: .live)
-        case .movies: ManagePanel(section: .movies)
-        case .series: ManagePanel(section: .series)
-        default:
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch section {
-                    case .playback: playback
-                    case .player: playerRows
-                    case .look: look
-                    case .accent: AccentGrid()
-                    case .menu: menuRows
-                    case .homePage: homePage
-                    case .scores: scores
-                    case .guide: guide
-                    case .reminders: reminders
-                    case .titles: titles
-                    case .home: home
-                    case .playlist: playlist
-                    case .storage: storage
-                    case .news: NewVersionRows()
-                    case .log: TestLogRows()
-                    case .about: about
-                    case .licenses: LicenseRows()
-                    case .privacy: PrivacyRows()
-                    case .channels: channels
-                    default: EmptyView()
+    private var place: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                Text(section?.name ?? "")
+                    .font(.system(size: 60, weight: .heavy))
+                    .lineLimit(3)
+                    .padding(.top, 120)
+                    .padding(.trailing, 30)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(menuOpen ? 0 : 1)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        switch section {
+                        case .player: player
+                        case .recordings: recordings
+                        case .media: media
+                        case .guide: guide
+                        case .sports: games
+                        case .look: look
+                        case .lists: lists
+                        case .titles: titles
+                        case .help: helping
+                        default: EmptyView()
+                        }
                     }
+                    .padding(.horizontal, 30)
+                    .padding(.top, 40)
+                    .padding(.bottom, 60)
                 }
-                .padding(.horizontal, 30)
-                .padding(.vertical, 56)
+                .id(section)
+                .environment(\.rowRadius, 42)
+                .environment(\.sought, found?.target)
+                .environment(\.helpLine, help)
+                .frame(width: 1160)
+                .focusSection()
             }
-            .id(section)
-            .focusSection()
+            HelpText(help: help)
         }
-    }
-
-    private func link(_ target: Section) -> some View {
-        PanelRow(title: target.name, icon: "chevron.right") { open(target) }.focused($focus, equals: target)
+        .padding(.leading, inset)
+        .padding(.trailing, 70)
+        .ignoresSafeArea()
     }
 
     private func toggle(_ title: String, note: String? = nil, _ path: WritableKeyPath<Preferences, Bool>) -> some View {
@@ -280,13 +333,32 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var channels: some View {
-        PanelHeading(text: "Live TV")
-        link(.order)
-        link(.groups)
+    /// A row that leads to a page of its own, and says what is set there.
+    private func link(_ title: String, _ target: Section, note: String? = nil, value: String? = nil) -> some View {
+        PanelRow(title: title, note: note, value: value, icon: "chevron.right") { enter(target) }.focused($focus, equals: target)
     }
 
-    private func pick<T: Equatable>(_ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>) -> some View {
+    /// A row with a few choices, which come up over the page.
+    private func pick(_ title: String, note: String? = nil, _ value: String, _ choices: [Asking.Choice]) -> some View {
+        PanelRow(title: title, note: note, value: value, icon: "chevron.up.chevron.down") {
+            model.rearrange()
+            asking = Asking(title: title, choices: choices)
+        }
+        .focused($row, equals: title)
+    }
+
+    private func pick<T: Equatable>(_ title: String, note: String? = nil, _ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>, _ words: ((T) -> String?)? = nil) -> some View {
+        let now = model.preferences[keyPath: path]
+        return pick(title, note: note, choices.first { $0.value == now }?.name ?? "Your own", choices.map { one in
+            Asking.Choice(name: one.name, note: words?(one.value), on: one.value == now) { model.setPreferences { $0[keyPath: path] = one.value } }
+        })
+    }
+
+    private func pick<T: Equatable & CaseIterable>(_ title: String, note: String? = nil, named: (T) -> String, _ path: WritableKeyPath<Preferences, T>, _ words: ((T) -> String?)? = nil) -> some View {
+        pick(title, note: note, T.allCases.map { (name: named($0), value: $0) }, path, words)
+    }
+
+    private func radios<T: Equatable>(_ choices: [(name: String, value: T)], _ path: WritableKeyPath<Preferences, T>) -> some View {
         ForEach(choices.indices, id: \.self) { i in
             PanelRow(title: choices[i].name, icon: radio(model.preferences[keyPath: path] == choices[i].value)) {
                 model.setPreferences { $0[keyPath: path] = choices[i].value }
@@ -294,144 +366,165 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var playerRows: some View {
-        PanelHeading(text: "Controls stay up for")
-        pick([("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
-        PanelHeading(text: "Leaving a channel goes to")
-        pick([("The guide, at that channel", true), ("The page you came from", false)], \.toGuide)
-        Text("Games you open from Sports always go back to Sports.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 22)
-        PanelHeading(text: "Subtitles")
-        toggle("Switch on by themselves", note: "When a stream has them", \.captions)
-        PanelHeading(text: "Stop when nobody presses anything for")
-        pick([("Never stop", 0), ("2 hours", 2), ("4 hours", 4), ("6 hours", 6)], \.idleHours)
-    }
+    // MARK: Player
 
-    @ViewBuilder private var look: some View {
-        PanelHeading(text: "Every time Thor opens")
-        toggle("Always ask who's watching", note: "Goes to the profiles after the launch animation, even with only one", \.askProfile)
-        PanelHeading(text: "Start with")
-        pick(StartPage.allCases.map { ($0.name, $0) }, \.startPage)
-        PanelHeading(text: "Look")
-        PanelRow(title: "Accent color", note: "The highlight and the timeline", value: Accent.named(model.preferences.accent).name, icon: "chevron.right") { open(.accent) }
-            .focused($focus, equals: .accent)
-        toggle("Accent outline", note: "A thin line around whatever is selected, instead of filling it", \.accentOutline)
-        toggle("Animations", note: still ? held : "Moving around inside Thor. The launch animation has its own switch", \.animations)
-        toggle("Rainbow outline", note: "A thin line of color around whatever is selected", \.rainbow)
-        toggle("Launch animation", note: still ? held : "The hammer, every time you open Thor", \.intro)
-        if model.preferences.intro { toggle("Launch sound", note: "In 5.1, with the animation", \.introSound) }
-        if model.preferences.intro {
-            // Also says how the last one went, for finding out why nothing is heard.
-            PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
-        }
-        PanelHeading(text: "Leagues in Sports")
-        pick(LeagueLook.allCases.map { ($0.name, $0) }, \.leagueLook)
-        PanelHeading(text: "Guide")
-        toggle("Compact guide", note: "Lower rows, so more channels fit", \.compactGuide)
-    }
-
-    @ViewBuilder private var menuRows: some View {
-        PanelHeading(text: "Opening and closing")
-        ForEach(MenuStyle.allCases, id: \.self) { style in
-            PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
-                model.setPreferences { $0.menuStyle = style }
-            }
-        }
-        PanelHeading(text: "Show in the menu")
-        ForEach([(Page.sports, "Sports"), (.favorites, "Favorites"), (.search, "Search")], id: \.0) { page, name in
-            let off = model.preferences.menuOff.contains(page.rawValue)
-            PanelRow(title: name, value: off ? "Off" : "On") {
-                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
-            }
-        }
-        toggle("Movies", \.movies)
-        toggle("Series", \.series)
-        Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
-    }
-
-    @ViewBuilder private var homePage: some View {
-        PanelHeading(text: "Show on Home")
-        toggle("Games", \.homeGames)
-        toggle("Favorite channels", \.homeFavorites)
-        toggle("Recent channels", \.homeRecent)
-        PanelHeading(text: "Outside Thor")
-        link(.home)
-    }
-
-    @ViewBuilder private var playback: some View {
+    @ViewBuilder private var player: some View {
         let preferences = model.preferences
-        toggle("Open on the last channel", note: "Thor starts with what you watched last", \.openLast)
-        toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel", \.rewind)
-        if preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it", \.bigPlays) }
-        toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings", \.matchRate)
-        toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range", \.hdr)
-        PanelRow(title: "Preferred language", note: "Sound and subtitles, when a stream has several", value: preferences.player.language.name) {
-            model.setPlayer { $0.language = $0.language.next }
-        }
-        PanelHeading(text: "Engine for live channels")
-        ForEach(PlayEngine.allCases, id: \.self) { choice in
-            PanelRow(title: choice.name, note: choice.note, icon: radio(choice == preferences.engine)) {
+        PanelHeading(text: "Live TV")
+        toggle("Pause and rewind live TV", note: "Keeps what you're watching until you change the channel.", \.rewind)
+        if preferences.rewind { toggle("Ask before leaving a pause", note: "So that Back doesn't lose your place.", \.askPause) }
+        toggle("Start over and past shows", note: "Where your provider keeps them. Hold the click on a channel in the guide.", \.catchUp)
+        pick("Controls stay up for", note: "How long the time bar and the buttons stay.", [("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
+        pick("Leaving a channel goes to", note: "Games you open from Sports always go back to Sports.", [("The guide", true), ("The page before", false)], \.toGuide)
+        pick("Stop when nobody presses anything", note: "Counts from the last press on the remote.", [("Never", 0), ("After 2 hours", 2), ("After 4 hours", 4), ("After 6 hours", 6)], \.idleHours)
+        PanelHeading(text: "Connection")
+        pick("Engine for live channels", note: "VLC steps in by itself when a channel needs it.", preferences.engine.name, PlayEngine.allCases.map { one in
+            Asking.Choice(name: one.name, note: one.note, on: one == preferences.engine) {
                 EngineMemory.forget()
-                model.setPreferences { $0.engine = choice }
+                model.setPreferences { $0.engine = one }
             }
-        }
-        PanelHeading(text: "Buffer")
-        ForEach(Buffer.allCases, id: \.self) { choice in
-            PanelRow(title: choice.name, note: choice.note, icon: radio(choice == preferences.buffer)) { model.setPreferences { $0.buffer = choice } }
-        }
-        PanelHeading(text: "Live stream format")
-        ForEach(StreamFormat.allCases, id: \.self) { choice in
-            PanelRow(title: choice.name, icon: radio(choice == preferences.format)) { model.setPreferences { $0.format = choice } }
+        })
+        pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }
+        pick("Reconnect", note: "How long the picture may stand still before Thor asks for the channel again.",
+             [("Automatic", 0), ("After 5 s", 5), ("After 10 s", 10), ("After 20 s", 20), ("After 30 s", 30)], \.patience)
+        pick("Live stream format", note: "Only change this if channels don't start.", named: { $0.name }, \.format)
+        pick("HLS quality", note: "For HLS channels that come in several sizes.", named: { $0.name }, \.player.pieces)
+        link("User-Agent", .agent, note: "What your provider is told Thor is. For providers that only let certain apps in.", value: preferences.agent.isEmpty ? "Default" : Agent.name(preferences.agent))
+        PanelRow(title: "Clear failovers", note: "Channels that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
+            EngineMemory.forget()
+            cleared = true
         }
     }
 
-    @ViewBuilder private var scores: some View {
-        PanelHeading(text: "Scores")
-        PanelRow(title: "Hide all scores", note: "Games and channels stay. Thor stops checking for live scores.", value: sports.hidesScores ? "On" : "Off") {
-            sports.edit { $0.hideScores.toggle() }
-        }
-        if !sports.hidesScores {
-            PanelHeading(text: "Show over the picture")
-            ForEach(ScoresBar.allCases, id: \.self) { choice in
-                PanelRow(title: choice.title, icon: radio(choice == model.preferences.scores)) { model.setPreferences { $0.scores = choice } }
+    @ViewBuilder private var agents: some View {
+        PanelHeading(text: "User-Agent")
+        ForEach(Agent.known, id: \.name) { one in
+            PanelRow(title: one.value.isEmpty ? "Default" : one.name, icon: radio(model.preferences.agent == one.value)) {
+                agent = ""
+                model.setPreferences { $0.agent = one.value }
             }
-        } else {
-            Text("Scores over the picture and big plays on the timeline are off too.").font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
         }
-        if let news = sports.news {
-            Text(news).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(22)
-        }
-    }
-
-    @ViewBuilder private var guide: some View {
-        let shift = model.preferences.guideShift
-        PanelHeading(text: "Moving through the guide")
-        toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel", \.preview)
-        if model.preferences.preview { toggle("With their sound", \.previewSound) }
-        PanelHeading(text: "Guide data")
-        PanelRow(title: "Refresh now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
-        HStack(spacing: 10) {
-            PanelRow(title: "Earlier", icon: "minus") { model.setPreferences { $0.guideShift = max(-12, $0.guideShift - 1) } }
-            Text(shift == 0 ? "On time" : String(format: "%+d h", shift)).font(.system(size: 26, weight: .semibold)).frame(width: 150)
-            PanelRow(title: "Later", icon: "plus") { model.setPreferences { $0.guideShift = min(12, $0.guideShift + 1) } }
-        }
-        TextField("Extra guide link (XMLTV), optional", text: $link)
-            .keyboardType(.URL)
+        TextField("Your own, optional", text: $agent)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .fieldBase()
-            .onSubmit {
-                model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
-                Task { await model.loadGuide(force: true) }
+            .onSubmit { model.setPreferences { $0.agent = Agent.clean(agent) } }
+        hint("Leave it on Default unless your provider only lets certain apps in.")
+    }
+
+    // MARK: Recordings
+
+    @ViewBuilder private var recordings: some View {
+        let all = model.recordings
+        if !all.running.isEmpty {
+            PanelHeading(text: "Recording now")
+            ForEach(all.running) { one in
+                PanelRow(title: one.title, note: "\(one.channel.title), until \(AppModel.moment(one.until)). Click to stop. What there is so far is kept.", value: "Stop", icon: "stop.circle.fill") {
+                    model.rearrange()
+                    all.stop(one.id)
+                }
             }
+        }
+        if !all.planned.isEmpty {
+            PanelHeading(text: "Coming up")
+            ForEach(all.planned) { one in
+                PanelRow(title: one.title, note: "\(one.channel.title). Click to call it off. Thor has to be open at that time.", value: AppModel.moment(one.start), icon: "xmark.circle") {
+                    model.rearrange()
+                    all.stop(one.id)
+                }
+            }
+        }
+        PanelHeading(text: "Your recordings")
+        if all.finished.isEmpty {
+            hint("Nothing yet. Hold the click on a show in the guide and choose Record, or open Options while you watch.")
+        }
+        ForEach(all.finished) { one in
+            let there = one.state == .done
+            PanelRow(title: one.title, note: there ? "\(one.channel.title), \(AppModel.moment(one.start)). Hold the click to delete it.\(one.gaps > 0 ? " It was interrupted." : "")" : "\(one.why ?? "It didn't work"). Click to remove it.",
+                     value: there ? Kept.text(Recordings.size(of: one)) : "Failed", icon: there ? "play.fill" : "trash") {
+                if there { model.play(one.playable) } else { model.rearrange(); all.delete(one.id) }
+            }
+            .contextMenu {
+                if there { Button("Start from the beginning") { model.play(one.playable, fromStart: true) } }
+                Button("Delete", role: .destructive) { model.rearrange(); all.delete(one.id) }
+            }
+        }
+        PanelHeading(text: "How to record")
+        pick("Start early", note: "For shows that begin before their time.", [("On time", 0), ("1 minute", 1), ("5 minutes", 5), ("10 minutes", 10)], \.recordEarly)
+        pick("End late", note: "For games that run over.", [("On time", 0), ("2 minutes", 2), ("10 minutes", 10), ("30 minutes", 30), ("1 hour", 60)], \.recordLate)
+        pick("Delete old recordings", note: "Watched or not.", [("Never", 0), ("After 7 days", 7), ("After 30 days", 30)], \.recordKeep)
+        if !all.finished.isEmpty { PanelRow(title: "Delete every recording", icon: "trash") { clearing = true } }
+        PanelRow(title: "Space left", note: "The Apple TV may delete recordings by itself when it runs out of space.", value: Kept.text(Recordings.free)) {}
+        hint("Thor records only while it's open. Going to the home screen, or switching the TV off together with the Apple TV, interrupts it.")
+    }
+
+    // MARK: Picture and sound
+
+    @ViewBuilder private var media: some View {
+        PanelHeading(text: "Picture")
+        pick("Aspect ratio", note: "How the picture fills the screen.", named: { $0.name }, \.player.shape)
+        pick("Smooth motion", note: "Deinterlacing, for channels sent in 1080i.", named: { $0.name }, \.player.smoothing)
+        toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
+        toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings.", \.matchRate)
+        toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range.", \.hdr)
+        link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
+        PanelHeading(text: "Sound")
+        pick("Audio language", note: "The one to start with, when a channel has several.", named: { $0.name }, \.player.language)
+        toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
+        pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
+        pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }
+        pick("Volume boost", note: "With VLC.", named: { $0.name }, \.player.loudness)
+        pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
+        pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
+        PanelHeading(text: "Subtitles")
+        toggle("Subtitles", note: "Come on by themselves when a stream has them. Only VLC shows them.", \.captions)
+        pick("Subtitle language", note: "The one to pick first.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
+        pick("Subtitle size", named: { $0.name }, \.player.textSize)
+        pick("Subtitle style", named: { $0.name }, \.player.textStyle)
+    }
+
+    @ViewBuilder private var colors: some View {
+        let player = model.preferences.player
+        PanelHeading(text: "Colors, with VLC")
+        PanelRow(title: "Look", value: player.look.name) { model.setPlayer { $0.look = $0.look.next } }
+        PanelRow(title: "Brightness", value: PlayerSettings.step(player.brightness)) { model.setPlayer { $0.brightness = PlayerSettings.after($0.brightness) } }
+        PanelRow(title: "Contrast", value: PlayerSettings.step(player.contrast)) { model.setPlayer { $0.contrast = PlayerSettings.after($0.contrast) } }
+        PanelRow(title: "Color", value: PlayerSettings.step(player.color)) { model.setPlayer { $0.color = PlayerSettings.after($0.color) } }
+        PanelRow(title: "Reset picture", icon: "arrow.counterclockwise") { model.setPlayer { $0.resetPicture() } }
+        hint("Movies and series always play with VLC. AetherEngine shows live channels in their own colors.")
+    }
+
+    // MARK: Guide
+
+    static func offset(_ hours: Int) -> String { hours == 0 ? "On time" : String(format: "%+d h", hours) }
+    private static let hours = (-12...12).map { (name: offset($0), value: $0) }
+
+    @ViewBuilder private var guide: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "Channels")
+        link("Order of the groups", .order, note: "Move groups up and down.")
+        link("Hide groups and channels", .groups, note: "What the guide, search and Home leave out.")
+        PanelRow(title: "One entry per channel", note: "ABC, ABC HD and ABC FHD become one.", value: preferences.fold ? "On" : "Off") { model.toggleFold() }
+        PanelHeading(text: "Guide")
+        toggle("Play channels as you highlight them", note: "When off, nothing plays until you click a channel.", \.preview)
+        if preferences.preview {
+            pick("Wait before a channel plays", note: "How long the highlight has to rest on it.",
+                 [("Automatic", 0), ("0.5 s", 5), ("1 s", 10), ("2 s", 20), ("3 s", 30)], \.previewWait)
+            toggle("Sound for every channel", note: "When off, you only hear the channel you just watched.", \.previewAllSound)
+        }
+        toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
+        pick("Past shows", note: "How far left goes back in the guide.", GuideSpan.pasts.map { (name: GuideSpan.name($0), value: $0) }, \.guidePast)
+        pick("Upcoming shows", note: "How far ahead the guide looks. More days take longer to load.", GuideSpan.aheads.map { (name: GuideSpan.name($0), value: $0) }, \.guideAhead)
+        pick("Time offset", note: "For shows listed too early or too late.", Self.hours, \.guideShift)
+        if preferences.catchUp { pick("Past shows time correction", note: "For when starting over plays the wrong show.", Self.hours, \.archiveShift) }
+        PanelHeading(text: "Reminders")
+        pick("Remind me", note: preferences.remindSwitch ? "Waits for the start, because reminders change the channel." : "On whatever screen of Thor you're on.",
+             [("When it starts", 0), ("5 minutes before", 5), ("15 minutes before", 15)], \.remindEarly)
+        toggle("Reminders change the channel", note: "By themselves, when the show or game starts.", \.remindSwitch)
+        link("Your reminders", .reminders, note: "See them, remove them, or try one.", value: "\(model.library.reminders.count)")
     }
 
     @ViewBuilder private var reminders: some View {
-        PanelHeading(text: "Remind me")
-        ForEach([0, 5, 15], id: \.self) { minutes in
-            PanelRow(title: minutes == 0 ? "When it starts" : "\(minutes) minutes before", icon: radio(minutes == model.preferences.remindEarly)) {
-                model.setPreferences { $0.remindEarly = minutes }
-            }
-        }
         PanelHeading(text: "Try it").task { await sports.loadAhead() }
         PanelRow(title: "Test a game reminder", note: testing ? "On its way. Go to any screen, or start a channel" : "Comes up in about 10 seconds, on whatever screen you're on",
                  value: testing ? "Sent" : nil, icon: "bell.badge") {
@@ -454,16 +547,77 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var titles: some View {
-        PanelHeading(text: "Movies")
-        toggle("Show movies", \.movies)
-        if model.preferences.movies { link(.movies) }
-        PanelHeading(text: "Series")
-        toggle("Show series", \.series)
-        if model.preferences.series {
-            link(.series)
-            toggle("Play the next episode automatically", \.autoplayNext)
+    // MARK: Sports
+
+    @ViewBuilder private var games: some View {
+        PanelHeading(text: "Scores")
+        PanelRow(title: "Hide all scores", note: "No spoilers anywhere. Games and channels stay.", value: sports.hidesScores ? "On" : "Off") {
+            sports.edit { $0.hideScores.toggle() }
         }
+        if !sports.hidesScores {
+            pick("Live scores in the player", note: "Over the picture while you watch.", named: { $0.title }, \.scores)
+            if model.preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it.", \.bigPlays) }
+        }
+        PanelHeading(text: "Sports page")
+        pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
+        if let news = sports.news { hint(news) }
+    }
+
+    // MARK: Appearance
+
+    /// Everything about how Thor looks and moves, and what is there when it opens.
+    @ViewBuilder private var look: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "Style")
+        link("Colors", .accent, note: "The accent color, and how the selected item looks.", value: Accent.named(preferences.accent).name)
+        link("Animations", .motion, note: "Pages, the highlight and icons.", value: preferences.animations && !still ? "On" : "Off")
+        link("Left menu", .menu, note: "Shield, Thor's name, how it opens, and its pages.", value: preferences.menuStyle.name)
+        link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
+        PanelHeading(text: "Show on Home")
+        toggle("Games", \.homeGames)
+        toggle("Favorite channels", \.homeFavorites)
+        toggle("Recent channels", \.homeRecent)
+        toggle("Recorded shows", \.homeRecordings)
+        link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
+        PanelHeading(text: "When Thor opens")
+        pick("Start with", note: "The first page you see.", named: { $0.name }, \.startPage)
+        toggle("Open on the last channel", note: "Starts with what you watched last.", \.openLast)
+        toggle("Always ask who's watching", note: "Starts at the profiles every time, even with only one.", \.askProfile)
+    }
+
+    @ViewBuilder private var launch: some View {
+        PanelHeading(text: "When Thor opens")
+        toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
+        if model.preferences.intro {
+            toggle("Launch sound", note: "In 5.1, with the animation", \.introSound)
+            // Also says how the last one went, for finding out why nothing is heard.
+            PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
+            PanelHeading(text: "Animation")
+            radios(LaunchLook.allCases.map { ($0.name, $0) }, \.launchLook)
+        }
+    }
+
+    @ViewBuilder private var menuRows: some View {
+        PanelHeading(text: "Shield by Thor's name")
+        ShieldPicker()
+        PanelHeading(text: "Thor's name")
+        ThorNamePicker()
+        PanelHeading(text: "Opening and closing")
+        ForEach(MenuStyle.allCases, id: \.self) { style in
+            PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
+                model.setPreferences { $0.menuStyle = style }
+            }
+        }
+        PanelHeading(text: "Show in the menu")
+        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites")], id: \.0) { page, name in
+            let off = model.preferences.menuOff.contains(page.rawValue)
+            PanelRow(title: name, value: off ? "Off" : "On") {
+                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
+            }
+        }
+        toggle("Movies", \.movies)
+        toggle("Series", \.series)
+        Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
     }
 
     @ViewBuilder private var home: some View {
@@ -484,6 +638,42 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Playlists
+
+    @ViewBuilder private var lists: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "Your playlists")
+        link("Playlist details", .playlist, note: "Login, end date, streams at once, and removing it.", value: model.info?.status ?? model.account?.name)
+        PanelRow(title: "Add another playlist", note: "An Xtream login or an M3U link.", icon: "plus") { model.addingPlaylist = true }
+        if model.accounts.count > 1 {
+            PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites.", value: preferences.together ? "On" : "Off") {
+                model.setTogether(!preferences.together)
+            }
+        }
+        PanelHeading(text: "Updates")
+        pick("Update playlists", note: (model.listsUpdated.map { "Last updated \(AppModel.moment($0)). " } ?? "") + "Happens while Thor is open.", named: { $0.name }, \.listRefresh)
+        pick("Update TV guide", note: model.guideStatus, named: { $0.name }, \.guideRefresh)
+        PanelRow(title: "Update everything now", note: "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
+                 icon: "arrow.clockwise") { Task { await model.updateAll() } }
+        link("Extra guide link", .link, note: "An XMLTV link, for channels your provider has no guide for.", value: preferences.extraGuide.isEmpty ? "None" : "On")
+        link("Storage", .storage, note: "What Thor keeps to load faster.")
+    }
+
+    @ViewBuilder private var guideLink: some View {
+        PanelHeading(text: "An XMLTV guide of your own")
+        TextField("Extra guide link (XMLTV), optional", text: $link)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .fieldBase()
+            .onSubmit {
+                model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
+                Task { await model.loadGuide(force: true) }
+            }
+        PanelRow(title: "Update TV guide now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
+        hint("Used for channels your provider has no guide for.")
+    }
+
     @ViewBuilder private var playlist: some View {
         VStack(spacing: 14) {
             line("Provider", model.account?.name ?? "–")
@@ -493,13 +683,6 @@ struct SettingsView: View {
             line("Streams at once", model.info?.maxConnections.map(String.init) ?? "–")
         }
         .padding(30)
-        if model.accounts.count > 1 {
-            PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites", value: model.preferences.together ? "On" : "Off") {
-                model.setTogether(!model.preferences.together)
-            }
-        }
-        PanelRow(title: "Reload channels and titles", icon: "arrow.clockwise") { Task { await model.reload() } }
-        PanelRow(title: "Add another playlist", icon: "plus") { model.addingPlaylist = true }
         if model.accounts.count > 1 {
             PanelHeading(text: "Remove a playlist")
             ForEach(model.accounts) { account in
@@ -513,18 +696,122 @@ struct SettingsView: View {
         }
     }
 
-    private var storage: some View { StorageRows() }
+    // MARK: Movies and series
+
+    @ViewBuilder private var titles: some View {
+        PanelHeading(text: "Movies")
+        toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
+        if model.preferences.movies { link("Movie categories", .movies, note: "Pick the ones to show.") }
+        PanelHeading(text: "Series")
+        toggle("Show series", note: "Adds them to the menu, Home and search.", \.series)
+        if model.preferences.series {
+            link("Series categories", .series, note: "Pick the ones to show.")
+            toggle("Play the next episode", note: "By itself, when one ends.", \.autoplayNext)
+        }
+        if !TrackService.offered.isEmpty {
+            PanelHeading(text: "What you've watched")
+            link("Trakt and Simkl", .tracking, note: "Adds what you watch to your profile there.", value: model.tracker.summary(model.profile.id))
+        }
+    }
+
+    // MARK: Profiles and help
+
+    @ViewBuilder private var helping: some View {
+        PanelHeading(text: "Profiles")
+        link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
+        if Sync.isOffered { link("Sync across devices", .sync, note: "The same favorites and styles on every Apple TV, without an account.", value: model.sync.code == nil ? "Off" : "On") }
+        PanelHeading(text: "Help")
+        link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
+        if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }
+        PanelHeading(text: "About")
+        link("What's New", .news, note: "What changed in this version.", value: model.newVersion.map { "\($0.name) is out" } ?? AppModel.version)
+        link("About Thor", .about, note: "Who made it, what it is built with, and your privacy.", value: "Kaden Ward")
+    }
+
+    // MARK: Deeper pages, on the left
+
+    @ViewBuilder private var emblem: some View {
+        VStack(spacing: 34) {
+            if section == .about {
+                MakerFace(size: 230)
+            } else if section == .motion {
+                MotionStage(shown: shownMotion ?? .page(model.preferences.pageMotion))
+            } else {
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.34), Color(white: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if let section { Image(systemName: section.icon).font(.system(size: 150, weight: .semibold)) }
+                }
+                .frame(width: 440, height: 440)
+                .clipShape(RoundedRectangle(cornerRadius: 104, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 104, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
+            }
+            Text(section == .about ? "Kaden Ward" : section?.name ?? "")
+                .font(.system(size: 42, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            if section == .about {
+                Text("Made Thor, for live TV and sports on Apple TV").font(.system(size: 26)).foregroundStyle(Theme.secondary)
+            }
+        }
+        .id(section)
+        .transition(moves ? .opacity.combined(with: .scale(scale: 0.93)) : .opacity)
+    }
+
+    // MARK: Deeper pages, on the right
+
+    @ViewBuilder private var list: some View {
+        switch section {
+        // These bring their own scrolling.
+        case .order: ArrangePanel(section: .live, group: nil)
+        case .groups: ManagePanel(section: .live)
+        case .movies: ManagePanel(section: .movies)
+        case .series: ManagePanel(section: .series)
+        default:
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    switch section {
+                    case .agent: agents
+                    case .colors: colors
+                    case .reminders: reminders
+                    case .accent: AccentGrid()
+                    case .motion: MotionRows(shown: $shownMotion, still: still)
+                    case .launch: launch
+                    case .menu: menuRows
+                    case .home: home
+                    case .playlist: playlist
+                    case .link: guideLink
+                    case .storage: StorageRows()
+                    case .tracking: TrackingRows()
+                    case .sync: SyncRows()
+                    case .news: NewVersionRows()
+                    case .log: TestLogRows()
+                    case .about: about
+                    case .privacy: PrivacyRows()
+                    case .licenses: LicenseRows()
+                    default: EmptyView()
+                    }
+                }
+                .padding(.horizontal, 30)
+                .padding(.vertical, 56)
+            }
+            .id(section)
+            .focusSection()
+        }
+    }
+
+    private func hint(_ words: String) -> some View {
+        Text(words).font(.system(size: 24)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
 
     @ViewBuilder private var about: some View {
         PanelHeading(text: "Thor")
-        PanelRow(title: "What's New", value: model.newVersion.map { "\($0.name) is out" }, icon: "chevron.right") { open(.news) }.focused($focus, equals: .news)
         PanelRow(title: "Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") {}
         PanelRow(title: "Built by", value: "Kaden Ward") {}
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
-        link(.privacy)
-        link(.licenses)
+        link("Privacy", .privacy)
+        link("Licenses", .licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
             PanelRow(title: crash.step, note: crash.off.map { "Switched off: \($0.name)" },
@@ -542,5 +829,77 @@ struct SettingsView: View {
             Text(value).fontWeight(.semibold).lineLimit(1)
         }
         .font(.system(size: 26))
+    }
+}
+
+/// One line under the list, about the row with the highlight.
+private struct HelpText: View {
+    let help: HelpLine
+
+    var body: some View {
+        Text(help.text)
+            .font(.system(size: 25, weight: .medium))
+            .foregroundStyle(.white.opacity(0.72))
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            .padding(.bottom, 22)
+            .animation(.easeOut(duration: 0.15), value: help.text)
+    }
+}
+
+/// What a row in Settings can be set to.
+struct Asking {
+    struct Choice {
+        let name: String
+        var note: String?
+        let on: Bool
+        let take: () -> Void
+    }
+    let title: String
+    let choices: [Choice]
+}
+
+/// The choices of one row, over the page. A click takes one and closes them.
+private struct ChoiceCard: View {
+    let asking: Asking
+    let close: () -> Void
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(asking.title).font(.system(size: 34, weight: .bold)).lineLimit(2).padding(.horizontal, 34).padding(.top, 6)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 8) {
+                    ForEach(asking.choices.indices, id: \.self) { i in
+                        let one = asking.choices[i]
+                        PanelRow(title: one.name, note: one.note, icon: one.on ? "checkmark" : nil) { one.take(); close() }
+                            .focused($focus, equals: i)
+                    }
+                }
+                .padding(.horizontal, 26)
+                .padding(.vertical, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .fixedSize(horizontal: false, vertical: asking.choices.count < 9)
+        }
+        .padding(.vertical, 28)
+        .frame(width: 680)
+        .frame(height: asking.choices.count < 9 ? nil : 900)
+        .solidPanel(radius: 48)
+        .environment(\.rowRadius, 34)
+        .focusSection()
+        .shadow(color: .black.opacity(0.6), radius: 60, y: 30)
+        .padding(.trailing, 70)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .ignoresSafeArea()
+        .task {
+            let wanted = asking.choices.firstIndex { $0.on } ?? 0
+            for (i, wait) in [60, 200, 300, 300].enumerated() {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !Task.isCancelled, i == 0 || focus == nil else { return }
+                focus = wanted
+            }
+        }
     }
 }

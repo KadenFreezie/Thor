@@ -30,6 +30,8 @@ private struct PlayerControls: View {
     @Environment(\.moves) private var moves
     @State private var listing = false
     @State private var options = false
+    /// Asking whether to leave a paused channel.
+    @State private var asking = false
     @State private var menu: Menu?
     @State private var overlay = true
     @State private var touched = Date()
@@ -75,14 +77,7 @@ private struct PlayerControls: View {
             if player.buffering, player.hasPicture, player.failure == nil {
                 HammerWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
-            if player.paused, player.failure == nil {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 54, weight: .bold))
-                    .frame(width: 130, height: 130)
-                    .glassPanel(radius: 65)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
+            PauseSign(paused: player.paused && player.failure == nil)
             controls
             if !games.isEmpty, player.failure == nil {
                 VStack {
@@ -103,7 +98,7 @@ private struct PlayerControls: View {
                 channelList.transition(.move(edge: .leading).combined(with: .opacity))
             }
             if options {
-                PlayerPanel(player: player, showEnds: guide.first { $0.isOn(at: Date()) }?.end, close: { options = false }, touch: wake)
+                PlayerPanel(player: player, show: guide.first { $0.isOn(at: Date()) }, close: { options = false }, touch: wake)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if let failure = player.failure {
@@ -121,6 +116,18 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: menu)
         .onPlayPauseCommand { player.togglePause(); wake() }
         .onExitCommand(perform: options ? nil : back)
+        .alert("Leave this channel?", isPresented: $asking) {
+            Button("Leave", role: .destructive) {
+                Task {
+                    // The question has to be gone before the player can close.
+                    try? await Task.sleep(for: .seconds(0.6))
+                    leave()
+                }
+            }
+            Button("Stay", role: .cancel) { wake() }
+        } message: {
+            Text("It's paused, and you may lose your place.")
+        }
         .defaultFocus($focus, .bar)
         .onAppear {
             focus = .bar
@@ -245,7 +252,7 @@ private struct PlayerControls: View {
     private func back() {
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
-        if player.failure == nil, overlay || onButtons { clear() } else { leave() }
+        if player.failure == nil, overlay || onButtons { clear() } else if live, player.paused, player.rewindable, app.preferences.askPause { asking = true } else { leave() }
     }
 
     /// Nothing but the picture.
@@ -372,13 +379,14 @@ private struct PlayerControls: View {
                         Text(play.flatMap { $0.score } ?? player.item.title)
                             .font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.secondary)
                         LiveBadge(behind: player.behind ?? 0)
+                        if app.recordings.running(on: player.item) != nil { RecordingBadge() }
                     }
                 }
                 Text(live ? play?.title ?? on?.title ?? player.item.title : player.item.title)
                     .font(.system(size: 54, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                if let subtitle = player.item.subtitle, player.item.kind == .episode {
+                if let subtitle = player.item.subtitle, player.item.kind == .episode || player.item.past != nil || player.item.isRecording {
                     Text(subtitle).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
             }
@@ -660,5 +668,48 @@ struct RoundStyle: ButtonStyle {
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 18, y: 10)
                 .animation(Theme.spring, value: focused)
         }
+    }
+}
+
+/// Over a paused picture. It turns into the sign for playing before it goes.
+private struct PauseSign: View {
+    let paused: Bool
+    @Environment(\.motion) private var motion
+    @State private var resuming = false
+
+    var body: some View {
+        ZStack {
+            if paused || resuming {
+                Image(systemName: paused ? "pause.fill" : "play.fill")
+                    .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
+                    .font(.system(size: 54, weight: .bold))
+                    .frame(width: 130, height: 130)
+                    .glassPanel(radius: 65)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.2), value: paused)
+        .animation(.easeOut(duration: 0.2), value: resuming)
+        .onChange(of: paused) { _, now in resuming = !now && motion.icons != .still }
+        .task(id: resuming) {
+            guard resuming else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { resuming = false }
+        }
+    }
+}
+
+/// Beside the channel's name while it is being recorded.
+struct RecordingBadge: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            Circle().fill(Color(red: 1, green: 0.27, blue: 0.27)).frame(width: 13, height: 13)
+            Text("REC").font(.system(size: 20, weight: .heavy))
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 7)
+        .background(Color.black.opacity(0.5), in: Capsule())
+        .accessibilityLabel("Recording")
     }
 }

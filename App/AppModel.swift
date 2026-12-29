@@ -23,7 +23,7 @@ struct GuideTarget: Equatable {
 
 enum Page: String, CaseIterable {
     /// In the menu's order.
-    case home, live, sports, favorites, search, movies, series, settings
+    case search, home, live, sports, favorites, movies, series, settings
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
@@ -42,6 +42,8 @@ enum Drawer: Equatable {
     case guide(Playable)
     /// The copies of a channel that were folded into one.
     case versions(Playable)
+    /// What was on a channel, for playing it.
+    case past(Playable)
 }
 
 /// A film or a series, as shown on shelves, in the hero and on the details page.
@@ -107,6 +109,7 @@ struct TitleDetail {
     var duration: String?
     var year: String?
     var backdrop: String?
+    var tmdb: Int?
     var seasons: [Season] = []
 }
 
@@ -118,8 +121,15 @@ final class AppModel {
     private(set) var infos: [String: AccountInfo] = [:]
     private(set) var library: Library
     private(set) var preferences: Preferences
+    /// Trakt and Simkl.
+    let tracker = Tracker()
+    let recordings = Recordings()
+    let sync = Sync()
+    /// The one on screen, and the small picture in the guide. A recording may need the stream they use.
+    @ObservationIgnored weak var player: PlayerModel?
+    @ObservationIgnored weak var preview: GuidePreview?
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
-    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place } } }
+    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place; PageClock.changed = Date() } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
     @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?
@@ -180,6 +190,8 @@ final class AppModel {
     var versionNotes: [String] = []
     /// A live channel between two screens.
     @ObservationIgnored var carried: Carried?
+    /// The live channel that was just watched, which the guide goes on playing with its sound.
+    @ObservationIgnored var heard: Playable?
     /// The top of the guide as it was left.
     @ObservationIgnored var guideMemory: GuideMemory?
     /// Channels that come in parts, which can't be kept.
@@ -212,6 +224,17 @@ final class AppModel {
     /// Changes whenever fresh guide data arrives.
     private(set) var guideVersion = 0
     private(set) var guideStatus = "Not loaded yet"
+    /// Counts the times fetching the lists again behind the scenes brought something new. Pages take it over in place.
+    private(set) var listRound = 0
+    /// When the channels on screen were fetched.
+    private(set) var listsUpdated: Date?
+    /// By list: when it was fetched, and when it was last asked for again.
+    @ObservationIgnored private var listDates: [String: Date] = [:]
+    @ObservationIgnored private var listTries: [String: Date] = [:]
+    /// Counts the times Thor came back on screen, and when that was.
+    private(set) var visits = 0
+    @ObservationIgnored private var openedAt = Date()
+    @ObservationIgnored private var away = false
 
     enum Update { case idle, working, done, failed }
     /// How the menu's Update button is getting on.
@@ -226,6 +249,7 @@ final class AppModel {
         household = home
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
         preferences = Demo.isOn ? Demo.preferences : Self.stored("preferences") ?? Preferences()
+        Agent.use(preferences.agent)
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1 || preferences.askProfile
         launching = choosingProfile
         if !Demo.isOn { page = startPage }
@@ -287,6 +311,8 @@ final class AppModel {
     var info: AccountInfo? { account.flatMap { infos[$0.id] } }
     /// The playlists used along with the main one.
     var others: [Account] { preferences.together && account != nil ? accounts.filter { $0.id != account?.id } : [] }
+    /// Only the demo playlist is in use.
+    var isDemo: Bool { account?.server == Account.demo && others.isEmpty }
     /// Changes with the playlists in use.
     var lineup: String { ([account].compactMap { $0 } + others).map(\.id).joined(separator: "|") }
 
@@ -416,6 +442,84 @@ final class AppModel {
         if what.contains(.lists) { await reload() }
     }
 
+    // MARK: Automatic updates
+
+    func wentAway() { away = true }
+
+    func cameBack() {
+        guard away else { return }
+        away = false
+        openedAt = Date()
+        visits += 1
+        sync.wake()
+    }
+
+    /// Fetches the guide and the lists again if they are older than Settings allows. Asked at every opening, and every few minutes after that.
+    func keepUpToDate() async {
+        // On its own, so that a page change or leaving Thor for a moment doesn't end it halfway.
+        let lists = Task { await self.renewLists() }
+        let now = Date()
+        // What is in memory only reaches so far ahead, so it is read from disk again every few hours, whatever is set.
+        let read = guideRead.map { now.timeIntervalSince($0) > 4 * 3600 } ?? true
+        let due = preferences.guideRefresh.isDue(guideDate, opened: openedAt, now: now) && !Refresh.isResting(guideRead, opened: openedAt, now: now)
+        if shownGuide != guideKey || read || due { await loadGuide() }
+        await lists.value
+    }
+
+    private func isListDue(_ key: String) -> Bool {
+        preferences.listRefresh.isDue(listDates[key], opened: openedAt) && !Refresh.isResting(listTries[key], opened: openedAt)
+    }
+
+    private func dated(_ key: String, _ date: Date) {
+        listDates[key] = date
+        if key == "channels|all" || listsUpdated == nil { listsUpdated = date }
+    }
+
+    /// The lists that are in memory, fetched again without anything on screen going away.
+    private func renewLists() async {
+        let due = listDates.keys.filter { isListDue($0) }.sorted()
+        guard !due.isEmpty, account != nil, !Demo.isOn else { return }
+        let round = generation, line = lineup, keeps = keepsLists
+        // The addresses in an M3U list can change, and something that is playing may still need the old ones.
+        guard keeps || playing == nil else { return }
+        for key in due { listTries[key] = Date() }
+        if !keeps { await M3UShelf.shared.forget() }
+        var changed = false
+        for key in due {
+            if let section = Catalogue.allCases.first(where: { key == "groups|\($0)" }) {
+                guard let new = try? await askGroups(section), new.whole, !new.list.isEmpty, round == generation else { continue }
+                if keeps { save(new.list, "\(line)|\(key)") }
+                dated(key, Date())
+                let fresh = new.list.map { Category(id: $0[0], name: $0[1]) }
+                if categoryCache[section] != fresh { categoryCache[section] = fresh; changed = true }
+            } else if key.hasPrefix("channels|") {
+                let id = String(key.dropFirst(9))
+                guard let new = try? await askChannels(id == "all" ? nil : id), new.whole, !new.list.isEmpty, round == generation else { continue }
+                if keeps { save(new.list, "\(line)|\(key)") }
+                dated(key, Date())
+                if await take(new.list, key), round == generation { changed = true }
+            }
+        }
+        guard round == generation else { return }
+        // Films and series are asked for again when their page is next opened.
+        titleCache = [:]
+        detailCache = [:]
+        if changed { listRound += 1 }
+    }
+
+    /// Puts a fresh list in place of the one in memory. Says whether it is any different.
+    private func take(_ list: [Playable], _ key: String) async -> Bool {
+        let round = generation, id = String(key.dropFirst(9)), old = channelCache[id]
+        // Tens of thousands of channels are too many to compare on the main thread.
+        let differs = await Task.detached(priority: .utility) { list != old }.value
+        guard differs, round == generation else { return false }
+        channelCache[id] = list
+        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
+        return true
+    }
+
+    private func save<T: Codable & Sendable>(_ list: T, _ name: String) { Task.detached(priority: .utility) { Kept.shelf.write(list, name) } }
+
     // MARK: Lists on disk
 
     private static let listsKey = "listsFrom"
@@ -423,25 +527,36 @@ final class AppModel {
     /// M3U lists hold addresses that change, so those are always fetched.
     private var keepsLists: Bool { !Demo.isOn && !([account].compactMap { $0 } + others).contains(where: \.isList) }
 
-    /// A list from disk at once, with a fresh one fetched behind the scenes for the next time it is opened.
+    /// A list from disk at once, with a fresh one fetched behind the scenes when it is due.
     /// Without one on disk, or with an old one, it is worth waiting for the provider.
-    private func kept<T: Codable & Sendable>(_ key: String, isEmpty: @escaping (T) -> Bool, fetch: @escaping () async throws -> (list: T, whole: Bool),
+    private func kept<T: Codable & Sendable & Equatable>(_ key: String, isEmpty: @escaping (T) -> Bool, fetch: @escaping () async throws -> (list: T, whole: Bool),
                                              remember: @escaping (T) -> Void) async throws -> T {
         let round = generation, name = "\(lineup)|\(key)", keeps = keepsLists
         func ask() async throws -> T {
             let (list, whole) = try await fetch()
             if whole, round == generation, !isEmpty(list) {
                 remember(list)
-                if keeps { Task.detached(priority: .utility) { Kept.shelf.write(list, name) } }
+                dated(key, Date())
+                if keeps { save(list, name) }
             }
             return list
         }
         guard keeps else { return try await ask() }
         let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: T.self) }.value
         try Task.checkCancellation()
-        if let old, old.saved > UserDefaults.standard.object(forKey: Self.listsKey) as? Date ?? .distantPast, Date().timeIntervalSince(old.saved) < 7 * 86_400 {
-            if round == generation { remember(old.list) }
-            if Date().timeIntervalSince(old.saved) > 600 { Task { _ = try? await ask() } }
+        if let old, old.saved > UserDefaults.standard.object(forKey: Self.listsKey) as? Date ?? .distantPast,
+           Date().timeIntervalSince(old.saved) < 7 * 86_400 || preferences.listRefresh == .never {
+            guard round == generation else { return old.list }
+            remember(old.list)
+            dated(key, old.saved)
+            if isListDue(key) {
+                listTries[key] = Date()
+                Task {
+                    guard let new = try? await ask() else { return }
+                    let differs = await Task.detached(priority: .utility) { new != old.list }.value
+                    if differs, round == generation { listRound += 1 }
+                }
+            }
             return old.list
         }
         do { return try await ask() } catch {
@@ -468,19 +583,30 @@ final class AppModel {
     }
 
     /// M3U addresses can change from day to day: gives everything the current ones.
-    func refreshLinks(again: Bool) async {
+    func refreshLinks() async {
         guard ([account].compactMap { $0 } + others).contains(where: \.isList) else { return }
-        if again {
-            guard playing == nil else { return }
-            await reload()
-        }
         _ = try? await channels(nil)
     }
 
     func setPreferences(_ edit: (inout Preferences) -> Void) {
-        let shift = preferences.guideShift
+        let old = preferences
         edit(&preferences)
-        if preferences.guideShift != shift { guideVersion += 1 }
+        Sync.touched = Date()
+        if preferences.guideShift != old.guideShift { guideVersion += 1 }
+        if preferences.agent != old.agent { Agent.use(preferences.agent) }
+        if preferences.guideSpan != old.guideSpan || preferences.guideRefresh != old.guideRefresh || preferences.listRefresh != old.listRefresh {
+            let read = preferences.guideSpan != old.guideSpan || rereads
+            rereads = read
+            retiming?.cancel()
+            // Reading a large guide takes a moment, so not for every choice on the way to the right one.
+            retiming = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                rereads = false
+                if read { await loadGuide() }
+                await keepUpToDate()
+            }
+        }
         if page == .movies && !preferences.movies || page == .series && !preferences.series { page = .home }
         Self.store(preferences, "preferences")
     }
@@ -502,6 +628,7 @@ final class AppModel {
     func clearCaches() {
         copies = [:]; allCopies = nil
         categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]; guideMissed = [:]
+        listDates = [:]; listTries = [:]; listsUpdated = nil
         generation += 1
     }
 
@@ -521,11 +648,25 @@ final class AppModel {
     func categories(_ section: Catalogue) async throws -> [Category] {
         if let hit = categoryCache[section] { return hit }
         let names: [[String]] = try await kept("groups|\(section)", isEmpty: \.isEmpty) {
-            let parts = try await self.ask { try await $0.categories(section) }
-            // Without the main one it isn't worth remembering.
-            return (Playlist.merge(parts).map { [$0.id, $0.name] }, parts.contains { $0.mark == nil })
+            try await self.askGroups(section)
         } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
         return names.map { Category(id: $0[0], name: $0[1]) }
+    }
+
+    private func askGroups(_ section: Catalogue) async throws -> (list: [[String]], whole: Bool) {
+        let parts = try await ask { try await $0.categories(section) }
+        // Without the main one it isn't worth remembering.
+        return (Playlist.merge(parts).map { [$0.id, $0.name] }, parts.contains { $0.mark == nil })
+    }
+
+    private func askChannels(_ category: String?) async throws -> (list: [Playable], whole: Bool) {
+        if let category {
+            let (mark, id) = Playlist.split(category)
+            let list = try await client(mark).channels(category: id)
+            return (mark == nil ? list : list.map { $0.from(mark) }, true)
+        }
+        let parts = try await ask { try await $0.channels(category: nil) }
+        return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
     }
 
     /// Visible channels of one group, or of all visible groups.
@@ -556,15 +697,9 @@ final class AppModel {
     private func fetchChannels(_ category: String?) async throws -> [Playable] {
         let key = category ?? "all"
         let list: [Playable] = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
-            if let category {
-                let (mark, id) = Playlist.split(category)
-                let list = try await self.client(mark).channels(category: id)
-                return (mark == nil ? list : list.map { $0.from(mark) }, true)
-            }
-            let parts = try await self.ask { try await $0.channels(category: nil) }
-            return (parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }, parts.contains { $0.mark == nil })
+            try await self.askChannels(category)
         } remember: { self.channelCache[key] = $0 }
-        if list.contains(where: { $0.link != nil }) { change { $0.relink(from: list) } }
+        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
         return list
     }
 
@@ -608,7 +743,7 @@ final class AppModel {
     /// Looks through every channel, other groups and playlists included.
     func findCopies() async {
         guard preferences.fold else { return }
-        let version = "\(generation)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
+        let version = "\(generation)|\(listRound)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
         guard allCopies?.version != version else { return }
         let task: Task<[String: [Playable]]?, Never>
         if let running = copyTask, running.version == version { task = running.task } else {
@@ -700,6 +835,9 @@ final class AppModel {
         return visible(list)
     }
 
+    /// The year at the start of "2010-07-16".
+    private static func year(_ date: String?) -> String? { date.map { String($0.prefix(4)) }.flatMap { Int($0) == nil ? nil : $0 } }
+
     func detail(_ title: Title) async throws -> TitleDetail {
         if let hit = detailCache[title.id] { return hit }
         let round = generation
@@ -708,14 +846,22 @@ final class AppModel {
         case .movie(let movie):
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
-                                 year: d.released.map { String($0.prefix(4)) }, backdrop: d.backdrop)
+                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
-            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast,
-                                 backdrop: d.backdrop, seasons: d.seasons)
+            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, year: Self.year(d.released),
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons)
         }
         if round == generation { detailCache[title.id] = result }
         return result
+    }
+
+    /// What to call something at Trakt and Simkl. Nil for live TV.
+    func watched(as item: Playable) async -> Watched? {
+        // Episodes bring everything along. For a film the provider is asked, unless its page was just open.
+        guard item.kind == .movie, item.tmdb == nil else { return Watched(item) }
+        let more = try? await detail(.movie(item))
+        return Watched(item, tmdb: more?.tmdb, year: more?.year.flatMap { Int($0) }.flatMap { $0 > 1870 ? $0 : nil })
     }
 
     // MARK: Profiles
@@ -780,7 +926,7 @@ final class AppModel {
         generation += 1
     }
 
-    private func saveHousehold() { Self.store(household, "household") }
+    private func saveHousehold() { Self.store(household, "household"); Sync.touched = Date() }
 
     /// A kids profile never opens without its limits, even with a playlist it hasn't seen before.
     /// The first time playlists are used together, what was saved for each comes along.
@@ -853,6 +999,7 @@ final class AppModel {
         guard household.remove(id) else { return false }
         for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, id)) }
         UserDefaults.standard.removeObject(forKey: SportsModel.key(id))
+        tracker.forget(profile: id)
         ProfilePhoto.keep(nil, for: old, replacing: old)
         saveHousehold()
         if wasActive {
@@ -921,7 +1068,7 @@ final class AppModel {
 
     /// The user's channels that carry a game, best first.
     func channels(for game: Game) async -> [ChannelMatch] {
-        let version = "\(generation)|\(guideVersion)"
+        let version = "\(generation)|\(listRound)|\(guideVersion)"
         if finder?.version != version {
             let task: Task<GameFinder?, Never>
             if let running = finderTask, running.version == version { task = running.task } else {
@@ -967,7 +1114,7 @@ final class AppModel {
 
     /// Goes the same way as a real one, a few seconds from now.
     func testReminder(_ game: Game?) {
-        let trial = Reminder(testing: game, at: Date(), early: preferences.remindEarly)
+        let trial = Reminder(testing: game, at: Date(), early: preferences.remindLead)
         change {
             $0.dropReminder(trial.id)
             $0.toggle(trial)
@@ -975,17 +1122,27 @@ final class AppModel {
     }
 
     /// Asked every few seconds. Anything that came due while nobody could see it waits here until it is over.
-    func checkReminders() {
+    /// Returns one that goes to its channel by itself.
+    func checkReminders() -> Reminder? {
         let now = Date()
-        if reminding { if now.timeIntervalSince(remindedAt) > 60 { reminding = false }; return }
-        guard account != nil, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return }
+        if reminding { if now.timeIntervalSince(remindedAt) > 60 { reminding = false }; return nil }
+        guard account != nil, !choosingProfile, pinAsk == nil, !addingPlaylist, !settingUp, !dozing, !library.reminders.isEmpty else { return nil }
+        // The launch animation is seen to its end first.
+        guard !preferences.remindSwitch || awake && !opening else { return nil }
         var next: Reminder?
-        change { next = $0.takeDue(at: now, early: preferences.remindEarly) }
-        guard let next else { return }
+        change { next = $0.takeDue(at: now, early: preferences.remindLead) }
+        guard let next else { return nil }
         // Already watching it.
-        if let playing, !playing.multi, let channel = next.channel, library.recentChannels.first?.id == channel.id { return }
-        due = next
-        remindedAt = now
+        if let playing, !playing.multi, let channel = next.channel, library.recentChannels.first?.id == channel.id { return nil }
+        // Something that has been on for a while, because Thor was closed, is only offered.
+        if preferences.remindSwitch, now.timeIntervalSince(next.start) < 300 { return next }
+        show(next)
+        return nil
+    }
+
+    func show(_ reminder: Reminder) {
+        due = reminder
+        remindedAt = Date()
         reminding = true
     }
 
@@ -1036,6 +1193,7 @@ final class AppModel {
         }
         household = home
         saveHousehold()
+        for gone in old.profiles where !kept.contains(gone.id) { tracker.forget(profile: gone.id) }
         let link = preferences.extraGuide
         setPreferences {
             $0 = backup.preferences
@@ -1051,11 +1209,125 @@ final class AppModel {
         return "Restored \(people)." + (lost ? " Favorites for a TV login that isn't on this Apple TV were left out." : "")
     }
 
+    // MARK: Sync
+
+    /// Where a playlist's favorites are in the box. The same login has the same place on every device, also after its address has changed.
+    private func shelfKeys(_ state: Json?, _ profile: String) -> [(key: String, account: Account)] {
+        let shelves = state?["shelves"]
+        return accounts.filter { $0.server != Account.demo }.map { one in
+            let usual = SyncState.key(Backup.fingerprint(one.id), profile)
+            guard shelves?[usual] == nil, !one.isList else { return (usual, one) }
+            let user = Json.text(Backup.fingerprint(one.username))
+            return (shelves?.keys.first { $0.hasSuffix("|" + profile) && shelves?[$0]?["user"] == user } ?? usual, one)
+        }
+    }
+
+    private func saved(_ account: Account, _ profile: String) -> Library? {
+        account.id == self.account?.id && profile == household.activeID ? library : Self.stored(Self.libraryKey(account, profile))
+    }
+
+    /// Everything that is synced, as it is on this device. What it knows nothing about, such as the favorites of a playlist that is only on
+    /// another one, stays as it was in `old`. Also says which favorites are this device's own.
+    func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
+        var state = old ?? .object([:]), own = Set<String>()
+        state["people"] = SyncState.people(household)
+        state["style"] = SyncState.style(preferences)
+        var sports = Json.object([:]), shelves = Json.object([:])
+        let profiles = household.profiles.map(\.id)
+        for key in old?["shelves"]?.keys ?? [] where profiles.contains(where: { key.hasSuffix("|" + $0) }) { shelves[key] = old?["shelves"]?[key] }
+        for id in profiles {
+            let choices: SportsChoices? = Self.stored(SportsModel.key(id))
+            sports[id] = choices.flatMap(SyncState.sports) ?? old?["sports"]?[id]
+            for (key, account) in shelfKeys(old, id) {
+                guard let library = saved(account, id), var shelf = SyncState.shelf(library) else { continue }
+                shelf["user"] = .text(Backup.fingerprint(account.isList ? account.id : account.username))
+                shelves[key] = shelf
+                own.insert(key)
+            }
+        }
+        state["sports"] = sports
+        state["shelves"] = shelves
+        let mine = accounts.filter { $0.server != Account.demo }.compactMap { Json($0) }, others = (old?["logins"]?.items ?? []).filter { !mine.contains($0) }
+        state["logins"] = others.isEmpty && !logins ? nil : Json.list(others + (logins ? mine : []))
+        return (state, own)
+    }
+
+    /// Takes over what the other devices have, in place. Nobody notices more than that something is new.
+    func take(_ state: Json, logins: Bool) {
+        let old = household
+        if let people: [Profile] = state["people"]?.read() {
+            var home = household
+            home.take(people)
+            if home != household {
+                household = home
+                saveHousehold()
+                for gone in old.profiles where !home.profiles.contains(where: { $0.id == gone.id }) {
+                    for account in accounts { UserDefaults.standard.removeObject(forKey: Self.libraryKey(account, gone.id)) }
+                    UserDefaults.standard.removeObject(forKey: SportsModel.key(gone.id))
+                    tracker.forget(profile: gone.id)
+                    ProfilePhoto.keep(nil, for: gone, replacing: gone)
+                }
+            }
+        }
+        let switched = household.activeID != old.activeID
+        if switched { library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library() }
+        if let style = state["style"] {
+            let next = SyncState.apply(style, to: preferences)
+            if next != preferences { setPreferences { $0 = next } }
+        }
+        if logins, let sent: [Account] = state["logins"]?.read() {
+            let new = sent.filter { one in !accounts.contains { $0.id == one.id } }
+            if !new.isEmpty {
+                accounts += new
+                Keychain.save(accounts)
+                if account == nil { use(new[0]); addingPlaylist = false } else if preferences.together { fence(); clearCaches() }
+            }
+        }
+        var moved = false, games = false
+        for profile in household.profiles {
+            for (key, account) in shelfKeys(state, profile.id) {
+                guard var next: Library = state["shelves"]?[key]?.read() else { continue }
+                let was = saved(account, profile.id) ?? Library()
+                next.keepOwn(from: was)
+                guard next != was else { continue }
+                Self.store(next, Self.libraryKey(account, profile.id))
+                guard account.id == self.account?.id, profile.id == household.activeID else { continue }
+                moved = next.hiddenGroups != was.hiddenGroups || next.allowedGroups != was.allowedGroups || next.hiddenChannels != was.hiddenChannels
+                    || next.groupOrder != was.groupOrder || next.channelOrder != was.channelOrder
+                library = next
+            }
+            if let choices: SportsChoices = state["sports"]?[profile.id]?.read(), choices != Self.stored(SportsModel.key(profile.id)) {
+                Self.store(choices, SportsModel.key(profile.id))
+                games = true
+            }
+        }
+        fence()
+        // Sports reads its teams again.
+        if games { restores += 1 }
+        if switched { startOver() } else if moved { finder = nil; generation += 1 }
+    }
+
+    /// Thor is being left. tvOS gives it a few more seconds for this.
+    func syncOnLeaving() {
+        guard sync.isWaiting else { return }
+        var task = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { end() }
+        Task {
+            await sync.now(self)
+            end()
+        }
+    }
+
     // MARK: Guide
 
     /// Channels by name, and what's on now or later by title.
     func searchGuide(_ query: String) async -> GuideSearch.Result {
-        let version = "\(generation)|\(guideVersion)"
+        let version = "\(generation)|\(listRound)|\(guideVersion)"
         if search?.version != version {
             let task: Task<GuideSearch, Never>
             if let running = searchTask, running.version == version { task = running.task } else {
@@ -1154,12 +1426,17 @@ final class AppModel {
 
     /// The guide on its way: a start, the Update button and Settings can all ask for it at the same moment. It goes on when a page is left.
     @ObservationIgnored private var guideLoad: (key: String, force: Bool, task: Task<Void, Never>)?
+    /// When the guide was last read or asked for, and how old it is.
+    @ObservationIgnored private var guideRead: Date?
+    @ObservationIgnored private var guideDate: Date?
+    @ObservationIgnored private var retiming: Task<Void, Never>?
+    @ObservationIgnored private var rereads = false
     /// What the guide in memory was loaded for.
     @ObservationIgnored private var shownGuide: String?
     private var guideKey: String { "\(lineup)|\(preferences.extraGuide)" }
 
     func loadGuide(force: Bool = false) async {
-        let key = guideKey
+        let key = "\(guideKey)|\(preferences.guidePast)|\(preferences.guideAhead)"
         if let running = guideLoad, running.key == key, running.force || !force { return await running.task.value }
         let task = Task { await self.fetchGuide(force) }
         guideLoad = (key, force, task)
@@ -1171,18 +1448,20 @@ final class AppModel {
         guard let account else { return }
         guard !Demo.isOn else { guideStatus = "Updated just now"; return }
         guideStatus = "Updating…"
-        let now = guideKey
+        guideRead = Date()
+        let now = guideKey, span = preferences.guideSpan
+        let terms = GuideLoader.Terms(extra: preferences.extraGuide, span: span, refresh: preferences.guideRefresh, opened: openedAt)
         let sources = [(mark: String?.none, provider: provider(account))] + others.map { (mark: String?.some(Playlist.mark($0)), provider: provider($0)) }
         if !force, guideFiles.isEmpty {
             // Whatever is on disk first, so the guide isn't empty while a new one downloads.
-            let early = await GuideLoader.load(sources, extra: preferences.extraGuide, .kept)
-            guard guideKey == now else { return }
+            let early = await GuideLoader.load(sources, terms, .kept)
+            guard guideKey == now, preferences.guideSpan == span else { return }
             if !early.stale || !early.providers.isEmpty || early.extra != nil { shownGuide = now; show(early) }
             if !early.stale { return }
             guideStatus = "Updating…"
         }
-        let result = await GuideLoader.load(sources, extra: preferences.extraGuide, force ? .fresh : .normal)
-        guard guideKey == now else { return }
+        let result = await GuideLoader.load(sources, terms, force ? .fresh : .normal)
+        guard guideKey == now, preferences.guideSpan == span else { return }
         if result.providers.isEmpty, result.extra == nil, shownGuide == now, !guideFiles.isEmpty || extraFile != nil {
             // The provider is down and nothing is left on disk. What is in memory is still better than nothing.
             guideStatus = "Couldn't update just now. This is the guide from before."
@@ -1195,22 +1474,90 @@ final class AppModel {
     private func show(_ result: GuideLoader.Result) {
         guideFiles = result.providers
         extraFile = result.extra
+        guideDate = result.date
         guideCache = [:]
         guideVersion += 1
         let count = result.providers.map(\.file.channels.count).reduce(0, +) + (result.extra?.channels.count ?? 0)
         guideStatus = count > 0
-            ? "Updated \(Date().formatted(date: .omitted, time: .shortened)) · \(count) channels"
+            ? "Updated \(Self.moment(result.date ?? Date())) · \(count) channels"
             : "No guide file from your provider. Asking channel by channel."
     }
 
-    func streamURL(_ item: Playable, attempt: Int) -> URL? {
-        try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
+    /// "7:56 PM", with the day if it wasn't today.
+    static func moment(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return Calendar.current.isDateInToday(date) ? time : date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
+    }
+
+    /// `from` is where to start in a past show, in seconds. The provider starts at the minute before it.
+    func streamURL(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
+        if item.isRecording { return recordings.file(for: item) }
+        if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
+        return try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
+    }
+
+    /// Always as one long broadcast, which can simply be written down.
+    func recordURL(_ channel: Playable) -> URL? {
+        guard let url = try? client(channel.source).streamURL(channel, attempt: 0, format: .ts), !url.isPieces else { return nil }
+        return url
+    }
+
+    // MARK: Past shows
+
+    private func archiveURL(_ item: Playable, _ past: Past, from: Int, attempt: Int) -> URL? {
+        guard let account = owner(item.source) else { return nil }
+        let shift = Double(preferences.archiveShift) * 3600
+        let start = past.start.addingTimeInterval(shift + Double(from / 60 * 60)), end = past.end.addingTimeInterval(shift)
+        if account.isList { return CatchUp.link(item, from: start, until: end) }
+        // Most panels send it as one piece, some only as a list of parts.
+        let parts = (preferences.format == .hls) != (attempt % 2 == 1)
+        return CatchUp.xtream(account, id: item.streamID, from: start, minutes: Int((end.timeIntervalSince(start) / 60).rounded(.up)),
+                              zone: infos[account.id]?.zone ?? .current, ending: parts ? "m3u8" : "ts")
+    }
+
+    /// The channel, or the copy of it whose past shows can be played. Nil where there is none.
+    func archived(_ channel: Playable) -> Playable? {
+        guard preferences.catchUp, channel.isLive else { return nil }
+        return channel.archive != nil ? channel : versions(of: channel).first { $0.archive != nil }
+    }
+
+    /// Plays a show from its beginning. False if the provider doesn't have it.
+    @discardableResult
+    func startOver(_ show: Programme, on channel: Playable) -> Bool {
+        guard let source = archived(channel), CatchUp.reaches(source, show.start) else { return false }
+        play([CatchUp.show(show, on: source)], at: 0, fromStart: true)
+        return true
+    }
+
+    /// What was on a channel, the latest first. Without a guide it is simply hour by hour.
+    func pastShows(_ channel: Playable) async -> [Programme] {
+        guard let source = archived(channel) else { return [] }
+        let now = Date(), shift = preferences.guideShift
+        let listed = ((try? await client(source.source).past(source)) ?? []).map { $0.shifted(hours: shift) }
+        var known = listed.filter { $0.end <= now && CatchUp.reaches(source, $0.start, now: now) }
+        if known.isEmpty {
+            let files = guideFiles.filter { $0.mark == source.source }.map(\.file) + [extraFile].compactMap { $0 }
+            known = (files.lazy.compactMap { $0.programmes(id: source.guideID, name: source.title) }.first ?? [])
+                .map { $0.shifted(hours: shift) }.filter { $0.end <= now && CatchUp.reaches(source, $0.start, now: now) }
+        }
+        if known.isEmpty {
+            let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+            known = (1...48).map { back in
+                let start = hour.addingTimeInterval(Double(back) * -3600)
+                return Programme(title: channel.title, summary: nil, start: start, end: start.addingTimeInterval(3600))
+            }.filter { CatchUp.reaches(source, $0.start, now: now) }
+        }
+        return known.sorted { $0.start > $1.start }
     }
 
     // MARK: Playing
 
     func play(_ queue: [Playable], at index: Int, fromStart: Bool = false) {
         guard queue.indices.contains(index) else { return }
+        if let recording = recordingInTheWay(of: queue[index]) {
+            recordings.blocked = (recording, { [weak self] in self?.play(queue, at: index, fromStart: fromStart) })
+            return
+        }
         playing = PlayRequest(queue: queue, index: index,
                               startAt: fromStart ? nil : library.resumeSeconds(queue[index]))
     }
@@ -1235,6 +1582,7 @@ final class AppModel {
 
     /// Closes the player. Live TV goes back to the guide, at the channel that was on, unless Settings says otherwise.
     func leave(_ item: Playable?) {
+        heard = dozing ? nil : item.flatMap { $0.isLive ? $0 : nil }
         playing = nil
         if let item, item.isLive, !dozing, leavesToGuide { showInGuide(item) }
     }
@@ -1253,14 +1601,16 @@ final class AppModel {
     func unwatched(_ channel: Playable) { change { $0.unwatched(channel: channel) } }
     func forget(_ item: Playable) { change { $0.forget(item) } }
     func progress(_ item: Playable, seconds: Int, duration: Int) {
-        change { $0.progress(item, seconds: seconds, duration: duration) }
+        // Every few seconds, so it waits for the next time something else is synced.
+        change(quietly: true) { $0.progress(item, seconds: seconds, duration: duration) }
     }
 
-    private func change(_ edit: (inout Library) -> Void) {
+    private func change(quietly: Bool = false, _ edit: (inout Library) -> Void) {
         var next = library
         edit(&next)
         guard next != library else { return }
         library = next
+        if !quietly { Sync.touched = Date() }
         Self.store(next, Self.libraryKey(account, household.activeID))
     }
 }

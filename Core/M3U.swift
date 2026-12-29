@@ -14,8 +14,19 @@ protocol TVProvider {
     func movieDetail(_ id: Int) async throws -> MovieDetail
     func seriesDetail(_ id: Int) async throws -> SeriesDetail
     func guide(channel id: Int, limit: Int) async throws -> [Programme]
+    /// What was on a channel. Empty where only the guide file knows.
+    func past(_ channel: Playable) async throws -> [Programme]
     func guideFiles() async -> [URL]
     func streamURL(_ item: Playable, attempt: Int, format: StreamFormat) -> URL?
+}
+
+extension TVProvider {
+    func past(_ channel: Playable) async throws -> [Programme] { [] }
+}
+
+extension URL {
+    /// A stream that comes as a list of short pieces. Some addresses end in "/.m3u8", which has no pathExtension.
+    var isPieces: Bool { path.lowercased().hasSuffix(".m3u8") }
 }
 
 /// A channel list in a text file: a line about each channel, and its address on the next.
@@ -34,6 +45,7 @@ struct M3UList {
         var groups: Set<String> = [], filmGroups: Set<String> = []
         var info: (name: String, marks: [String: String])?
         var extraGroup: String?
+        var head: [String: String] = [:]
         for raw in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
             let line = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}")))
             if line.isEmpty { continue }
@@ -44,6 +56,7 @@ struct M3UList {
                 extraGroup = String(line.dropFirst(8)).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("#EXTM3U") {
                 let marks = Self.read(line).marks
+                head = marks
                 let links = [marks["x-tvg-url"], marks["url-tvg"], marks["tvg-url"]].compactMap { $0 }.flatMap { $0.split(separator: ",") }
                 for link in links {
                     if let url = Self.address(link.trimmingCharacters(in: .whitespaces)), !guides.contains(url) { guides.append(url) }
@@ -62,8 +75,10 @@ struct M3UList {
                 let copy = seen[base, default: 0]
                 seen[base] = copy + 1
                 let id = copy == 0 ? base : Self.number("\(base)|\(copy)")
+                let kept = film ? nil : CatchUp.marks(marks, head)
                 let item = Playable(kind: film ? .movie : .live, streamID: id, title: name, subtitle: nil, art: mark("tvg-logo"),
-                                    fileExtension: ending, rating: nil, guideID: mark("tvg-id"), group: group, link: url.absoluteString)
+                                    fileExtension: ending, rating: nil, guideID: mark("tvg-id"), group: group, link: url.absoluteString,
+                                    archive: kept?.days, catchup: kept?.way)
                 if film {
                     movies.append(item)
                     if filmGroups.insert(group).inserted { movieGroups.append(Category(id: group, name: group)) }
@@ -128,7 +143,7 @@ actor M3UShelf {
     private static func fetch(_ link: String, _ session: URLSession) async throws -> M3UList {
         guard let url = URL(string: link) else { throw XtreamError.unreachable("The address isn't valid.") }
         var request = URLRequest(url: url, timeoutInterval: 60)
-        request.setValue("Thor/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(Agent.current, forHTTPHeaderField: "User-Agent")
         let (data, code) = try await XtreamClient.load(request, session)
         guard (200..<300).contains(code) else { throw XtreamError.http(code) }
         let list = M3UList(data)

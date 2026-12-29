@@ -83,7 +83,7 @@ struct DetailView: View {
                 }
             }
             let saved = model.library.isFavourite(title.playable)
-            Button { model.toggleFavourite(title.playable) } label: { Image(systemName: saved ? "heart.fill" : "heart").contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce, value: saved) }
+            Button { model.toggleFavourite(title.playable) } label: { MovingSymbol(saved ? "heart.fill" : "heart") }
                 .buttonStyle(PillStyle())
                 .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
         }
@@ -91,7 +91,7 @@ struct DetailView: View {
     }
 
     private func queue(_ series: Series) -> [Playable] {
-        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series) }
+        (detail?.seasons ?? []).flatMap(\.episodes).map { $0.playable(of: series, tmdb: detail?.tmdb, year: detail?.year.flatMap { Int($0) }) }
     }
 
     /// The latest half-watched episode, or the first one.

@@ -15,7 +15,7 @@ enum Kept: CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .lists: return "Why channels are there the moment Thor opens"
-        case .guide: return "The guide from your provider, kept for 8 hours"
+        case .guide: return "The guide from your provider, kept until the next update"
         case .art: return "So they appear without downloading again"
         }
     }
@@ -50,7 +50,7 @@ enum Kept: CaseIterable, Identifiable {
     }
 }
 
-/// Settings > Storage: how much there is of each, and a click to delete it.
+/// Settings > Playlists > Storage: how much there is of each, and a click to delete it.
 struct StorageRows: View {
     @Environment(AppModel.self) private var model
     @State private var sizes: [Kept: Int64] = [:]

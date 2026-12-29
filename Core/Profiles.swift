@@ -81,6 +81,23 @@ struct Household: Codable, Equatable {
         pin = current.pin
     }
 
+    /// The profiles as another device has them. Who is watching here, the PIN and moving pictures stay.
+    mutating func take(_ list: [Profile]) {
+        var other = Household()
+        other.profiles = list
+        let sound = Household(restoring: other, over: self).profiles
+        guard !list.isEmpty, !sound.isEmpty else { return }
+        profiles = sound.map { new in
+            var one = new
+            let old = profiles.first { $0.id == new.id }
+            let same = old?.photo == new.photo
+            one.step = same ? old?.step : nil
+            one.stamp = same ? old?.stamp ?? 0 : (old?.stamp ?? 0) + 1
+            return one
+        }
+        if !profiles.contains(where: { $0.id == activeID }) { activeID = profiles.first { !$0.kids }?.id ?? profiles[0].id }
+    }
+
     mutating func activate(_ id: String) { if profiles.contains(where: { $0.id == id }) { activeID = id } }
 
     @discardableResult

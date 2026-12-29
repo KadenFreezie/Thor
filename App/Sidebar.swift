@@ -46,6 +46,7 @@ struct Sidebar: View {
     var focus: FocusState<Item?>.Binding
     let style: MenuStyle
     let compact: Bool
+    @Environment(\.motion) private var motion
     /// Called when the viewer moves right, from any row.
     let leave: () -> Void
     @Environment(AppModel.self) private var model
@@ -115,11 +116,11 @@ struct Sidebar: View {
             header.padding(.bottom, 30)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
+                    if model.inMenu(.search) { row(.search) }
                     row(.home)
                     row(.live)
                     if model.inMenu(.sports) { row(.sports) }
                     if model.inMenu(.favorites) { row(.favorites) }
-                    if model.inMenu(.search) { row(.search) }
                     if model.shows(.movie) { row(.movies) }
                     if model.shows(.series) { row(.series) }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
@@ -237,11 +238,11 @@ struct Sidebar: View {
 
     private static func place(_ item: Item) -> Int {
         switch item {
-        case .page(.home): return 1
-        case .page(.live): return 2
-        case .page(.sports): return 3
-        case .page(.favorites): return 4
-        case .page(.search): return 5
+        case .page(.search): return 1
+        case .page(.home): return 2
+        case .page(.live): return 3
+        case .page(.sports): return 4
+        case .page(.favorites): return 5
         case .page(.movies): return 6
         case .page(.series): return 7
         case .page(.settings): return 9
@@ -266,24 +267,14 @@ struct Sidebar: View {
     }
 
     private var header: some View {
-        ZStack(alignment: .leading) {
+        let shield = model.preferences.shieldLook
+        // As high folded as open, so that the rows below stay where they are.
+        return ZStack(alignment: .topLeading) {
             Face(profile: model.profile, size: 56).frame(width: 104 - Self.margin * 2).modifier(Shown(when: folded))
-            HStack {
-                Text("Thor").font(.system(size: 38, weight: .heavy))
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    Text(context.date.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 25, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.secondary)
-                }
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 18)
-            .frame(width: 410 - Self.margin * 2)
-            .modifier(Shown(when: !folded))
+            MenuHeader(shield: shield, name: model.preferences.nameLook, turns: !compact, panel: style != .plain)
+                .modifier(Shown(when: !folded))
         }
-        .frame(width: inner, height: 56, alignment: .leading)
+        .frame(width: inner, height: MenuHeader.height(shield), alignment: .topLeading)
         .modifier(inTurn(0))
     }
 
@@ -308,7 +299,7 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .symbolEffect(.bounce, options: .speed(1.4), value: moves && item == .page(model.page))
+                    .symbolEffect(.bounce, options: .speed(1.4), value: motion.icons != .still && item == .page(model.page))
                     // A newer Thor is out: Settings says which.
                     .overlay(alignment: .topTrailing) {
                         if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
@@ -331,8 +322,9 @@ struct Sidebar: View {
         return Button { Task { await model.updateAll() } } label: {
             HStack(spacing: 20) {
                 Image(systemName: icon).font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .contentTransition(moves ? .symbolEffect(.replace) : .identity)
-                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: moves && state == .working)
+                    .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
+                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: motion.icons != .still && state == .working)
+                    .flourish(.jump, on: state == .done)
                 label(name)
             }
         }

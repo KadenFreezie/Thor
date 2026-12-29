@@ -38,22 +38,19 @@ enum Buffer: String, Codable, CaseIterable {
 
 /// What plays the live channels. All of them play inside Thor.
 enum PlayEngine: String, Codable, CaseIterable {
-    case automatic, aether, vlc
+    case aether, vlc
     var name: String {
         switch self {
-        case .automatic: return "Automatic"
         case .aether: return "AetherEngine"
         case .vlc: return "VLC"
         }
     }
     var note: String {
         switch self {
-        case .automatic: return "Thor picks. For now that is VLC"
-        case .aether: return "New: HDR, Dolby Atmos and smoother 1080i"
-        case .vlc: return "Plays almost anything"
+        case .aether: return "HDR, Dolby Atmos and smoother 1080i. VLC steps in if needed"
+        case .vlc: return "Has subtitles, picture looks and volume boost"
         }
     }
-    /// Automatic moves over once AetherEngine has proven itself on a real Apple TV.
     var usesAether: Bool { self == .aether }
 }
 
@@ -102,6 +99,40 @@ enum MenuStyle: String, Codable, CaseIterable {
     var hides: Bool { self != .strip }
 }
 
+/// Thor's name at the top of the left menu. Fill colours the letters. With the other two they stay white and get a line around them.
+enum NameLook: String, Codable, CaseIterable {
+    case white, fill, outline, rainbow
+    var name: String {
+        switch self {
+        case .white: return "White"
+        case .fill: return "Fill"
+        case .outline: return "Outline"
+        case .rainbow: return "Rainbow"
+        }
+    }
+    /// What the search in Settings knows it by: other things there are called Fill and Outline too.
+    var row: String { "\(name) name" }
+}
+
+/// How Thor opens. Both have the shield and Thor's name in them.
+enum LaunchLook: String, Codable, CaseIterable {
+    case behind, letter
+    var name: String { self == .behind ? "Shield behind the name" : "Shield as the O" }
+}
+
+/// The shield from Thor's icon beside its name in the left menu. There is only ever half of it.
+enum ShieldLook: String, Codable, CaseIterable {
+    case behind, edge, front, none
+    var name: String {
+        switch self {
+        case .behind: return "Behind the name"
+        case .edge: return "From the edge"
+        case .front: return "In front of the name"
+        case .none: return "No shield"
+        }
+    }
+}
+
 struct Preferences: Codable, Equatable {
     /// Copies of a channel as one entry.
     var fold = true
@@ -114,6 +145,14 @@ struct Preferences: Codable, Equatable {
     var captions = false
     /// Stop after this many hours without a press on the remote. 0 never does.
     var idleHours = 0
+    /// Leaving a paused channel asks first.
+    var askPause = false
+    /// Seconds without a picture before a channel is opened again. 0 leaves it to Thor.
+    var patience = 0
+    /// What providers are told Thor is. Empty is the usual.
+    var agent = ""
+    /// Tenths of a second the highlight rests on a channel in the guide before it plays. 0 leaves it to Thor.
+    var previewWait = 0
     /// Pages left out of the menu.
     var menuOff: [String] = []
     var menuStyle = MenuStyle.drop
@@ -123,24 +162,37 @@ struct Preferences: Codable, Equatable {
     /// Lower rows in the guide, so more channels fit.
     var compactGuide = false
     var animations = true
+    var pageMotion = PageMotion.follow
+    var highlightMotion = HighlightMotion.lift
+    var iconMotion = IconMotion.quiet
     /// A thin rainbow line around the highlight.
     var rainbow = false
     /// The name of the accent colour.
     var accent = "White"
     /// The accent as a thin line around the highlight, instead of filling it.
     var accentOutline = false
+    var nameLook = NameLook.white
+    var shieldLook = ShieldLook.edge
     /// The launch animation, at every start.
     var intro = true
     /// The sound that goes with it.
     var introSound = true
+    var launchLook = LaunchLook.behind
     var format = StreamFormat.automatic
     var buffer = Buffer.normal
     var autoplayNext = true
     /// For providers whose guide runs early or late.
     var guideShift = 0
+    /// When the guide and the playlists are fetched again by themselves.
+    var guideRefresh = Refresh.halfDay
+    var listRefresh = Refresh.opening
+    /// Hours of the guide to go back, and to look ahead.
+    var guidePast = 0
+    var guideAhead = 36
     /// Play the highlighted channel in the guide's corner.
     var preview = true
-    var previewSound = true
+    /// Every channel in that corner is heard. Otherwise only the one that was just watched is.
+    var previewAllSound = false
     /// An extra XMLTV guide, used for channels the provider has no guide for.
     var extraGuide = ""
     /// Live TV and sports are the app. Films and series stay out of sight until switched on in Settings.
@@ -158,7 +210,7 @@ struct Preferences: Codable, Equatable {
     var bigPlays = true
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
-    var engine = PlayEngine.automatic
+    var engine = PlayEngine.aether
     /// With several playlists: use them as one.
     var together = true
     /// Start with the channel watched last.
@@ -168,22 +220,53 @@ struct Preferences: Codable, Equatable {
     var leagueLook = LeagueLook.columns
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
+    /// A reminder goes to its channel instead of asking.
+    var remindSwitch = false
+    /// Past shows, where the provider keeps them.
+    var catchUp = true
+    /// Hours, for providers whose archive runs early or late.
+    var archiveShift = 0
+    /// Minutes that recordings start before a show and end after it.
+    var recordEarly = 1
+    var recordLate = 2
+    /// Days until a recording is deleted. 0 keeps it.
+    var recordKeep = 0
+    var homeRecordings = true
 
     init() {}
+
+    var guideSpan: GuideSpan { GuideSpan(past: guidePast, ahead: guideAhead) }
+    /// Changing the channel before the show has started would be too soon.
+    var remindLead: Int { remindSwitch ? 0 : remindEarly }
 
     /// Whether the launch animation plays. It has a switch of its own: Animations is only about moving around inside the app.
     /// `still` is the Apple TV's Reduce Motion.
     func introduces(still: Bool) -> Bool { intro && !still }
 
+    /// What moves, and how. `still` is the Apple TV's Reduce Motion.
+    func motion(still: Bool) -> Motion {
+        animations && !still ? Motion(page: pageMotion, highlight: highlightMotion, icons: iconMotion) : .none
+    }
+
     init(from decoder: Decoder) throws {
         // Settings saved by an older version simply lack the newer ones.
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        catchUp = (try? c.decode(Bool.self, forKey: .catchUp)) ?? true
+        archiveShift = min(12, max(-12, (try? c.decode(Int.self, forKey: .archiveShift)) ?? 0))
+        recordEarly = min(60, max(0, (try? c.decode(Int.self, forKey: .recordEarly)) ?? 1))
+        recordLate = min(120, max(0, (try? c.decode(Int.self, forKey: .recordLate)) ?? 2))
+        recordKeep = max(0, (try? c.decode(Int.self, forKey: .recordKeep)) ?? 0)
+        homeRecordings = (try? c.decode(Bool.self, forKey: .homeRecordings)) ?? true
         fold = (try? c.decode(Bool.self, forKey: .fold)) ?? true
         startPage = (try? c.decode(StartPage.self, forKey: .startPage)) ?? .home
         toGuide = (try? c.decode(Bool.self, forKey: .toGuide)) ?? true
         controlsTime = min(30, max(2, (try? c.decode(Int.self, forKey: .controlsTime)) ?? 5))
         captions = (try? c.decode(Bool.self, forKey: .captions)) ?? false
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
+        askPause = (try? c.decode(Bool.self, forKey: .askPause)) ?? false
+        patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
+        agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")
+        previewWait = min(100, max(0, (try? c.decode(Int.self, forKey: .previewWait)) ?? 0))
         menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
         menuStyle = (try? c.decode(MenuStyle.self, forKey: .menuStyle)) ?? .drop
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
@@ -191,17 +274,27 @@ struct Preferences: Codable, Equatable {
         homeRecent = (try? c.decode(Bool.self, forKey: .homeRecent)) ?? true
         compactGuide = (try? c.decode(Bool.self, forKey: .compactGuide)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
+        pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
+        highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift
+        iconMotion = (try? c.decode(IconMotion.self, forKey: .iconMotion)) ?? .quiet
         rainbow = (try? c.decode(Bool.self, forKey: .rainbow)) ?? false
         accent = (try? c.decode(String.self, forKey: .accent)) ?? "White"
         accentOutline = (try? c.decode(Bool.self, forKey: .accentOutline)) ?? false
+        nameLook = (try? c.decode(NameLook.self, forKey: .nameLook)) ?? .white
+        shieldLook = (try? c.decode(ShieldLook.self, forKey: .shieldLook)) ?? .edge
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
+        launchLook = (try? c.decode(LaunchLook.self, forKey: .launchLook)) ?? .behind
         format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
         buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
+        guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
+        listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
+        guidePast = min(48, max(0, (try? c.decode(Int.self, forKey: .guidePast)) ?? 0))
+        guideAhead = min(72, max(12, (try? c.decode(Int.self, forKey: .guideAhead)) ?? 36))
         preview = (try? c.decode(Bool.self, forKey: .preview)) ?? true
-        previewSound = (try? c.decode(Bool.self, forKey: .previewSound)) ?? true
+        previewAllSound = (try? c.decode(Bool.self, forKey: .previewAllSound)) ?? false
         extraGuide = (try? c.decode(String.self, forKey: .extraGuide)) ?? ""
         movies = (try? c.decode(Bool.self, forKey: .movies)) ?? false
         series = (try? c.decode(Bool.self, forKey: .series)) ?? false
@@ -211,12 +304,14 @@ struct Preferences: Codable, Equatable {
         rewind = (try? c.decode(Bool.self, forKey: .rewind)) ?? true
         bigPlays = (try? c.decode(Bool.self, forKey: .bigPlays)) ?? true
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
-        engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .automatic
+        // Up to 4.0.110 there was "automatic" too, which was VLC.
+        engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
+        remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
     }
 }
