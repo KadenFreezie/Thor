@@ -98,8 +98,8 @@ struct SourcesScreen: View {
 
     private var filters: [String] {
         var seen = Set<String>()
-        let sharp = ["4K", "1080p", "720p"].filter { one in sources.contains { $0.sharpness == one } }
-        let finders = sources.compactMap(\.finder).filter { seen.insert($0).inserted }
+        let sharp: [String] = ["4K", "1080p", "720p"].filter { one in sources.contains { $0.sharpness == one } }
+        let finders: [String] = sources.compactMap(\.finder).filter { seen.insert($0).inserted }
         // One alone would only repeat what All shows.
         return (sharp.count > 1 ? sharp : []) + (finders.count > 1 ? finders : [])
     }
