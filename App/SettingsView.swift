@@ -675,7 +675,7 @@ struct SettingsView: View {
         PanelHeading(text: "When Thor opens")
         toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
         if model.preferences.intro {
-            toggle("Launch sound", note: "In 5.1, with the animation", \.introSound)
+            toggle("Launch sound", note: "A calm swell, with the animation", \.introSound)
             // Also says how the last one went, for finding out why nothing is heard.
             PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
             PanelHeading(text: "Animation")

@@ -41,8 +41,8 @@ zimg 3.0.6
 
 Launch sound
 
-"Sword slash with metallic impact" by David Dumais Audio, from https://pixabay.com, under the Pixabay Content
-License. Mixed to 5.1 and timed to the launch animations.
+"Calm Ambient Intro" by lucadialessandro, from https://pixabay.com, under the Pixabay Content License. Made
+quieter and shorter for Thor.
 
 
 Source code
