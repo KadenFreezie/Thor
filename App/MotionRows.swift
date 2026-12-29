@@ -167,16 +167,17 @@ struct MotionStage: View {
 
         var body: some View {
             VStack(spacing: 44) {
+                // One at a time, as in the app.
                 HStack(spacing: 80) {
-                    MovingSymbol(step % 3 == 1 ? "heart.fill" : "heart")
-                    MovingSymbol(step % 3 == 2 ? "bell.fill" : "bell")
-                    MovingSymbol(step % 3 == 0 ? "star.fill" : "star")
+                    MovingSymbol(step % 6 == 1 ? "heart.fill" : "heart")
+                    MovingSymbol(step % 6 == 3 ? "bell.fill" : "bell")
+                    MovingSymbol(step % 6 == 5 ? "star.fill" : "star")
                 }
                 .font(.system(size: 70, weight: .semibold))
-                HammerWait(height: 120)
+                ShieldWait(height: 120)
             }
             .environment(\.motion, Motion(icons: motion))
-            .modifier(Beat(step: $step, every: 1.1))
+            .modifier(Beat(step: $step, every: 0.9))
         }
     }
 }

@@ -415,6 +415,23 @@ extension View {
     func flourish(_ kind: Flourish, on: Bool) -> some View { modifier(Flourishing(kind: kind, on: on)) }
 }
 
+/// A small bounce for the icon that is switched on, and only for that one: the effect by itself also runs on the one that is switched off.
+private struct Bounce: ViewModifier {
+    let on: Bool
+    let speed: Double
+    @State private var hits = 0
+
+    func body(content: Content) -> some View {
+        content
+            .symbolEffect(.bounce, options: .speed(speed), value: hits)
+            .onChange(of: on) { _, now in if now { hits += 1 } }
+    }
+}
+
+extension View {
+    func bounce(on: Bool, speed: Double = 1) -> some View { modifier(Bounce(on: on, speed: speed)) }
+}
+
 /// An SF Symbol that shows when it is switched on, in the way picked in Settings.
 struct MovingSymbol: View {
     let name: String
@@ -430,7 +447,7 @@ struct MovingSymbol: View {
             } else {
                 Image(systemName: name)
                     .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, value: motion.icons == .quiet && on)
+                    .bounce(on: motion.icons == .quiet && on)
                     .flourish(kind, on: on)
             }
         } else {
