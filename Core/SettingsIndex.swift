@@ -98,6 +98,7 @@ enum SettingsIndex {
         Entry("Thor's name in the menu", "menu", "Appearance", "logo title word sidebar color colour white fill outline rainbow rgb", row: NameLook.white.row),
         Entry("How the left menu opens and closes", "menu", "Appearance", "sidebar bar style animation drop slide pill strip icons hide", row: MenuStyle.drop.name),
         Entry("Pages in the left menu", "menu", "Appearance", "sidebar show hide sports favorites search movies series tv shows", row: "Sports"),
+        Entry("Order of the left menu", "menuOrder", "Appearance", "sidebar pages sort reorder rearrange move top bottom", row: "Home"),
         Entry("Discover in the left menu", "menu", "Appearance", "sidebar page show hide browse genres", row: "Discover"),
         Entry("Recordings in the left menu", "menu", "Appearance", "sidebar page show hide recorded dvr", row: "Recordings"),
         Entry("Launch animation", "launch", "Appearance", "intro start opening splash"),

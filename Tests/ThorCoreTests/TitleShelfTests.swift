@@ -36,6 +36,15 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertEqual(TitleShelf.plan(all, kind: .movies, groups: groups).map(\.name).first, "Recently added")
     }
 
+    func testOrderOfTheMenu() {
+        XCTAssertEqual(MenuPart.whole([.live, .live]), [.live, .search, .home, .sports, .favorites, .recordings, .discover, .movies])
+        // Recordings is hidden and keeps its place.
+        let shown: [MenuPart] = [.search, .home, .live, .sports, .favorites, .discover, .movies]
+        XCTAssertEqual(MenuPart.moved(.movies, to: 1, among: shown, in: []), [.search, .movies, .home, .live, .sports, .recordings, .favorites, .discover])
+        XCTAssertEqual(MenuPart.moved(.search, to: 99, among: shown, in: []).last, .search)
+        XCTAssertEqual(MenuPart.moved(.recordings, to: 0, among: shown, in: []), MenuPart.allCases)
+    }
+
     func testOrderOfSearchResults() {
         XCTAssertEqual(SearchPart.whole([]), [.live, .movies, .series])
         XCTAssertEqual(HomePart.whole([.games, .games]).count, HomePart.allCases.count)

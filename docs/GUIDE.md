@@ -127,7 +127,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
-- **Left menu:** the shield, the look of Thor's name, six ways to open and close, and the pages it shows.
+- **Left menu:** the shield, the look of Thor's name, six ways to open and close, the pages it shows, and their order.
 - **Animations:** four ways to change pages, five ways for the highlight to move between cards, and eight ways for icons to move, from still to drawing themselves. Only the icon you land on or switch on moves. The choice you're on plays beside the list. The switch on top turns all of it off.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.

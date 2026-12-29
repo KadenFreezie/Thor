@@ -54,7 +54,7 @@ struct SettingsView: View {
         case player, recordings, media, guide, sports, look, lists, titles, help
         case colors, agent
         case order, groups, sections, reminders
-        case accent, motion, launch, menu, home, homeRows, search
+        case accent, motion, launch, menu, menuOrder, home, homeRows, search
         case playlist, link, storage
         case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
@@ -87,6 +87,7 @@ struct SettingsView: View {
             case .menu: return "Left Menu"
             case .home: return "Apple TV Home Screen"
             case .homeRows: return "Order of the Rows"
+            case .menuOrder: return "Order of the Pages"
             case .search: return "Search"
             case .playlist: return "Playlist Details"
             case .link: return "Extra Guide Link"
@@ -133,7 +134,7 @@ struct SettingsView: View {
             case .launch: return "sparkles"
             case .menu: return "sidebar.left"
             case .home: return "square.grid.2x2.fill"
-            case .homeRows: return "arrow.up.arrow.down"
+            case .homeRows, .menuOrder: return "arrow.up.arrow.down"
             case .search: return "magnifyingglass"
             case .playlist: return "list.bullet"
             case .link: return "link"
@@ -158,6 +159,7 @@ struct SettingsView: View {
             case .agent: return .player
             case .colors: return .media
             case .order, .groups, .sections, .reminders: return .guide
+            case .menuOrder: return .menu
             case .accent, .motion, .launch, .menu, .home, .homeRows, .search: return .look
             case .playlist, .link, .storage: return .lists
             case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
@@ -625,6 +627,27 @@ struct SettingsView: View {
         hint("Click a row to choose its place. Rows with nothing in them don't show. Live TV shows only while there are no favorite or recent channels.")
     }
 
+    @ViewBuilder private var menuOrder: some View {
+        // Settings is open, so this is what the menu shows on every page.
+        let order = model.menuParts
+        ForEach(order, id: \.self) { part in
+            let now = order.firstIndex(of: part) ?? 0
+            pick(part.name, "\(now + 1)", order.indices.map { place in
+                Asking.Choice(name: place == 0 ? "Top" : place == order.count - 1 ? "Bottom" : "Place \(place + 1)", note: nil, on: place == now) {
+                    model.setPreferences { $0.menuOrder = MenuPart.moved(part, to: place, among: order, in: $0.menuOrder) }
+                }
+            })
+        }
+        if model.preferences.menuOrder != MenuPart.allCases {
+            PanelRow(title: "Back to Thor's order", icon: "arrow.counterclockwise") {
+                // The row goes away with the click.
+                model.rearrange()
+                model.setPreferences { $0.menuOrder = MenuPart.allCases }
+            }
+        }
+        hint("Click a page to choose its place. Update, Settings and your profile stay at the bottom.")
+    }
+
     @ViewBuilder private var searching: some View {
         PanelHeading(text: "Search in")
         radios(SearchScope.allCases.map { ($0.name, $0) }, \.searchScope)
@@ -665,7 +688,8 @@ struct SettingsView: View {
                 model.setPreferences { $0.menuStyle = style }
             }
         }
-        PanelHeading(text: "Show in the menu")
+        PanelHeading(text: "Pages in the menu")
+        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu, and which last.")
         ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
             let off = model.preferences.menuOff.contains(page.rawValue)
             PanelRow(title: name, value: off ? "Off" : "On") {
@@ -865,6 +889,7 @@ struct SettingsView: View {
                     case .menu: menuRows
                     case .home: home
                     case .homeRows: homeRows
+                    case .menuOrder: menuOrder
                     case .search: searching
                     case .playlist: playlist
                     case .link: guideLink

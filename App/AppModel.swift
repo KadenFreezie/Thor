@@ -24,10 +24,8 @@ struct GuideTarget: Equatable {
 }
 
 enum Page: String, CaseIterable {
-    /// In the menu's order.
     /// Movies and shows share a page.
     case search, home, live, sports, favorites, recordings, discover, movies, settings
-    var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 /// A title's or a game's page, asked for by a button that can't be a link because what it is about changes.
@@ -153,7 +151,7 @@ final class AppModel {
     @ObservationIgnored weak var player: PlayerModel?
     @ObservationIgnored weak var preview: GuidePreview?
     var playing: PlayRequest? { didSet { if playing != nil { dozing = false } } }
-    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = page.place > oldValue.place; PageClock.changed = Date() } } }
+    var page: Page = Demo.page ?? .home { didSet { if page != oldValue { downwards = place(inMenu: page) > place(inMenu: oldValue); PageClock.changed = Date() } } }
     /// Whether the last change of page went down the menu, which is where the new one then comes from.
     @ObservationIgnored private(set) var downwards = true
     var drawer: Drawer?
@@ -668,6 +666,23 @@ final class AppModel {
 
     /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
     func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
+
+    /// The pages in the menu above Update and Settings, in the viewer's order.
+    var menuParts: [MenuPart] {
+        MenuPart.whole(preferences.menuOrder).filter { part in
+            switch part {
+            case .home: return true
+            case .movies: return showsTitles
+            case .discover: return showsTitles && inMenu(.discover)
+            default: return Page(rawValue: part.rawValue).map { inMenu($0) } ?? false
+            }
+        }
+    }
+
+    /// Settings comes after all the others.
+    private func place(inMenu page: Page) -> Int {
+        MenuPart.whole(preferences.menuOrder).firstIndex { $0.rawValue == page.rawValue } ?? MenuPart.allCases.count
+    }
 
     /// Whether this kind of thing is part of the app at all right now.
     func shows(_ kind: Playable.Kind) -> Bool {

@@ -117,14 +117,9 @@ struct Sidebar: View {
             header.padding(.bottom, 30)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.inMenu(.search) { row(.search) }
-                    row(.home)
-                    if model.inMenu(.live) { row(.live) }
-                    if model.inMenu(.sports) { row(.sports) }
-                    if model.inMenu(.favorites) { row(.favorites) }
-                    if model.inMenu(.recordings) { row(.recordings) }
-                    if model.showsTitles, model.inMenu(.discover) { row(.discover) }
-                    if model.showsTitles { row(.movies) }
+                    ForEach(model.menuParts, id: \.self) { part in
+                        if let page = Page(rawValue: part.rawValue) { row(page) }
+                    }
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
                         separator
                         ForEach(model.accounts) { account in
@@ -238,16 +233,10 @@ struct Sidebar: View {
     /// Without a panel the rows arrive one after another.
     private func inTurn(_ place: Int) -> InTurn { InTurn(on: style == .plain, here: !compact, place: place, moves: moves) }
 
-    private static func place(_ item: Item) -> Int {
+    private func place(_ item: Item) -> Int {
         switch item {
-        case .page(.search): return 1
-        case .page(.home): return 2
-        case .page(.live): return 3
-        case .page(.sports): return 4
-        case .page(.favorites): return 5
-        case .page(.recordings): return 6
-        case .page(.discover), .page(.movies): return 7
         case .page(.settings): return 10
+        case .page(let page): return (model.menuParts.firstIndex { $0.rawValue == page.rawValue } ?? 6) + 1
         default: return 9
         }
     }
@@ -317,7 +306,7 @@ struct Sidebar: View {
         .buttonStyle(SideStyle(selected: item == .page(model.page), width: inner))
         .focused(focus, equals: item)
         .disabled(closed(item))
-        .modifier(inTurn(Self.place(item)))
+        .modifier(inTurn(place(item)))
         .accessibilityLabel(name)
     }
 

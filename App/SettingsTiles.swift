@@ -146,6 +146,7 @@ struct SettingsTiles: View {
         case "Change every": return p.heroSeconds == 0 ? "Only by hand" : "\(p.heroSeconds) seconds"
         case "Games in the big picture": return on(p.heroGames)
         case "Artwork behind rows": return on(p.rowArt)
+        case "Order of the left menu": return MenuPart.whole(p.menuOrder).prefix(3).map(\.name).joined(separator: ", ")
         case "Discover in the left menu": return on(!p.menuOff.contains(Page.discover.rawValue))
         case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)

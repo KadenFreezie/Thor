@@ -136,6 +136,40 @@ enum HomePart: String, Codable, CaseIterable {
     }
 }
 
+/// The pages in the left menu, in the order the viewer likes. Update, Settings and the profile stay below them.
+/// The same words as `Page` in the app.
+enum MenuPart: String, Codable, CaseIterable {
+    case search, home, live, sports, favorites, recordings, discover, movies
+    var name: String {
+        switch self {
+        case .search: return "Search"
+        case .home: return "Home"
+        case .live: return "Live TV"
+        case .sports: return "Sports"
+        case .favorites: return "Favorites"
+        case .recordings: return "Recordings"
+        case .discover: return "Discover"
+        case .movies: return "Movies & TV"
+        }
+    }
+
+    /// Every page once, whatever was saved: one that is missing goes to the end.
+    static func whole(_ saved: [MenuPart]) -> [MenuPart] {
+        var seen = Set<MenuPart>()
+        return (saved + allCases).filter { seen.insert($0).inserted }
+    }
+
+    /// Puts one page in a place among those that are shown. The hidden ones stay where they were.
+    static func moved(_ part: MenuPart, to place: Int, among shown: [MenuPart], in order: [MenuPart]) -> [MenuPart] {
+        let all = whole(order)
+        var seen = all.filter { shown.contains($0) && $0 != part }
+        guard shown.contains(part) else { return all }
+        seen.insert(part, at: max(0, min(place, seen.count)))
+        var next = seen.makeIterator()
+        return all.map { shown.contains($0) ? next.next() ?? $0 : $0 }
+    }
+}
+
 /// How Sports > Leagues looks.
 enum LeagueLook: String, Codable, CaseIterable {
     case columns, tiles
@@ -226,6 +260,7 @@ struct Preferences: Codable, Equatable {
     var previewWait = 0
     /// Pages left out of the menu.
     var menuOff: [String] = []
+    var menuOrder: [MenuPart] = MenuPart.allCases
     var menuStyle = MenuStyle.drop
     var homeGames = true
     var homeFavorites = true
@@ -357,6 +392,7 @@ struct Preferences: Codable, Equatable {
         patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
         agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")
         previewWait = min(100, max(0, (try? c.decode(Int.self, forKey: .previewWait)) ?? 0))
+        menuOrder = MenuPart.whole((try? c.decode([MenuPart].self, forKey: .menuOrder)) ?? [])
         menuOff = (try? c.decode([String].self, forKey: .menuOff)) ?? []
         menuStyle = (try? c.decode(MenuStyle.self, forKey: .menuStyle)) ?? .drop
         homeGames = (try? c.decode(Bool.self, forKey: .homeGames)) ?? true
