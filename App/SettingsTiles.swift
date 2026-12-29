@@ -78,14 +78,15 @@ struct SettingsTiles: View {
         case "Brightness": return PlayerSettings.step(p.player.brightness)
         case "Contrast": return PlayerSettings.step(p.player.contrast)
         case "Color": return PlayerSettings.step(p.player.color)
-        case "Audio language": return p.player.language.name
+        case "Skip intros and recaps": return p.skipIntros.name
+        case "Preferred audio language": return p.player.language.name
         case "Surround by default": return on(p.player.surround)
         case "Clearer voices": return p.player.voices.name
         case "Tone": return p.player.tone.name
         case "Volume boost": return p.player.loudness.name
         case "Volume leveling": return p.player.leveling.name
         case "Audio delay": return PlayerSettings.delay(p.player.soundDelay)
-        case "Subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
+        case "Preferred subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
         case "Subtitle size": return p.player.textSize.name
         case "Subtitle style": return p.player.textStyle.name
         case "HLS quality": return p.player.pieces.name
@@ -97,7 +98,7 @@ struct SettingsTiles: View {
         case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
         case "Leaving a channel goes to": return p.toGuide ? "The guide" : "Where you were"
-        case "Subtitles": return on(p.captions)
+        case "Subtitles by default": return on(p.captions)
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
         case "Sound for every channel": return on(p.preview && p.previewAllSound)

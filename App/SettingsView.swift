@@ -479,7 +479,7 @@ struct SettingsView: View {
         toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range.", \.hdr)
         link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
         PanelHeading(text: "Sound")
-        pick("Audio language", note: "The one to start with, when a channel has several.", named: { $0.name }, \.player.language)
+        pick("Preferred audio language", note: "What channels, movies and episodes start with, when they have it.", named: { $0.name }, \.player.language)
         toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
         pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
         pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }
@@ -487,8 +487,8 @@ struct SettingsView: View {
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
         pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
         PanelHeading(text: "Subtitles")
-        toggle("Subtitles", note: "Come on by themselves when a stream has them. Only VLC shows them.", \.captions)
-        pick("Subtitle language", note: "The one to pick first.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
+        toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels on VLC.", \.captions)
+        pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
     }
@@ -723,7 +723,11 @@ struct SettingsView: View {
         if model.preferences.series {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
-            toggle("Play the next episode", note: "By itself, when one ends.", \.autoplayNext)
+        }
+        if model.preferences.series {
+            PanelHeading(text: "Episodes")
+            toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+            pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         }
         if !TrackService.offered.isEmpty {
             PanelHeading(text: "What you've watched")
@@ -835,6 +839,8 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© VideoLAN, LGPL 2.1", value: "VLCKit") {}
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
+        PanelRow(title: "When intros and credits are", value: "TheIntroDB") {}
+        if MovieDatabase.isOn { PanelRow(title: "About movies and TV shows", note: MovieDatabase.notice, value: "TMDB") {} }
         link("Privacy", .privacy)
         link("Licenses", .licenses)
         if let crash = Trail.report {

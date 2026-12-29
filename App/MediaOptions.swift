@@ -5,7 +5,8 @@ extension VLCMedia {
     func follow(_ preferences: Preferences) {
         let player = preferences.player
         if let codes = player.language.codes { addOption(":audio-language=\(codes)") }
-        if let codes = player.textLanguage.codes ?? player.language.codes { addOption(":sub-language=\(codes)") }
+        // Told a language, VLC switches subtitles on by itself.
+        if preferences.captions, let codes = player.textLanguage.codes ?? player.language.codes { addOption(":sub-language=\(codes)") }
         if player.pieces.height > 0 { addOption(":adaptive-maxheight=\(player.pieces.height)") }
         if !preferences.agent.isEmpty { addOption(":http-user-agent=\(Agent.current)") }
     }
