@@ -2,7 +2,7 @@
 
 Last updated December 29, 2026
 
-Thor is a TV player for Apple TV, made by Kaden Ward. It needs no account, and has no ads, no analytics and no tracking. Kaden Ward can't see your login, your playlists or what you watch, also not when you use sync.
+Thor is a TV player for Apple TV, made by Kaden Ward. It needs no account to use, and has no ads, no analytics and no tracking. Kaden Ward can't see your login, your playlists or what you watch, also not when you use sync.
 
 ## What stays on your Apple TV
 
@@ -42,15 +42,17 @@ The Movie Database (TMDB), only in versions of Thor that show its information. W
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
 
-## Sync, only if you switch it on
+## Thor account and sync, only if you switch it on
 
-Sync keeps several devices the same. It is off until you start it under Settings, Profiles and Help, Sync across devices. It asks for no name, email or password. Thor makes a random code instead, and every device with that code shares the same data.
+Sync keeps several devices the same. It is off until you start it under Settings, Profiles and Help, Create a Thor account. It asks for no name or email. Thor makes a random code, and every device with that code shares the same data.
+
+You can also make an account with a username and password, on a web page that a QR code on the TV opens on your phone. The password is turned into keys there, on your phone. The server then keeps the username, your code locked with a key made from your password, and a second key made from it that shows the password is right. The password itself is never sent. Somebody who got hold of the server's data could try passwords one by one, so choose a long one that you use nowhere else.
 
 Synced are your profiles with their names and pictures, colors and other styles, favorites, recent channels, the order of channels, hidden groups, teams, reminders and where you left off. Your TV login is included only if you switch that on. The PIN, recordings, the keys to Trakt and Simkl and your Jellyfin server are never synced.
 
 Thor encrypts all of it on your Apple TV before it is sent, with a key made from your code. The code and the key never leave your devices on their own, so neither Kaden Ward nor anyone else who runs the server can read what is stored. The server keeps the encrypted data, the day it was last used, and a number that stands for it. It runs at Cloudflare, which handles the connection under its own privacy policy.
 
-You can delete it at any time with Delete my synced data, in the same place. It is gone from the server at once, and your devices stop syncing. Data that no device has used for 400 days is deleted by itself.
+You can delete it at any time with Delete my account and synced data, in the same place. It is gone from the server at once, and your devices stop syncing. Data that no device has used for 400 days is deleted by itself, and its account with it.
 
 ## Setup from your phone
 

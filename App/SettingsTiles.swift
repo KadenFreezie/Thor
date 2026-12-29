@@ -152,7 +152,7 @@ struct SettingsTiles: View {
         case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
-        case "Sync across devices": return on(model.sync.code != nil)
+        case "Thor account": return on(model.sync.code != nil)
         case "Version": return AppModel.version
         default: return nil
         }

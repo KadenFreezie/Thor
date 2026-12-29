@@ -104,7 +104,7 @@ struct SettingsView: View {
             case .jellyfin: return "Jellyfin"
             case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
-            case .sync: return "Sync"
+            case .sync: return "Thor account"
             case .news: return "What's New"
             case .log: return "Report a Problem"
             case .community: return "Community"
@@ -859,7 +859,7 @@ struct SettingsView: View {
     @ViewBuilder private var helping: some View {
         PanelHeading(text: "Profiles")
         link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
-        if Sync.isOffered { link("Sync across devices", .sync, note: "The same favorites and styles on every Apple TV, without an account.", value: model.sync.code == nil ? "Off" : "On") }
+        if Sync.isOffered { link(model.sync.code == nil ? "Create a Thor account" : "Thor account", .sync, note: "The same favorites and styles on every Apple TV.", value: model.sync.code == nil ? nil : "On") }
         PanelHeading(text: "Help")
         link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
         if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }

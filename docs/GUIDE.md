@@ -156,19 +156,27 @@ The page is served by the Apple TV itself, only while the code is on screen, and
 
 Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
-## Sync across devices
+## Thor account
 
-**Settings > Profiles and Help > Sync across devices** keeps your profiles, colors and styles, favorites, order, hidden groups, teams, reminders and places in movies the same on every Apple TV. It needs no account:
+**Settings > Profiles and Help > Create a Thor account** keeps your profiles, colors and styles, favorites, order, hidden groups, teams, reminders and places in movies the same on every Apple TV.
 
-1. On the Apple TV that has everything, choose **Start syncing**. It shows a code.
+With an account, scan the QR code on that page with your phone. It opens a web page where you sign in or create an account with a username (3 to 24 letters, numbers, dots or dashes) and a password of 8 or more. The Apple TV then signs in by itself. There is no email.
+
+- Do the same on each Apple TV.
+- A forgotten password can be replaced: scan the QR code on any Apple TV that is still signed in. The same adds an account to a sync code you already use.
+- **Delete my account and synced data** removes both, for all devices.
+
+It also works without an account:
+
+1. On the Apple TV that has everything, choose **Make a sync code**. It shows a code.
 2. On the other one, type that code in the same place. On a new Apple TV, you can also type it as the server on the first screen. With an iPhone nearby, scan the code and paste it with the phone's keyboard.
 
 A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive as soon as Thor is opened, or within half an hour while it is open. If two devices change the same thing, the one that syncs last wins.
 
 - **Sync the TV login too** signs new devices in by themselves. It is off at first.
 - Recordings, the PIN, Trakt and Simkl, Jellyfin, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
-- Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose the code and all your devices, what was synced is lost.
-- **Delete my synced data** removes it from the server for good. What is on each device stays.
+- Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose your password or code and all your devices, what was synced is lost.
+- **Delete my account and synced data** removes it from the server for good. What is on each device stays.
 
 ## Test log
 

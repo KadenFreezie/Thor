@@ -113,17 +113,18 @@ Have a Jellyfin server? Sign in, and its movies and shows are in Thor, with your
 KEEP TRACK
 Connect Trakt or Simkl, and the movies and episodes you watch are added to your profile there.
 
-No Thor account, no ads and no tracking.
+No account needed, no ads and no tracking. An optional Thor account keeps your Apple TVs the same.
 
 Schedules and scores by TheSportsDB. Team names belong to their owners. Thor isn't connected to any league, team or TV provider, or to the Jellyfin project. Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## App privacy
 
-**Do you or your third-party partners collect data from this app?** Without the Trakt and Simkl numbers in `project.yml`: No. With them: Yes, and only this:
+**Do you or your third-party partners collect data from this app?** Yes, and only this. Product Interaction is there because of the Trakt and Simkl numbers in `project.yml`, User ID because of sync's optional account:
 
 | Data | Used for | Linked to the user | Tracking |
 |---|---|---|---|
 | Usage Data > Product Interaction | App Functionality | Yes | No |
+| Identifiers > User ID (the optional account's username) | App Functionality | Yes | No |
 
 Apple means by "collect" that data is sent off the device and kept for longer than it takes to answer. Thor's maker keeps nothing: the scores server logs no viewers. A Jellyfin server belongs to the viewer, so what it hears stays with them. Trakt and Simkl do keep what a viewer has Thor send them, and Apple counts video views as Product Interaction. Its rules don't say outright whether a service the viewer signs in to counts, so this is the careful answer. `Resources/PrivacyInfo.xcprivacy` says the same. Look at this again whenever Thor starts talking to something new.
 
@@ -197,6 +198,8 @@ The answer is given in your name, so read Apple's "Complying with Encryption Exp
 > The sample games have made-up teams and scores, and the app says so on Home, in Sports and on each game's page. Their channels play films.
 > The same list by its full address: https://github.com/KadenFreezie/Thor/releases/download/demo/thor.m3u
 > Pausing and rewinding live TV needs a provider that sends plain MPEG-TS, which these free channels don't.
+>
+> ACCOUNT: Optional, under Settings, Profiles and Help, Create a Thor account. It keeps a user's own settings and favorites the same on their Apple TVs, and Thor works in full without it. To try it, scan the QR code there with a phone and choose Create an account, with any name and a password of 8 characters. Delete my account and synced data, in the same place, removes it and its data from our server at once.
 >
 > SCORES: With a real playlist, schedules and scores come from TheSportsDB under a paid plan that allows use in App Store apps. Proof is attached. We show no team or league logos.
 >
