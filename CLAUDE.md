@@ -24,7 +24,7 @@ Where these notes and the code disagree, the code is right: correct the note.
   own address. Add nothing that only works while it is public, see store/GOING_PRIVATE.md.
 - Commit subjects become the release notes, which Thor shows in
   Settings > Profiles and Help > What's New. Write them for the viewer. Ones that start with
-  "Internal" are left out.
+  "Internal" are left out there, but stand on GitHub and in Discord under "Behind the scenes" (tools/release-notes.sh).
 - No GPL-only libraries. A new library needs its text in Licenses/, and a
   line in Licenses/NOTICE.txt and App/LicenseRows.swift.
 - No two Swift files may have the same name, not even in different folders.
