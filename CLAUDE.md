@@ -89,6 +89,8 @@ Where these notes and the code disagree, the code is right: correct the note.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/BigPlays.swift: scores as marks on the timeline, hidden until watched
 - App/TitlesView.swift and Core/TitleShelves.swift: the page with movies and TV shows, and its four layouts
+- Core/TitleLists.swift and App/ListStore.swift: rows for Home and Discover from Trakt's public lists and from links the viewer adds.
+  Thor asks such a link for its list of lists and for their titles, never for streams: that keeps it fit for the App Store. The links can hold keys.
 - App/Spotlight.swift: the big picture that goes on by itself, on Home (live games, then titles) and Discover (TitlesView with discover: true)
 - App/DetailView.swift and Core/TitleInfo.swift: a title's page. The provider's information first, then TMDB's where the build has a TMDB_KEY. The builds have
   none, and it stays that way: Thor is to earn money, which TMDB allows only with a written agreement. A key from the viewer was left out for the same reason.

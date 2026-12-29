@@ -1,6 +1,6 @@
 # To do
 
-## In progress: Trakt and Simkl lists, anime rows (started 2026-12-29)
+## In progress: lists, and trying Discover and Home (started 2026-12-29)
 
 Done, not yet built or tried on a TV:
 - Movies and TV has no All / Movies / TV shows / Genres / Browse all on top any more. The search field shows only when the highlight goes up to it
@@ -12,12 +12,12 @@ Done, not yet built or tried on a TV:
 Look at first on a TV: that Home and Discover start on the picture's first button, that up from it shows the search, and that the highlight stays put
 when the picture changes.
 
+Also done and not tried: rows on Home and Discover from Trakt's public lists (trending, popular, anime), the Trakt watchlist, and lists behind a link the
+viewer adds (`Core/TitleLists.swift`, `App/ListStore.swift`). A Jellyfin server made of catalogs shows all its rows on Home.
+
 Next, in this order:
-1. Lists from Trakt and Simkl as rows: the watchlist and own lists, read with the keys `App/Tracker.swift` already holds. Show only titles that can be
-   played, matched by TMDB or IMDb number, then by name and year. Check the services' terms first, and change docs/PRIVACY.md: today it says Thor only sends.
-2. Anime rows. Thor has no MyAnimeList code: those rows are lists of the viewer's own Jellyfin server, so they are changed there or hidden in
-   Settings > Movies and TV. AniList is free for apps that earn under $150 a month, but not for competing anime list or tracker services. Kitsu's terms
-   weren't found.
+1. Simkl's watchlist, and the lists people make themselves at Trakt.
+2. Adding a list link from the phone page, as for Jellyfin (`PhoneSetup.swift`, `Resources/setup.html`): typing one with the remote is tedious.
 
 - TestFlight: `store/APP_STORE.md`, "Uploading" and "TestFlight". Everything on Thor's side is ready.
 - App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.
