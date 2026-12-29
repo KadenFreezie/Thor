@@ -51,16 +51,16 @@ struct SettingsView: View {
     @FocusState private var row: String?
 
     enum Section: String, Hashable {
-        case player, recordings, media, guide, sports, look, lists, titles, help
-        case colors, agent
-        case order, groups, sections, reminders
-        case accent, motion, launch, menu, menuOrder, home, homeRows, search
+        case player, media, guide, sports, titles, lists, shown, look, help
+        case connection, colors, agent
+        case order, groups, reminders, recordings
+        case accent, motion, launch, menu, menuMotion, sections, menuOrder, home, homeRows, search
         case playlist, link, storage
         case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
-        static let tiles: [Section] = [.player, .recordings, .media, .guide, .sports, .look, .lists, .titles, .help]
+        static let tiles: [Section] = [.player, .media, .guide, .sports, .titles, .lists, .shown, .look, .help]
         /// One of the nine, rather than something that lies deeper.
         var isPlace: Bool { Self.tiles.contains(self) }
 
@@ -75,11 +75,14 @@ struct SettingsView: View {
             case .lists: return "Playlists"
             case .titles: return "Movies and TV"
             case .help: return "Profiles and Help"
+            case .shown: return "Menus and Home"
+            case .connection: return "Connection"
+            case .menuMotion: return "Left Menu Opening"
             case .colors: return "Picture Colors"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
-            case .sections: return "Sections in the Guide"
+            case .sections: return "Guide Sections Opening"
             case .reminders: return "Your Reminders"
             case .accent: return "Colors"
             case .motion: return "Animations"
@@ -122,6 +125,9 @@ struct SettingsView: View {
             case .lists: return "list.bullet"
             case .titles, .movies, .series: return "film"
             case .help: return "person.crop.circle"
+            case .shown: return "house.fill"
+            case .connection: return "antenna.radiowaves.left.and.right"
+            case .menuMotion: return "sidebar.left"
             case .colors: return "camera.filters"
             case .agent: return "network"
             case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
@@ -156,13 +162,15 @@ struct SettingsView: View {
         /// Where Back leads.
         var parent: Section? {
             switch self {
-            case .agent: return .player
+            case .connection: return .player
+            case .agent: return .connection
             case .colors: return .media
-            case .order, .groups, .sections, .reminders: return .guide
-            case .menuOrder: return .menu
-            case .accent, .motion, .launch, .menu, .home, .homeRows, .search: return .look
+            case .order, .groups, .reminders, .recordings: return .guide
+            case .menuOrder, .home, .homeRows, .search: return .shown
+            case .accent, .motion, .menu, .layout: return .look
+            case .launch, .menuMotion, .sections: return .motion
             case .playlist, .link, .storage: return .lists
-            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
+            case .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -228,6 +236,8 @@ struct SettingsView: View {
                     list
                         .tiledRows()
                         .environment(\.sought, found?.target)
+                        .disabled(asking != nil)
+                        .opacity(asking == nil ? 1 : 0.35)
                         .frame(width: 900)
                         .padding(.trailing, 70)
                 }
@@ -318,7 +328,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         switch section {
                         case .player: player
-                        case .recordings: recordings
                         case .media: media
                         case .guide: guide
                         case .sports: games
@@ -326,6 +335,7 @@ struct SettingsView: View {
                         case .lists: lists
                         case .titles: titles
                         case .help: helping
+                        case .shown: shown
                         default: EmptyView()
                         }
                     }
@@ -397,6 +407,16 @@ struct SettingsView: View {
         pick("Controls stay up for", note: "How long the time bar and the buttons stay.", [("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
         pick("Leaving a channel goes to", note: "Games you open from Sports always go back to Sports.", [("The guide", true), ("The page before", false)], \.toGuide)
         pick("Stop when nobody presses anything", note: "Counts from the last press on the remote.", [("Never", 0), ("After 2 hours", 2), ("After 4 hours", 4), ("After 6 hours", 6)], \.idleHours)
+        PanelHeading(text: "Movies and episodes")
+        toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
+        toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+        pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
+        PanelHeading(text: "When something doesn't play")
+        link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")
+    }
+
+    @ViewBuilder private var connection: some View {
+        let preferences = model.preferences
         PanelHeading(text: "Connection")
         pick("Engine for live channels", note: "VLC steps in by itself when a channel needs it.", preferences.engine.name, PlayEngine.allCases.map { one in
             Asking.Choice(name: one.name, note: one.note, on: one == preferences.engine) {
@@ -538,8 +558,6 @@ struct SettingsView: View {
                  [("Automatic", 0), ("0.5 s", 5), ("1 s", 10), ("2 s", 20), ("3 s", 30)], \.previewWait)
             toggle("Sound for every channel", note: "When off, you only hear the channel you just watched.", \.previewAllSound)
         }
-        link("Sections in the guide", .sections, note: "How the list opens when you go left.", value: preferences.guideSections.name)
-        toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
         pick("Past shows", note: "How far left goes back in the guide.", GuideSpan.pasts.map { (name: GuideSpan.name($0), value: $0) }, \.guidePast)
         pick("Upcoming shows", note: "How far ahead the guide looks. More days take longer to load.", GuideSpan.aheads.map { (name: GuideSpan.name($0), value: $0) }, \.guideAhead)
         pick("Time offset", note: "For shows listed too early or too late.", Self.hours, \.guideShift)
@@ -549,6 +567,8 @@ struct SettingsView: View {
              [("When it starts", 0), ("5 minutes before", 5), ("15 minutes before", 15)], \.remindEarly)
         toggle("Reminders change the channel", note: "By themselves, when the show or game starts.", \.remindSwitch)
         link("Your reminders", .reminders, note: "See them, remove them, or try one.", value: "\(model.library.reminders.count)")
+        PanelHeading(text: "Recording")
+        link("Recordings", .recordings, note: "What you recorded, what is coming up, and how to record.", value: model.recordings.isBusy ? "Recording" : nil)
     }
 
     @ViewBuilder private var reminders: some View {
@@ -585,23 +605,48 @@ struct SettingsView: View {
             pick("Live scores in the player", note: "Over the picture while you watch.", named: { $0.title }, \.scores)
             if model.preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it.", \.bigPlays) }
         }
-        PanelHeading(text: "Sports page")
-        pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
         if let news = sports.news { hint(news) }
     }
 
     // MARK: Appearance
 
-    /// Everything about how Thor looks and moves, and what is there when it opens.
+    /// Everything about how Thor looks and moves.
     @ViewBuilder private var look: some View {
         let preferences = model.preferences
         PanelHeading(text: "Style")
         link("Colors", .accent, note: "The accent color, and how the selected item looks.", value: Accent.named(preferences.accent).name)
-        link("Animations", .motion, note: "Pages, the highlight and icons.", value: preferences.animations && !still ? "On" : "Off")
-        link("Left menu", .menu, note: "Shield, Thor's name, how it opens, and its pages.", value: preferences.menuStyle.name)
-        link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
-        link("Search", .search, note: "What it looks through, and what comes first.", value: preferences.searchScope.name)
-        PanelHeading(text: "Show on Home")
+        link("Animations", .motion, note: "Everything that moves: the launch, pages, the highlight, icons and what opens.", value: preferences.animations && !still ? "On" : "Off")
+        link("Left menu", .menu, note: "The shield and Thor's name.", value: preferences.shieldLook.name)
+        PanelHeading(text: "Layouts")
+        if model.showsTitles { link("Movies & TV layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: preferences.titleLook.name) }
+        pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
+        toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
+    }
+
+    // MARK: Menus and Home
+
+    /// What is in the left menu, on Home and above the apps, and where Thor starts.
+    @ViewBuilder private var shown: some View {
+        menuShown
+        homeShown
+        startShown
+    }
+
+    @ViewBuilder private var menuShown: some View {
+        PanelHeading(text: "In the left menu")
+        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
+            let off = model.preferences.menuOff.contains(page.rawValue)
+            PanelRow(title: name, value: off ? "Off" : "On") {
+                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
+            }
+        }
+        toggle("Show movies", note: "In the menu, on Home and in search.", \.movies)
+        toggle("Show TV shows", note: "In the menu, on Home and in search.", \.series)
+        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu. Home, Live TV and Settings always stay.")
+    }
+
+    @ViewBuilder private var homeShown: some View {
+        PanelHeading(text: "On Home")
         toggle("Games", \.homeGames)
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
@@ -612,12 +657,17 @@ struct SettingsView: View {
              [5, 7, 9, 12, 15, 20, 30, 60].map { (name: "\($0) seconds", value: $0) } + [(name: "Only by hand", value: 0)], \.heroSeconds)
         toggle("Games in the big picture", note: "On Home, before movies and TV shows.", \.heroGames)
         toggle("Artwork behind rows", note: "Keeps a picture behind the posters while you move through them.", \.rowArt)
-        PanelHeading(text: "Above your apps")
-        link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
+    }
+
+    @ViewBuilder private var startShown: some View {
+        let preferences = model.preferences
         PanelHeading(text: "When Thor opens")
         pick("Start with", note: "The first page you see.", named: { $0.name }, \.startPage)
         toggle("Open on the last channel", note: "Starts with what you watched last.", \.openLast)
         toggle("Always ask who's watching", note: "Starts at the profiles every time, even with only one.", \.askProfile)
+        PanelHeading(text: "Elsewhere")
+        link("Search", .search, note: "What it looks through, and what comes first.", value: preferences.searchScope.name)
+        link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
     }
 
     @ViewBuilder private var homeRows: some View {
@@ -657,7 +707,7 @@ struct SettingsView: View {
     @ViewBuilder private var searching: some View {
         PanelHeading(text: "Search in")
         radios(SearchScope.allCases.map { ($0.name, $0) }, \.searchScope)
-        if !model.showsTitles { hint("Movies and TV shows are off in Settings > Movies and TV, so only live TV is searched.") }
+        if !model.showsTitles { hint("Movies and TV shows are off in Settings > Menus and Home, so only live TV is searched.") }
         if model.preferences.searchScope != .live {
             PanelHeading(text: "Order of the results")
             let order = SearchPart.whole(model.preferences.searchOrder)
@@ -688,23 +738,24 @@ struct SettingsView: View {
         ShieldPicker()
         PanelHeading(text: "Thor's name")
         ThorNamePicker()
+    }
+
+    @ViewBuilder private var menuStyles: some View {
         PanelHeading(text: "Opening and closing")
         ForEach(MenuStyle.allCases, id: \.self) { style in
             PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
                 model.setPreferences { $0.menuStyle = style }
             }
         }
-        PanelHeading(text: "Pages in the menu")
-        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu, and which last.")
-        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
-            let off = model.preferences.menuOff.contains(page.rawValue)
-            PanelRow(title: name, value: off ? "Off" : "On") {
-                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
-            }
-        }
-        toggle("Movies", \.movies)
-        toggle("TV shows", \.series)
-        Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
+
+    /// Above the choices in Animations: what else moves, each with a page of its own.
+    @ViewBuilder private var moving: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "What opens")
+        link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
+        link("Left menu opening", .menuMotion, note: "How it opens and closes.", value: preferences.menuStyle.name)
+        link("Guide sections opening", .sections, note: "How the list of groups opens when you go left in the guide.", value: preferences.guideSections.name)
     }
 
     @ViewBuilder private var home: some View {
@@ -793,28 +844,18 @@ struct SettingsView: View {
             toggle("Choose a source first", note: "Play shows every source your server found. Off, Thor takes the first one.", \.pickSource)
         }
         PanelHeading(text: "Movies & TV")
-        if model.preferences.movies || model.preferences.series {
-            link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
+        if model.showsTitles {
+            link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.")
+        } else {
+            hint("Movies and TV shows are off. Switch them on in Settings > Menus and Home.")
         }
-        if model.showsTitles { link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.") }
-        toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
         if model.preferences.movies {
             link("Movie categories", .movies, note: "Pick the ones to show.")
             link("Order of the movie categories", .movieOrder, note: "Move them up and down.")
         }
-        toggle("Show TV shows", note: "Adds them to the menu, Home and search.", \.series)
         if model.preferences.series {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
-        }
-        if model.showsTitles {
-            PanelHeading(text: "Watching")
-            toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
-        }
-        if model.preferences.series {
-            PanelHeading(text: "Episodes")
-            toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
-            pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         }
         if !TrackService.offered.isEmpty {
             PanelHeading(text: "What you've watched")
@@ -884,15 +925,20 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     switch section {
+                    case .connection: connection
+                    case .recordings: recordings
                     case .agent: agents
                     case .colors: colors
                     case .sections: SectionRows(shown: $shownSections)
                     case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
                     case .accent: AccentGrid()
-                    case .motion: MotionRows(shown: $shownMotion, still: still)
+                    case .motion:
+                        moving
+                        MotionRows(shown: $shownMotion, still: still)
                     case .launch: launch
                     case .menu: menuRows
+                    case .menuMotion: menuStyles
                     case .home: home
                     case .homeRows: homeRows
                     case .menuOrder: menuOrder

@@ -827,7 +827,7 @@ final class PlayerModel {
         if let recording = app.recordingInTheWay(of: item) {
             endAether()
             buffering = false
-            failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > Recordings."
+            failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > TV Guide > Recordings."
             return
         }
         if wantsAether, beginAether(url, at: start) { return }

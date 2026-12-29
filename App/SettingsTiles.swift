@@ -179,7 +179,7 @@ struct SettingsTiles: View {
                     Image(systemName: section.icon).font(.system(size: 56, weight: .semibold)).frame(height: 66)
                     Spacer(minLength: 0)
                     if section == .help, model.newVersion != nil { Circle().fill(Color.white).frame(width: 14, height: 14).accessibilityLabel("A new version is out") }
-                    if section == .recordings, model.recordings.isBusy { RecordingBadge() }
+                    if section == .guide, model.recordings.isBusy { RecordingBadge() }
                 }
                 Spacer(minLength: 0)
                 Text(section.name).font(.system(size: 38, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
