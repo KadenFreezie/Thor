@@ -139,13 +139,15 @@ struct Art<Placeholder: View>: View {
     let url: String?
     var maxPixel = 700
     var fit = false
+    /// Where a picture goes that doesn't fill its place.
+    var anchor = Alignment.center
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
 
     var body: some View {
         // The clear base takes the offered size, so a large image can never push the layout around.
         Color.clear
-            .overlay {
+            .overlay(alignment: anchor) {
                 if let image {
                     Image(uiImage: image)
                         .resizable()

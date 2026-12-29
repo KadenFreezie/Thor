@@ -112,6 +112,11 @@ struct TitleDetail {
     var backdrop: String?
     var tmdb: Int?
     var seasons: [Season] = []
+    var director: String?
+    var country: String?
+    var age: String?
+    /// "4K", "HDR", "5.1".
+    var badges: [String] = []
 
     /// All episodes in order, ready to play.
     func queue(of series: Series) -> [Playable] {
@@ -207,6 +212,8 @@ final class AppModel {
     @ObservationIgnored private var channelCache: [String: [Playable]] = [:]
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
     @ObservationIgnored private var detailCache: [String: TitleDetail] = [:]
+    /// What The Movie Database had to say.
+    @ObservationIgnored private var extraCache: [String: TitleExtra] = [:]
     @ObservationIgnored private var hidingChanged = false
     /// The full channel list on its way. Home, Sports, search and the guide all want it right after a start.
     @ObservationIgnored private var allChannels: (round: Int, task: Task<[Playable], Error>)?
@@ -511,6 +518,7 @@ final class AppModel {
         // Films and series are asked for again when their page is next opened.
         titleCache = [:]
         detailCache = [:]
+        extraCache = [:]
         if changed { listRound += 1 }
     }
 
@@ -637,7 +645,7 @@ final class AppModel {
 
     func clearCaches() {
         copies = [:]; allCopies = nil
-        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; guideCache = [:]; guideMissed = [:]
+        categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; extraCache = [:]; guideCache = [:]; guideMissed = [:]
         listDates = [:]; listTries = [:]; listsUpdated = nil
         generation += 1
     }
@@ -868,14 +876,37 @@ final class AppModel {
         case .movie(let movie):
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
-                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb)
+                                 year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb,
+                                 director: d.director, country: d.country, age: d.age, badges: d.badges)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
-            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, year: Self.year(d.released),
-                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons)
+            result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, duration: d.minutes.map { "\($0) min" }, year: Self.year(d.released),
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director)
         }
         if round == generation { detailCache[title.id] = result }
         return result
+    }
+
+    /// More about a title, where this version of Thor has a key for The Movie Database. By the number the provider sends, or else by its name.
+    func extra(_ title: Title, _ detail: TitleDetail?) async -> TitleExtra? {
+        if let hit = extraCache[title.id] { return hit }
+        guard let key = MovieDatabase.key, !isDemo else { return nil }
+        let round = generation
+        func ask(_ url: URL?) async -> Data? {
+            guard let url, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+                  (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return answer.0
+        }
+        let series: Bool
+        if case .series = title { series = true } else { series = false }
+        var number = detail?.tmdb
+        if number == nil {
+            let name = Watched.name(title.name), year = name.year ?? detail?.year.flatMap { Int($0) }
+            number = await ask(MovieDatabase.search(name.title, year: year, series: series, key: key)).flatMap { MovieDatabase.pick($0, title: name.title, year: year) }
+        }
+        guard let number, let data = await ask(MovieDatabase.about(number, series: series, key: key)), let found = MovieDatabase.read(data) else { return nil }
+        if round == generation { extraCache[title.id] = found }
+        return found
     }
 
     /// What to call something at Trakt and Simkl. Nil for live TV.

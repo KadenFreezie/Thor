@@ -1,9 +1,14 @@
 import SwiftUI
 
+/// A movie's or show's own page: its picture over the whole screen, everything there is to know, episodes, cast and more like it.
+///
+/// What the provider sends is there first. The Movie Database adds to it a moment later, where this version of Thor has a key for it.
 struct DetailView: View {
     let title: Title
     @Environment(AppModel.self) private var model
     @State private var detail: TitleDetail?
+    @State private var extra: TitleExtra?
+    @State private var kin: [Title] = []
     @State private var season: Int?
     @State private var failed = false
 
@@ -15,23 +20,101 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 56) {
                     header
                     if case .series(let series) = title { episodes(series) }
+                    if !cast.isEmpty {
+                        Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0) } }
+                    }
+                    if !kin.isEmpty {
+                        Rail(title: "More like this") { ForEach(kin) { PosterLink(title: $0) } }
+                    }
                 }
                 .padding(.vertical, 90)
             }
             .ignoresSafeArea()
         }
+        .environment(\.pageInset, Theme.edge)
         .task {
-            do {
-                let found = try await model.detail(title)
-                withAnimation(.easeOut(duration: 0.35)) { detail = found }
-                // Coming back from an episode, the season that was open stays open.
-                if season == nil { season = found.seasons.first(where: { $0.number > 0 })?.number ?? found.seasons.first?.number }
-            } catch { failed = !Task.isCancelled }
+            // Coming back from an episode or another title, everything is still there.
+            if detail == nil {
+                do {
+                    let found = try await model.detail(title)
+                    withAnimation(.easeOut(duration: 0.35)) { detail = found }
+                    if season == nil { season = firstSeason(found) }
+                } catch { failed = !Task.isCancelled }
+            }
+            guard !Task.isCancelled else { return }
+            if extra == nil, let more = await model.extra(title, detail), !Task.isCancelled {
+                withAnimation(.easeOut(duration: 0.35)) { extra = more }
+            }
         }
+        .task { await findKin() }
     }
 
+    /// The season of the episode that is next, or else the first one.
+    private func firstSeason(_ found: TitleDetail) -> Int? {
+        if case .series(let series) = title, let point = nextPoint(found.queue(of: series)) {
+            if let open = found.seasons.first(where: { $0.episodes.contains { $0.id == point.item.streamID } }) { return open.number }
+        }
+        return found.seasons.first(where: { $0.number > 0 })?.number ?? found.seasons.first?.number
+    }
+
+    private func findKin() async {
+        guard kin.isEmpty else { return }
+        let store = model.titleStore
+        await store.load(model)
+        let facts = store.facts, titles = store.titles, id = title.id
+        let places = await Task.detached(priority: .utility) { TitleKin.places(of: id, in: facts) }.value
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.35)) { kin = places.filter { titles.indices.contains($0) }.map { titles[$0] } }
+    }
+
+    // MARK: What is known
+
+    private var cast: [CastMember] {
+        if let known = extra?.cast, !known.isEmpty { return known }
+        return CastMember.list(detail?.cast)
+    }
+
+    private var plot: String? { detail?.plot ?? extra?.plot }
+
+    private var rating: String? {
+        let score = extra?.score ?? title.rating.flatMap(Double.init)
+        return score.map { String(format: "★ %.1f", $0) }
+    }
+
+    private var length: String? {
+        guard let minutes = extra?.minutes else { return detail?.duration }
+        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
+    }
+
+    private var count: String? {
+        let seasons = (detail?.seasons ?? []).filter { $0.number > 0 }
+        guard !seasons.isEmpty else { return nil }
+        return seasons.count == 1 ? "\(seasons[0].episodes.count) episodes" : "\(seasons.count) seasons"
+    }
+
+    private var genres: String? { extra.flatMap { $0.genres.isEmpty ? nil : $0.genres.prefix(4).joined(separator: ", ") } ?? detail?.genre }
+
+    private var badges: [String] { [detail?.age ?? extra?.age].compactMap { $0 } + (detail?.badges ?? []) }
+
+    /// The small print, line by line.
+    private var credits: [(name: String, value: String)] {
+        var out: [(name: String, value: String)] = []
+        func add(_ name: String, _ value: String?) { if let value, !value.isEmpty { out.append((name: name, value: value)) } }
+        let series: Bool
+        if case .series = title { series = true } else { series = false }
+        let directors = extra.map { $0.directors.joined(separator: ", ") } ?? ""
+        add(series && !directors.isEmpty ? "Created by" : "Director", directors.isEmpty ? detail?.director : directors)
+        add("Written by", extra?.writers.joined(separator: ", "))
+        add("Network", extra?.network)
+        add("Country", extra.flatMap { $0.countries.isEmpty ? nil : $0.countries.prefix(3).joined(separator: ", ") } ?? detail?.country)
+        if series { add("Status", extra?.status) }
+        return out
+    }
+
+    // MARK: The top
+
     private var backdrop: some View {
-        Art(url: detail?.backdrop, maxPixel: 1920) { Color.clear }
+        Art(url: detail?.backdrop ?? extra?.backdrop, maxPixel: 1920) { Color.clear }
             .mask(LinearGradient(colors: [.clear, .black.opacity(0.75), .black], startPoint: .leading, endPoint: .trailing))
             .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
             .opacity(0.75)
@@ -43,23 +126,43 @@ struct DetailView: View {
             Art(url: title.art, maxPixel: 900) { TitlePlaceholder(title: title.name) }
                 .frame(width: 400, height: 600)
                 .cardFrame()
-            VStack(alignment: .leading, spacing: 26) {
-                Text(title.name).font(.system(size: 74, weight: .bold)).lineLimit(3).minimumScaleFactor(0.6)
-                Facts(items: [title.rating.map { "★ \($0)" }, detail?.year, detail?.genre, detail?.duration])
-                if let plot = detail?.plot {
-                    Text(plot).font(.system(size: 28)).foregroundStyle(.white.opacity(0.8)).lineLimit(6)
+            VStack(alignment: .leading, spacing: 22) {
+                if let logo = extra?.logo {
+                    Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { name }
+                        .frame(width: 620, height: 170)
+                        .accessibilityLabel(title.name)
+                } else { name }
+                if let tagline = extra?.tagline { Text(tagline).font(.system(size: 28, weight: .medium)).italic().foregroundStyle(Theme.secondary).lineLimit(1) }
+                HStack(spacing: 18) {
+                    Facts(items: [rating, detail?.year, length, count])
+                    ForEach(badges, id: \.self) { badge in
+                        Text(badge).font(.system(size: 20, weight: .bold)).padding(.horizontal, 11).padding(.vertical, 4)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
+                    }
                 }
-                if let cast = detail?.cast {
-                    Text(cast).font(.system(size: 24)).foregroundStyle(Theme.faint).lineLimit(2)
+                if let genres { Text(genres).font(.system(size: 25, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                if let plot { Text(plot).font(.system(size: 28)).foregroundStyle(.white.opacity(0.85)).lineLimit(6) }
+                if !credits.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(credits, id: \.name) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: 18) {
+                                Text(line.name).foregroundStyle(Theme.faint).frame(width: 150, alignment: .leading)
+                                Text(line.value).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                            }
+                        }
+                    }
+                    .font(.system(size: 24, weight: .medium))
                 }
                 actions.padding(.top, 14)
             }
-            .frame(maxWidth: 1000, alignment: .leading)
-            .padding(.top, 30)
+            .frame(maxWidth: 1100, alignment: .leading)
+            .padding(.top, 20)
         }
         .padding(.horizontal, Theme.edge)
         .frame(minHeight: 640, alignment: .top)
     }
+
+    private var name: some View { Text(title.name).font(.system(size: 70, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6) }
 
     private var actions: some View {
         HStack(spacing: 26) {
@@ -90,19 +193,31 @@ struct DetailView: View {
         .focusSection()
     }
 
+    // MARK: Episodes
+
+    /// The number at The Movie Database goes along with each episode: it is what skipping intros and Trakt go by.
     private func queue(_ series: Series) -> [Playable] {
-        detail?.queue(of: series) ?? []
+        guard var all = detail else { return [] }
+        all.tmdb = all.tmdb ?? extra?.tmdb
+        return all.queue(of: series)
+    }
+
+    private func nextPoint(_ all: [Playable]) -> ResumePoint? {
+        let ids = Set(all.map(\.id))
+        return model.library.resume.first { ids.contains($0.id) }
     }
 
     /// The latest half-watched episode, or the first one.
     private func nextUp(_ series: Series) -> (queue: [Playable], index: Int, label: String)? {
         let all = queue(series)
         guard !all.isEmpty else { return nil }
-        for point in model.library.resume {
-            if let i = all.firstIndex(where: { $0.id == point.id }) { return (all, i, point.seconds > 0 ? "Resume" : "Next episode") }
+        func place(_ i: Int) -> String { Watched.place(all[i].subtitle).map { " S\($0.season) E\($0.number)" } ?? "" }
+        if let point = nextPoint(all), let i = all.firstIndex(where: { $0.id == point.id }) {
+            return (all, i, (point.seconds > 0 ? "Resume" : "Play") + place(i))
         }
         let first = detail?.seasons.first(where: { $0.number > 0 })?.episodes.first
-        return (all, all.firstIndex { $0.streamID == first?.id } ?? 0, "Play")
+        let i = all.firstIndex { $0.streamID == first?.id } ?? 0
+        return (all, i, "Play" + place(i))
     }
 
     @ViewBuilder private func episodes(_ series: Series) -> some View {
@@ -135,9 +250,51 @@ struct DetailView: View {
     }
 }
 
+/// Someone from the cast: a face where there is one, or else the initials. It does nothing when clicked, but the highlight has to
+/// be able to go there, or the row couldn't be scrolled.
+private struct PersonCard: View {
+    let person: CastMember
+
+    var body: some View {
+        Button {} label: { Face(person: person) }.buttonStyle(CardStyle())
+    }
+
+    private struct Face: View {
+        let person: CastMember
+        @Environment(\.cardFocused) private var focused
+
+        var body: some View {
+            VStack(spacing: 12) {
+                Art(url: person.photo, maxPixel: 340) {
+                    ZStack {
+                        Color(white: 0.15)
+                        Text(person.initials).font(.system(size: 46, weight: .bold)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .frame(width: 160, height: 160)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(focused ? Theme.accent : Theme.hairline, lineWidth: focused ? 4 : 1))
+                VStack(spacing: 3) {
+                    Text(person.name).font(.system(size: 23, weight: .semibold)).foregroundStyle(focused ? Color.white : Color.white.opacity(0.85))
+                    if let role = person.role { Text(role).font(.system(size: 20)).foregroundStyle(Theme.faint) }
+                }
+                .lineLimit(1)
+                .frame(width: 210)
+            }
+        }
+    }
+}
+
 struct EpisodeRow: View {
     let episode: Episode
     let resume: ResumePoint?
+
+    private var facts: [String?] {
+        // "2019-10-04" becomes "Oct 4, 2019".
+        let day = episode.released.flatMap { try? Date.ISO8601FormatStyle().year().month().day().parse(String($0.prefix(10))) }
+        // In the time zone it was read in, or it would be the day before in America.
+        return [day?.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: .gmt)), episode.duration, episode.rating.flatMap(Double.init).map { String(format: "★ %.1f", $0) }]
+    }
 
     var body: some View {
         HStack(spacing: 32) {
@@ -154,9 +311,8 @@ struct EpisodeRow: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(episode.number). \(episode.title)").font(.system(size: 30, weight: .semibold)).lineLimit(1)
-                if let duration = episode.duration {
-                    Text(duration).font(.system(size: 22)).opacity(0.6)
-                }
+                let line = facts.compactMap { $0 }.joined(separator: "  ·  ")
+                if !line.isEmpty { Text(line).font(.system(size: 22)).opacity(0.6) }
                 if let plot = episode.plot {
                     Text(plot).font(.system(size: 24)).opacity(0.7).lineLimit(2)
                 }
