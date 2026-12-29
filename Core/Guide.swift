@@ -28,34 +28,39 @@ struct GuideFile {
             var at = 0
             while let open = scan.find("<channel ", at, all.count), let close = scan.find("</channel>", open, all.count) {
                 at = close + 10
-                guard let tagEnd = scan.find(">", open, close), let id = scan.attribute("id", open, tagEnd) else { continue }
+                guard let tagEnd = scan.find(">", open, close), let id = scan.attribute(" id=", open, tagEnd) else { continue }
                 var name = tagEnd
-                while let text = scan.element("display-name", &name, close) {
+                while let text = scan.element("<display-name", "</display-name", &name, close) {
                     if titles[id.lowercased()] == nil, !text.isEmpty { titles[id.lowercased()] = text }
                     let key = Self.simplify(text)
                     if !key.isEmpty, names[key] == nil { names[key] = id.lowercased() }
                 }
             }
-            at = 0
-            while let open = scan.find("<programme", at, all.count), let close = scan.find("</programme>", open, all.count) {
-                at = close + 12
-                guard let tagEnd = scan.find(">", open, close),
-                      let start = scan.time("start", open, tagEnd), start < to else { continue }
-                // Without an end time, assume an hour; tidy() trims it to the next programme.
-                let end = scan.time("stop", open, tagEnd) ?? start + 3600
-                guard end > from, end > start, let id = scan.attribute("channel", open, tagEnd) else { continue }
-                var cursor = tagEnd
-                guard let title = scan.element("title", &cursor, close), !title.isEmpty else { continue }
-                cursor = tagEnd
-                let summary = scan.element("desc", &cursor, close).flatMap { $0.isEmpty ? nil : String($0.prefix(320)) }
-                found[id.lowercased(), default: []].append(
-                    Programme(title: title, summary: summary, start: Date(timeIntervalSince1970: start), end: Date(timeIntervalSince1970: end)))
+            // The programmes are most of the file, so it is cut where one begins and the pieces are read at once, one to a core.
+            let pieces = max(1, min(ProcessInfo.processInfo.activeProcessorCount, 6, all.count / Self.piece))
+            var cuts = [0]
+            for i in 1..<pieces {
+                if let cut = scan.find("<programme", all.count / pieces * i, all.count), cut > cuts[cuts.count - 1] { cuts.append(cut) }
             }
+            cuts.append(all.count)
+            var parts = [[String: [Programme]]](repeating: [:], count: cuts.count - 1)
+            parts.withUnsafeMutableBufferPointer { slots in
+                let slots = slots
+                DispatchQueue.concurrentPerform(iterations: slots.count) { i in
+                    slots[i] = scan.programmes(cuts[i], cuts[i + 1], from: from, to: to)
+                }
+            }
+            // In the file's order, as if it had been read in one go.
+            found = parts[0]
+            for part in parts.dropFirst() { found.merge(part) { $0 + $1 } }
         }
         channels = found.mapValues(Programme.tidy)
         self.names = names
         self.titles = titles
     }
+
+    /// A smaller file than twice this is read in one go.
+    private static let piece = 1 << 20
 
     /// Adds what this guide doesn't know yet.
     mutating func fill(from other: GuideFile) {
@@ -149,28 +154,44 @@ struct GuideFile {
             return UnsafeRawPointer(hit) - base
         }
 
-        private func findText(_ needle: String, _ from: Int, _ to: Int) -> Int? {
-            guard let base = bytes.baseAddress, from < to else { return nil }
-            var needle = needle
-            return needle.withUTF8 { n in memmem(base + from, to - from, n.baseAddress!, n.count).map { UnsafeRawPointer($0) - base } }
-        }
-
-        private func attributeRange(_ name: String, _ from: Int, _ to: Int) -> Range<Int>? {
-            guard let at = findText(" " + name + "=", from, to) else { return nil }
-            let open = at + name.utf8.count + 2
+        /// The value of an attribute. `key` is its name with the space before and the sign after.
+        private func attributeRange(_ key: StaticString, _ from: Int, _ to: Int) -> Range<Int>? {
+            guard let at = find(key, from, to) else { return nil }
+            let open = at + key.utf8CodeUnitCount
             guard open < to, bytes[open] == 0x22 || bytes[open] == 0x27 else { return nil }
             var end = open + 1
             while end < to, bytes[end] != bytes[open] { end += 1 }
             return open + 1 ..< end
         }
 
-        func attribute(_ name: String, _ from: Int, _ to: Int) -> String? {
-            attributeRange(name, from, to).map(text)
+        func attribute(_ key: StaticString, _ from: Int, _ to: Int) -> String? {
+            attributeRange(key, from, to).map(text)
+        }
+
+        /// The programmes that begin between `start` and `end`, by channel.
+        func programmes(_ start: Int, _ end: Int, from: TimeInterval, to: TimeInterval) -> [String: [Programme]] {
+            var found: [String: [Programme]] = [:]
+            var at = start
+            while let open = find("<programme", at, end), let close = find("</programme>", open, bytes.count) {
+                at = close + 12
+                guard let tagEnd = find(">", open, close),
+                      let begins = time(" start=", open, tagEnd), begins < to else { continue }
+                // Without an end time, assume an hour; tidy() trims it to the next programme.
+                let ends = time(" stop=", open, tagEnd) ?? begins + 3600
+                guard ends > from, ends > begins, let id = attribute(" channel=", open, tagEnd) else { continue }
+                var cursor = tagEnd
+                guard let title = element("<title", "</title", &cursor, close), !title.isEmpty else { continue }
+                cursor = tagEnd
+                let summary = element("<desc", "</desc", &cursor, close).flatMap { $0.isEmpty ? nil : String($0.prefix(320)) }
+                found[id.lowercased(), default: []].append(
+                    Programme(title: title, summary: summary, start: Date(timeIntervalSince1970: begins), end: Date(timeIntervalSince1970: ends)))
+            }
+            return found
         }
 
         /// "20261226143000 -0500", with the offset optional.
-        func time(_ name: String, _ from: Int, _ to: Int) -> TimeInterval? {
-            guard let r = attributeRange(name, from, to), r.count >= 12 else { return nil }
+        func time(_ key: StaticString, _ from: Int, _ to: Int) -> TimeInterval? {
+            guard let r = attributeRange(key, from, to), r.count >= 12 else { return nil }
             func number(_ at: Int, _ digits: Int) -> Int? {
                 guard at + digits <= r.upperBound else { return nil }
                 var n = 0
@@ -199,20 +220,25 @@ struct GuideFile {
             return TimeInterval(days * 86400 + hour * 3600 + minute * 60 + seconds - offset)
         }
 
-        /// The text of the next `<name …>…</name>`; moves `cursor` past it.
-        func element(_ name: String, _ cursor: inout Int, _ to: Int) -> String? {
-            guard let open = findText("<" + name, cursor, to), let tagEnd = find(">", open, to) else { return nil }
+        /// The text of the next `<name …>…</name>`, given as "<name" and "</name"; moves `cursor` past it.
+        func element(_ opening: StaticString, _ closing: StaticString, _ cursor: inout Int, _ to: Int) -> String? {
+            guard let open = find(opening, cursor, to), let tagEnd = find(">", open, to) else { return nil }
             if bytes[tagEnd - 1] == 0x2f { cursor = tagEnd + 1; return "" }
-            guard let close = findText("</" + name, tagEnd, to) else { return nil }
+            guard let close = find(closing, tagEnd, to) else { return nil }
             cursor = close + 2
             return text(tagEnd + 1 ..< close)
         }
 
         private func text(_ range: Range<Int>) -> String {
-            let raw = String(decoding: UnsafeRawBufferPointer(rebasing: bytes[range]), as: UTF8.self)
-            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Most text has nothing around it to trim and no "&" in it, and the bytes show that far quicker than the string does.
+            var low = range.lowerBound, high = range.upperBound
+            while low < high, bytes[low] == 32 || bytes[low] &- 9 < 5 { low += 1 }
+            while high > low, bytes[high - 1] == 32 || bytes[high - 1] &- 9 < 5 { high -= 1 }
+            var s = String(decoding: UnsafeRawBufferPointer(rebasing: bytes[low..<high]), as: UTF8.self)
+            // Spaces from further up the alphabet, which begin with a byte of their own.
+            if low < high, bytes[low] >= 0x80 || bytes[high - 1] >= 0x80 { s = s.trimmingCharacters(in: .whitespacesAndNewlines) }
             if s.hasPrefix("<![CDATA["), s.hasSuffix("]]>") { s = String(s.dropFirst(9).dropLast(3)) }
-            guard s.contains("&") else { return s }
+            guard s.utf8.contains(0x26) else { return s }
             var out = "", rest = Substring(s)
             while let amp = rest.firstIndex(of: "&") {
                 out += rest[..<amp]

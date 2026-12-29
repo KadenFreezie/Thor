@@ -186,6 +186,19 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(GuideFile(data: Data("<html>no</html>".utf8), window: Date.distantPast...Date.distantFuture).channels.isEmpty)
     }
 
+    /// A large file is read in pieces, one to a core. Nothing may get lost or change places where they meet.
+    func testLargeGuideInPieces() {
+        let padding = String(repeating: "x", count: 900)
+        var xml = #"<tv><channel id="One"><display-name>One</display-name></channel>"#
+        for i in 0..<6000 {
+            let start = String(format: "202612%02d%02d%02d00 +0000", 1 + i / 1440, i / 60 % 24, i % 60)
+            xml += "<programme start=\"\(start)\" channel=\"Ch\(i % 3)\"><title> Show \(i) </title><desc>\(padding)</desc></programme>\n"
+        }
+        let g = GuideFile(data: Data((xml + "</tv>").utf8), window: Date.distantPast...Date.distantFuture)
+        XCTAssertEqual(g.channels.values.map(\.count).reduce(0, +), 6000)
+        XCTAssertEqual(g.programmes(id: "ch1", name: "")?.map(\.title), (0..<2000).map { "Show \($0 * 3 + 1)" })
+    }
+
     func testGuideRow() {
         let t = day("2026-12-26T20:00:00Z")
         func p(_ a: Double, _ b: Double) -> Programme { Programme(title: "\(a)", summary: nil, start: t.addingTimeInterval(a * 60), end: t.addingTimeInterval(b * 60)) }
