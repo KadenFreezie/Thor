@@ -25,11 +25,11 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Past shows
 
-Some providers keep what was on their channels for a few days. Where they do, hold the click on a channel in the guide for **Past shows**, or on what is on now for **Start over**, which is also under **Options** in the player. It works with Xtream logins and with M3U lists that say how to ask for it. If the wrong show plays, correct the hours with **Settings > TV Guide > Past shows time correction**. **Settings > Player > Start over and past shows** switches all of it off.
+Some providers keep what was on their channels for a few days. Where they do, hold the click on a channel in the guide for **Past shows**, or on what is on now for **Start over**, which is also a button in the player. It works with Xtream logins and with M3U lists that say how to ask for it. If the wrong show plays, correct the hours with **Settings > TV Guide > Past shows time correction**. **Settings > Player > Start over and past shows** switches all of it off.
 
 ## Recording
 
-Hold the click on a show in the guide and choose **Record**, or choose **Options > Record** in the player. **Settings > TV Guide > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home, and on a page of their own in the left menu: click a recording to play it, or one that is running or still to come to stop it. **Settings > Menus and Home** takes the page out of the menu.
+Hold the click on a show in the guide and choose **Record**, or choose **Record** in the player. **Settings > TV Guide > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home, and on a page of their own in the left menu: click a recording to play it, or one that is running or still to come to stop it. **Settings > Menus and Home** takes the page out of the menu.
 
 - Thor has to be open. tvOS stops an app that isn't on screen, so going to the home screen, or switching the Apple TV off along with the TV, interrupts a recording. When Thor comes back before the show is over, it goes on in the same file.
 - On a plan with one stream, you can watch the channel that is being recorded, and no other. If a planned recording needs the stream you're using, Thor asks first and starts by itself after 30 seconds.
@@ -42,7 +42,7 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 
 **Settings > Picture and Sound > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
-**Settings > Player > Connection > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. To compare the two, turn on **Options > Stream info** in the player.
+**Settings > Player > Connection > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. To compare the two, turn on **Stream info** in the player, under **More** on live TV and under **Info** in a movie.
 
 **Settings > Player > Connection > Engine for movies and episodes** picks what plays those. **AetherEngine** is the default: it plays 5.1, Dolby TrueHD and DTS as surround, and HDR and Dolby Vision as they are. If it can't play a title, VLC goes on from the same place, and after the second time that source goes straight to VLC. **VLC** plays them in stereo, with picture looks and volume boost. Recordings and past shows always play with VLC. If Thor closes by itself while AetherEngine plays a title, movies and episodes go back to VLC, and channels stay as they are.
 
@@ -68,7 +68,7 @@ Sign in with an Xtream login, or put a plain M3U link in the server box on its o
 
 With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
-Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **Options > Version** in the player. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
+Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
@@ -199,7 +199,8 @@ The first click brings up the time bar and the buttons, with the time bar select
 | Click | Pause or play | Pause or play |
 | Press left / right | Rewind / forward | 10 seconds back / 30 forward |
 | Swipe left / right | Rewind / forward | Moves a marker along the timeline |
-| Up | Buttons, then live scores | Buttons |
+| Up | Buttons, then live scores | - |
+| Down | - | Tabs |
 | Left, with the controls hidden | Channel list | Rewind |
 | Back | Hide the controls, then return to the guide | Hide the controls, then leave |
 
@@ -207,7 +208,9 @@ In movies and episodes a swipe works with the controls hidden too. Slow is exact
 
 Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. The first has a switch in **Settings > Player**, the second in **Settings > Sports**. Channels that come in parts (HLS) can't be paused this way.
 
-**Options** holds the last channel, favorites, recording, starting over, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
+On live TV, buttons above the time bar lead to the channels, the last channel, starting over, recording, multiview, **Audio & CC** and **More**: favorites, version, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), a sleep timer and stream info. Picture and sound choices are remembered. The score of the game on the channel stands in the corner.
+
+In a movie or an episode, press down for tabs: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
 
 Live scores show with the controls, always, or never: see **Settings**.
 

@@ -35,6 +35,56 @@ final class PlayerModel {
     private(set) var speed: Float = 1
     /// Where each chapter starts, in seconds. Empty when the file has none.
     private(set) var chapters: [Int] = []
+    /// What the file calls them, by where they start.
+    private var chapterNames: [Int: String] = [:]
+
+    func chapterName(_ i: Int) -> String {
+        let name = chapterNames[chapters[i]] ?? ""
+        return name.isEmpty ? "Chapter \(i + 1)" : name
+    }
+
+    /// The intro, recap and credits, as far as they are known.
+    var parts: [EpisodeMarks.Part] { item.isLive ? [] : fileMarks.adding(foundMarks).parts }
+
+    /// What of that begins with a chapter and can be jumped over.
+    func skippable(at start: Int) -> EpisodeMarks.Kind? {
+        guard item.kind == .episode, app.preferences.skipIntros != .off else { return nil }
+        return parts.first { abs($0.start - start) < 3 && $0.end != nil }?.kind
+    }
+
+    /// What the movie or episode on screen is about, where the server or provider says.
+    struct About {
+        var plot: String?
+        var cast: [CastMember] = []
+        /// How long each episode of the show is, as the provider words it, by its number there.
+        var lengths: [Int: String] = [:]
+    }
+    private(set) var about: About?
+
+    func loadAbout() async {
+        let item = self.item
+        about = nil
+        guard !item.isLive, item.past == nil, !item.isRecording else { return }
+        let title: Title
+        if item.kind == .episode {
+            guard let id = item.series else { return }
+            var series = Series(id: id, title: item.title, art: item.art, source: item.source)
+            series.remote = item.show
+            title = .series(series)
+        } else {
+            title = .movie(item)
+        }
+        guard let detail = try? await app.detail(title) else { return }
+        let extra = await app.extra(title, detail)
+        guard !Task.isCancelled, self.item.id == item.id else { return }
+        var found = About(plot: detail.plot ?? extra?.plot)
+        found.cast = extra.map(\.cast).flatMap { $0.isEmpty ? nil : $0 } ?? CastMember.list(detail.cast)
+        let episodes = detail.seasons.flatMap(\.episodes)
+        for one in episodes { found.lengths[one.id] = one.duration }
+        if item.kind == .episode { found.plot = episodes.first { $0.id == item.streamID }?.plot ?? found.plot }
+        if item.kind == .movie { found.lengths[item.streamID] = detail.duration }
+        about = found
+    }
     /// How much later the sound and the subtitles come, in milliseconds. Belongs to the stream, so it resets with it.
     private(set) var soundDelay = 0
     private(set) var textDelay = 0
@@ -687,6 +737,7 @@ final class PlayerModel {
         audioTracks = []
         subtitleTracks = []
         chapters = []
+        chapterNames = [:]
         speed = 1
         soundDelay = app.preferences.player.soundDelay
         textDelay = 0
@@ -1166,6 +1217,7 @@ final class PlayerModel {
             if chapters.isEmpty, status.chapters.count > 1 {
                 let found = status.chapters.map { (name: $0.name, start: Int($0.start)) }
                 chapters = found.map(\.start).sorted()
+                chapterNames = Dictionary(found.map { ($0.start, $0.name) }) { a, _ in a }
                 fileMarks = EpisodeMarks.chapters(found)
             }
             // Some servers have to go looking for the next episode first.
@@ -2014,6 +2066,7 @@ final class PlayerModel {
         }
         guard found.count > 1 else { return }
         chapters = found.map(\.start).sorted()
+        chapterNames = Dictionary(found.map { ($0.start, $0.name) }) { a, _ in a }
         fileMarks = EpisodeMarks.chapters(found)
     }
 

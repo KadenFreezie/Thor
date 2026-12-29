@@ -70,9 +70,9 @@ private struct ChipStyle: ButtonStyle {
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
                 .padding(.horizontal, 22)
                 .frame(height: 62)
-                .background(Theme.filled(focused) ? Theme.accent : Color.black.opacity(0.25), in: Theme.chip)
-                .glassEffect(Theme.filled(focused) ? .identity : .regular, in: Theme.chip)
-                .rainbow(focused, Theme.chip)
+                .background(Theme.filled(focused) ? Theme.accent : Color.black.opacity(0.25), in: Theme.badge)
+                .glassEffect(Theme.filled(focused) ? .identity : .regular, in: Theme.badge)
+                .rainbow(focused, Theme.badge)
                 .scaleEffect(focused ? 1.06 : 1)
                 .animation(Theme.spring, value: focused)
         }
