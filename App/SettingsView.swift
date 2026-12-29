@@ -424,10 +424,10 @@ struct SettingsView: View {
                 model.setPreferences { $0.engine = one }
             }
         })
-        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.titleEngine.name, PlayEngine.allCases.map { one in
-            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.titleEngine) {
+        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.filmEngine.name, PlayEngine.allCases.map { one in
+            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.filmEngine) {
                 EngineMemory.forget()
-                model.setPreferences { $0.titleEngine = one }
+                model.setPreferences { $0.filmEngine = one }
             }
         })
         pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }

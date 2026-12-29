@@ -131,7 +131,7 @@ enum Json: Codable, Equatable {
 /// What goes from one device to the others, and what stays.
 enum SyncState {
     /// Depends on the TV, the speakers or the network a device is connected to.
-    static let local: Set<String> = ["hdr", "matchRate", "engine", "titleEngine", "buffer", "format", "patience", "agent", "extraGuide", "homeRow", "archiveShift"]
+    static let local: Set<String> = ["hdr", "matchRate", "engine", "filmEngine", "buffer", "format", "patience", "agent", "extraGuide", "homeRow", "archiveShift"]
     static let localPlayer: Set<String> = ["soundDelay", "upscale", "surround", "leveling", "loudness", "pieces"]
     static let sets: Set<String> = ["hiddenGroups", "allowedGroups", "splits", "joined", "hidden", "added"]
 

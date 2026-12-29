@@ -1395,7 +1395,7 @@ final class CoreTests: XCTestCase {
         here.accent = "Red"
         here.hdr = true
         here.engine = .vlc
-        here.titleEngine = .aether
+        here.filmEngine = .vlc
         here.player.textSize = .large
         here.player.soundDelay = 200
         there.matchRate = true
@@ -1406,7 +1406,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(now.hdr)
         XCTAssertTrue(now.matchRate)
         XCTAssertEqual(now.engine, .aether)
-        XCTAssertEqual(now.titleEngine, .vlc)
+        XCTAssertEqual(now.filmEngine, .aether)
         XCTAssertEqual(now.player.soundDelay, -100)
         XCTAssertEqual(SyncState.style(now), style)
         XCTAssertNil(style["extraGuide"])
@@ -2105,10 +2105,10 @@ final class CoreTests: XCTestCase {
         var chosen = Preferences()
         chosen.engine = .vlc
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .vlc)
-        XCTAssertEqual(Preferences().titleEngine, .vlc)
-        chosen.titleEngine = .aether
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).titleEngine, .aether)
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).titleEngine, .vlc)
+        XCTAssertEqual(Preferences().filmEngine, .aether)
+        chosen.filmEngine = .vlc
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).filmEngine, .vlc)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"titleEngine":"vlc"}"#.utf8)).filmEngine, .aether)
         // Settings from before there was a choice, and from a version with more to choose from.
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .aether)
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"automatic"}"#.utf8)).engine, .aether)

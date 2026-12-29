@@ -3,8 +3,8 @@
 Written 2026-12-29 for whoever works on this next, also from another Claude account. Read `CLAUDE.md` first: it has how to build, commit and
 name things. Tick off steps here as they are done, in the same commit. Nothing below is started unless it is ticked.
 
-**Steps 1 to 3 are written (2026-12-29) and not yet tried on a TV.** Next: Kaden tries the list at the bottom, with Settings > Player > Engine for
-movies and episodes on AetherEngine. Step 4 waits for his word.
+**Steps 1 to 4 are done (2026-12-29).** Kaden says that movies play well with 4.0.144. He didn't go through the list at the bottom point by point.
+Next is step 5.
 
 What was checked by reading the code says so with a file name. What only a TV can tell is under "Not known yet". Nobody has played a film with
 AetherEngine in Thor so far.
@@ -110,10 +110,11 @@ Decided along the way:
 - Words are drawn by `App/CaptionView.swift`. What styles a file asks for beyond color, bold, italics, underline and place is left out.
 - To the next episode the engine rests (`EnginePlayer.rest`) instead of stopping, so that the TV stays in its mode.
 
-### [ ] 4. Make it the default
+### [x] 4. Make it the default
 
 Only after Kaden says that a release with steps 1 to 3 works. `titleEngine` starts with `.aether`. Whoever picked VLC by hand keeps it: their choice is
 saved, but so is the old default, so save a new key or a version number to tell the two apart.
+Done with a new key, `filmEngine`. A VLC picked by hand in 4.0.144 looks the same as the old default, so it starts over once too.
 
 ### [ ] 5. The rest, then VLC can go
 

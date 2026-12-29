@@ -54,7 +54,7 @@ enum PlayEngine: String, Codable, CaseIterable {
     /// The same for movies and episodes.
     var titleNote: String {
         switch self {
-        case .aether: return "New: surround, Dolby TrueHD and HDR. VLC steps in if needed"
+        case .aether: return "Surround, Dolby TrueHD and HDR. VLC steps in if needed"
         case .vlc: return "Stereo, with picture looks and volume boost"
         }
     }
@@ -342,8 +342,8 @@ struct Preferences: Codable, Equatable {
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
     var engine = PlayEngine.aether
-    /// For movies and episodes. VLC until the other one has proven itself on a real Apple TV.
-    var titleEngine = PlayEngine.vlc
+    /// For movies and episodes.
+    var filmEngine = PlayEngine.aether
     /// With several playlists: use them as one.
     var together = true
     /// Start with the channel watched last.
@@ -452,7 +452,8 @@ struct Preferences: Codable, Equatable {
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         // Up to 4.0.110 there was "automatic" too, which was VLC.
         engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
-        titleEngine = (try? c.decode(PlayEngine.self, forKey: .titleEngine)) ?? .vlc
+        // In 4.0.144 this was "titleEngine" and began as VLC, which was saved for everyone. Under a new name it starts over once.
+        filmEngine = (try? c.decode(PlayEngine.self, forKey: .filmEngine)) ?? .aether
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false

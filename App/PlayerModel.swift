@@ -964,7 +964,7 @@ final class PlayerModel {
         guard !skipsAether, !Demo.isOn, !EngineMemory.needsVLC(memory) else { return false }
         if item.isLive { return app.preferences.engine.usesAether }
         // What the server converts is the last resort, and made for any player.
-        return app.preferences.titleEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
+        return app.preferences.filmEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
     }
 
     /// What is playing, for EngineMemory.
