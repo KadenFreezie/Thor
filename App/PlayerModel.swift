@@ -622,6 +622,7 @@ final class PlayerModel {
         endRecording()
         vlc.stop()
         endCast()
+        StereoSound.use(false)
         endAether()
         // Another player takes over the screen with its own rate; several pictures at once have none.
         if app.playing == nil || app.playing?.multi == true || app.playing?.choosing == true { screen?.preferredDisplayCriteria = nil }
@@ -909,9 +910,8 @@ final class PlayerModel {
         if local == nil { media.addOption(":http-reconnect") }
         if let start, start > 0 { media.addOption(":start-time=\(start)") }
         media.follow(app.preferences)
-        // VLC said a film was played over HDMI while nothing was heard. Its surround output is the likely reason, so films are mixed down to stereo as they are decoded.
-        // The first name is for older versions of FFmpeg, the second for newer ones. Each skips the one it doesn't know.
-        if !item.isLive { media.addOption(":avcodec-options={request_channel_layout=3,downmix=stereo}") }
+        // Before VLC opens the speakers.
+        StereoSound.use(!item.isLive)
         if item.remote != nil {
             if let agent = stream?.source.headers["user-agent"] { media.addOption(":http-user-agent=\(agent)") }
             if let from = stream?.source.headers["referer"] { media.addOption(":http-referrer=\(from)") }
@@ -1308,6 +1308,11 @@ final class PlayerModel {
             testLog(String(format: "Player: first sound %.1f s after the picture, started again %d times", silent, rescues))
             noteSound()
             return
+        }
+        if rescues == 2, silent > 5 {
+            rescues = 3
+            testLog("Player: still no sound")
+            noteSound()
         }
         guard rescues < 2, silent > 1.2 * Double(rescues + 1), (chosenSound ?? 0) >= 0, let first = audioTracks.first(where: { $0.id >= 0 }) else { return }
         rescues += 1

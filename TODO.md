@@ -2,8 +2,9 @@
 
 ## Waiting for Kaden
 
-- The test log (Settings > Test Log) after playing a movie on 4.0.138 or later, for the missing movie sound. The line that matters starts with "Player: sound".
-  Films are mixed down to stereo until then (`avcodec-options` in `App/PlayerModel.swift`).
+- Whether a movie with TrueHD 7.1 is heard now (Spider-Man: Across the Spider-Verse, source 1). On 4.0.135 VLC played it in silence, and with
+  FFmpeg's own mixing down it played nothing. Since then VLC mixes it to stereo (`App/StereoSound.swift`). If it is still silent: the test log.
+  Real surround for movies would take AetherEngine for them.
 
 ## In progress: lists, and trying Discover and Home (started 2026-12-29)
 
