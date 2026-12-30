@@ -183,6 +183,11 @@ enum LeagueLook: String, Codable, CaseIterable {
     var name: String { self == .columns ? "Two columns" : "Sport tiles" }
 }
 
+enum PlayerMenuStyle: String, Codable, CaseIterable {
+    case buttons, side
+    var name: String { self == .buttons ? "Buttons" : "Side panel" }
+}
+
 /// How the left menu comes and goes. All but the strip leave nothing behind when it closes.
 enum MenuStyle: String, Codable, CaseIterable {
     case drop, slide, pill, step, plain, strip
@@ -361,6 +366,8 @@ struct Preferences: Codable, Equatable {
     /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
     var askProfile = false
     var leagueLook = LeagueLook.columns
+    /// How the menu of a movie or an episode looks.
+    var playerMenu = PlayerMenuStyle.buttons
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
     /// A reminder goes to its channel instead of asking.
@@ -473,6 +480,7 @@ struct Preferences: Codable, Equatable {
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
+        playerMenu = (try? c.decode(PlayerMenuStyle.self, forKey: .playerMenu)) ?? .buttons
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()

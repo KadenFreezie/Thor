@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Tabs under the time bar of a movie or an episode. Down opens them, and they stand in place of the round buttons of live TV.
+/// The menu of a movie or an episode. Down brings it up: square buttons over the time bar that each open a small card,
+/// or a panel on the right with the same buttons across its top. Settings > Appearance > Player menu.
 struct PlayerDrawer: View {
     enum Tab: String, CaseIterable {
         case info, chapters, episodes, sources, tracks
@@ -13,12 +14,27 @@ struct PlayerDrawer: View {
             case .tracks: return "Audio & Subtitles"
             }
         }
+        var icon: String {
+            switch self {
+            case .info: return "info"
+            case .chapters: return "list.bullet"
+            case .episodes: return "rectangle.stack.fill"
+            case .sources: return "arrow.left.arrow.right"
+            case .tracks: return "captions.bubble.fill"
+            }
+        }
     }
 
     let player: PlayerModel
-    /// Nil while closed, when only the names show.
+    /// The button the highlight is on, or was last. Nil while closed, when the buttons only show faintly.
     let tab: Tab?
+    /// The card of that button is open.
+    var popped = false
+    /// The panel on the right, which always shows its list.
+    var side = false
     var focus: FocusState<PlayerTarget?>.Binding
+    /// Opens the card.
+    var pop: () -> Void = {}
     /// Opens the options panel at one of its pages.
     let panel: (PlayerPanel.Page) -> Void
     let close: () -> Void
@@ -38,27 +54,102 @@ struct PlayerDrawer: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: tab == nil ? 46 : 16) {
-                ForEach(Self.tabs(player, app), id: \.self) { one in
-                    if tab == nil {
-                        Text(one.name).font(.system(size: 25, weight: .semibold)).foregroundStyle(Theme.faint)
-                    } else {
-                        Button {} label: { Text(one.name).frame(minWidth: 130) }
-                            .buttonStyle(LinkStyle())
-                            .background(Color.white.opacity(one == tab ? 0.18 : 0), in: Theme.link)
-                            .focused(focus, equals: .tab(one))
-                    }
+        if side { sidePanel } else { row }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 16) {
+            ForEach(Self.tabs(player, app), id: \.self) { one in
+                if tab == nil {
+                    Image(systemName: one.icon)
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(Theme.faint)
+                        .frame(width: 84, height: 84)
+                        .background(Color.white.opacity(0.08), in: Theme.button)
+                } else {
+                    Button(action: pop) { Image(systemName: one.icon) }
+                        .buttonStyle(SquareStyle(on: one == tab))
+                        .focused(focus, equals: .tab(one))
+                        .accessibilityLabel(one.name)
                 }
-                Spacer(minLength: 0)
+            }
+        }
+        .focusSection()
+    }
+
+    /// The buttons over the time bar, with the open card above them.
+    private var row: some View {
+        HStack(spacing: 24) {
+            if let tab, !popped {
+                Text(tab.name).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            }
+            buttons
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let tab, popped {
+                list(tab)
+                    .frame(width: 600)
+                    .frame(maxHeight: 560)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                    .glassPanel(radius: 34)
+                    .offset(y: -104)
+                    .transition(.opacity)
+                    .task { await enter(tab) }
+            }
+        }
+    }
+
+    private var sidePanel: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            buttons.frame(maxWidth: .infinity)
+            if let tab {
+                list(tab).frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .padding(.vertical, 26)
+        .frame(width: 640)
+        .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
+        .glassPanel(radius: 44)
+        .focusSection()
+    }
+
+    private func list(_ tab: Tab) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 6) {
+                    PanelHeading(text: tab.name)
+                    content(tab)
+                }
+                .padding(24)
             }
             .focusSection()
-            if let tab {
-                content(tab)
-                    .frame(height: 250, alignment: .top)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .focusSection()
-            }
+            .id(tab)
+            .onAppear { scroll.scrollTo(first(tab), anchor: .center) }
+        }
+    }
+
+    /// The row the highlight goes to as a card opens: what is playing now, where the list has such a thing.
+    private func first(_ tab: Tab) -> String {
+        switch tab {
+        case .info: return player.item.kind == .episode ? "speed" : "favourite"
+        case .chapters: return "chapter\(player.chapters.lastIndex { $0 <= player.seconds } ?? 0)"
+        case .episodes: return "episode\(player.index)"
+        case .sources:
+            let all = app.versions(of: player.item)
+            return all.count > 1 ? "source\(all.firstIndex { $0.id == player.item.id } ?? 0)" : "choose"
+        case .tracks:
+            if player.audioTracks.contains(where: { $0.id == player.audioTrack }) { return "audio\(player.audioTrack)" }
+            return "sound"
+        }
+    }
+
+    /// The card has to be on screen before a row can take the highlight.
+    private func enter(_ tab: Tab) async {
+        for wait in [60, 200, 300] {
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard !Task.isCancelled, case .tab? = focus.wrappedValue else { return }
+            focus.wrappedValue = .card(first(tab))
         }
     }
 
@@ -72,156 +163,131 @@ struct PlayerDrawer: View {
         }
     }
 
-    private func pill(_ id: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(PillStyle()).focused(focus, equals: .card(id))
-    }
-
-    private var info: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            if let plot = player.about?.plot {
-                Text(plot).font(.system(size: 25)).foregroundStyle(Theme.secondary).lineLimit(3).frame(maxWidth: 1100, alignment: .leading)
-            }
-            HStack(spacing: 16) {
-                if player.item.kind != .episode {
-                    let saved = app.isFavourite(player.item)
-                    pill("favourite", saved ? "In your favorites" : "Add to favorites") { app.toggleFavourite(player.item) }
+    private func line(_ id: String, _ title: String, note: String? = nil, value: String? = nil, art: String? = nil,
+                      on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 18) {
+                if let art {
+                    Art(url: art, maxPixel: 300) { Color.white.opacity(0.08) }
+                        .frame(width: 130, height: 74)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                pill("speed", "Speed " + String(format: "%g×", Double(player.speed))) {
-                    let all = PlayerModel.speeds
-                    player.choose(speed: all[((all.firstIndex(of: player.speed) ?? 1) + 1) % all.count])
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 27, weight: .semibold)).lineLimit(2)
+                    if let note, !note.isEmpty { Text(note).font(.system(size: 20, weight: .medium)).opacity(0.65).lineLimit(1) }
                 }
-                pill("sleep", "Sleep: \(player.sleep.name)") {
-                    let all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
-                    player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: nil)
-                }
-                pill("picture", "Picture") { panel(.picture) }
-                pill("facts", "Stream info: \(player.showsFacts ? "On" : "Off")") { player.showsFacts.toggle() }
+                Spacer(minLength: 0)
+                if let value { Text(value).font(.system(size: 24, weight: .medium)).opacity(0.65) }
+                if on { Image(systemName: "checkmark") }
             }
         }
+        .buttonStyle(RowStyle())
+        .focused(focus, equals: .card(id))
+        .id(id)
+    }
+
+    @ViewBuilder private var info: some View {
+        if let plot = player.about?.plot {
+            Text(plot).font(.system(size: 23)).foregroundStyle(Theme.secondary).lineLimit(5).padding(.horizontal, 22).padding(.bottom, 8)
+        }
+        if player.item.kind != .episode {
+            let saved = app.isFavourite(player.item)
+            line("favourite", saved ? "In your favorites" : "Add to favorites") { app.toggleFavourite(player.item) }
+        }
+        line("speed", "Speed", value: String(format: "%g×", Double(player.speed))) {
+            let all = PlayerModel.speeds
+            player.choose(speed: all[((all.firstIndex(of: player.speed) ?? 1) + 1) % all.count])
+        }
+        line("sleep", "Sleep timer", value: player.sleep.name) {
+            let all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
+            player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: nil)
+        }
+        line("picture", "Picture") { panel(.picture) }
+        line("facts", "Stream info", value: player.showsFacts ? "On" : "Off") { player.showsFacts.toggle() }
     }
 
     private var chapters: some View {
         let starts = player.chapters, length = player.duration
         let now = starts.lastIndex { $0 <= player.seconds } ?? 0
-        return cards(starts.indices.map { i -> Card in
+        return ForEach(starts.indices, id: \.self) { i in
             let part = player.skippable(at: starts[i])
             let end = i + 1 < starts.count ? starts[i + 1] : length
             let long = end > starts[i] ? " · \(max(1, (end - starts[i]) / 60)) min" : ""
-            return Card(id: "chapter\(i)", title: player.chapterName(i), note: Clock.text(starts[i]) + long + (part.map { " · \($0.rawValue), skippable" } ?? ""), on: i == now) {
+            line("chapter\(i)", player.chapterName(i), note: Clock.text(starts[i]) + long + (part.map { " · \($0.rawValue), skippable" } ?? ""), on: i == now) {
                 player.seek(starts[i] - player.seconds)
                 close()
             }
-        }, width: 320, from: "chapter\(now)")
+        }
     }
 
     private var episodes: some View {
-        cards(player.queue.enumerated().map { i, episode in
-            Card(id: "episode\(i)", title: episode.subtitle ?? episode.title, note: i == player.index ? "Playing" : "", art: episode.art, on: i == player.index) {
+        ForEach(Array(player.queue.enumerated()), id: \.offset) { i, episode in
+            line("episode\(i)", episode.subtitle ?? episode.title, art: episode.art, on: i == player.index) {
                 close()
                 player.switchTo(i)
             }
-        }, width: 340, from: "episode\(player.index)")
+        }
     }
 
-    private var sources: some View {
+    @ViewBuilder private var sources: some View {
         let all = app.versions(of: player.item)
-        var list = all.count > 1 ? all.enumerated().map { i, copy in
-            Card(id: "source\(i)", title: copy.title, note: [Quality.of(copy.title), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
-                app.pick(copy, of: player.item)
-                player.swap(to: copy)
+        if all.count > 1 {
+            ForEach(Array(all.enumerated()), id: \.offset) { i, copy in
+                line("source\(i)", copy.title, note: [Quality.of(copy.title), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
+                    app.pick(copy, of: player.item)
+                    player.swap(to: copy)
+                }
             }
-        } : []
+        }
         if player.item.remote != nil {
-            list.append(Card(id: "choose", title: "Choose a source", note: player.sourceName ?? "", on: false) {
+            line("choose", "Choose a source", note: player.sourceName) {
                 app.chooseSource(player.queue, at: player.index, from: player.seconds)
                 player.close()
-            })
+            }
         }
-        return cards(list, width: 360, from: nil)
     }
 
-    private struct Card {
-        let id: String
-        let title: String
-        let note: String
-        var art: String?
+    @ViewBuilder private var tracks: some View {
+        trackList("Audio", "audio", "No other audio in this stream", player.audioTracks, player.audioTrack) { player.choose(audio: $0) }
+        trackList("Subtitles", "subtitle", player.onAether || player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")",
+                  player.subtitleTracks, player.subtitleTrack) { player.choose(subtitle: $0) }
+        Divider().padding(.vertical, 8)
+        if player.canFindText { line("find", "Search online") { panel(.find) } }
+        line("style", "Subtitle settings") { panel(.subtitles) }
+        line("sound", "Sound settings") { panel(.sound) }
+    }
+
+    @ViewBuilder private func trackList(_ title: String, _ id: String, _ empty: String, _ list: [Track], _ on: Int32, pick: @escaping (Track) -> Void) -> some View {
+        Text(title).font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint).padding(.horizontal, 22).padding(.top, 8)
+        if list.isEmpty {
+            Text(empty).font(.system(size: 25)).foregroundStyle(Theme.secondary).padding(22)
+        }
+        ForEach(list) { track in
+            line("\(id)\(track.id)", track.name, on: track.id == on) { pick(track) }
+        }
+    }
+}
+
+/// A square button with an icon. The one whose list shows stays lit a little.
+private struct SquareStyle: ButtonStyle {
+    let on: Bool
+
+    func makeBody(configuration: Configuration) -> some View { Square(configuration: configuration, on: on) }
+
+    private struct Square: View {
+        let configuration: Configuration
         let on: Bool
-        let pick: () -> Void
-    }
+        @Environment(\.isFocused) private var focused
 
-    private func cards(_ list: [Card], width: CGFloat, from start: String?) -> some View {
-        ScrollViewReader { scroll in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 20) {
-                    ForEach(list, id: \.id) { card in
-                        Button(action: card.pick) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if let art = card.art {
-                                    Art(url: art, maxPixel: 500) { Color.white.opacity(0.08) }
-                                        .frame(width: width - 44, height: 130)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                HStack {
-                                    Text(card.title).font(.system(size: 26, weight: .semibold)).lineLimit(card.art == nil ? 2 : 1)
-                                    Spacer(minLength: 0)
-                                    if card.on { Image(systemName: "checkmark") }
-                                }
-                                Text(card.note).font(.system(size: 21, weight: .medium)).opacity(0.65).lineLimit(1)
-                            }
-                            .frame(width: width - 44, alignment: .leading)
-                        }
-                        .buttonStyle(RowStyle(selected: card.on))
-                        .focused(focus, equals: .card(card.id))
-                        .id(card.id)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 14)
-            }
-            .onAppear { if let start { scroll.scrollTo(start, anchor: .center) } }
+        var body: some View {
+            configuration.label
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
+                .frame(width: 84, height: 84)
+                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.26 : 0.12), in: Theme.button)
+                .rainbow(focused, Theme.button)
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
+                .animation(Theme.spring, value: focused)
         }
-    }
-
-    private var tracks: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 60) {
-                column("Audio", "audio", "No other audio in this stream", player.audioTracks, player.audioTrack) { player.choose(audio: $0) }
-                column("Subtitles", "subtitle", player.onAether || player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")",
-                       player.subtitleTracks, player.subtitleTrack) { player.choose(subtitle: $0) }
-                VStack(alignment: .leading, spacing: 12) {
-                    pill("sound", "Sound settings") { panel(.sound) }
-                    pill("style", "Subtitle settings") { panel(.subtitles) }
-                    if player.canFindText { pill("find", "Search online") { panel(.find) } }
-                }
-            }
-        }
-    }
-
-    private func column(_ title: String, _ id: String, _ empty: String, _ list: [Track], _ on: Int32, pick: @escaping (Track) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint)
-            if list.isEmpty {
-                Text(empty).font(.system(size: 25)).foregroundStyle(Theme.secondary)
-            }
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 4) {
-                    ForEach(list) { track in
-                        Button { pick(track) } label: {
-                            HStack {
-                                Text(track.name).lineLimit(1)
-                                Spacer()
-                                if track.id == on { Image(systemName: "checkmark") }
-                            }
-                            .font(.system(size: 26, weight: .medium))
-                        }
-                        .buttonStyle(RowStyle())
-                        .focused(focus, equals: .card("\(id)\(track.id)"))
-                    }
-                }
-                .padding(10)
-            }
-        }
-        .frame(width: 460, alignment: .leading)
-        .focusSection()
     }
 }

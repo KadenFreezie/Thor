@@ -31,8 +31,10 @@ private struct PlayerControls: View {
     @State private var listing = false
     @State private var options = false
     @State private var page = PlayerPanel.Page.top
-    /// The tab that is open under a movie's time bar.
+    /// The button of a movie's menu that has the highlight, while the menu is up.
     @State private var drawer: PlayerDrawer.Tab?
+    /// That button's card is open. The side panel needs none.
+    @State private var popped = false
     /// Asking whether to leave a paused channel.
     @State private var asking = false
     /// Asking whether to leave a movie or an episode, which waits meanwhile.
@@ -69,6 +71,7 @@ private struct PlayerControls: View {
         default: return "speaker.wave.3.fill"
         }
     }
+    private var sideMenu: Bool { app.preferences.playerMenu == .side }
     private var showing: Bool { overlay && !busy && player.failure == nil }
     private var games: [Game] {
         guard live, !busy, !sports.hidesScores, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
@@ -115,6 +118,14 @@ private struct PlayerControls: View {
             if resting { PauseCard(player: player).transition(.opacity) }
             controls
             offering
+            if let drawer, sideMenu, showing {
+                menuView(drawer, side: true)
+                    .padding(.vertical, 50)
+                    .padding(.trailing, 50)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .ignoresSafeArea()
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
             if !games.isEmpty, player.failure == nil {
                 VStack {
                     ScoreStrip(games: games, focus: $focus) { matches in
@@ -179,6 +190,7 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: options)
         .animation(Theme.spring, value: menu)
         .animation(Theme.spring, value: drawer)
+        .animation(Theme.spring, value: popped)
         .animation(.easeInOut(duration: 0.3), value: resting)
         .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
@@ -263,8 +275,11 @@ private struct PlayerControls: View {
         .onChange(of: focus) { old, now in
             if let drawer {
                 // Moving along the tabs opens them. Going back up to the time bar closes them.
-                if case .tab(let next)? = now, next != drawer { self.drawer = next }
-                if now == .bar { switch old { case .tab?, .card?: self.drawer = nil; default: break } }
+                if case .tab(let next)? = now {
+                    if next != drawer { self.drawer = next }
+                    popped = false
+                }
+                if now == .bar { switch old { case .tab?, .card?: self.drawer = nil; popped = false; default: break } }
             }
             if let open = menu {
                 // An open menu belongs to its button. Leaving either of them closes it.
@@ -283,6 +298,7 @@ private struct PlayerControls: View {
             listing = false
             options = false
             drawer = nil
+            popped = false
             if now == nil { focus = .bar }
         }
         .onChange(of: player.finished) { _, done in if done { leave() } }
@@ -322,6 +338,7 @@ private struct PlayerControls: View {
         }
         .task(id: player.item.id) {
             drawer = nil
+            popped = false
             await player.loadAbout()
         }
         .task(id: player.item.id) {
@@ -345,7 +362,7 @@ private struct PlayerControls: View {
     private var offering: some View {
         ZStack(alignment: .bottomTrailing) {
             Color.clear.allowsHitTesting(false)
-            if let offer {
+            if let offer, drawer == nil {
                 Group {
                     if case .next = offer {
                         NextCard(player: player, focus: $focus) { player.take(offer); focus = .bar } watch: { player.decline(); focus = .bar }
@@ -363,7 +380,7 @@ private struct PlayerControls: View {
                 }
                 .focusSection()
                 .padding(.trailing, 20)
-                .padding(.bottom, showing ? (drawer == nil ? 250 : 520) : 40)
+                .padding(.bottom, showing ? 260 : 40)
                 .transition(.opacity)
             }
         }
@@ -400,6 +417,7 @@ private struct PlayerControls: View {
 
     private func back() {
         if gliding { player.dropGlide(); return }
+        if let drawer, popped { popped = false; focus = .tab(drawer); wake(); return }
         if drawer != nil { drawer = nil; focus = .bar; wake(); return }
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
@@ -427,6 +445,7 @@ private struct PlayerControls: View {
         overlay = false
         menu = nil
         drawer = nil
+        popped = false
         focus = .bar
         if offer != nil { reachOffer() }
     }
@@ -464,7 +483,7 @@ private struct PlayerControls: View {
         wake()
         switch direction {
         // The highlight finds its own way up. This is for when it doesn't.
-        case .up: if !hidden, live { reach(.button("channels")) }
+        case .up: if !hidden { if live { reach(.button("channels")) } else if !swiping { open() } }
         case .down: if !live, !swiping { open() }
         case .left: side(.leftArrow, hidden)
         case .right: side(.rightArrow, hidden)
@@ -517,12 +536,13 @@ private struct PlayerControls: View {
     /// The tabs have to be on screen before one can take the highlight.
     private func open() {
         guard player.failure == nil, drawer == nil else { return }
-        drawer = .info
+        drawer = .tracks
+        popped = false
         Task {
             for wait in [60, 200, 300] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 guard drawer != nil, focus == .bar || focus == nil else { return }
-                focus = .tab(.info)
+                focus = .tab(.tracks)
             }
         }
     }
@@ -552,7 +572,12 @@ private struct PlayerControls: View {
                 // While a swipe aims, what it is stays above the line, as the viewer's place in it.
                 if showing || gliding {
                     VStack(alignment: .leading, spacing: 26) {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
+                        HStack(alignment: .bottom, spacing: 30) {
+                            TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
+                            Spacer(minLength: 0)
+                            // The side panel has these buttons itself, once it is open.
+                            if !live, !gliding, !sideMenu || drawer == nil { menuView(drawer, side: false) }
+                        }
                         if live { buttons }
                     }
                     // As wide as the time bar, so that going up from it always ends up on a button.
@@ -580,13 +605,9 @@ private struct PlayerControls: View {
                 .disabled(busy || player.failure != nil)
                 .onMoveCommand(perform: move)
                 .accessibilityLabel(player.paused ? "Play" : "Pause")
-                if showing, !gliding, !live {
-                    PlayerDrawer(player: player, tab: drawer, focus: $focus,
-                                 panel: { page = $0; options = true },
-                                 close: { drawer = nil; focus = .bar; wake() })
-                        .transition(arrival)
-                }
             }
+            // The time bar makes room for the side panel.
+            .padding(.trailing, sideMenu && drawer != nil && showing ? 660 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
@@ -682,6 +703,13 @@ private struct PlayerControls: View {
     }
 
     private func clock(_ date: Date) -> String { date.timeOfDay }
+
+    private func menuView(_ tab: PlayerDrawer.Tab?, side: Bool) -> some View {
+        PlayerDrawer(player: player, tab: tab, popped: popped, side: side, focus: $focus,
+                     pop: { if !side { popped = true }; wake() },
+                     panel: { page = $0; options = true },
+                     close: { drawer = nil; popped = false; focus = .bar; wake() })
+    }
 
     // MARK: Buttons
 
