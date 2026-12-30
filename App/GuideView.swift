@@ -800,7 +800,8 @@ struct GuideView: View {
         switched = false
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled, model.drawer == nil, !model.menuOpen, !choosing else { return }
-        focus = .cell(first.id, windowStart(Date(), ahead))
+        // The list may still stand where the last section left it, with the first row not there to be highlighted.
+        settle(on: .cell(first.id, firstStart(first.id)))
     }
 
     private func clock(_ date: Date) -> String { date.timeOfDay }
