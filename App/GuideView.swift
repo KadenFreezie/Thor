@@ -212,7 +212,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
-        .onChange(of: groups) { _, now in sides = model.sides(now) }
+        .onChange(of: groups) { _, now in sides = model.sides(now); SectionName.prepare(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -239,6 +239,7 @@ struct GuideView: View {
         }
         await refold()
         await model.findCopies()
+        await count()
     }
 
     private func refold() async {
@@ -272,7 +273,13 @@ struct GuideView: View {
         held = false
         sides = model.sides(groups)
         choosing = true
-        Task { if counts.isEmpty { counts = await model.channelCounts() } }
+        Task { await count() }
+    }
+
+    /// The numbers beside the sections. They are there before the list opens, and stay as they are when nothing changed.
+    private func count() async {
+        let new = await model.channelCounts()
+        if !new.isEmpty, new != counts { counts = new }
     }
 
     /// Closes the list on a section, and goes to its first channel.
@@ -745,6 +752,8 @@ struct GuideView: View {
         error = nil
         do {
             groups = try await model.groups(.live)
+            // On the side: nothing on screen waits for it.
+            Task { await count() }
             if groupID == nil || listed != Self.mark(model.generation, groupID ?? "") {
                 schedule = [:]
                 round += 1
@@ -805,6 +814,7 @@ struct GuideView: View {
         if model.guideTarget != nil { await goToTarget() } else { await enter() }
         guard !Task.isCancelled else { return }
         await model.findCopies()
+        await count()
     }
 
     /// Highlights the first channel once there is one, for a viewer who has already left the menu or picked another category.
@@ -856,13 +866,19 @@ private struct SectionColumn: View {
                     section = start
                 }
             }
-            // For the Test Log: whether the whole app stood still while the list was open, and for how long.
+            // For the Test Log: how often the whole app stood still while the list was open, for how long at most, and on which playlist.
             .task {
+                var stalls: [Int: (times: Int, longest: Double)] = [:]
                 while !Task.isCancelled {
                     let before = Date()
-                    try? await Task.sleep(for: .milliseconds(250))
-                    let took = Date().timeIntervalSince(before)
-                    if took > 1, !Task.isCancelled { testLog("Sections: stood still for \(String(format: "%.1f", took)) s") }
+                    try? await Task.sleep(for: .milliseconds(50))
+                    let late = Date().timeIntervalSince(before) - 0.05
+                    guard late > 0.1, !Task.isCancelled else { continue }
+                    let number = sides.first { $0.id == side }?.number ?? 0, known = stalls[number]
+                    stalls[number] = (times: (known?.times ?? 0) + 1, longest: max(known?.longest ?? 0, late))
+                }
+                for (number, one) in stalls.sorted(by: { $0.key < $1.key }) {
+                    testLog("Sections: playlist \(number) stood still \(one.times) times, \(Int(one.longest * 1000)) ms at most")
                 }
             }
             .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }

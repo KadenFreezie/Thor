@@ -239,6 +239,8 @@ final class AppModel {
     @ObservationIgnored var unkept: Set<String> = []
     @ObservationIgnored private var categoryCache: [Catalogue: [Category]] = [:]
     @ObservationIgnored private var channelCache: [String: [Playable]] = [:]
+    /// How many channels each group shows, and what that was counted from.
+    @ObservationIgnored private var countCache: GroupCounts?
     @ObservationIgnored private var titleCache: [String: [Title]] = [:]
     @ObservationIgnored private var detailCache: [String: TitleDetail] = [:]
     /// What The Movie Database had to say.
@@ -606,17 +608,19 @@ final class AppModel {
         if !keeps { await M3UShelf.shared.forget() }
         var changed = false
         for key in due {
-            if let section = Catalogue.allCases.first(where: { key == "groups|\($0)" }) {
+            // With several playlists their names are in it too.
+            if let section = Catalogue.allCases.first(where: { key == groupsKey($0) }) {
                 guard let new = try? await askGroups(section), new.whole, !new.list.isEmpty, round == generation else { continue }
-                if keeps { save(new.list, "\(line)|\(key)") }
+                save(new.list, "\(line)|\(key)")
                 dated(key, Date())
                 let fresh = new.list.map { Category(id: $0[0], name: $0[1]) }
                 if categoryCache[section] != fresh { categoryCache[section] = fresh; changed = true }
             } else if key.hasPrefix("channels|") {
                 let id = String(key.dropFirst(9))
                 guard let new = try? await askChannels(id == "all" ? nil : id), new.whole, !new.list.isEmpty, round == generation else { continue }
-                if keeps { save(new.list, "\(line)|\(key)") }
-                dated(key, Date())
+                let now = Date()
+                if keeps { save(new.list, "\(line)|\(key)", at: now) }
+                dated(key, now)
                 if await take(new.list, key), round == generation { changed = true }
             }
         }
@@ -639,26 +643,27 @@ final class AppModel {
         return true
     }
 
-    private func save<T: Codable & Sendable>(_ list: T, _ name: String) { Task.detached(priority: .utility) { Kept.shelf.write(list, name) } }
+    private func save<T: Codable & Sendable>(_ list: T, _ name: String, at date: Date = Date()) { Task.detached(priority: .utility) { Kept.shelf.write(list, name, at: date) } }
 
     // MARK: Lists on disk
 
     private static let listsKey = "listsFrom"
 
-    /// M3U lists hold addresses that change, so those are always fetched.
+    /// M3U lists hold addresses that change, so those are always fetched. The names of their groups are kept all the same.
     private var keepsLists: Bool { !Demo.isOn && !([account].compactMap { $0 } + others).contains(where: \.isList) }
 
     /// A list from disk at once, with a fresh one fetched behind the scenes when it is due.
     /// Only without one on disk is there waiting for the provider.
     private func kept<T: Codable & Sendable & Equatable>(_ key: String, isEmpty: @escaping (T) -> Bool, fetch: @escaping () async throws -> (list: T, whole: Bool),
                                              remember: @escaping (T) -> Void) async throws -> T {
-        let round = generation, name = "\(lineup)|\(key)", keeps = keepsLists
+        let round = generation, name = "\(lineup)|\(key)", fixed = keepsLists, keeps = fixed || key.hasPrefix("groups|") && !Demo.isOn
         func ask() async throws -> T {
             let (list, whole) = try await fetch()
             if whole, round == generation, !isEmpty(list) {
                 remember(list)
-                dated(key, Date())
-                if keeps { save(list, name) }
+                let now = Date()
+                dated(key, now)
+                if keeps { save(list, name, at: now) }
             }
             return list
         }
@@ -669,7 +674,8 @@ final class AppModel {
             guard round == generation else { return old.list }
             remember(old.list)
             dated(key, old.saved)
-            if isListDue(key) {
+            // An M3U list is read anew at every start anyway, and its groups with it.
+            if isListDue(key) || !fixed {
                 listTries[key] = Date()
                 Task {
                     guard let new = try? await ask() else { return }
@@ -776,7 +782,7 @@ final class AppModel {
     var showsTitles: Bool { shows(.movie) || shows(.series) }
 
     func clearCaches() {
-        copies = [:]; allCopies = nil
+        copies = [:]; allCopies = nil; countCache = nil
         categoryCache = [:]; channelCache = [:]; titleCache = [:]; detailCache = [:]; extraCache = [:]; guideCache = [:]; guideMissed = [:]
         listDates = [:]; listTries = [:]; listsUpdated = nil
         jelly.forgetLists()
@@ -840,7 +846,8 @@ final class AppModel {
             return (mark == nil ? list : list.map { $0.from(mark) }, true)
         }
         let parts = try await ask { try await $0.channels(category: nil) }
-        var list = parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } }
+        // Every channel of a second playlist gets its mark: tens of thousands of them are too many for the main thread.
+        var list = await Task.detached(priority: .userInitiated) { parts.flatMap { part in part.mark == nil ? part.list : part.list.map { $0.from(part.mark) } } }.value
         let lost = unanswered(parts.map(\.mark))
         if !lost.isEmpty {
             var old = channelCache["all"]
@@ -883,16 +890,47 @@ final class AppModel {
         return entries.map(\.shown)
     }
 
-    /// How many channels each group shows. Only once the full list is there: a number isn't worth fetching it for.
+    private struct GroupCounts: Codable, Sendable {
+        /// What the viewer hides, picks and folds, and when the channels were fetched.
+        let choices: String, list: Int
+        let counts: [String: Int]
+    }
+
+    /// How many channels each group shows. Kept on the Apple TV, and counted again only when the lists were refreshed or something was hidden or picked.
+    /// The full list isn't fetched for it: until that is there, the numbers from last time stand.
     func channelCounts() async -> [String: Int] {
-        guard channelCache["all"] != nil, let all = try? await channels(nil) else { return [:] }
-        let folds = preferences.fold, picks = visiblePicks, splits = library.splits
-        var counts = await Task.detached(priority: .utility) {
+        let own = library, folds = preferences.fold, picks = visiblePicks, splits = library.splits, round = generation, name = "\(lineup)|counts"
+        var parts: [String] = ["\(folds)"]
+        parts.append(own.hiddenChannels.map(\.id).sorted().joined(separator: ","))
+        parts.append(own.hiddenGroups.sorted().joined(separator: ","))
+        parts.append(own.allowedGroups?.sorted().joined(separator: ",") ?? "all")
+        parts.append(own.guides.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: ","))
+        parts.append(picks.map(\.id).joined(separator: ","))
+        parts.append(splits.sorted().joined(separator: ","))
+        let choices = parts.joined(separator: "|")
+        if countCache == nil, !Demo.isOn {
+            let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: GroupCounts.self)?.list }.value
+            guard round == generation else { return [:] }
+            if countCache == nil { countCache = old }
+        }
+        func shown(_ one: GroupCounts?) -> [String: Int] {
+            guard var counts = one?.counts else { return [:] }
+            counts[Self.favoritesGroup.id] = favouriteChannels.count
+            return counts
+        }
+        let known = countCache.flatMap { $0.choices == choices ? $0 : nil }
+        guard channelCache["all"] != nil, let list = listDates["channels|all"].map({ Int($0.timeIntervalSince1970) }) else { return shown(known) }
+        if let known, known.list == list { return shown(known) }
+        guard let all = try? await channels(nil) else { return shown(known) }
+        let counts = await Task.detached(priority: .utility) {
             Dictionary(grouping: all.filter { $0.group != nil }) { $0.group ?? "" }
                 .mapValues { folds ? ChannelFold.fold($0, picks: picks, splits: splits).count : $0.count }
         }.value
-        counts[Self.favoritesGroup.id] = favouriteChannels.count
-        return counts
+        let new = GroupCounts(choices: choices, list: list, counts: counts)
+        guard round == generation else { return shown(new) }
+        countCache = new
+        if !Demo.isOn { save(new, name) }
+        return shown(new)
     }
 
     /// The full list, fetched once however many ask for it at the same time.

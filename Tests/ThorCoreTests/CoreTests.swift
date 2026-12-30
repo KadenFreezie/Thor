@@ -2212,4 +2212,12 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(safe.profiles[0].kids)
         XCTAssertEqual(safe.activeID, "k")
     }
+
+    func testSmallPrint() {
+        XCTAssertEqual(SmallPrint.parts("US News"), [.init(text: "US News", look: .normal)])
+        XCTAssertEqual(SmallPrint.parts("SPORT ᴿᴬᵂ ⁶⁰ᶠᵖˢ"), [.init(text: "SPORT ", look: .normal), .init(text: "RAW", look: .raised), .init(text: " ", look: .normal), .init(text: "60fps", look: .raised)])
+        XCTAssertEqual(SmallPrint.parts("ᴠɪᴘ ◉"), [.init(text: "VIP", look: .small), .init(text: " ◉", look: .normal)])
+        XCTAssertTrue(SmallPrint.isRare("◉"))
+        for one in "Aéñ–Жⱽᴿ" { XCTAssertFalse(SmallPrint.isRare(one)) }
+    }
 }

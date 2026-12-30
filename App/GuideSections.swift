@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// The measures of each way to open the sections, for the guide itself and for its small copy in Settings.
@@ -220,7 +221,7 @@ private struct SectionLines: View, Equatable {
                     ForEach(lines) { line in
                         VStack(alignment: .leading, spacing: 5) {
                             if let heading = line.heading {
-                                Text(heading).font(.system(size: 21, weight: .bold)).foregroundStyle(Theme.secondary)
+                                SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
                                     .lineLimit(1).padding(.leading, 22).padding(.top, 14)
                             }
                             SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
@@ -278,6 +279,39 @@ private struct SectionRowView: View, Equatable {
     }
 }
 
+/// How the names of groups are drawn.
+enum SectionName {
+    /// The one size for names that hold letters the system font doesn't have.
+    static let rare: CGFloat = 25
+
+    static func text(_ name: String, size: CGFloat, weight: Font.Weight) -> Text {
+        let parts = SmallPrint.parts(name).map { part -> Text in
+            switch part.look {
+            case .normal: return Text(verbatim: part.text).font(.system(size: size, weight: weight))
+            case .raised: return Text(verbatim: part.text).font(.system(size: size * 0.62, weight: weight)).baselineOffset(size * 0.3)
+            case .small: return Text(verbatim: part.text).font(.system(size: size * 0.74, weight: weight))
+            }
+        }
+        guard let first = parts.first else { return Text(verbatim: "") }
+        return parts.dropFirst().reduce(first) { $0 + $1 }
+    }
+
+    /// Has the system look for the letters it lacks before the list opens, away from the main thread.
+    static func prepare(_ groups: [Category]) {
+        Task.detached(priority: .userInitiated) {
+            var rare = Set<Character>()
+            for group in groups { for one in group.name where SmallPrint.isRare(one) { rare.insert(one) } }
+            guard !rare.isEmpty else { return }
+            let before = Date(), text = String(rare)
+            for font in [UIFont.systemFont(ofSize: SectionName.rare, weight: .semibold), UIFont.systemFont(ofSize: 21, weight: .bold)] {
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+                _ = CTLineGetTypographicBounds(line, nil, nil, nil)
+            }
+            testLog("Sections: \(rare.count) unusual letters in \(groups.count) names, found in \(Int(Date().timeIntervalSince(before) * 1000)) ms")
+        }
+    }
+}
+
 private struct SectionLabel: View {
     let name: String
     var count: Int?
@@ -285,7 +319,9 @@ private struct SectionLabel: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            // Fitting a name means trying it at one size after another. With letters from other fonts, each try is slow.
+            let rare = name.contains(where: SmallPrint.isRare)
+            SectionName.text(name, size: rare ? SectionName.rare : 28, weight: .semibold).lineLimit(1).minimumScaleFactor(rare ? 1 : 0.8)
             Spacer(minLength: 0)
             if let count { Text("\(count)").font(.system(size: 23, weight: .medium)).opacity(0.65).lineLimit(1).fixedSize() }
             if let icon { Image(systemName: icon).font(.system(size: 24)) }
