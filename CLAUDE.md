@@ -16,6 +16,9 @@ Kaden wants Claude to use as little as it can, and doesn't mind if updates take 
 - Don't tidy, redesign or look for trouble elsewhere. A bug you happen to see: name it in a line, leave it.
 - Stay out of Engine/, Packages/, server/ and sync/ unless the task is about them, or the cause turns out to lie there.
 - Keep what commands print short: filter logs with rg, head or tail.
+- A list the highlight goes through, with hundreds of rows: `List`, not `LazyVStack` in a `ScrollView`, which stands still for seconds
+  at a step (the guide's 932 groups, fixed in 4.0.173 after four tries). Measure first, with the stall timer in `SectionColumn`.
+- Times on screen: `date.timeOfDay` or `date.dayAndTime` (App/Components.swift), so that the 24-hour clock holds everywhere.
 - A big feature: first a short plan with the files it touches, and wait for his yes. Then build that, without planning again unless something blocks it.
 - When he moves on to something unrelated in a long chat, suggest a new one, in a line.
 - No screenshots, browser or helper agents unless he asks for them, except the two helpers below.
@@ -51,6 +54,8 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - The GitHub build is the only real compile check. If it fails, the errors are in errors.txt
   of the release failed-<run number>.
 - Wait for a build with one command in the background that ends when the build does. No looking in between.
+  It is out once the release `v4.0.<run number>` exists: the Intel Mac may still be busy then. In a cloud session
+  `gh run list` and `gh release list` don't work: use `gh api repos/KadenFreezie/Thor/...`.
 - `swift test` runs the Core/ tests, on Linux too. In a cloud session without Swift, use the `swift:6.1-noble` Docker image (docs/PERFORMANCE.md). For server/: `python3 -m unittest`.
   For sync/: `node --test --experimental-sqlite`.
 - The repo is public: no logins, certificates or provider addresses, and nothing that leads to the scores server's

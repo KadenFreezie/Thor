@@ -44,6 +44,11 @@ Each gave exactly the same output as before.
 - An HDR channel: it should start and play as before.
 - Movies and TV: search, genres and the Trakt rows should show the same as before.
 
+### Later the same day, on the TV
+
+- The guide's list of sections stood still for up to 4 s at a step through 932 groups. Not the preview, not rows being built
+  and not the guide redrawing (all logged). `List` in place of `LazyVStack` fixed it: 0 stalls in Kaden's log.
+
 ## Left alone, for another time
 
 In the order of what they might gain.

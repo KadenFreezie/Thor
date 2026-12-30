@@ -354,21 +354,12 @@ private actor Learned {
     }
 }
 
-/// For the Test Log: what the list of sections and the guide did since the last look. Plain numbers, so counting draws nothing.
-@MainActor enum SectionTally {
-    static var steps = 0, gaps = 0, guide = 0, rows = 0
-    static func reset() { (steps, gaps, guide, rows) = (0, 0, 0, 0) }
-    static func row() { rows += 1 }
-    static var work: String { "steps \(steps), gaps \(gaps), guide \(guide), rows \(rows)" }
-}
-
 private struct SectionLabel: View {
     let name: String
     var count: Int?
     var icon: String?
 
     var body: some View {
-        let _ = SectionTally.row()
         HStack(spacing: 10) {
             // Fitting a name means trying it at one size after another. With letters from other fonts, each try is slow.
             let rare = name.contains(where: SmallPrint.isRare)

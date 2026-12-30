@@ -2,6 +2,10 @@
 
 ## Waiting for Kaden
 
+- Whether "Edit this list" (guide) and the movie and show category panels freeze with hundreds of groups. They still use a lazy
+  stack, as the guide's list did (`CategoryPanel`, `ManagePanel`, `ArrangePanel` in `App/Drawer.swift` and beside it). If they
+  do, the same change to `List` as `SectionLines` in `App/GuideSections.swift`.
+- Whether "Copy the log" now copies on an iPhone, and left on the first pick of the big picture opens the menu.
 - Whether films with TrueHD are heard now, "Trolls Band Together" and "Spider-Man: Across the Spider-Verse", source 1. VLC plays TrueHD in silence
   (his log from 4.0.142), so Thor goes to the file's Dolby Digital by itself since the build after that. The log then says "left sound".
 
