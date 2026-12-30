@@ -156,7 +156,7 @@ struct PhoneGameCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 if game.state == .live { PhoneLiveDot() }
-                Text(game.state == .upcoming ? game.start.formatted(date: .omitted, time: .shortened) : game.status)
+                Text(game.state == .upcoming ? game.start.timeOfDay : game.status)
                     .font(.caption.bold()).foregroundStyle(game.state == .live ? .primary : .secondary)
                     .contentTransition(.numericText())
                 Spacer()
@@ -201,7 +201,7 @@ struct PhoneGame: View {
                 PhoneGameCard(game: now)
                 periods(now)
                 VStack(spacing: 4) {
-                    Text(now.start.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))
+                    Text(now.start.dayAndTime)
                     if let venue = now.venue { Text(venue) }
                     if let note = now.note { Text(note) }
                     if !now.networks.isEmpty { Text(now.networks.joined(separator: ", ")) }

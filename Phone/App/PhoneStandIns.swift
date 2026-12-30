@@ -23,6 +23,21 @@ enum Kept {
     static let pictures = caches.appendingPathComponent("art", isDirectory: true)
 }
 
+/// As in App/Components.swift: times follow the 24-hour clock switch everywhere.
+enum TimeOfDay { static var full = false }
+
+extension Date {
+    var timeOfDay: String {
+        guard TimeOfDay.full else { return formatted(date: .omitted, time: .shortened) }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: self)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    var dayAndTime: String {
+        "\(formatted(.dateTime.weekday().month().day())), \(timeOfDay)"
+    }
+}
+
 /// The glow behind a picture that has no colours of its own.
 enum Theme {
     static let glowWarm = Color(red: 85 / 255, green: 74 / 255, blue: 61 / 255)

@@ -65,6 +65,9 @@ struct PhoneTabs: View {
     let signOut: () -> Void
     @State private var model: PhoneModel
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// The page that is up. Empty until the model has said which to open on.
+    @State private var page = ""
 
     init(account: Account, use: @escaping (Account) -> Void, signOut: @escaping () -> Void) {
         self.use = use
@@ -74,18 +77,18 @@ struct PhoneTabs: View {
 
     var body: some View {
         @Bindable var model = model
-        TabView {
-            Tab("Home", systemImage: "house.fill") { PhoneHome(signOut: signOut) }
-            Tab("Live TV", systemImage: "tv") { PhoneLive() }
-            Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
-            if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
+        TabView(selection: $page) {
+            Tab("Home", systemImage: "house.fill", value: "home") { PhoneHome(signOut: signOut) }
+            Tab("Live TV", systemImage: "tv", value: "live") { PhoneLive() }
+            Tab("Sports", systemImage: "trophy.fill", value: "sports") { PhoneSports() }
+            if model.hasTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles() } }
             // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
             // in place of Search for them, so there they are on the Search page.
             if UIDevice.current.userInterfaceIdiom == .pad {
-                if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
-                Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+                if model.hasTitles { Tab("Discover", systemImage: "safari", value: "discover") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
+                Tab("Favorites", systemImage: "heart.fill", value: "favorites") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
             }
-            Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
+            Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { PhoneSearch() }
         }
         .task {
             // Asked every few seconds, and only now and then is there anything to do.
@@ -94,6 +97,14 @@ struct PhoneTabs: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        .onAppear {
+            guard page.isEmpty else { return }
+            let start = model.preferences.startPage
+            // Favorites has a page of its own only on an iPad.
+            page = start == .favorites && UIDevice.current.userInterfaceIdiom != .pad ? "live" : start.rawValue
+        }
+        .environment(\.motion, model.preferences.motion(still: still))
+        .transaction { if !model.preferences.animations { $0.animation = nil } }
         // A sidebar on an iPad.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)

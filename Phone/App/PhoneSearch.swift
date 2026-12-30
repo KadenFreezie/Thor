@@ -197,7 +197,7 @@ struct PhoneSearch: View {
                     Button { remember(); model.play(hit.channel) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(hit.programme.title).font(.headline).lineLimit(1)
-                            Text("\(hit.channel.title) · \(hit.programme.start.formatted(.dateTime.weekday().hour().minute()))").font(.caption).foregroundStyle(.secondary)
+                            Text("\(hit.channel.title) · \(hit.programme.start.dayAndTime)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .foregroundStyle(.white)

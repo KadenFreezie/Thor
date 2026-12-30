@@ -84,6 +84,7 @@ struct PhoneChannelRow: View {
     @Environment(PhoneModel.self) private var model
     @State private var schedule = false
     @State private var renaming = false
+    @State private var guides = false
     @State private var name = ""
 
     var body: some View {
@@ -102,7 +103,7 @@ struct PhoneChannelRow: View {
                             PhoneBar(part: now.part)
                         }
                         if on.count > 1 {
-                            Text("\(on[1].start.formatted(date: .omitted, time: .shortened)) · \(on[1].title)")
+                            Text("\(on[1].start.timeOfDay) · \(on[1].title)")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
@@ -110,12 +111,12 @@ struct PhoneChannelRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            Button { model.library.toggleFavourite(channel) } label: {
-                Image(systemName: model.library.isFavourite(channel) ? "heart.fill" : "heart").frame(width: 30, height: 40)
-                    .foregroundStyle(model.library.isFavourite(channel) ? model.tint : .white)
+            Button { model.toggleFavourite(channel) } label: {
+                Image(systemName: model.isFavourite(channel) ? "heart.fill" : "heart").frame(width: 30, height: 40)
+                    .foregroundStyle(model.isFavourite(channel) ? model.tint : .white)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .sensoryFeedback(.selection, trigger: model.library.isFavourite(channel))
+            .sensoryFeedback(.selection, trigger: model.isFavourite(channel))
             .accessibilityLabel("Favorite")
         }
         .buttonStyle(.borderless)
@@ -125,6 +126,12 @@ struct PhoneChannelRow: View {
             Button("Schedule", systemImage: "calendar") { schedule = true }
             Button("Watch Several", systemImage: "rectangle.split.2x2") { model.multi = PhoneWatching(item: channel, list: list) }
             Button("Rename", systemImage: "pencil") { name = channel.title; renaming = true }
+            Button("Choose Guide", systemImage: "list.bullet.rectangle") { guides = true }
+            if model.versions(of: channel).count > 1 {
+                Button("Treat Copies as Separate Channels", systemImage: "square.on.square") { model.split(channel) }
+            } else if model.library.splits.contains(channel.id) {
+                Button("Fold Copies Together Again", systemImage: "square.stack") { model.unsplit(channel) }
+            }
             Button("Hide Channel", systemImage: "eye.slash", role: .destructive) { model.library.setHidden(true, channel: channel) }
         }
         .alert("Rename channel", isPresented: $renaming) {
@@ -132,6 +139,7 @@ struct PhoneChannelRow: View {
             Button("Save") { model.library.rename(channel: channel, to: name) }
             Button("Cancel", role: .cancel) {}
         }
+        .sheet(isPresented: $guides) { PhoneGuideChoice(channel: channel).environment(model) }
         .sheet(isPresented: $schedule) { PhoneSchedule(channel: channel).environment(model).presentationDetents([.medium, .large]) }
     }
 }

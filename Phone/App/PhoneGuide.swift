@@ -48,7 +48,7 @@ struct PhoneGuide: View {
         HStack(spacing: 0) {
             Color.black.frame(width: side, height: 26).modifier(Stuck(scroll: scroll)).zIndex(1)
             ForEach(0..<GuideSize.hours * 2, id: \.self) { half in
-                Text(origin.addingTimeInterval(Double(half) * 1800).formatted(date: .omitted, time: .shortened))
+                Text(origin.addingTimeInterval(Double(half) * 1800).timeOfDay)
                     .font(.caption.bold()).foregroundStyle(.secondary)
                     .frame(width: 30 * GuideSize.minute, height: 26, alignment: .leading)
             }
@@ -125,7 +125,7 @@ private struct PhoneGuideRow: View {
                     Text(title).font(.subheadline.bold()).lineLimit(1)
                 }
                 if let programme {
-                    Text(programme.start.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(programme.start.timeOfDay).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .padding(.horizontal, 8)

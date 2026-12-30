@@ -11,6 +11,13 @@ struct PhoneWatching: Identifiable {
     var id: String { item.id + (choosing ? "|choose" : picked ? "|picked" : "") }
 }
 
+/// A guide that could belong to a channel, with what is on there now.
+struct PhoneGuideOption: Identifiable {
+    let choice: GuideFile.Choice
+    let now: String?
+    var id: String { choice.id }
+}
+
 @MainActor @Observable
 final class PhoneModel {
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -21,6 +28,8 @@ final class PhoneModel {
     /// Copies of a channel as one entry, as on the Apple TV.
     var channels: [Playable] = [] { didSet { remake(); guideIndex = nil } }
     private var every: [Playable] = []
+    /// The copies of each folded channel, sharpest first.
+    private var copies: [String: [Playable]] = [:]
     var movies: [Playable] = [] { didSet { remake() } }
     var series: [Series] = [] { didSet { remake() } }
     private var movieGroups: [Category] = [] { didSet { remake() } }
@@ -57,6 +66,7 @@ final class PhoneModel {
             Self.save(library, key)
             changed()
             remake()
+            if library.splits != oldValue.splits || library.picks != oldValue.picks { Task { await refold() } }
             if library.reminders != oldValue.reminders { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
         }
     }
@@ -65,6 +75,9 @@ final class PhoneModel {
             Self.save(preferences, "preferences")
             changed()
             Agent.use(preferences.agent)
+            TimeOfDay.full = preferences.fullClock
+            if preferences.fold != oldValue.fold { Task { await refold() } }
+            if preferences.extraGuide != oldValue.extraGuide { Task { await readExtra() } }
             if preferences.remindLead != oldValue.remindLead { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
         }
     }
@@ -88,6 +101,36 @@ final class PhoneModel {
     @ObservationIgnored private var guideTask: Task<Void, Never>?
     @ObservationIgnored private var guideAt = Date.distantPast
     private var guideRead = false
+    /// The guide from your own link, for channels the provider has none for.
+    private var extraFile: GuideFile?
+    /// Movies and TV shows can be put away on this device.
+    var showMovies = UserDefaults.standard.object(forKey: "phoneMovies") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showMovies, forKey: "phoneMovies"); remake() }
+    }
+    /// Home rows that are switched off on this device, beside the three that sync with the Apple TV.
+    private var rowsOff = Set(UserDefaults.standard.stringArray(forKey: "phoneRowsOff") ?? []) {
+        didSet { UserDefaults.standard.set(Array(rowsOff), forKey: "phoneRowsOff") }
+    }
+    var hiddenRows: Set<String> {
+        var off = rowsOff
+        if !preferences.homeGames { off.insert(HomePart.games.rawValue) }
+        if !preferences.homeFavorites { off.insert(HomePart.favorites.rawValue) }
+        if !preferences.homeRecent { off.insert(HomePart.recent.rawValue) }
+        return off
+    }
+
+    func show(row: HomePart, _ on: Bool) {
+        switch row {
+        case .games: preferences.homeGames = on
+        case .favorites: preferences.homeFavorites = on
+        case .recent: preferences.homeRecent = on
+        default: if on { rowsOff.remove(row.rawValue) } else { rowsOff.insert(row.rawValue) }
+        }
+    }
+
+    var showSeries = UserDefaults.standard.object(forKey: "phoneShows") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showSeries, forKey: "phoneShows"); remake() }
+    }
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
     private var key: String { Self.libraryKey(account, household.activeID) }
@@ -101,10 +144,11 @@ final class PhoneModel {
         provider = account.provider
         let household: Household = Self.read("household") ?? Household()
         self.household = household
-        choosingProfile = household.profiles.count > 1
         library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
         Agent.use(preferences.agent)
+        TimeOfDay.full = preferences.fullClock
+        choosingProfile = household.profiles.count > 1 || preferences.askProfile
         limit()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
@@ -205,7 +249,7 @@ final class PhoneModel {
             info = try? await provider.login()
             groups = try await provider.categories(.live)
             every = try await provider.channels(category: nil)
-            channels = ChannelFold.fold(every).map(\.shown)
+            await refold()
             loaded = true
         } catch {
             // What is on the screen already stays there.
@@ -213,7 +257,8 @@ final class PhoneModel {
             return
         }
         // A list's guide is one file, which the channel rows wait for: fetched beside the films, not after them.
-        if account.isList { Task { await readGuide() } }
+        if account.isList || !library.guides.isEmpty { Task { await readGuide() } }
+        Task { await readExtra() }
         await loadTitles()
     }
 
@@ -340,16 +385,22 @@ final class PhoneModel {
         }
     }
 
-    /// What is on and what comes after.
+    /// What is on and what comes after: from the guide you picked by hand, the provider's, or your own link's.
     func guide(_ channel: Playable, count: Int = 2) -> [Programme] {
-        let all = account.isList ? file?.programmes(id: channel.guideID, name: channel.title) ?? [] : short[channel.id] ?? []
+        let all: [Programme]
+        if let chosen = library.guides[channel.id] {
+            all = [file, extraFile].compactMap { $0?.channels[chosen] }.first ?? []
+        } else {
+            let own = account.isList ? file?.programmes(id: channel.guideID, name: channel.title) ?? [] : short[channel.id] ?? []
+            all = own.isEmpty ? extraFile?.programmes(id: channel.guideID, name: channel.title) ?? [] : own
+        }
         let shift = preferences.guideShift
         return Array(all.lazy.map { $0.shifted(hours: shift) }.filter { $0.end > Date() }.prefix(count))
     }
 
     /// An Xtream server is asked channel by channel, as each comes into view.
     func askGuide(_ channel: Playable) async {
-        guard channel.isLive, !account.isList, guide(channel).isEmpty else { return }
+        guard channel.isLive, !account.isList, short[channel.id]?.contains(where: { $0.end > Date() }) != true else { return }
         // Kept even when nothing came, so that the guide can tell "none" from "not yet".
         short[channel.id] = (try? await provider.guide(channel: channel.streamID, limit: 12)) ?? []
     }
@@ -363,15 +414,7 @@ final class PhoneModel {
         guard file == nil || -guideAt.timeIntervalSinceNow > 4 * 3600 else { return }
         let task = Task {
             defer { guideRead = true; guideTask = nil }
-            guard let url = await provider.guideFiles().first else { return }
-            let new = await Task.detached { () -> GuideFile? in
-                let new = FileManager.default.temporaryDirectory.appendingPathComponent("guide.xml")
-                guard (try? await XtreamClient.download(url, to: new, .shared)) != nil,
-                      var data = try? Data(contentsOf: new, options: .mappedIfSafe) else { return nil }
-                if let body = GuideFile.gzipBody(data), let open = try? (body as NSData).decompressed(using: .zlib) { data = open as Data }
-                return GuideFile(data: data, window: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(43200))
-            }.value
-            guard let new else { return }
+            guard let url = await provider.guideFiles().first, let new = await Self.guideFile(url, "guide.xml") else { return }
             file = new
             guideAt = Date()
             guideIndex = nil
@@ -380,6 +423,66 @@ final class PhoneModel {
         guideTask = task
         await task.value
     }
+
+    private static func guideFile(_ url: URL, _ name: String) async -> GuideFile? {
+        await Task.detached { () -> GuideFile? in
+            let new = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            guard (try? await XtreamClient.download(url, to: new, .shared)) != nil,
+                  var data = try? Data(contentsOf: new, options: .mappedIfSafe) else { return nil }
+            if let body = GuideFile.gzipBody(data), let open = try? (body as NSData).decompressed(using: .zlib) { data = open as Data }
+            return GuideFile(data: data, window: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(43200))
+        }.value
+    }
+
+    private func readExtra() async {
+        let link = preferences.extraGuide
+        guard let url = URL(string: link), url.scheme != nil else { extraFile = nil; return }
+        let new = await Self.guideFile(url, "extra.xml")
+        if link == preferences.extraGuide { extraFile = new }
+    }
+
+    /// Guides that could belong to a channel, the likeliest first, each with what is on there now.
+    func guideOptions(for channel: Playable, query: String) async -> [PhoneGuideOption] {
+        await readGuide()
+        let files = [file, extraFile].compactMap { $0 }, shift = preferences.guideShift
+        return await Task.detached(priority: .userInitiated) { () -> [PhoneGuideOption] in
+            guard let all = GuideFile.joined(files) else { return [] }
+            let clock = Date().addingTimeInterval(TimeInterval(-shift * 3600))
+            return all.choices(like: channel.title, query: query).map { choice in
+                PhoneGuideOption(choice: choice, now: all.channels[choice.id]?.first { $0.isOn(at: clock) }?.title)
+            }
+        }.value
+    }
+
+    // MARK: Copies of a channel
+
+    /// "ABC", "ABC HD" and "ABC FHD" as one entry, unless that is switched off.
+    private func refold() async {
+        let all = every
+        guard preferences.fold else { channels = all; copies = [:]; return }
+        let picks = library.picks.filter { !library.isHidden(channel: $0) }, splits = library.splits
+        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
+        var found: [String: [Playable]] = [:]
+        for entry in entries where entry.versions.count > 1 { for one in entry.versions { found[one.id] = entry.versions } }
+        copies = found
+        channels = entries.map(\.shown)
+    }
+
+    /// All copies of a channel, sharpest first. Just the channel itself when there are none.
+    func versions(of channel: Playable) -> [Playable] {
+        guard preferences.fold, channel.isLive, !library.splits.contains(channel.id) else { return [channel] }
+        return library.renamed(copies[channel.id] ?? [channel])
+    }
+
+    /// Plays this copy from now on. The sharpest needs no picking.
+    func pick(_ version: Playable, of channel: Playable) {
+        let all = versions(of: channel)
+        library.pick(version.id == all.first?.id ? nil : version, among: all + [channel])
+    }
+
+    func split(_ channel: Playable) { library.split(versions(of: channel)) }
+
+    func unsplit(_ channel: Playable) { library.unsplit(every.filter { ChannelFold.Mark($0)?.name == ChannelFold.Mark(channel)?.name }) }
 
     /// The user's channels that carry a game, best first.
     func channels(for game: Game) async -> [ChannelMatch] {
@@ -399,9 +502,15 @@ final class PhoneModel {
     // MARK: Movies and shows
 
     /// A kids profile has live channels only, as on the Apple TV.
-    var hasTitles: Bool { !profile.kids && (jelly.login != nil || !movies.isEmpty || !series.isEmpty) }
+    var hasTitles: Bool { !profile.kids && (showMovies || showSeries) && (jelly.login != nil || !movies.isEmpty || !series.isEmpty) }
 
-    func titles(_ section: Catalogue) -> [Title] { profile.kids ? [] : made("titles|\(section.rawValue)") { everyTitle(section) } }
+    func titles(_ section: Catalogue) -> [Title] {
+        guard !profile.kids, section == .movies ? showMovies : showSeries else { return [] }
+        return made("titles|\(section.rawValue)") { everyTitle(section) }
+    }
+
+    /// The provider's categories, for ordering and hiding them.
+    func categories(_ section: Catalogue) -> [Category] { section == .live ? groups : section == .movies ? movieGroups : seriesGroups }
 
     private func everyTitle(_ section: Catalogue) -> [Title] {
         if jelly.login != nil { return shelf?.titles[section] ?? [] }
@@ -436,6 +545,7 @@ final class PhoneModel {
 
     private var latest: [Title] {
         if jelly.login != nil { return Array(titles(.movies).prefix(4) + titles(.series).prefix(4)) }
+        if !showMovies { return Array(titles(.series).prefix(8)) }
         return Array(movies.filter { $0.art != nil && !library.isHidden(.movies, group: $0.group) }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(8)).map(Title.movie)
     }
 
@@ -469,10 +579,16 @@ final class PhoneModel {
     var favourites: [Playable] { jelly.login == nil ? library.favourites : library.favourites.filter(\.isLive) + jelly.own.favourites }
     var resumePoints: [ResumePoint] { jelly.login == nil ? library.resume : jelly.own.resume }
 
-    func isFavourite(_ item: Playable) -> Bool { favourites.contains { $0.id == item.id } }
+    /// A channel is a favorite when any copy of it is.
+    func isFavourite(_ item: Playable) -> Bool {
+        let ids = Set(versions(of: item).map(\.id))
+        return favourites.contains { ids.contains($0.id) }
+    }
 
     func toggleFavourite(_ item: Playable) {
-        if item.remote != nil { jelly.toggleFavourite(item) } else { library.toggleFavourite(item) }
+        if item.remote != nil { jelly.toggleFavourite(item); return }
+        let saved = versions(of: item).filter(library.isFavourite)
+        if saved.isEmpty { library.toggleFavourite(item) } else { saved.forEach { library.toggleFavourite($0) } }
     }
 
     func resumeSeconds(_ item: Playable) -> Int? {

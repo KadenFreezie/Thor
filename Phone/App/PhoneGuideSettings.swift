@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings > TV Guide.
 struct PhoneGuideSettings: View {
     @Environment(PhoneModel.self) private var model
+    @State private var link = ""
 
     var body: some View {
         @Bindable var model = model
@@ -13,19 +14,37 @@ struct PhoneGuideSettings: View {
                 Text("When it starts").tag(0)
                 ForEach([1, 5, 10, 15, 30], id: \.self) { Text("\($0) minutes before").tag($0) }
             }
-            NavigationLink("Arrange channel groups") { PhoneGroups() }
+            NavigationLink("Arrange channel groups") { PhoneGroups(section: .live) }
+            Toggle("One entry per channel", isOn: $model.preferences.fold)
+            Section {
+                TextField("Link to an XMLTV guide", text: $link)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onSubmit(keep)
+            } header: {
+                Text("Extra guide")
+            } footer: {
+                Text("For channels your provider has no guide for. To pick a channel's guide by hand, hold the channel.")
+            }
             if !model.library.reminders.isEmpty {
                 Section("Reminders") {
                     ForEach(model.library.reminders) { one in
                         VStack(alignment: .leading) {
                             Text(one.title)
-                            Text(one.start.formatted(.dateTime.weekday().month().day().hour().minute())).font(.caption).foregroundStyle(.secondary)
+                            Text(one.start.dayAndTime).font(.caption).foregroundStyle(.secondary)
                         }
                         .swipeActions { Button("Remove", role: .destructive) { model.library.toggle(one) } }
                     }
                 }
             }
         }
+        .onAppear { link = model.preferences.extraGuide }
+        .onDisappear(perform: keep)
+    }
+
+    /// Only a change is written, so that nothing goes to the other devices for merely looking.
+    private func keep() {
+        let next = link.trimmingCharacters(in: .whitespaces)
+        if next != model.preferences.extraGuide { model.preferences.extraGuide = next }
     }
 
     private var hours: some View {
@@ -33,28 +52,76 @@ struct PhoneGuideSettings: View {
     }
 }
 
-/// The order of the channel groups, and which are shown.
+/// The order of the categories, and which are shown: channel groups, or those of movies and shows.
 struct PhoneGroups: View {
+    let section: Catalogue
     @Environment(PhoneModel.self) private var model
 
     var body: some View {
-        let groups = model.library.arranged(.live, model.groups)
+        let all = model.categories(section)
+        let groups = model.library.arranged(section, all)
         ThorList {
             ForEach(groups) { group in
-                Toggle(model.library.name(.live, group).name, isOn: Binding(
-                    get: { !model.library.isHidden(.live, group: group.id) },
-                    set: { model.library.setHidden(!$0, .live, groups: [group.id]) }))
+                Toggle(model.library.name(section, group).name, isOn: Binding(
+                    get: { !model.library.isHidden(section, group: group.id) },
+                    set: { model.library.setHidden(!$0, section, groups: [group.id]) }))
             }
             .onMove { from, to in
                 var ids = groups.map(\.id)
                 ids.move(fromOffsets: from, toOffset: to)
-                model.library.arrange(.live, groups: ids, original: model.groups.map(\.id))
+                model.library.arrange(section, groups: ids, original: all.map(\.id))
             }
         }
         .toolbar { EditButton() }
-        .navigationTitle("Channel Groups")
+        .navigationTitle(section == .live ? "Channel Groups" : section == .movies ? "Movie Categories" : "Show Categories")
         .navigationBarTitleDisplayMode(.inline)
         .phoneWash()
+    }
+}
+
+/// Picking a channel's guide by hand, when the provider's is wrong or missing.
+struct PhoneGuideChoice: View {
+    let channel: Playable
+    @Environment(PhoneModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    @State private var options: [PhoneGuideOption]?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ThorSearchField(prompt: "Search the guide", text: $words, submit: {})
+                    .padding(.horizontal)
+                ThorList {
+                    Button("Automatic") { take(nil) }
+                    if options == nil {
+                        Text("Looking…").foregroundStyle(.secondary)
+                    } else if options?.isEmpty == true {
+                        Text("Nothing found.").foregroundStyle(.secondary)
+                    }
+                    ForEach(options ?? []) { one in
+                        Button { take(one.choice.id) } label: {
+                            VStack(alignment: .leading) {
+                                Text((model.library.guides[channel.id] == one.choice.id ? "✓ " : "") + one.choice.name)
+                                if let now = one.now { Text(now).font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(channel.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+        }
+        .task(id: words) {
+            let found = await model.guideOptions(for: channel, query: words)
+            if !Task.isCancelled { options = found }
+        }
+    }
+
+    private func take(_ id: String?) {
+        model.library.setGuide(id, for: channel)
+        dismiss()
     }
 }
 

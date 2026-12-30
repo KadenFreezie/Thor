@@ -103,6 +103,8 @@ struct PhonePlayer: View {
         } else if player.buffering || !player.hasPicture {
             ProgressView().controlSize(.large).allowsHitTesting(false)
         }
+        Color.clear.frame(width: 0, height: 0)
+            .task(id: "\(player.item.id)|\(player.rewindable && model.preferences.bigPlays)") { await follow(player) }
         if controls { buttons(player) }
         if info { panel(player) }
         if scores { strip }
@@ -122,6 +124,7 @@ struct PhonePlayer: View {
                 }
                 Spacer()
                 if player.onAether { round("pip.enter", "Picture in picture") { player.togglePip() } }
+                copies(player)
                 fit(player)
                 sleep(player)
                 if item.isLive {
@@ -142,6 +145,7 @@ struct PhonePlayer: View {
                 if moves { round("goforward.15", "Forward 15 seconds", big: true) { player.seek(15, after: 0) } }
             }
             Spacer()
+            bigPlays(player)
             timeBar(player)
             HStack(spacing: 10) {
                 Button("Info", systemImage: "info.circle") { controls = false; info = true }.buttonStyle(.glass)
@@ -199,6 +203,64 @@ struct PhonePlayer: View {
             Menu {
                 ForEach(player.audioTracks) { one in Button(mark(one, player.audioTrack)) { player.choose(audio: one) } }
             } label: { Image(systemName: "waveform").frame(width: 24, height: 24) }.buttonStyle(.glass)
+        }
+    }
+
+    /// The other copies of this channel.
+    @ViewBuilder private func copies(_ player: PlayerModel) -> some View {
+        let all = model.versions(of: player.item)
+        if all.count > 1 {
+            Menu {
+                ForEach(all) { one in
+                    Button((one.id == player.item.id ? "✓ " : "") + one.title) {
+                        model.pick(one, of: player.item)
+                        player.swap(to: one)
+                    }
+                }
+            } label: { Image(systemName: "square.stack").frame(width: 24, height: 24) }
+            .buttonStyle(.glass)
+            .accessibilityLabel("Version")
+        }
+    }
+
+    /// Scores you have watched past, to go back to.
+    @ViewBuilder private func bigPlays(_ player: PlayerModel) -> some View {
+        if !player.plays.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(player.plays) { play in
+                        Button { touched = Date(); player.seek(Int(play.at - player.position), after: 0) } label: {
+                            VStack(alignment: .leading) {
+                                Text(play.title).font(.caption.bold())
+                                Text(play.score).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    /// As on the Apple TV (App/PlayerScreen.swift): the game on screen is followed, for its marks on the timeline.
+    private func follow(_ player: PlayerModel) async {
+        let sports = model.sports
+        guard player.item.isLive, player.rewindable, model.preferences.bigPlays, !sports.hidesScores else { return }
+        var game: Game?, looks = 0
+        try? await Task.sleep(for: .seconds(3))
+        while !Task.isCancelled {
+            if game == nil {
+                let now = model.guide(player.item).first { $0.isOn(at: Date()) }
+                game = GameFinder.game(on: player.item, showing: now, of: await sports.onNow())
+            }
+            if let known = game, let fresh = await sports.fresh(known) {
+                if Task.isCancelled { return }
+                player.note(fresh)
+                if fresh.state == .final { game = nil }
+            }
+            looks += 1
+            try? await Task.sleep(for: .seconds(game != nil ? 15 : looks < 3 ? 15 : 90))
         }
     }
 
@@ -330,7 +392,7 @@ struct PhonePlayer: View {
         .accessibilityLabel(label)
     }
 
-    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func time(_ date: Date) -> String { date.timeOfDay }
 
     private func clock(_ seconds: Double) -> String {
         Duration.seconds(max(0, seconds)).formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))

@@ -51,7 +51,6 @@ extension PhoneModel {
     var dozing: Bool { false }
     func doze() {}
     func saw(_ item: Playable, lines: Int) {}
-    func versions(of channel: Playable) -> [Playable] { [channel] }
     func extra(_ title: Title, _ detail: TitleDetail?) async -> TitleExtra? { nil }
     func watched(_ channel: Playable) { library.watched(channel: channel) }
     func unwatched(_ channel: Playable) { library.unwatched(channel: channel) }

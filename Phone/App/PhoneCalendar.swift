@@ -35,7 +35,7 @@ struct PhoneCalendar: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(one.show.title).font(.headline).lineLimit(1)
                                     Text("Season \(one.next.season), episode \(one.next.number) · \(one.next.name)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                    Text(one.next.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                                    Text(one.next.date.timeOfDay).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }

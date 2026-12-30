@@ -53,7 +53,7 @@ struct PhoneSchedule: View {
 
     private func row(_ programme: Programme) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(programme.start.formatted(.dateTime.weekday().hour().minute())).font(.caption).foregroundStyle(.secondary)
+            Text(programme.start.dayAndTime).font(.caption).foregroundStyle(.secondary)
             Text(programme.title).font(.headline)
             if let summary = programme.summary { Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
         }

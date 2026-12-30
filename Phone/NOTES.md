@@ -28,11 +28,10 @@ No live TV in Home's big picture. Motion: press spring, rows that settle in on s
 Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, trackers, reminders, catch-up: not tried. iPad: nothing.
 
 ## Not ported, and why
-- VLC fallback: needs MobileVLCKit, a new library (thor-release first).
-- Picture-in-picture: `Engine/EnginePlayer.swift` offers none yet; the engine package has it.
-- Recordings and multiview: iOS stops an app in the background, and a phone screen is small. Ask before building.
-- Lists and Discover: `App/ListStore.swift` is tied to TV screens; its model would need splitting off.
-- Profile PIN, editing profiles, Jellyfin logins in sync, seeking within a catch-up show.
+- Recordings: Kaden said not on iPhone or iPad.
+- Apple TV only: highlight styles, the left menu, frame rate matching, the small picture in the guide, the home screen row.
+- Still to do: guided tour, What's New (phone builds have no notes), opening the channel from a reminder's notification,
+  how often guide and playlist update, editing a playlist's login, Jellyfin logins in sync, home screen widget.
 
 ## 2026-12-30, after the first try of phone-5
 - Kaden reported: Movies spinner never ended, only one TV row, no grid guide, no profile picture. Added: PhoneGuide.swift (grid; default on iPad),
@@ -74,3 +73,6 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - The look is the Apple TV's: its card shapes (PhoneShape, phoneCard), settings as tiles and rows as tiles (ThorList). No pills, no circles for buttons.
 - Picture-in-picture: Engine/EnginePlayer.swift with the engine's own PictureInPictureSession, in App/PlayerModel.swift for iOS only. Not for what VLC plays. Untried on a device.
 - Sources (PhoneSources.swift), several playlists, TV Guide and Connection settings (PhoneGuideSettings.swift). Untried on a device.
+- 2026-12-30: ported copies of a channel (pick, split, dead one moves on; the fold switch), big plays in the player, extra XMLTV link,
+  guide picked by hand, 24-hour clock, animations switch, Home rows and start page, movies/TV switches, category order,
+  playlist details, more sound and picture choices, clearing saved files. Not on a device yet.
