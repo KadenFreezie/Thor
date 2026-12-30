@@ -74,3 +74,27 @@ struct PhonePrivacy: View {
         .navigationTitle("Privacy")
     }
 }
+
+/// A newer build than this one, if GitHub has it. It has to be signed and installed by hand, as this one was.
+struct UpdateRow: View {
+    @State private var newer: (number: Int, link: URL)?
+
+    var body: some View {
+        Group {
+            if let newer { Link("Build \(newer.number) is out · Download", destination: newer.link) }
+        }
+        .task { newer = await Self.look() }
+    }
+
+    private static func look() async -> (number: Int, link: URL)? {
+        struct Release: Decodable { let tag_name: String }
+        guard let running = Int(PhoneModel.version.split(separator: ".").last ?? ""),
+              let url = URL(string: "https://api.github.com/repos/KadenFreezie/Thor/releases?per_page=40"),
+              let answer = try? await URLSession.shared.data(from: url),
+              let all = try? JSONDecoder().decode([Release].self, from: answer.0) else { return nil }
+        let numbers = all.compactMap { one in one.tag_name.hasPrefix("phone-") ? Int(one.tag_name.dropFirst(6)) : nil }
+        guard let top = numbers.max(), top > running,
+              let link = URL(string: "https://github.com/KadenFreezie/Thor/releases/download/phone-\(top)/ThorPhone.ipa") else { return nil }
+        return (top, link)
+    }
+}

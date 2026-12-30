@@ -37,7 +37,7 @@ struct PhonePlayer: View {
         }
         .onChange(of: phase) { _, now in
             guard let player else { return }
-            if now == .background { resting = true; player.suspend() } else if now == .active, resting {
+            if now == .background, !UserDefaults.standard.bool(forKey: "phoneBackgroundSound") { resting = true; player.suspend() } else if now == .active, resting {
                 resting = false
                 // A film stays paused where it was. A channel is opened anew: its connection is long gone.
                 if player.item.isLive { player.goOn() }

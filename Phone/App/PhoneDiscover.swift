@@ -26,18 +26,7 @@ struct PhoneDiscover: View {
                     .padding(.horizontal)
                 }
                 .scrollIndicators(.hidden)
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(row.name).font(.title3.bold()).lineLimit(1).padding(.horizontal)
-                        ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 12) {
-                                ForEach(row.entries) { card($0) }
-                            }
-                            .padding(.horizontal)
-                        }
-                        .scrollIndicators(.hidden)
-                    }
-                }
+                ForEach(rows) { PhoneListRail(row: $0) }
             }
             .padding(.vertical)
         }
@@ -48,8 +37,6 @@ struct PhoneDiscover: View {
             }
         }
         .navigationTitle("Discover")
-        .navigationDestination(item: Binding(get: { if case .title(let one)? = model.going { return one } else { return nil } },
-                                             set: { if $0 == nil { model.going = nil } })) { PhoneDetail(title: $0) }
         .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: genre) { if let genre { await model.lists.load(genre, .all, "phone|\(genre.rawValue)", model) } }
     }
@@ -59,13 +46,40 @@ struct PhoneDiscover: View {
             .buttonStyle(.glass)
             .foregroundStyle(genre == one ? model.tint : .white)
     }
+}
+
+/// One row from Trakt, Simkl or a link: on Discover and on Home.
+struct PhoneListRail: View {
+    let row: ListStore.Row
+    @Environment(PhoneModel.self) private var model
+    @State private var opened: Title?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(row.name).font(.title3.bold()).lineLimit(1).padding(.horizontal)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(row.entries) { card($0) }
+                }
+                .padding(.horizontal)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .sheet(item: $opened) { title in NavigationStack { PhoneDetail(title: title) }.environment(model) }
+    }
 
     @ViewBuilder private func card(_ entry: ListStore.Entry) -> some View {
         switch entry {
         case .title(let title):
             NavigationLink(value: title) { PhonePoster(title: title) }.buttonStyle(PhonePress())
         case .listed(let one):
-            Button { Task { await model.lists.open(one, model) } } label: {
+            Button {
+                Task {
+                    await model.lists.open(one, model)
+                    if case .title(let found)? = model.going { opened = found }
+                    model.going = nil
+                }
+            } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Color.white.opacity(0.08)
                         .aspectRatio(2 / 3, contentMode: .fit)

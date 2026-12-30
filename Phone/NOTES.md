@@ -55,7 +55,8 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 ## "Port the rest" (2026-12-31), in this order
 - [x] Calendar of new episodes (PhoneCalendar.swift). Standings were already on each league's page.
 - [x] Several channels at once (PhoneMulti.swift on App/MultiTile.swift, split out of MultiScreen.swift). Not on a device yet.
-- [ ] Search like the TV's, backup and restore
+- [x] Guide search, profiles added and edited on the phone (they sync), update notice, list rows on Home. Backup: sync covers it.
+- [x] Sound in the background, a setting that is off: untried, the engine may stop or crash without a picture.
 - [ ] Picture-in-picture and background sound (need engine work, untestable without a device: last)
 - Not possible yet: adding or editing profiles on the phone. It never writes the household in sync, so the TV's copy would undo it.
 

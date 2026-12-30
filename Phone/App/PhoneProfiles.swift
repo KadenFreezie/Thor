@@ -6,6 +6,10 @@ struct PhoneProfilePicker: View {
     @Environment(PhoneModel.self) private var model
     @State private var asking: Profile?
     @State private var digits = ""
+    @State private var editing: ProfileDraft?
+
+    /// A kids profile behind a PIN changes nobody.
+    private var mayEdit: Bool { model.household.pin == nil || !model.profile.kids }
 
     var body: some View {
         ZStack {
@@ -16,8 +20,13 @@ struct PhoneProfilePicker: View {
                     HStack(alignment: .top, spacing: 28) { faces }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 20)], spacing: 24) { faces }.padding(.horizontal)
                 }
+                if mayEdit, !model.household.isFull {
+                    Button("Add a Profile", systemImage: "plus") { editing = ProfileDraft(id: nil, name: "", color: model.household.profiles.count % 8, kids: false) }
+                        .buttonStyle(.glass)
+                }
             }
         }
+        .sheet(item: $editing) { PhoneProfileEditor(draft: $0).environment(model).presentationDetents([.medium, .large]) }
         .alert("Enter the PIN", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             SecureField("PIN", text: $digits).keyboardType(.numberPad)
             Button("OK") { if let asking, digits == model.household.pin { enter(asking) } }
@@ -40,6 +49,9 @@ struct PhoneProfilePicker: View {
             }
             .buttonStyle(PhonePress())
             .foregroundStyle(.white)
+            .contextMenu {
+                if mayEdit { Button("Edit", systemImage: "pencil") { editing = ProfileDraft(id: one.id, name: one.name, color: one.color, kids: one.kids) } }
+            }
         }
     }
 
@@ -92,6 +104,55 @@ struct PhoneFavorites: View {
             .navigationTitle("Favorites")
             .navigationDestination(for: Title.self) { PhoneDetail(title: $0) }
             .toolbar { NavigationLink { PhoneCalendar() } label: { Label("Calendar", systemImage: "calendar") } }
+        }
+    }
+}
+
+/// A profile being added or changed. Sync takes it to the Apple TV.
+struct ProfileDraft: Identifiable {
+    /// Nil for a new one.
+    let id: String?
+    var name: String
+    var color: Int
+    var kids: Bool
+}
+
+struct PhoneProfileEditor: View {
+    @State var draft: ProfileDraft
+    @Environment(PhoneModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var removing = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $draft.name)
+                HStack {
+                    ForEach(0..<Face.colors.count, id: \.self) { i in
+                        Button { draft.color = i } label: {
+                            Circle().fill(Face.colors[i]).frame(width: 28, height: 28)
+                                .overlay(Circle().strokeBorder(.white, lineWidth: draft.color == i ? 2 : 0))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Toggle("For kids", isOn: $draft.kids)
+                if let id = draft.id, model.household.profiles.count > 1 {
+                    Button("Remove Profile", role: .destructive) { removing = true }
+                        .confirmationDialog("Remove this profile and what it kept?", isPresented: $removing, titleVisibility: .visible) {
+                            Button("Remove", role: .destructive) { model.removeProfile(id); dismiss() }
+                        }
+                }
+            }
+            .navigationTitle(draft.id == nil ? "New Profile" : "Edit Profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { model.save(draft); dismiss() }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
     }
 }

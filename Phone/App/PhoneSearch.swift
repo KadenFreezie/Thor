@@ -4,6 +4,7 @@ struct PhoneSearch: View {
     @Environment(PhoneModel.self) private var model
     @State private var words = ""
     @State private var titles: [Title] = []
+    @State private var programmes = GuideSearch.Result()
 
     var body: some View {
         NavigationStack {
@@ -13,6 +14,10 @@ struct PhoneSearch: View {
                     Section("Channels") {
                         ForEach(channels) { PhoneChannelRow(channel: $0, list: channels) }
                     }
+                }
+                if words.count > 1 {
+                    hits("On now", programmes.now)
+                    hits("Coming up", programmes.later)
                 }
                 if !titles.isEmpty, words.count > 1 {
                     Section("Movies & TV") {
@@ -43,6 +48,24 @@ struct PhoneSearch: View {
             guard !Task.isCancelled else { return }
             let answer = words.count > 1 ? await model.search(words) : []
             if !Task.isCancelled { titles = answer }
+            let found = words.count > 1 ? await model.search(guide: words) : GuideSearch.Result()
+            if !Task.isCancelled { programmes = found }
+        }
+    }
+
+    @ViewBuilder private func hits(_ name: String, _ list: [GuideSearch.Hit]) -> some View {
+        if !list.isEmpty {
+            Section(name) {
+                ForEach(list) { hit in
+                    Button { model.play(hit.channel) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(hit.programme.title).font(.headline).lineLimit(1)
+                            Text("\(hit.channel.title) · \(hit.programme.start.formatted(.dateTime.weekday().hour().minute()))").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .foregroundStyle(.white)
+                }
+            }
         }
     }
 

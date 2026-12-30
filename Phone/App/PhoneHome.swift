@@ -37,6 +37,7 @@ struct PhoneHome: View {
                     if !recent.isEmpty { channels("Recent channels", recent) }
                     if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.shown(model.channels).prefix(20))) }
                     PhoneGamesRow()
+                    ForEach(model.lists.rows) { PhoneListRail(row: $0) }
                     let saved = model.favourites.compactMap(Title.init)
                     if !saved.isEmpty { titles("My list", saved) }
                     let movies = model.titles(.movies)
@@ -59,6 +60,7 @@ struct PhoneHome: View {
                 }
             }
             .navigationTitle("Thor")
+            .task(id: model.hasTitles ? model.lists.stamp(model) : "") { if model.hasTitles { await model.lists.keepFresh(model) } }
             .navigationDestination(for: Title.self) { title in
                 PhoneDetail(title: title).navigationTransition(.zoom(sourceID: title.id, in: zoom))
             }

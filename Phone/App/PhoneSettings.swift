@@ -97,6 +97,7 @@ struct PhoneSettings: View {
                 }
                 Section("About") {
                     NavigationLink("About Thor") { PhoneAbout() }
+                    UpdateRow()
                     // For finding out why something doesn't work. Addresses and logins are left out of it.
                     ShareLink("Send the test log", item: TestLog.shared.lines.joined(separator: "\n"))
                 }

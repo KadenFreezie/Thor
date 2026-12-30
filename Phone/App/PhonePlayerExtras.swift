@@ -4,6 +4,7 @@ import SwiftUI
 struct PhonePlaybackSettings: View {
     @Environment(PhoneModel.self) private var model
     @State private var key = OnlineSubtitles.key
+    @AppStorage("phoneBackgroundSound") private var background = false
 
     var body: some View {
         @Bindable var model = model
@@ -21,6 +22,7 @@ struct PhonePlaybackSettings: View {
                 }
             }
             Section("Sound") {
+                Toggle("Keep playing when you leave Thor", isOn: $background)
                 Picker("Language", selection: $model.preferences.player.language) {
                     ForEach(PlayerSettings.Language.allCases, id: \.self) { Text($0.name).tag($0) }
                 }

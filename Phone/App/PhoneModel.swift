@@ -69,6 +69,7 @@ final class PhoneModel {
     /// Moving pictures: picked on this device, or the small copy that came with sync.
     private var faces: [String: LocalFace] = PhoneModel.read("faces") ?? [:] { didSet { Self.save(faces, "faces") } }
     private var file: GuideFile?
+    @ObservationIgnored private var guideIndex: GuideSearch?
     private var guideRead = false
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
@@ -89,6 +90,34 @@ final class PhoneModel {
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
         jelly.attach(household.active.kids ? nil : jelly.links[household.activeID])
+    }
+
+    func save(_ draft: ProfileDraft) {
+        if let id = draft.id {
+            household.edit(id) { $0.name = draft.name; $0.color = draft.color; $0.kids = draft.kids }
+        } else {
+            household.add(name: draft.name, color: draft.color, kids: draft.kids)
+        }
+        Sync.touched = Date()
+    }
+
+    func removeProfile(_ id: String) {
+        let was = household.activeID
+        guard household.remove(id) else { return }
+        Sync.touched = Date()
+        if was != household.activeID { reload() }
+    }
+
+    /// The whole guide, for finding a program by its name.
+    func search(guide words: String) async -> GuideSearch.Result {
+        await readGuide()
+        guard let file else { return GuideSearch.Result() }
+        if guideIndex == nil {
+            let all = shown(channels)
+            guideIndex = await Task.detached { GuideSearch(channels: all, guides: [file]) }.value
+        }
+        let liked = Set(library.favourites.map(\.id)), index = guideIndex
+        return await Task.detached { index?.find(words, favourites: liked) ?? GuideSearch.Result() }.value
     }
 
     /// Another profile takes the phone: its own favorites, places, teams and server.
@@ -440,8 +469,9 @@ final class PhoneModel {
         }
         state["sports"] = sports
         state["shelves"] = shelves
-        // The people and the logins stay as the Apple TVs left them: the phone only takes them over, so that a differently
-        // typed address can't turn up on the TV as a second playlist.
+        // Profiles added or changed here go along, once the box has the TV's to join them with.
+        if old?["people"] != nil { state["people"] = SyncState.people(household) }
+        // The logins stay as the Apple TVs left them, so that a differently typed address can't turn up on the TV as a second playlist.
         return (state, own)
     }
 
