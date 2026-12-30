@@ -50,5 +50,4 @@ Not tried either: the Simkl watchlist and your own Trakt lists as rows, and addi
 
 ## Later
 - Emby, Plex and network shares (WebDAV, SMB): left out until someone can try them.
-- Trailers that play on the focused poster, and intro clips before a movie: both need video files of the viewer's own to play.
 
