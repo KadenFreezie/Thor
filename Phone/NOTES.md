@@ -30,8 +30,8 @@ Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, tracker
 ## Not ported, and why
 - Recordings: Kaden said not on iPhone or iPad.
 - Apple TV only: highlight styles, the left menu, frame rate matching, the small picture in the guide, the home screen row.
-- Still to do: guided tour, What's New (phone builds have no notes), opening the channel from a reminder's notification,
-  how often guide and playlist update, editing a playlist's login, Jellyfin logins in sync, home screen widget.
+- Jellyfin logins in sync: the Apple TV never syncs them either (docs/PRIVACY.md says so). Ask Kaden first.
+- Home screen widget: Kaden said leave it.
 
 ## 2026-12-30, after the first try of phone-5
 - Kaden reported: Movies spinner never ended, only one TV row, no grid guide, no profile picture. Added: PhoneGuide.swift (grid; default on iPad),
@@ -76,3 +76,5 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - 2026-12-30: ported copies of a channel (pick, split, dead one moves on; the fold switch), big plays in the player, extra XMLTV link,
   guide picked by hand, 24-hour clock, animations switch, Home rows and start page, movies/TV switches, category order,
   playlist details, more sound and picture choices, clearing saved files. Not on a device yet.
+- 2026-12-30: guided tour (PhoneTour.swift), What's New (release notes made in phone.yml), reminder tap opens its channel,
+  how often guide and channels update, editing a playlist's login.

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct PhoneApp: App {
@@ -7,6 +8,8 @@ struct PhoneApp: App {
     /// The shield and the name, as when the Apple TV opens.
     @State private var opening = true
     @Environment(\.scenePhase) private var phase
+
+    init() { UNUserNotificationCenter.current().delegate = PhoneTapped.shared }
 
     var body: some Scene {
         WindowGroup {
@@ -17,7 +20,8 @@ struct PhoneApp: App {
                         PhoneLogin.remove(account.id)
                         self.account = PhoneLogin.load()
                     }
-                        .id(account.id)
+                        // Made anew when the playlist in use is another one, or its password was changed.
+                        .id(account.id + Backup.fingerprint(account.password))
                 } else {
                     PhoneSignIn { PhoneLogin.save($0); account = $0 }
                 }
@@ -66,6 +70,8 @@ struct PhoneTabs: View {
     @State private var model: PhoneModel
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var still
+    /// The guided tour, once after the first sign-in.
+    @AppStorage("phoneToured") private var toured = false
     /// The page that is up. Empty until the model has said which to open on.
     @State private var page = ""
 
@@ -121,6 +127,11 @@ struct PhoneTabs: View {
             }
             .environment(model)
         }
+        .fullScreenCover(isPresented: Binding(get: { !toured && !model.choosingProfile }, set: { if !$0 { toured = true } })) {
+            PhoneTour { toured = true }.environment(model)
+        }
+        .onChange(of: PhoneTapped.shared.channel, initial: true) { _, _ in openReminded() }
+        .onChange(of: model.loaded) { _, _ in openReminded() }
         // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
         .tint(model.tint)
         .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
@@ -130,12 +141,22 @@ struct PhoneTabs: View {
         }
         .onChange(of: phase) { _, now in
             if now == .active {
+                model.cameBack()
                 model.jelly.wake()
                 model.sync.wake()
-            } else if now == .background, model.sync.isWaiting {
+            } else if now == .background {
+                model.left = true
+                guard model.sync.isWaiting else { return }
                 let stay = Stay()
                 Task { await model.sync.now(model); stay.end() }
             }
         }
+    }
+
+    /// The channel of the reminder that was tapped, once the channels are there.
+    private func openReminded() {
+        guard let id = PhoneTapped.shared.channel, model.loaded else { return }
+        PhoneTapped.shared.channel = nil
+        model.open(channel: id)
     }
 }

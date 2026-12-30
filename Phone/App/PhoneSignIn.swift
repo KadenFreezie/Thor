@@ -37,6 +37,8 @@ enum PhoneLogin {
 }
 
 struct PhoneSignIn: View {
+    /// The playlist whose login is being changed.
+    var editing: Account?
     let done: (Account) -> Void
     @State private var server = ""
     @State private var username = ""
@@ -62,7 +64,7 @@ struct PhoneSignIn: View {
                 .onSubmit { if !busy, !server.isEmpty { Task { await signIn() } } }
                 Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
                     .disabled(busy || server.isEmpty)
-                if Sync.isOffered {
+                if Sync.isOffered, editing == nil {
                     Section {
                         NavigationLink("Sign in with your Thor account") { PhoneAccount(model: guest) }
                     } footer: {
@@ -70,8 +72,11 @@ struct PhoneSignIn: View {
                     }
                 }
             }
-            .navigationTitle("Thor")
-            .onAppear { guest.brought = { done($0) } }
+            .navigationTitle(editing == nil ? "Thor" : "Edit Login")
+            .onAppear {
+                guest.brought = { done($0) }
+                if let editing, server.isEmpty { server = editing.server; username = editing.username; password = editing.password }
+            }
         }
     }
 

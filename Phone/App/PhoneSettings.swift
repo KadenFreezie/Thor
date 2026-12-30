@@ -8,6 +8,8 @@ struct PhoneSettings: View {
     @State private var picked: PhotosPickerItem?
     @State private var still = false
     @State private var adding = false
+    @State private var editing = false
+    @State private var touring = false
     @State private var cleared = false
 
     /// The Apple TV's tiles, without what is only about a TV.
@@ -159,7 +161,11 @@ struct PhoneSettings: View {
                     if let ends = info.expires { LabeledContent("Ends", value: ends.formatted(date: .long, time: .omitted)) }
                     if let most = info.maxConnections { LabeledContent("Streams at once", value: "\(most)") }
                 }
-                Button("Update Channels") { dismiss(); Task { await model.load() } }
+                Picker("Update channels", selection: Binding(get: { model.preferences.listRefresh }, set: { model.preferences.listRefresh = $0 })) {
+                    ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Button("Update Now") { dismiss(); Task { await model.load() } }
+                Button("Edit Login") { editing = true }
             }
             ForEach(others, id: \.id) { other in
                 Button("Switch to \(other.name)") { dismiss(); model.brought(other) }
@@ -171,6 +177,15 @@ struct PhoneSettings: View {
                 dismiss()
                 if others.isEmpty { model.sync.leave() }
                 signOut()
+            }
+        }
+        .sheet(isPresented: $editing) {
+            PhoneSignIn(editing: model.account) { new in
+                editing = false
+                dismiss()
+                model.carry(to: new)
+                if new.id != model.account.id { PhoneLogin.remove(model.account.id) }
+                model.brought(new)
             }
         }
         .sheet(isPresented: $adding) {
@@ -244,6 +259,8 @@ struct PhoneSettings: View {
     private var about: some View {
         ThorList {
             NavigationLink("About Thor") { PhoneAbout() }
+            NavigationLink("What's New") { PhoneNews() }
+            Button("Guided Tour") { touring = true }
             UpdateRow()
             Button("Clear Saved Lists and Pictures") {
                 Kept.shelf.clear()
@@ -254,6 +271,7 @@ struct PhoneSettings: View {
             // For finding out why something doesn't work. Addresses and logins are left out of it.
             ShareLink("Send the test log", item: TestLog.shared.lines.joined(separator: "\n"))
         }
+        .fullScreenCover(isPresented: $touring) { PhoneTour { touring = false }.environment(model) }
     }
 }
 

@@ -101,6 +101,10 @@ final class PhoneModel {
     @ObservationIgnored private var guideTask: Task<Void, Never>?
     @ObservationIgnored private var guideAt = Date.distantPast
     private var guideRead = false
+    /// When the channels were last fetched, and when Thor last came on screen.
+    @ObservationIgnored private var listAt: Date?
+    @ObservationIgnored private var openedAt = Date()
+    @ObservationIgnored var left = false
     /// The guide from your own link, for channels the provider has none for.
     private var extraFile: GuideFile?
     /// Movies and TV shows can be put away on this device.
@@ -233,6 +237,15 @@ final class PhoneModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
     }
 
+    func carry(to next: Account) {
+        guard next.id != account.id else { return }
+        for one in household.profiles.map(\.id) {
+            guard let data = UserDefaults.standard.data(forKey: Self.libraryKey(account, one)),
+                  UserDefaults.standard.data(forKey: Self.libraryKey(next, one)) == nil else { continue }
+            UserDefaults.standard.set(data, forKey: Self.libraryKey(next, one))
+        }
+    }
+
     var tint: Color {
         let one = Accent.named(preferences.accent)
         return Color(red: one.red, green: one.green, blue: one.blue)
@@ -251,6 +264,7 @@ final class PhoneModel {
             every = try await provider.channels(category: nil)
             await refold()
             loaded = true
+            listAt = Date()
         } catch {
             // What is on the screen already stays there.
             if !loaded { problem = error.localizedDescription }
@@ -351,6 +365,23 @@ final class PhoneModel {
 
     // MARK: Channels
 
+    /// Back on screen: what has grown old by the settings is fetched again.
+    func cameBack() {
+        guard left else { return }
+        left = false
+        openedAt = Date()
+        guard loaded else { return }
+        if preferences.listRefresh.isDue(listAt, opened: openedAt) { Task { await load() } } else if file != nil { Task { await readGuide() } }
+    }
+
+    /// The channel a reminder was for.
+    func open(channel id: String) {
+        guard let channel = every.first(where: { $0.id == id }) else { return }
+        choosingProfile = false
+        multi = nil
+        play(library.renamed([channel])[0])
+    }
+
     /// The categories in the viewer's order and under their names, without the hidden ones.
     var shownGroups: [Category] {
         library.arranged(.live, groups).filter { !library.isHidden(.live, group: $0.id) }.map { library.name(.live, $0) }
@@ -411,7 +442,8 @@ final class PhoneModel {
     /// The whole guide, fetched once however many ask, and again when the hours it holds run short.
     private func readGuide() async {
         if let guideTask { return await guideTask.value }
-        guard file == nil || -guideAt.timeIntervalSinceNow > 4 * 3600 else { return }
+        // What is read holds 12 hours, so it is read again before those run out whatever is set.
+        guard file == nil || preferences.guideRefresh.isDue(guideAt, opened: openedAt) || -guideAt.timeIntervalSinceNow > 11 * 3600 else { return }
         let task = Task {
             defer { guideRead = true; guideTask = nil }
             guard let url = await provider.guideFiles().first, let new = await Self.guideFile(url, "guide.xml") else { return }

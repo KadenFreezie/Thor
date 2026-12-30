@@ -14,6 +14,9 @@ struct PhoneGuideSettings: View {
                 Text("When it starts").tag(0)
                 ForEach([1, 5, 10, 15, 30], id: \.self) { Text("\($0) minutes before").tag($0) }
             }
+            Picker("Update the guide", selection: $model.preferences.guideRefresh) {
+                ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
             NavigationLink("Arrange channel groups") { PhoneGroups(section: .live) }
             Toggle("One entry per channel", isOn: $model.preferences.fold)
             Section {
