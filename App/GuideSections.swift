@@ -101,10 +101,7 @@ struct PlaylistSide: Identifiable, Equatable {
     let lines: [Line]
     /// Where each group stands in the list.
     let place: [String: Int]
-    /// How far down each line begins, and at the end how high they are together. Rows that aren't built leave exactly this much room.
-    let tops: [CGFloat]
-    /// The heights are fixed, so that the room is right.
-    static let row: CGFloat = 72, gap: CGFloat = 5, head: CGFloat = 45
+    static let row: CGFloat = 72, gap: CGFloat = 5
     struct Line: Identifiable, Equatable {
         let id: String
         let name: String
@@ -124,13 +121,11 @@ struct PlaylistSide: Identifiable, Equatable {
             }
         }
         self.lines = lines
-        var place: [String: Int] = [:], tops: [CGFloat] = [0]
+        var place: [String: Int] = [:]
         for (i, line) in lines.enumerated() {
             place[line.id] = i
-            tops.append(tops[i] + (line.heading == nil ? 0 : Self.head) + Self.row + Self.gap)
         }
         self.place = place
-        self.tops = tops
     }
     var id: String { Self.id(mark) }
     /// Also what the highlight knows the square by.
@@ -223,40 +218,6 @@ private struct SectionLines: View, Equatable {
     let pick: (String) -> Void
     let open: (Drawer) -> Void
     let hide: (Category) -> Void
-    /// The row in the middle of what is on screen, and the highlighted one, which stays built when the list is far from it.
-    @State private var middle: Int?
-    @State private var held: Int?
-    /// Set once the list stands at its first row: before that, where it is says nothing.
-    @State private var ready = false
-
-    /// Only the rows around what is on screen exist, so that hundreds of groups cost no more than a few. They change every `turn` rows.
-    private static let turn = 4, reach = 16
-
-    private var at: Int { middle ?? (current.flatMap { side.place[$0] } ?? 0) / Self.turn * Self.turn }
-
-    /// It follows the scrolling, not the highlight: a fast scroll runs far ahead of the highlight.
-    private func follow(_ now: Int) {
-        guard ready, now != at else { return }
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) {
-            held = focus.wrappedValue.flatMap { side.place[$0] }
-            middle = now
-        }
-    }
-
-    /// The rows to build, each with the room of the ones left out above it.
-    private func built(_ from: Int, _ to: Int) -> [(line: PlaylistSide.Line, space: CGFloat)] {
-        var numbers = Array(from..<to)
-        if let held, held < from { numbers.insert(held, at: 0) }
-        if let held, held >= to, held < side.lines.count { numbers.append(held) }
-        var above = 0
-        return numbers.map { i in
-            defer { above = i + 1 }
-            return (line: side.lines[i], space: side.tops[i] - side.tops[above])
-        }
-    }
-
     nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
         a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
     }
@@ -265,13 +226,9 @@ private struct SectionLines: View, Equatable {
         let found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
-                let from = max(0, at - Self.reach), to = min(side.lines.count, at + Self.turn + Self.reach)
-                let ends = to == side.lines.count
-                let rows = built(from, to)
-                let last = max(to, held.map { min($0 + 1, side.lines.count) } ?? 0)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows, id: \.line.id) { entry in
-                        let line = entry.line
+                // Lazy, so SwiftUI adds the rows as the list moves: hundreds of groups then cost no more than a few.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(side.lines) { line in
                         VStack(alignment: .leading, spacing: 0) {
                             if let heading = line.heading {
                                 SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
@@ -284,12 +241,8 @@ private struct SectionLines: View, Equatable {
                                 .frame(height: PlaylistSide.row)
                                 .padding(.bottom, PlaylistSide.gap)
                         }
-                        .padding(.top, entry.space)
                     }
-                    // The room of the rows below, and of the button under the last one.
-                    Color.clear.frame(height: side.tops[side.lines.count] - side.tops[last] + (ends || kids ? 0 : PlaylistSide.row + 14))
-                    // Only with the last rows, or a fast way down would jump to it.
-                    if !kids, ends {
+                    if !kids {
                         Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
                             .buttonStyle(RowStyle())
                             .focused(focus, equals: SectionList.edit)
@@ -299,16 +252,9 @@ private struct SectionLines: View, Equatable {
                 }
                 .padding(15)
             }
-            .onScrollGeometryChange(for: Int.self) { [tops = side.tops, turn = Self.turn] shape in
-                let y = shape.contentOffset.y + shape.containerSize.height / 2
-                return max(0, min(tops.count - 2, tops.lastIndex { $0 <= y } ?? 0)) / turn * turn
-            } action: { _, now in follow(now) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            // The row is among the first ones built, with exactly its room above.
-            .task {
-                if let current, side.place[current] != nil { scroll.scrollTo(current, anchor: .center) }
-                ready = true
-            }
+            // Only to a row that is in this list: looking for one that isn't builds every row there is.
+            .task { if let current, side.place[current] != nil { scroll.scrollTo(current, anchor: .center) } }
         }
     }
 }
