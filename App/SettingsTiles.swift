@@ -75,6 +75,7 @@ struct SettingsTiles: View {
         case "Ask before leaving a pause": return on(p.rewind && p.askPause)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name
+        case "Lossless surround": return on(p.player.lossless)
         case "Upscaling": return on(p.player.upscale)
         case "Full Dolby Vision layer": return on(p.player.fullLayer)
         case "Look": return p.player.look.name

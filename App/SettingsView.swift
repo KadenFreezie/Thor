@@ -528,6 +528,7 @@ struct SettingsView: View {
         link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
         PanelHeading(text: "Sound")
         pick("Preferred audio language", note: "What channels, movies and episodes start with, when they have it.", named: { $0.name }, \.player.language)
+        toggle("Lossless surround", note: "TrueHD, DTS-HD and DTS in movies, up to 7.1. Needs a receiver, or a soundbar on eARC. On older ARC it plays as stereo.", \.player.lossless)
         toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
         pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
         pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }

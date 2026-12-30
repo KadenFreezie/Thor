@@ -1077,6 +1077,7 @@ final class PlayerModel {
         if !item.isLive {
             plan.live = false
             plan.fullLayer = settings.fullLayer
+            plan.lossless = settings.lossless
             plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
             // How many streams there may be at once is about the provider's plan.
             if item.remote != nil { plan.alone = false }

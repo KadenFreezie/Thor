@@ -33,6 +33,8 @@ struct PlayerSettings: Codable, Equatable {
     var upscale = false
     /// Puts the second layer of a Profile 7 FEL movie back into the picture. AetherEngine only.
     var fullLayer = false
+    /// TrueHD and DTS of a movie as they were made, up to 7.1, not as Dolby Digital Plus. AetherEngine only.
+    var lossless = false
     /// Automatic is the language of the sound.
     var textLanguage = Language.automatic
     var textStyle = TextStyle.white
@@ -258,6 +260,7 @@ struct PlayerSettings: Codable, Equatable {
         color = min(2, max(-2, (try? c.decode(Int.self, forKey: .color)) ?? 0))
         upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
         fullLayer = (try? c.decode(Bool.self, forKey: .fullLayer)) ?? false
+        lossless = (try? c.decode(Bool.self, forKey: .lossless)) ?? false
         textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
         textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
         pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best

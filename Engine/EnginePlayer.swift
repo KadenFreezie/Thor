@@ -38,6 +38,8 @@ public final class EnginePlayer {
         public var upscale = false
         /// Both layers of a Profile 7 FEL movie, at the price of Dolby Digital Plus Atmos.
         public var fullLayer = false
+        /// Keeps TrueHD and DTS whole, for a receiver that takes multichannel PCM.
+        public var lossless = false
         /// 1080i as 60 pictures a second. Otherwise as 30.
         public var smooth = true
         /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
@@ -333,6 +335,7 @@ private final class Core {
             // Thor shows no small pictures along the timeline, and they would take a connection of their own.
             wanted.generatesBackgroundScrubPreviews = false
             wanted.preferDualLayerDolbyVision = plan.fullLayer
+            if plan.lossless { wanted.audioBridgeMode = .lossless }
             wanted.externalSubtitles = plan.texts.map { ExternalSubtitleTrack(url: $0.url, name: $0.name) }
         }
         let options = wanted, start = plan.live ? nil : plan.start

@@ -48,6 +48,7 @@ enum SettingsIndex {
         Entry("Aspect ratio", "media", "Picture and Sound", "shape fill stretch zoom black bars 4:3 16:9"),
         Entry("Smooth motion", "media", "Picture and Sound", "deinterlace deinterlacing interlaced 1080i 50 60 frames sports"),
         Entry("Upscaling", "media", "Picture and Sound", "upscale sharper sharpness sd 720p 4k super resolution"),
+        Entry("Lossless surround", "media", "Picture and Sound", "truehd dts-hd master audio dts:x atmos pcm 7.1 receiver earc"),
         Entry("Full Dolby Vision layer", "media", "Picture and Sound", "fel profile 7 enhancement layer blu-ray remux rip"),
         Entry("Match the frame rate", "media", "Picture and Sound", "fps hz refresh judder stutter smooth motion"),
         Entry("True HDR and Dolby Vision", "media", "Picture and Sound", "hdr10 hlg dynamic range colors"),
