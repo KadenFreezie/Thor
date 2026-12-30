@@ -68,7 +68,7 @@ struct PlayerDrawer: View {
                         .background(Color.white.opacity(0.08), in: Theme.button)
                 } else {
                     Button(action: pop) { Image(systemName: one.icon) }
-                        .buttonStyle(SquareStyle(on: one == tab))
+                        .buttonStyle(SquareStyle(on: one == tab, wide: side))
                         .focused(focus, equals: .tab(one))
                         .accessibilityLabel(one.name)
                 }
@@ -102,7 +102,7 @@ struct PlayerDrawer: View {
 
     private var sidePanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            buttons.frame(maxWidth: .infinity)
+            buttons.padding(.horizontal, 24)
             if let tab {
                 list(tab).frame(maxHeight: .infinity, alignment: .top)
             }
@@ -268,22 +268,25 @@ struct PlayerDrawer: View {
     }
 }
 
-/// A square button with an icon. The one whose list shows stays lit a little.
+/// A button with an icon: square over the time bar, a rectangle across the side panel. The one whose list shows stays lit a little.
 private struct SquareStyle: ButtonStyle {
     let on: Bool
+    var wide = false
 
-    func makeBody(configuration: Configuration) -> some View { Square(configuration: configuration, on: on) }
+    func makeBody(configuration: Configuration) -> some View { Square(configuration: configuration, on: on, wide: wide) }
 
     private struct Square: View {
         let configuration: Configuration
         let on: Bool
+        let wide: Bool
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             configuration.label
                 .font(.system(size: 30, weight: .bold))
                 .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
-                .frame(width: 84, height: 84)
+                .frame(minWidth: wide ? 0 : 84, maxWidth: wide ? .infinity : 84)
+                .frame(height: wide ? 66 : 84)
                 .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.26 : 0.12), in: Theme.button)
                 .rainbow(focused, Theme.button)
                 .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)

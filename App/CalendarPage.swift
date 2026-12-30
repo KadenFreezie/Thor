@@ -89,8 +89,9 @@ struct CalendarPage: View {
     private func tile(_ one: Coming, note: String) -> some View {
         NavigationLink(value: Title.series(one.show)) {
             VStack(alignment: .leading, spacing: 6) {
-                art(one).frame(height: 170)
-                Text(Watched.name(one.show.title).title).font(.system(size: 23, weight: .bold)).lineLimit(1)
+                // A poster's own shape, so that none of it is cut off.
+                art(one).aspectRatio(2 / 3, contentMode: .fit)
+                Text(Watched.name(one.show.title).title).font(.system(size: 23, weight: .bold)).lineLimit(2)
                 Text("S\(one.next.season) E\(one.next.number) · \(note)").font(.system(size: 19, weight: .medium)).opacity(0.65).lineLimit(1)
             }
         }

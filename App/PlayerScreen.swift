@@ -59,18 +59,6 @@ private struct PlayerControls: View {
     private var live: Bool { player.item.isLive }
     /// A panel is open over the picture.
     private var busy: Bool { listing || options }
-    /// For the boxes that name what is playing. Apple's own symbols: the makers' logos need their permission.
-    private static func icon(_ badge: String) -> String {
-        switch badge {
-        case "4K": return "4k.tv"
-        case "1080p", "720p": return "tv"
-        case "Dolby Vision": return "sparkles.tv"
-        case "HDR", "HDR10", "HDR10+", "HLG": return "sun.max.fill"
-        case "Atmos": return "waveform"
-        case "Mono", "Stereo": return "hifispeaker.2.fill"
-        default: return "speaker.wave.3.fill"
-        }
-    }
     private var sideMenu: Bool { app.preferences.playerMenu == .side }
     private var showing: Bool { overlay && !busy && player.failure == nil }
     private var games: [Game] {
@@ -144,10 +132,7 @@ private struct PlayerControls: View {
             if !player.arrived.isEmpty, !busy {
                 HStack(spacing: 14) {
                     ForEach(player.arrived, id: \.self) { badge in
-                        HStack(spacing: 10) {
-                            Image(systemName: Self.icon(badge))
-                            Text(badge)
-                        }
+                        Text(badge)
                         .font(.system(size: 24, weight: .bold)).padding(.horizontal, 18).padding(.vertical, 12)
                         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.4), lineWidth: 2))
@@ -575,8 +560,8 @@ private struct PlayerControls: View {
                         HStack(alignment: .bottom, spacing: 30) {
                             TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
                             Spacer(minLength: 0)
-                            // The side panel has these buttons itself, once it is open.
-                            if !live, !gliding, !sideMenu || drawer == nil { menuView(drawer, side: false) }
+                            // The side panel has its buttons itself.
+                            if !live, !gliding, !sideMenu { menuView(drawer, side: false) }
                         }
                         if live { buttons }
                     }
