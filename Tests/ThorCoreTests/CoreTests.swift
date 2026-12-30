@@ -186,6 +186,19 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(GuideFile(data: Data("<html>no</html>".utf8), window: Date.distantPast...Date.distantFuture).channels.isEmpty)
     }
 
+    /// A large file is read in pieces, one to a core. Nothing may get lost or change places where they meet.
+    func testLargeGuideInPieces() {
+        let padding = String(repeating: "x", count: 900)
+        var xml = #"<tv><channel id="One"><display-name>One</display-name></channel>"#
+        for i in 0..<6000 {
+            let start = String(format: "202612%02d%02d%02d00 +0000", 1 + i / 1440, i / 60 % 24, i % 60)
+            xml += "<programme start=\"\(start)\" channel=\"Ch\(i % 3)\"><title> Show \(i) </title><desc>\(padding)</desc></programme>\n"
+        }
+        let g = GuideFile(data: Data((xml + "</tv>").utf8), window: Date.distantPast...Date.distantFuture)
+        XCTAssertEqual(g.channels.values.map(\.count).reduce(0, +), 6000)
+        XCTAssertEqual(g.programmes(id: "ch1", name: "")?.map(\.title), (0..<2000).map { "Show \($0 * 3 + 1)" })
+    }
+
     func testGuideRow() {
         let t = day("2026-12-26T20:00:00Z")
         func p(_ a: Double, _ b: Double) -> Programme { Programme(title: "\(a)", summary: nil, start: t.addingTimeInterval(a * 60), end: t.addingTimeInterval(b * 60)) }
@@ -1219,6 +1232,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lib.resumeSeconds(episode(2)), 300)
         lib.finish(episode(2), next: nil)
         XCTAssertTrue(lib.resume.isEmpty)
+        // A show stands there once.
+        lib.progress(episode(3), seconds: 300, duration: 1200)
+        lib.progress(episode(4), seconds: 300, duration: 1200)
+        XCTAssertEqual(lib.resume.map(\.id), ["episode-4"])
     }
 
     // MARK: Movies and TV shows
@@ -1293,6 +1310,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(file.parts, [.init(kind: .intro, start: 100, end: 190), .init(kind: .credits, start: 1300, end: nil)])
         XCTAssertEqual(EpisodeMarks.chapters([("Intro", 0), ("Part A", 900)]), EpisodeMarks())
         XCTAssertEqual(file.adding(marks).parts.map(\.kind), [.intro, .credits, .recap])
+        // A short that is one long "Intro" isn't striped from end to end.
+        XCTAssertEqual(EpisodeMarks.chapters([("Intro", 0), ("End", 118)]).fitting(122), [])
+        XCTAssertEqual(file.fitting(1400), file.parts)
         XCTAssertEqual(EpisodeMarks.address(tmdb: 7, season: 1, number: 2, seconds: 60)?.query, "tmdb_id=7&season=1&episode=2&duration_ms=60000")
     }
 
@@ -1395,7 +1415,7 @@ final class CoreTests: XCTestCase {
         here.accent = "Red"
         here.hdr = true
         here.engine = .vlc
-        here.titleEngine = .aether
+        here.filmEngine = .vlc
         here.player.textSize = .large
         here.player.soundDelay = 200
         there.matchRate = true
@@ -1406,7 +1426,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(now.hdr)
         XCTAssertTrue(now.matchRate)
         XCTAssertEqual(now.engine, .aether)
-        XCTAssertEqual(now.titleEngine, .vlc)
+        XCTAssertEqual(now.filmEngine, .aether)
         XCTAssertEqual(now.player.soundDelay, -100)
         XCTAssertEqual(SyncState.style(now), style)
         XCTAssertNil(style["extraGuide"])
@@ -1852,6 +1872,12 @@ final class CoreTests: XCTestCase {
     }
 #endif
 
+    func testSeveralCategories() throws {
+        let rows: LossyList<LiveRow> = try decode(#"[{"stream_id":1,"category_id":"3","category_ids":[3,9]},{"stream_id":2,"category_id":"3","category_ids":[3]}]"#)
+        XCTAssertEqual(rows.items.map(\.playable.also), [["3", "9"], nil])
+        XCTAssertEqual(rows.items[0].playable.from("~a").also, ["~a/3", "~a/9"])
+    }
+
     func testLiveBuffer() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let buffer = try LiveBuffer(folder: folder, limit: 188 * 400, piece: 188 * 100 + 7)
@@ -2105,10 +2131,10 @@ final class CoreTests: XCTestCase {
         var chosen = Preferences()
         chosen.engine = .vlc
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).engine, .vlc)
-        XCTAssertEqual(Preferences().titleEngine, .vlc)
-        chosen.titleEngine = .aether
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).titleEngine, .aether)
-        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).titleEngine, .vlc)
+        XCTAssertEqual(Preferences().filmEngine, .aether)
+        chosen.filmEngine = .vlc
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen)).filmEngine, .vlc)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"titleEngine":"vlc"}"#.utf8)).filmEngine, .aether)
         // Settings from before there was a choice, and from a version with more to choose from.
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).engine, .aether)
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"engine":"automatic"}"#.utf8)).engine, .aether)
@@ -2185,5 +2211,15 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(safe.profiles.map(\.id), ["k"])
         XCTAssertFalse(safe.profiles[0].kids)
         XCTAssertEqual(safe.activeID, "k")
+    }
+
+    func testSmallPrint() {
+        XCTAssertEqual(SmallPrint.parts("US News"), [.init(text: "US News", look: .normal)])
+        XCTAssertEqual(SmallPrint.parts("SPORT ᴿᴬᵂ ⁶⁰ᶠᵖˢ"), [.init(text: "SPORT ", look: .normal), .init(text: "RAW", look: .raised), .init(text: " ", look: .normal), .init(text: "60fps", look: .raised)])
+        XCTAssertEqual(SmallPrint.parts("ᴠɪᴘ ◉"), [.init(text: "VIP", look: .small), .init(text: " ◉", look: .normal)])
+        XCTAssertTrue(SmallPrint.isRare("◉"))
+        for one in "Aéñ–Жⱽᴿ𝗦Ｈ" { XCTAssertFalse(SmallPrint.isRare(one)) }
+        XCTAssertEqual(SmallPrint.parts("𝗦𝗣𝗢𝗥𝗧 ＨＤ"), [.init(text: "SPORT HD", look: .normal)])
+        XCTAssertEqual(SmallPrint.parts("AR| قنوات 🇦🇪"), [.init(text: "AR| قنوات 🇦🇪", look: .normal)])
     }
 }

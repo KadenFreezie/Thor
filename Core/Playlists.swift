@@ -36,6 +36,7 @@ extension Playable {
         var copy = self
         copy.source = mark
         copy.group = group.map { Playlist.wrap(Playlist.split($0).id, mark) }
+        copy.also = also?.map { Playlist.wrap(Playlist.split($0).id, mark) }
         return copy
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The player's options: one short list, with picture, sound and subtitles a step further in.
+/// More, on live TV: one short list, with picture, sound and subtitles a step further in. A movie opens one of those pages from its tabs.
 struct PlayerPanel: View {
     let player: PlayerModel
     /// When the programme on now ends, for the sleep timer.
@@ -10,6 +10,8 @@ struct PlayerPanel: View {
     /// Called on every move, so the panel stays while it is in use.
     let touch: () -> Void
     @Environment(AppModel.self) private var app
+    /// The page it opens at. Back from there closes it.
+    var start = Page.top
     @State private var page = Page.top
     @FocusState private var focus: String?
 
@@ -40,8 +42,8 @@ struct PlayerPanel: View {
         }
         .ignoresSafeArea()
         .animation(Theme.spring, value: page)
-        .onExitCommand { if page == .top { close() } else { show(.top, from: page.rawValue) } }
-        .onAppear { focus = player.lastChannel == nil ? "favourite" : "last" }
+        .onExitCommand { if page == start { close() } else { show(.top, from: page.rawValue) } }
+        .onAppear { page = start; focus = start == .top ? "favourite" : "first" }
         .onChange(of: focus) { _, _ in touch() }
         .onChange(of: settings) { _, _ in player.dress(); touch() }
     }
@@ -61,10 +63,7 @@ struct PlayerPanel: View {
 
     @ViewBuilder private var top: some View {
         let item = player.item
-        PanelHeading(text: "Options")
-        if let last = player.lastChannel {
-            row("last", "Last channel", note: last.title, icon: "arrow.uturn.backward") { player.goBack(); close() }
-        }
+        PanelHeading(text: "More")
         if item.kind != .episode {
             let saved = app.isFavourite(item)
             row("favourite", saved ? "In your favorites" : "Add to favorites", icon: saved ? "heart.fill" : "heart") { app.toggleFavourite(item) }
@@ -79,35 +78,12 @@ struct PlayerPanel: View {
                 player.close()
             }
         }
-        if item.isLive {
-            let recording = app.recordings.running(on: item)
-            row("record", recording == nil ? "Record" : "Stop recording",
-                note: recording?.title ?? show.map { "\($0.title), until \($0.end.formatted(date: .omitted, time: .shortened))" } ?? "Three hours, or until you stop it",
-                icon: recording == nil ? "record.circle" : "stop.circle.fill") {
-                if let recording { app.recordings.stop(recording.id) } else { app.recordings.record(item, show, app) }
-            }
-            if let show, let source = app.archived(item), CatchUp.reaches(source, show.start) {
-                row("over", "Start over", note: show.title, icon: "backward.end.fill") {
-                    player.close()
-                    app.startOver(show, on: item)
-                }
-            }
-            row("multi", "Multiview", icon: "rectangle.split.2x2") {
-                player.close()
-                app.multiview(player.queue, at: player.index)
-            }
-        } else {
-            row("speed", "Speed", value: String(format: "%g×", Double(player.speed))) {
-                let all = PlayerModel.speeds
-                player.choose(speed: all[((all.firstIndex(of: player.speed) ?? 1) + 1) % all.count])
-            }
-        }
         row("picture", "Picture", icon: "chevron.right") { show(.picture, from: "picture") }
         row("sound", "Sound", icon: "chevron.right") { show(.sound, from: "sound") }
         row("subtitles", "Subtitles", icon: "chevron.right") { show(.subtitles, from: "subtitles") }
         row("sleep", "Sleep timer", value: player.sleep.name) {
             var all: [PlayerModel.Sleep] = [.off, .minutes(15), .minutes(30), .minutes(60), .minutes(90)]
-            if item.isLive, show != nil { all.append(.end) }
+            if show != nil { all.append(.end) }
             player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: show?.end)
         }
         row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }

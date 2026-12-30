@@ -6,6 +6,7 @@ struct TitlesView: View {
     var discover = false
     @Environment(AppModel.self) private var model
     @Environment(\.pageInset) private var inset
+    @Environment(\.moves) private var moves
     @State private var text = ""
     @State private var filter = TitleFilter()
     @State private var answer = TitleAnswer()
@@ -147,7 +148,7 @@ struct TitlesView: View {
     private var header: some View {
         TextField(prompt, text: $text)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase(prompt, text, icon: "magnifyingglass")
             .focused($searching)
             .frame(width: 760)
             // Not quite 0: what can't be seen at all can't be highlighted either.
@@ -176,6 +177,17 @@ struct TitlesView: View {
         }
     }
 
+    private static let goingRow = "continue"
+
+    /// The row the highlight is in, on the shelves.
+    private var litRow: String? {
+        switch spot {
+        case .resume?: return Self.goingRow
+        case .title(let shelf, _)?: return shelf
+        default: return nil
+        }
+    }
+
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -183,17 +195,25 @@ struct TitlesView: View {
                 .frame(height: 344, alignment: .topLeading)
                 .padding(.leading, inset)
                 .padding(.top, 112)
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 46) {
-                    continuing
-                    if !saved.isEmpty { rail("saved", "Saved to watch", saved) }
-                    ForEach(answer.shelves) { shelf in
-                        rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
+            ScrollViewReader { scroll in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 46) {
+                        continuing.id(Self.goingRow)
+                        if !saved.isEmpty { rail("saved", "Saved to watch", saved).id("saved") }
+                        ForEach(answer.shelves) { shelf in
+                            rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
+                        }
+                        waiting(answer.shelves.isEmpty)
                     }
-                    waiting(answer.shelves.isEmpty)
                 }
-                .padding(.top, 20)
-                .padding(.bottom, 80)
+                .contentMargins(.top, 20, for: .scrollContent)
+                .contentMargins(.bottom, 80, for: .scrollContent)
+                // The highlight alone only brings the posters into view. The row it lands on comes to the top whole, with its name.
+                .onChange(of: litRow) { _, row in
+                    guard let row else { return }
+                    // After the highlight's own scrolling has started, which would otherwise win.
+                    Task { withAnimation(moves ? .easeOut(duration: 0.25) : nil) { scroll.scrollTo(row, anchor: .top) } }
+                }
             }
             // The row above fades out: a hard edge would cut through the picture.
             .mask {

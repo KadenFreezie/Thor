@@ -39,7 +39,11 @@ enum Trail {
         /// What was switched off because of it.
         var off: Risk?
         var error: String?
+        /// The version that found it, so that an old one doesn't stay in Settings for good.
+        var version: String?
     }
+
+    private static var version: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
 
     private static let store = UserDefaults.standard
     private static var step = Step.browsing
@@ -47,7 +51,9 @@ enum Trail {
     private static var inFront = false
     private static var holds: [Risk: Int] = [:]
 
-    static var report: Report? { store.data(forKey: "lastCrash").flatMap { try? JSONDecoder().decode(Report.self, from: $0) } }
+    static var report: Report? {
+        store.data(forKey: "lastCrash").flatMap { try? JSONDecoder().decode(Report.self, from: $0) }.flatMap { $0.version == version ? $0 : nil }
+    }
 
     /// Called once at the start. Returns what to switch off, if the app went down while doing it.
     static func begin() -> Risk? {
@@ -62,7 +68,7 @@ enum Trail {
         let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
         // The latest of them is the likeliest cause. If it wasn't, the next time finds the other.
         let blame = [Risk.aetherTitles, .aether, .hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
-        let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"))
+        let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"), version: version)
         store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
         testLog("Last time Thor closed by itself while: \(last)\(report.error.map { " (\($0))" } ?? "")")
         clear()
@@ -115,6 +121,12 @@ enum Trail {
     /// In the background tvOS may end the app at any time, which is no crash.
     static func pause() { inFront = false; risks = []; clear() }
     static func resume() { inFront = true; mark(step) }
+    /// In the app switcher, where swiping Thor away is no crash either. With something risky running, it still counts.
+    static func rest() {
+        guard risks.isEmpty else { return }
+        inFront = false
+        store.removeObject(forKey: "trail")
+    }
 
     private static func save() { store.set(risks.map(\.rawValue), forKey: "trailRisks") }
 

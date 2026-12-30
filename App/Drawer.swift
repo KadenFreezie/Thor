@@ -325,7 +325,7 @@ private struct GuidePickPanel: View {
             LazyVStack(alignment: .leading, spacing: 10) {
                 PanelHeading(text: "Guide for \(channel.title)")
                 PanelRow(title: "Automatic", note: "Thor finds the guide itself", icon: radio(chosen == nil)) { pick(nil) }
-                TextField("Search all guides", text: $query).autocorrectionDisabled().fieldBase().padding(.vertical, 8)
+                TextField("Search all guides", text: $query).autocorrectionDisabled().fieldBase("Search all guides", query, icon: "magnifyingglass").padding(.vertical, 8)
                 if loading {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
                 } else if options.isEmpty {
@@ -479,7 +479,7 @@ private struct PastPanel: View {
                 ForEach(days, id: \.day) { day in
                     PanelHeading(text: name(day.day))
                     ForEach(day.shows) { show in
-                        PanelRow(title: show.title, value: show.start.formatted(date: .omitted, time: .shortened)) {
+                        PanelRow(title: show.title, value: show.start.timeOfDay) {
                             model.drawer = nil
                             Task {
                                 // The panel has to be gone before the player can open.

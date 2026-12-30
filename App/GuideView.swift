@@ -45,12 +45,14 @@ struct GuideView: View {
     @State private var switched = false
     /// The list of sections is open, and which of its rows has the highlight.
     @State private var choosing = false
-    @FocusState private var section: String?
+    @State private var held = false
     /// The row it was on last. It is let go of for a moment when the list closes.
     @State private var aimed: String?
     /// How the guide was when the list opened, for going back to it.
     @State private var was: Before?
     @State private var counts: [String: Int] = [:]
+    /// The list's headings, worked out once and not at every step through it.
+    @State private var sides: [PlaylistSide] = []
     /// The channel that was highlighted last, and since when none is.
     @State private var lastRow: String?
     @State private var away: Date?
@@ -144,6 +146,9 @@ struct GuideView: View {
         }
         .task(id: shown?.id) {
             guard let art = shown?.art else { return }
+            // Only for a channel that is rested on: going down the list would fetch and fade a colour for every one passed.
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
             let first = shown?.id == channels.first?.id
             let next = await ArtLoader.shared.glow(art)[0]
             if !Task.isCancelled, first { topTone = next }
@@ -194,7 +199,7 @@ struct GuideView: View {
         }
         .onChange(of: model.guideTarget) { _, target in if target != nil { choosing = false; Task { await goToTarget() } } }
         .onChange(of: model.entries) { _, _ in
-            if choosing { section = aimed ?? groupID; return }
+            if choosing { return }
             guard let channel = shown ?? channels.first else { return }
             let from = windowStart(Date(), ahead), to = from.addingTimeInterval(Self.half * Double(Self.halves))
             let cells = GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)
@@ -207,6 +212,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
+        .onChange(of: groups) { _, now in sides = model.sides(now); SectionName.prepare(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -233,6 +239,7 @@ struct GuideView: View {
         }
         await refold()
         await model.findCopies()
+        await count()
     }
 
     private func refold() async {
@@ -263,16 +270,16 @@ struct GuideView: View {
         guard !groups.isEmpty else { model.drawer = .categories(.live); return }
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
+        held = false
+        sides = model.sides(groups)
         choosing = true
-        Task {
-            // The list can't take the highlight before it is on screen.
-            for wait in [40, 120, 250, 300] {
-                try? await Task.sleep(for: .milliseconds(wait))
-                guard choosing, section == nil, !model.menuOpen else { break }
-                section = aimed ?? groupID
-            }
-            if counts.isEmpty { counts = await model.channelCounts() }
-        }
+        Task { await count() }
+    }
+
+    /// The numbers beside the sections. They are there before the list opens, and stay as they are when nothing changed.
+    private func count() async {
+        let new = await model.channelCounts()
+        if !new.isEmpty, new != counts { counts = new }
     }
 
     /// Closes the list on a section, and goes to its first channel.
@@ -416,13 +423,15 @@ struct GuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let shown {
                 HStack(spacing: 14) {
-                    Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    SectionName.text(shown.title, size: 27, weight: .semibold).foregroundStyle(Theme.secondary).lineLimit(1)
                     if let quality = preview.measured(for: shown) { chip(quality).transition(.opacity) }
                     if let badge = cell?.programme?.badge { chip(badge) }
                     if model.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
                 if let programme = cell?.programme {
-                    Text(programme.title).font(.system(size: 44, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    // Fitting a title with letters from other fonts means slow tries, so those have one size.
+                    let rare = programme.title.contains(where: SmallPrint.isRare)
+                    SectionName.text(programme.title, size: rare ? 36 : 44, weight: .bold).lineLimit(1).minimumScaleFactor(rare ? 1 : 0.7)
                     Text(programme.summary ?? "No description")
                         .font(.system(size: 25))
                         .foregroundStyle(programme.summary == nil ? Theme.faint : .white.opacity(0.78))
@@ -471,10 +480,11 @@ struct GuideView: View {
             timeline(from: from, now: now)
                 .offset(x: choosing ? style.shift : 0)
                 // Not before the list has the highlight: taken from under it, it would land in the menu.
-                .disabled(choosing && section != nil)
+                .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionList(groups: groups, counts: counts, current: groupID, radius: style.radius, focus: $section, pick: pick, open: leaveSections(for:)) { group in
+                SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
+                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:)) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
                     model.applyHiding()
@@ -487,20 +497,10 @@ struct GuideView: View {
             }
         }
         .animation(moves ? style.pace : nil, value: choosing)
-        .onChange(of: section) { _, now in
-            guard choosing, let now else { return }
-            model.stir()
-            if now == SectionList.exit { pick(aimed) } else if now != SectionList.edit { aimed = now }
-        }
-        // What is in a section shows once the highlight rests on it.
-        .task(id: section) {
-            guard choosing, let id = section, id != SectionList.exit, id != SectionList.edit, id != groupID else { return }
-            try? await Task.sleep(for: .milliseconds(220))
-            if !Task.isCancelled, choosing { model.category[.live] = id }
-        }
     }
 
     private func timeline(from: Date, now: Date) -> some View {
+        SectionTally.guide += 1
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
             ScrollViewReader { scroll in
@@ -578,7 +578,7 @@ struct GuideView: View {
             HStack(spacing: 16) {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(model.preferences.compactGuide ? 1 : 2)
+                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
                     let quality = Quality.of(channel.title)
                     if quality != nil || copies > 1 {
                         HStack(spacing: 10) {
@@ -643,10 +643,15 @@ struct GuideView: View {
             .frame(width: timeWidth, alignment: .leading)
         }
         .task(id: "\(model.guideVersion)|\(round)") {
-            // Rows flying past during a fast scroll are gone before this ends, and ask for nothing.
-            try? await Task.sleep(for: .milliseconds(180))
+            // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
+            try? await Task.sleep(for: .milliseconds(!choosing ? 180 : schedule[channel.id] == nil ? 300 : 700))
+            guard !Task.isCancelled else { return }
+            // Each row written draws the whole guide again, so a filled one waits until the sections are closed.
+            while choosing, schedule[channel.id] != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
             let found = await model.guide(channel)
+            let now = Date()
+            await SectionName.learn(found.filter { $0.end > now }.prefix(6).map(\.title), size: 26, weight: .semibold)
             guard !Task.isCancelled else { return }
             if schedule[channel.id] != found { schedule[channel.id] = found }
             if shown?.id == channel.id || shown == nil { showCurrent(channel) }
@@ -754,7 +759,11 @@ struct GuideView: View {
     private func start() async {
         error = nil
         do {
+            let asked = Date()
             groups = try await model.groups(.live)
+            testLog("Guide: \(model.sides(groups).map { "playlist \($0.number) has \($0.lines.count) groups" }.joined(separator: ", ")), ready in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
+            // On the side: nothing on screen waits for it.
+            Task { await count() }
             if groupID == nil || listed != Self.mark(model.generation, groupID ?? "") {
                 schedule = [:]
                 round += 1
@@ -769,20 +778,26 @@ struct GuideView: View {
             }
             await loadChannels()
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            testLog("Guide: the groups didn't load, \(error.localizedDescription)")
+            self.error = error.localizedDescription
+        }
     }
 
     private func loadChannels() async {
         guard let group = groupID else { return }
         let mark = Self.mark(model.generation, group)
         missing = false
-        // While the sections are gone through, the channels of the last one stay until the next ones are there.
+        // With the sections open, the channels there stay until the next ones are.
         if listed != mark, !choosing {
             loading = true
             channels = []
         }
         let list: [Playable]
+        // For the Test Log: which playlist the group is on, how long it took and what came of it.
+        let asked = Date(), number = model.sides(groups).first { $0.id == model.side(of: group) }?.number ?? 0
         do { list = try await model.channels(group) } catch {
+            if !Task.isCancelled { testLog("Guide: a group on playlist \(number) didn't load, \(error.localizedDescription)") }
             guard !Task.isCancelled, group == groupID, listed != mark else { return }
             missing = true
             loading = false
@@ -792,7 +807,19 @@ struct GuideView: View {
             return
         }
         guard !Task.isCancelled else { return }
+        testLog("Guide: a group on playlist \(number) has \(list.count) channels, loaded in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
+        // The first rows come filled, where the programmes are already here.
+        var filled: [String: [Programme]] = [:]
+        for one in list.prefix(12) where schedule[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
+        // Letters of other scripts are looked for before anything is drawn with them, away from the main thread.
+        await SectionName.learn(list.prefix(40).map(\.title), size: 23, weight: .semibold)
+        let now = Date()
+        await SectionName.learn(filled.values.flatMap { $0.filter { $0.end > now }.prefix(6).map(\.title) }, size: 26, weight: .semibold)
+        guard !Task.isCancelled else { return }
+        schedule.merge(filled) { own, _ in own }
         channels = list
+        // The rest of the names while the first rows are looked at.
+        Task.detached(priority: .utility) { await SectionName.learn(list.map(\.title), size: 23, weight: .semibold) }
         if choosing {
             // The picture and the details stay with the channel it was opened from until a section is picked.
             ahead = 0
@@ -811,6 +838,7 @@ struct GuideView: View {
         if model.guideTarget != nil { await goToTarget() } else { await enter() }
         guard !Task.isCancelled else { return }
         await model.findCopies()
+        await count()
     }
 
     /// Highlights the first channel once there is one, for a viewer who has already left the menu or picked another category.
@@ -825,8 +853,81 @@ struct GuideView: View {
         focus = .cell(first.id, windowStart(Date(), ahead))
     }
 
-    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func clock(_ date: Date) -> String { date.timeOfDay }
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
+}
+
+/// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
+private struct SectionColumn: View {
+    let groups: [Category]
+    let sides: [PlaylistSide]
+    let counts: [String: Int]
+    let current: String?
+    let start: String?
+    let radius: CGFloat
+    /// Whether the list has the highlight.
+    @Binding var held: Bool
+    let aim: (String) -> Void
+    let pick: (String?) -> Void
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+    @Environment(AppModel.self) private var model
+    @FocusState private var section: String?
+    @State private var aimed: String?
+    /// The playlist whose square was passed over last.
+    @State private var side: String?
+
+    var body: some View {
+        SectionList(groups: groups, sides: sides, side: side ?? model.side(of: start),
+                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+            .task {
+                // Kept from here on: resting on Favorites mustn't turn the list over to another playlist.
+                if side == nil { side = model.side(of: start) }
+                // The list can't take the highlight before it is on screen.
+                for wait in [40, 120, 250, 300] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    guard !Task.isCancelled, section == nil, !model.menuOpen else { break }
+                    section = start
+                }
+            }
+            // For the Test Log: how often the whole app stood still while the list was open, for how long at most, and on which playlist.
+            .task {
+                var stalls: [Int: (short: Int, times: Int, longest: Double)] = [:]
+                // What was done during each long one, to tell what it was busy with.
+                var worst: [(ms: Int, work: String)] = []
+                while !Task.isCancelled {
+                    SectionTally.reset()
+                    let before = Date()
+                    try? await Task.sleep(for: .milliseconds(50))
+                    let late = Date().timeIntervalSince(before) - 0.05
+                    guard late > 0.035, !Task.isCancelled else { continue }
+                    let number = sides.first { $0.id == side }?.number ?? 0
+                    var one = stalls[number] ?? (short: 0, times: 0, longest: 0)
+                    if late > 0.1 {
+                        one.times += 1
+                        worst.append((ms: Int(late * 1000), work: SectionTally.work))
+                        worst = Array(worst.sorted { $0.ms > $1.ms }.prefix(8))
+                    } else { one.short += 1 }
+                    one.longest = max(one.longest, late)
+                    stalls[number] = one
+                }
+                for (number, one) in stalls.sorted(by: { $0.key < $1.key }) {
+                    testLog("Sections: playlist \(number) stood still \(one.times) times and stuttered \(one.short) times, \(Int(one.longest * 1000)) ms at most")
+                }
+                if !worst.isEmpty { testLog("Sections: longest, " + worst.map { "\($0.ms) ms (\($0.work))" }.joined(separator: "; ")) }
+            }
+            .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
+            .onChange(of: section) { _, now in
+                if now == nil { SectionTally.gaps += 1 } else { SectionTally.steps += 1 }
+                // Only ever switched on here: a moment between two rows mustn't switch the whole timeline on and off.
+                if now != nil, !held { held = true }
+                guard let now else { return }
+                model.stir()
+                if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
+                else if now == SectionList.exit { pick(aimed ?? start) }
+                else if now != SectionList.edit { aimed = now; aim(now) }
+            }
+    }
 }
 
 private struct CellLabel: View {
@@ -842,10 +943,10 @@ private struct CellLabel: View {
                 HStack(spacing: 8) {
                     if reminds { Image(systemName: "bell.fill").accessibilityLabel("Reminder set") }
                     if records { Image(systemName: "record.circle").accessibilityLabel("Records") }
-                    Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.badge.map { " · \($0)" } ?? ""))
+                    Text(programme.start.timeOfDay + (programme.badge.map { " · \($0)" } ?? ""))
                 }
                 .font(.system(size: 19, weight: .medium)).opacity(0.6)
-                Text(programme.title).font(.system(size: 26, weight: .semibold))
+                SectionName.text(programme.title, size: 26, weight: .semibold)
             } else {
                 Text(known ? "No information" : " ").font(.system(size: 24, weight: .medium)).opacity(0.45)
             }
@@ -886,7 +987,7 @@ private struct CellStyle: ButtonStyle {
                 .rainbow(focused, shape)
                 .zIndex(focused ? 1 : 0)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
-                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 16, y: 8)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: focused ? 16 : 0, y: 8)
                 .animation(.easeOut(duration: 0.16), value: focused)
         }
     }

@@ -120,6 +120,12 @@ final class ListStore {
         guard !Task.isCancelled else { return }
         await model.titleStore.load(model)
         guard !Task.isCancelled, wanted == stamp(model) else { return }
+        // Without a list there is nothing to look up, and indexing a large library takes seconds.
+        if order.allSatisfy({ raw[$0] == nil }) {
+            if !anime.isEmpty { anime = [] }
+            if !rows.isEmpty { rows = [] }
+            return
+        }
         let titles = model.titleStore.titles
         let names = titles.map { title -> (name: String, year: Int?, isSeries: Bool) in
             switch title {
@@ -240,7 +246,7 @@ struct ListRows: View {
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Link to the lists", typed)
             .onSubmit(add)
         PanelRow(title: "Add", note: "The link your list service gives you, which ends in manifest.json", value: busy ? "Looking" : nil, icon: "plus", action: add)
         if let trouble { words(trouble) }

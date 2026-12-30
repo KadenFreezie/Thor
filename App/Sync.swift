@@ -4,6 +4,8 @@ import SwiftUI
 /// Keeps favorites, styles and the like the same on every device that has the same code.
 ///
 /// Everything is encrypted here before it leaves, with a key made from the code. The server gets neither, and only keeps the box.
+/// A username and password are a second way to the code. They are typed on a phone, on the server's page (sync/page.js), which the
+/// QR code here leads to. The server keeps the code locked with a key it never gets.
 @MainActor @Observable
 final class Sync {
     /// Without an address, as in a copy somebody else builds, there is no sync at all.
@@ -11,6 +13,11 @@ final class Sync {
     static var isOffered: Bool { address != nil && !Demo.isOn }
 
     private(set) var code: String?
+    /// The username, where this device has heard it.
+    private(set) var name: String?
+    /// What a phone scans to sign this device in, and four letters its page shows too.
+    private(set) var link: String?
+    private(set) var check = ""
     private(set) var busy = false
     /// When this device and the box were last the same.
     private(set) var last: Date?
@@ -50,6 +57,7 @@ final class Sync {
     init() {
         guard Self.isOffered, let saved = Secret.read() else { return }
         code = saved
+        name = UserDefaults.standard.string(forKey: "syncName")
         logins = UserDefaults.standard.bool(forKey: "syncLogins")
         last = UserDefaults.standard.object(forKey: "syncLast") as? Date
         memory = (try? Data(contentsOf: Self.file)).flatMap { Self.open($0, Keys(saved))?.read() } ?? Memory()
@@ -91,6 +99,37 @@ final class Sync {
         }
     }
 
+    // MARK: Signing in with a phone
+
+    /// The page a phone opens. What comes after # stays on the phone.
+    static func page(_ part: String) -> String { "\(address?.appendingPathComponent("").absoluteString ?? "")#\(part)" }
+
+    /// Shows a QR code and waits for the phone that scans it to send the sync code, locked with a key that only the QR code holds.
+    func pair(_ app: AppModel) async {
+        while code == nil, !Task.isCancelled {
+            let secret = SyncCode.make(), keys = Keys(secret)
+            link = Self.page("p=\(secret)")
+            check = String(keys.id.prefix(4)).uppercased()
+            // Ten minutes, then a new one.
+            for _ in 0..<150 {
+                try? await Task.sleep(for: .seconds(4))
+                guard code == nil, !Task.isCancelled else { return }
+                guard let (data, status, _) = try? await ask("GET", "pair/\(keys.id)", token: keys.token), status == 200,
+                      let sent = Self.open(data, keys), case .text(let found)? = sent["code"], case .text(let who)? = sent["name"] else { continue }
+                // On its own: joining takes the QR code off the screen, which would call this off halfway.
+                let joined = await Task { () -> Bool in
+                    app.rearrange()
+                    guard await join(found, app) else { return false }
+                    name = who
+                    UserDefaults.standard.set(who, forKey: "syncName")
+                    return true
+                }.value
+                if joined { return }
+                break
+            }
+        }
+    }
+
     func share(_ on: Bool, _ app: AppModel) {
         logins = on
         UserDefaults.standard.set(on, forKey: "syncLogins")
@@ -100,11 +139,13 @@ final class Sync {
     /// This device goes its own way. The others stay in sync.
     func leave() {
         code = nil
+        name = nil
         last = nil
         trouble = nil
         logins = false
         memory = Memory()
         Secret.save(nil)
+        UserDefaults.standard.removeObject(forKey: "syncName")
         UserDefaults.standard.removeObject(forKey: "syncLogins")
         UserDefaults.standard.removeObject(forKey: "syncLast")
         try? FileManager.default.removeItem(at: Self.file)
@@ -116,7 +157,8 @@ final class Sync {
         busy = true
         defer { busy = false }
         do {
-            _ = try await ask("DELETE", Keys(code))
+            let keys = Keys(code)
+            _ = try await ask("DELETE", "box/\(keys.id)", token: keys.token)
             leave()
         } catch { trouble = "It couldn't be deleted. Try again in a moment." }
     }
@@ -170,7 +212,7 @@ final class Sync {
                 theirs = memory.box
                 version = memory.version
             } else if !new || memory.version > 0 {
-                let (data, status, tag) = try await ask("GET", keys, headers: memory.box == nil ? [:] : ["Thor-Version": "\(memory.version)"])
+                let (data, status, tag) = try await ask("GET", "box/\(keys.id)", token: keys.token, headers: memory.box == nil ? [:] : ["Thor-Version": "\(memory.version)"])
                 switch status {
                 case 200:
                     guard let box = Self.open(data, keys) else { throw Trouble.broken }
@@ -197,7 +239,7 @@ final class Sync {
             if guessed, both == theirs { continue }
             if both != theirs {
                 guard let sealed = Self.close(both, keys) else { throw Trouble.broken }
-                let (_, status, tag) = try await ask("PUT", keys, headers: ["Thor-Version": "\(version)"], body: sealed)
+                let (_, status, tag) = try await ask("PUT", "box/\(keys.id)", token: keys.token, headers: ["Thor-Version": "\(version)"], body: sealed)
                 // Another device was quicker. Look again at what it left.
                 if status == 409 { continue }
                 guard status == 200 || status == 201 else { throw status == 413 ? Trouble.full : status == 404 ? Trouble.gone : Trouble.unreachable }
@@ -253,19 +295,20 @@ final class Sync {
     }
 
     private static func open(_ data: Data, _ keys: Keys) -> Json? {
-        guard let raw = Data(base64Encoded: data), let box = try? AES.GCM.SealedBox(combined: raw), let small = try? AES.GCM.open(box, using: keys.key),
-              let whole = try? (small as NSData).decompressed(using: .lzfse) as Data else { return nil }
+        guard let raw = Data(base64Encoded: data), let box = try? AES.GCM.SealedBox(combined: raw), let small = try? AES.GCM.open(box, using: keys.key) else { return nil }
+        // What a phone's browser locked isn't squeezed.
+        let whole = (try? (small as NSData).decompressed(using: .lzfse) as Data) ?? small
         return try? JSONDecoder().decode(Json.self, from: whole)
     }
 
     /// The answer, its status and the version it is about.
-    private func ask(_ method: String, _ keys: Keys, headers: [String: String] = [:], body: Data? = nil) async throws -> (Data, Int, Int) {
+    private func ask(_ method: String, _ path: String, token: String, headers: [String: String] = [:], body: Data? = nil) async throws -> (Data, Int, Int) {
         guard let address = Self.address else { throw Trouble.unreachable }
-        var request = URLRequest(url: address.appendingPathComponent("v1/box/\(keys.id)"), timeoutInterval: 20)
+        var request = URLRequest(url: address.appendingPathComponent("v1/\(path)"), timeoutInterval: 20)
         request.httpMethod = method
         request.httpBody = body
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("Bearer \(keys.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         guard let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else { throw Trouble.unreachable }
         if http.statusCode == 429 { throw Trouble.busy }
@@ -307,40 +350,36 @@ struct SyncRows: View {
         let sync = model.sync
         Group {
             if let code = sync.code {
-                PanelHeading(text: "Your code")
-                HStack(spacing: 34) {
-                    if let picture = PhoneCode.draw(code) {
-                        Image(uiImage: picture).interpolation(.none).resizable().frame(width: 190, height: 190)
-                            .padding(16).background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(code).font(.system(size: 34, weight: .bold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
-                        Text("Type it on your other Apple TV, in the same place. Scanning it puts it on your phone, to paste there. Keep it to yourself: it opens everything you sync.")
-                            .font(.system(size: 23)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 12)
+                PanelHeading(text: sync.name.map { "Signed in as \($0)" } ?? "Your account")
+                scan(Sync.page("c=\(code)"), title: "Scan to set a username and password", words: "Or to set a new password. Your other Apple TVs stay signed in.", code: code)
                 PanelRow(title: "Sync now", note: sync.trouble ?? sync.last.map { "Last synced \(AppModel.moment($0)). It also happens by itself" } ?? "It also happens by itself",
                          value: sync.busy ? "Syncing" : nil, icon: "arrow.triangle.2.circlepath") { Task { await sync.now(model) } }
                 PanelRow(title: "Sync the TV login too", note: "New devices are then signed in as well. It is encrypted like the rest", value: sync.logins ? "On" : "Off") {
                     sync.share(!sync.logins, model)
                 }
-                PanelHeading(text: "Stop syncing")
-                PanelRow(title: "Stop on this Apple TV", note: "Everything stays as it is, here and on the others", icon: "xmark.circle") { leaving = true }
-                PanelRow(title: "Delete my synced data", note: "For all devices. What each one has stays on it", icon: "trash") { erasing = true }
+                PanelHeading(text: "Leave")
+                PanelRow(title: "Sign out", note: "Everything stays as it is, here and on the others", icon: "xmark.circle") { leaving = true }
+                PanelRow(title: "Delete my account and synced data", note: "For all devices. What each one has stays on it", icon: "trash") { erasing = true }
             } else {
-                PanelHeading(text: "The same Thor on every Apple TV")
-                PanelRow(title: "Start syncing", note: "Makes a code for your other devices. No email or password", value: sync.busy ? "One moment" : nil, icon: "arrow.triangle.2.circlepath") {
+                PanelHeading(text: "Create a Thor account")
+                // One view around both, so that waiting for the phone isn't started over when the code appears.
+                VStack {
+                    if let link = sync.link {
+                        scan(link, title: "Scan to sign in or sign up", words: "This Apple TV signs in by itself. Your phone shows \(sync.check) too.", code: nil)
+                    } else {
+                        Color.clear.frame(height: 222)
+                    }
+                }
+                .task { await sync.pair(model) }
+                PanelHeading(text: "Without an account")
+                PanelRow(title: "Make a sync code", note: "Makes a code for your other devices. No password", value: sync.busy ? "One moment" : nil, icon: "arrow.triangle.2.circlepath") {
                     model.rearrange()
                     Task { await sync.start(model) }
                 }
-                PanelHeading(text: "Already on another Apple TV")
-                TextField("Type its sync code", text: $typed)
+                TextField("Type a sync code", text: $typed)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
-                    .fieldBase()
+                    .fieldBase("Type a sync code", typed)
                     .onSubmit {
                         guard !typed.isEmpty else { return }
                         model.rearrange()
@@ -348,17 +387,38 @@ struct SyncRows: View {
                     }
                 if let trouble = sync.trouble { words(trouble).foregroundStyle(Color(red: 1, green: 0.55, blue: 0.5)) }
             }
-            words("Synced: profiles, colors and styles, favorites, order, hidden groups, teams, reminders and where you left off. Recordings, and settings that depend on your TV, stay on each device. Everything is encrypted before it leaves, so nobody else can read it, Thor's maker included. If you lose the code and all your devices, it can't be recovered.")
+            words("Synced: profiles, colors and styles, favorites, order, hidden groups, teams, reminders and where you left off. Recordings, and settings that depend on your TV, stay on each device. Everything is encrypted before it leaves, so the server can't read it. There is no email: if you lose your password or code and all your devices, it can't be recovered.")
                 .foregroundStyle(Theme.faint)
         }
-        .alert("Stop syncing on this Apple TV?", isPresented: $leaving) {
-            Button("Stop", role: .destructive) { model.rearrange(); sync.leave() }
+        .alert("Sign out on this Apple TV?", isPresented: $leaving) {
+            Button("Sign out", role: .destructive) { model.rearrange(); sync.leave() }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("You need the code to come back. Write it down if this is your only device.") }
-        .alert("Delete your synced data?", isPresented: $erasing) {
+        } message: { Text("You need your password or code to come back. Write the code down if this is your only device and you have no password.") }
+        .alert("Delete your account and synced data?", isPresented: $erasing) {
             Button("Delete", role: .destructive) { model.rearrange(); Task { await sync.erase() } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("It is gone from the server at once, and your devices stop syncing. Nothing on them is deleted.") }
+    }
+
+    /// A QR code with what it is for beside it.
+    private func scan(_ link: String, title: String, words: String, code: String?) -> some View {
+        HStack(spacing: 34) {
+            if let picture = PhoneCode.draw(link) {
+                Image(uiImage: picture).interpolation(.none).resizable().frame(width: 190, height: 190)
+                    .padding(16).background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .accessibilityLabel("QR code")
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.system(size: 30, weight: .bold))
+                Text(words).font(.system(size: 23)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                if let code {
+                    Text("Sync code, to type on another Apple TV. Keep it to yourself.").font(.system(size: 21)).foregroundStyle(Theme.faint)
+                    Text(code).font(.system(size: 28, weight: .bold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
+                }
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
     }
 
     private func words(_ text: String) -> some View {

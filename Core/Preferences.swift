@@ -54,7 +54,7 @@ enum PlayEngine: String, Codable, CaseIterable {
     /// The same for movies and episodes.
     var titleNote: String {
         switch self {
-        case .aether: return "New: surround, Dolby TrueHD and HDR. VLC steps in if needed"
+        case .aether: return "Surround, Dolby TrueHD and HDR. VLC steps in if needed"
         case .vlc: return "Stereo, with picture looks and volume boost"
         }
     }
@@ -289,6 +289,8 @@ struct Preferences: Codable, Equatable {
     var listsOff: [String] = []
     var searchScope = SearchScope.all
     var searchOrder: [SearchPart] = SearchPart.allCases
+    /// Times as 19:30. Off, they are written as the Apple TV writes them.
+    var fullClock = false
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -312,6 +314,8 @@ struct Preferences: Codable, Equatable {
     var skipIntros = SkipIntros.button
     /// Shows what a Jellyfin server made of catalogs found before it plays.
     var pickSource = true
+    /// Plays the source of the last time, without the list.
+    var previousSource = false
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -342,10 +346,14 @@ struct Preferences: Codable, Equatable {
     /// Real HDR for live channels that have it. Off until it has proven itself on a real Apple TV.
     var hdr = false
     var engine = PlayEngine.aether
-    /// For movies and episodes. VLC until the other one has proven itself on a real Apple TV.
-    var titleEngine = PlayEngine.vlc
+    /// For movies and episodes.
+    var filmEngine = PlayEngine.aether
     /// With several playlists: use them as one.
     var together = true
+    /// The playlist that comes first, by its mark. Empty for the main one.
+    var defaultPlaylist = ""
+    /// What the viewer calls each playlist, by its mark.
+    var playlistNames: [String: String] = [:]
     /// Start with the channel watched last.
     var openLast = false
     /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
@@ -417,6 +425,7 @@ struct Preferences: Codable, Equatable {
         searchScope = (try? c.decode(SearchScope.self, forKey: .searchScope)) ?? .all
         searchOrder = SearchPart.whole((try? c.decode([SearchPart].self, forKey: .searchOrder)) ?? [])
         guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
+        fullClock = (try? c.decode(Bool.self, forKey: .fullClock)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
         highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift
@@ -434,6 +443,7 @@ struct Preferences: Codable, Equatable {
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
+        previousSource = (try? c.decode(Bool.self, forKey: .previousSource)) ?? false
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
@@ -452,8 +462,11 @@ struct Preferences: Codable, Equatable {
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false
         // Up to 4.0.110 there was "automatic" too, which was VLC.
         engine = (try? c.decode(PlayEngine.self, forKey: .engine)) ?? .aether
-        titleEngine = (try? c.decode(PlayEngine.self, forKey: .titleEngine)) ?? .vlc
+        // In 4.0.144 this was "titleEngine" and began as VLC, which was saved for everyone. Under a new name it starts over once.
+        filmEngine = (try? c.decode(PlayEngine.self, forKey: .filmEngine)) ?? .aether
         together = (try? c.decode(Bool.self, forKey: .together)) ?? true
+        defaultPlaylist = (try? c.decode(String.self, forKey: .defaultPlaylist)) ?? ""
+        playlistNames = (try? c.decode([String: String].self, forKey: .playlistNames)) ?? [:]
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns

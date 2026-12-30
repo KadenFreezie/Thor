@@ -35,6 +35,56 @@ final class PlayerModel {
     private(set) var speed: Float = 1
     /// Where each chapter starts, in seconds. Empty when the file has none.
     private(set) var chapters: [Int] = []
+    /// What the file calls them, by where they start.
+    private var chapterNames: [Int: String] = [:]
+
+    func chapterName(_ i: Int) -> String {
+        let name = chapterNames[chapters[i]] ?? ""
+        return name.isEmpty ? "Chapter \(i + 1)" : name
+    }
+
+    /// The intro, recap and credits, as far as they are known.
+    var parts: [EpisodeMarks.Part] { item.isLive ? [] : fileMarks.adding(foundMarks).fitting(duration) }
+
+    /// What of that begins with a chapter and can be jumped over.
+    func skippable(at start: Int) -> EpisodeMarks.Kind? {
+        guard item.kind == .episode, app.preferences.skipIntros != .off else { return nil }
+        return parts.first { abs($0.start - start) < 3 && $0.end != nil }?.kind
+    }
+
+    /// What the movie or episode on screen is about, where the server or provider says.
+    struct About {
+        var plot: String?
+        var cast: [CastMember] = []
+        /// How long each episode of the show is, as the provider words it, by its number there.
+        var lengths: [Int: String] = [:]
+    }
+    private(set) var about: About?
+
+    func loadAbout() async {
+        let item = self.item
+        about = nil
+        guard !item.isLive, item.past == nil, !item.isRecording else { return }
+        let title: Title
+        if item.kind == .episode {
+            guard let id = item.series else { return }
+            var series = Series(id: id, title: item.title, art: item.art, source: item.source)
+            series.remote = item.show
+            title = .series(series)
+        } else {
+            title = .movie(item)
+        }
+        guard let detail = try? await app.detail(title) else { return }
+        let extra = await app.extra(title, detail)
+        guard !Task.isCancelled, self.item.id == item.id else { return }
+        var found = About(plot: detail.plot ?? extra?.plot)
+        found.cast = extra.map(\.cast).flatMap { $0.isEmpty ? nil : $0 } ?? CastMember.list(detail.cast)
+        let episodes = detail.seasons.flatMap(\.episodes)
+        for one in episodes { found.lengths[one.id] = one.duration }
+        if item.kind == .episode { found.plot = episodes.first { $0.id == item.streamID }?.plot ?? found.plot }
+        if item.kind == .movie { found.lengths[item.streamID] = detail.duration }
+        about = found
+    }
     /// How much later the sound and the subtitles come, in milliseconds. Belongs to the stream, so it resets with it.
     private(set) var soundDelay = 0
     private(set) var textDelay = 0
@@ -198,6 +248,11 @@ final class PlayerModel {
     @ObservationIgnored private var stream: JellyfinHome.Stream?
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var version = 0
+    /// The title whose source was picked by hand, when the player was opened from the list.
+    @ObservationIgnored private var byHand: String?
+    /// Since when the source that is opening has had its address, and whether a slow one was left for this title.
+    @ObservationIgnored private var sourceSince = Date()
+    @ObservationIgnored private var leftSlow = false
     /// Subtitles that come as files of their own. They are loaded one by one, as VLC doesn't tell which is which.
     @ObservationIgnored private var texts: [(name: String, url: URL)] = []
     @ObservationIgnored private var textNames: [Int32: String] = [:]
@@ -219,6 +274,7 @@ final class PlayerModel {
         queue = request.queue
         index = request.index
         backups = request.backups
+        byHand = request.picked && request.queue.indices.contains(request.index) ? request.queue[request.index].id : nil
         self.app = app
         let live = request.queue.indices.contains(request.index) && request.queue[request.index].isLive
         // AetherEngine opens the channel itself.
@@ -250,7 +306,9 @@ final class PlayerModel {
         line.start(queue: .global(qos: .utility))
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                // Looks more often while there is no picture yet, so the loading cover goes as soon as there is one.
+                let waiting = self.map { !$0.hasPicture && $0.failure == nil } ?? false
+                try? await Task.sleep(for: .milliseconds(waiting ? 100 : 500))
                 guard let self else { return }
                 self.tick()
             }
@@ -344,6 +402,7 @@ final class PlayerModel {
         if paused {
             paused = false
             lastMove = Date()
+            sourceSince = Date()
             // Still waiting for the server: it starts by itself.
             if item.isLive { open(at: nil) } else if asking == nil { if let aether { aether.play() } else { vlc.play() } }
         } else {
@@ -663,6 +722,8 @@ final class PlayerModel {
     private func pictured() {
         guard !hasPicture else { return }
         hasPicture = true
+        // Previous source goes on to mean the one that did play.
+        if leftSlow, app.preferences.previousSource, app.jelly.remembers(item), let stream { app.jelly.pick(stream.source, of: item) }
         took = asked.map { Date().timeIntervalSince($0) }
         testLog("Player: \(item.title), first picture with \(aether != nil ? "AetherEngine" : cast != nil ? "the HDR player" : "VLC")\(took.map { String(format: " after %.1f s", $0) } ?? ""), \(memoryLeft) MB of memory left")
     }
@@ -674,6 +735,7 @@ final class PlayerModel {
         asking = nil
         stream = nil
         version = 0
+        leftSlow = false
         seeking?.cancel()
         dropGlide()
         seekTarget = nil
@@ -687,6 +749,7 @@ final class PlayerModel {
         audioTracks = []
         subtitleTracks = []
         chapters = []
+        chapterNames = [:]
         speed = 1
         soundDelay = app.preferences.player.soundDelay
         textDelay = 0
@@ -827,7 +890,7 @@ final class PlayerModel {
         if let recording = app.recordingInTheWay(of: item) {
             endAether()
             buffering = false
-            failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > Recordings."
+            failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > TV Guide > Recordings."
             return
         }
         if wantsAether, beginAether(url, at: start) { return }
@@ -864,6 +927,7 @@ final class PlayerModel {
             switch answer {
             case .success(let found?):
                 self.stream = found
+                self.sourceSince = Date()
                 testLog("Player: source \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
                 if self.wantsAether, self.beginAether(found.url, at: start) { return }
                 self.endAether()
@@ -964,7 +1028,7 @@ final class PlayerModel {
         guard !skipsAether, !Demo.isOn, !EngineMemory.needsVLC(memory) else { return false }
         if item.isLive { return app.preferences.engine.usesAether }
         // What the server converts is the last resort, and made for any player.
-        return app.preferences.titleEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
+        return app.preferences.filmEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
     }
 
     /// What is playing, for EngineMemory.
@@ -1166,6 +1230,7 @@ final class PlayerModel {
             if chapters.isEmpty, status.chapters.count > 1 {
                 let found = status.chapters.map { (name: $0.name, start: Int($0.start)) }
                 chapters = found.map(\.start).sorted()
+                chapterNames = Dictionary(found.map { ($0.start, $0.name) }) { a, _ in a }
                 fileMarks = EpisodeMarks.chapters(found)
             }
             // Some servers have to go looking for the next episode first.
@@ -1681,6 +1746,7 @@ final class PlayerModel {
         if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
         if paused, !item.isLive, asking == nil, let aether, aether.status.state == .playing { aether.pause() }
         guard !paused, retry == nil, asking == nil else { return }
+        if tooSlow { nextSource(); return }
         if let aether { if item.isLive { tick(aether) } else { tick(film: aether) }; return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
@@ -1751,6 +1817,25 @@ final class PlayerModel {
             if still > (item.isLive ? patience : max(30, patience)) { reconnect(hung: true) }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
+    }
+
+    /// A source that Thor took by itself, first or previous, gets 15 seconds to show a picture while there is another to try.
+    private var tooSlow: Bool {
+        !hasPicture && stream?.another == true && byHand != item.id && app.jellyfin?.catalogs == true && Date().timeIntervalSince(sourceSince) > 15
+    }
+
+    private func nextSource() {
+        testLog("Player: source \(version + 1) showed nothing in 15 s, trying the next one")
+        version += 1
+        leftSlow = true
+        stream = nil
+        // The next one can be another kind of file.
+        skipsAether = false
+        aetherFailed = false
+        attempt = 0
+        endAether()
+        buffering = true
+        open(at: seconds)
     }
 
     /// Seconds without a picture before something is done about it. A channel that never came up is given less when a copy is waiting.
@@ -2014,6 +2099,7 @@ final class PlayerModel {
         }
         guard found.count > 1 else { return }
         chapters = found.map(\.start).sorted()
+        chapterNames = Dictionary(found.map { ($0.start, $0.name) }) { a, _ in a }
         fileMarks = EpisodeMarks.chapters(found)
     }
 

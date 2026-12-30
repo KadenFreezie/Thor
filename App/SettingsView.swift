@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State private var removing = false
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
+    @State private var editing: Account?
     @State private var link = ""
     @State private var agent = ""
     /// The failovers were just cleared.
@@ -51,16 +52,16 @@ struct SettingsView: View {
     @FocusState private var row: String?
 
     enum Section: String, Hashable {
-        case player, recordings, media, guide, sports, look, lists, titles, help
-        case colors, agent
-        case order, groups, sections, reminders
-        case accent, motion, launch, menu, menuOrder, home, homeRows, search
+        case player, media, guide, sports, titles, lists, shown, look, help
+        case connection, colors, agent
+        case order, groups, reminders, recordings
+        case accent, motion, launch, menu, menuMotion, sections, menuOrder, home, homeRows, search
         case playlist, link, storage
         case layout, movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
         /// The first page, row by row.
-        static let tiles: [Section] = [.player, .recordings, .media, .guide, .sports, .look, .lists, .titles, .help]
+        static let tiles: [Section] = [.player, .media, .guide, .sports, .titles, .lists, .shown, .look, .help]
         /// One of the nine, rather than something that lies deeper.
         var isPlace: Bool { Self.tiles.contains(self) }
 
@@ -75,11 +76,14 @@ struct SettingsView: View {
             case .lists: return "Playlists"
             case .titles: return "Movies and TV"
             case .help: return "Profiles and Help"
+            case .shown: return "Menus and Home"
+            case .connection: return "Connection"
+            case .menuMotion: return "Left Menu Opening"
             case .colors: return "Picture Colors"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
-            case .sections: return "Sections in the Guide"
+            case .sections: return "Guide Sections Opening"
             case .reminders: return "Your Reminders"
             case .accent: return "Colors"
             case .motion: return "Animations"
@@ -101,7 +105,7 @@ struct SettingsView: View {
             case .jellyfin: return "Jellyfin"
             case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
-            case .sync: return "Sync"
+            case .sync: return "Thor account"
             case .news: return "What's New"
             case .log: return "Report a Problem"
             case .community: return "Community"
@@ -122,6 +126,9 @@ struct SettingsView: View {
             case .lists: return "list.bullet"
             case .titles, .movies, .series: return "film"
             case .help: return "person.crop.circle"
+            case .shown: return "house.fill"
+            case .connection: return "antenna.radiowaves.left.and.right"
+            case .menuMotion: return "sidebar.left"
             case .colors: return "camera.filters"
             case .agent: return "network"
             case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
@@ -156,13 +163,15 @@ struct SettingsView: View {
         /// Where Back leads.
         var parent: Section? {
             switch self {
-            case .agent: return .player
+            case .connection: return .player
+            case .agent: return .connection
             case .colors: return .media
-            case .order, .groups, .sections, .reminders: return .guide
-            case .menuOrder: return .menu
-            case .accent, .motion, .launch, .menu, .home, .homeRows, .search: return .look
+            case .order, .groups, .reminders, .recordings: return .guide
+            case .menuOrder, .home, .homeRows, .search: return .shown
+            case .accent, .motion, .menu, .layout: return .look
+            case .launch, .menuMotion, .sections: return .motion
             case .playlist, .link, .storage: return .lists
-            case .layout, .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
+            case .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -187,6 +196,7 @@ struct SettingsView: View {
             if model.stepPage == .settings { model.stepPage = nil }
             apply()
         }
+        .fullScreenCover(item: $editing) { LoginView(editing: $0) }
         .alert("Remove this playlist?", isPresented: $removing) {
             Button("Remove", role: .destructive) { if let gone = removed ?? model.account { model.removePlaylist(gone) } }
             Button("Cancel", role: .cancel) {}
@@ -228,6 +238,8 @@ struct SettingsView: View {
                     list
                         .tiledRows()
                         .environment(\.sought, found?.target)
+                        .disabled(asking != nil)
+                        .opacity(asking == nil ? 1 : 0.35)
                         .frame(width: 900)
                         .padding(.trailing, 70)
                 }
@@ -318,7 +330,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         switch section {
                         case .player: player
-                        case .recordings: recordings
                         case .media: media
                         case .guide: guide
                         case .sports: games
@@ -326,6 +337,7 @@ struct SettingsView: View {
                         case .lists: lists
                         case .titles: titles
                         case .help: helping
+                        case .shown: shown
                         default: EmptyView()
                         }
                     }
@@ -397,6 +409,16 @@ struct SettingsView: View {
         pick("Controls stay up for", note: "How long the time bar and the buttons stay.", [("3 seconds", 3), ("5 seconds", 5), ("10 seconds", 10)], \.controlsTime)
         pick("Leaving a channel goes to", note: "Games you open from Sports always go back to Sports.", [("The guide", true), ("The page before", false)], \.toGuide)
         pick("Stop when nobody presses anything", note: "Counts from the last press on the remote.", [("Never", 0), ("After 2 hours", 2), ("After 4 hours", 4), ("After 6 hours", 6)], \.idleHours)
+        PanelHeading(text: "Movies and episodes")
+        toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
+        toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+        pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
+        PanelHeading(text: "When something doesn't play")
+        link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")
+    }
+
+    @ViewBuilder private var connection: some View {
+        let preferences = model.preferences
         PanelHeading(text: "Connection")
         pick("Engine for live channels", note: "VLC steps in by itself when a channel needs it.", preferences.engine.name, PlayEngine.allCases.map { one in
             Asking.Choice(name: one.name, note: one.note, on: one == preferences.engine) {
@@ -404,10 +426,10 @@ struct SettingsView: View {
                 model.setPreferences { $0.engine = one }
             }
         })
-        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.titleEngine.name, PlayEngine.allCases.map { one in
-            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.titleEngine) {
+        pick("Engine for movies and episodes", note: "VLC steps in by itself when a title needs it.", preferences.filmEngine.name, PlayEngine.allCases.map { one in
+            Asking.Choice(name: one.name, note: one.titleNote, on: one == preferences.filmEngine) {
                 EngineMemory.forget()
-                model.setPreferences { $0.titleEngine = one }
+                model.setPreferences { $0.filmEngine = one }
             }
         })
         pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }
@@ -433,7 +455,7 @@ struct SettingsView: View {
         TextField("Your own, optional", text: $agent)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Your own, optional", agent)
             .onSubmit { model.setPreferences { $0.agent = Agent.clean(agent) } }
         hint("Leave it on Default unless your provider only lets certain apps in.")
     }
@@ -538,8 +560,6 @@ struct SettingsView: View {
                  [("Automatic", 0), ("0.5 s", 5), ("1 s", 10), ("2 s", 20), ("3 s", 30)], \.previewWait)
             toggle("Sound for every channel", note: "When off, you only hear the channel you just watched.", \.previewAllSound)
         }
-        link("Sections in the guide", .sections, note: "How the list opens when you go left.", value: preferences.guideSections.name)
-        toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
         pick("Past shows", note: "How far left goes back in the guide.", GuideSpan.pasts.map { (name: GuideSpan.name($0), value: $0) }, \.guidePast)
         pick("Upcoming shows", note: "How far ahead the guide looks. More days take longer to load.", GuideSpan.aheads.map { (name: GuideSpan.name($0), value: $0) }, \.guideAhead)
         pick("Time offset", note: "For shows listed too early or too late.", Self.hours, \.guideShift)
@@ -549,6 +569,8 @@ struct SettingsView: View {
              [("When it starts", 0), ("5 minutes before", 5), ("15 minutes before", 15)], \.remindEarly)
         toggle("Reminders change the channel", note: "By themselves, when the show or game starts.", \.remindSwitch)
         link("Your reminders", .reminders, note: "See them, remove them, or try one.", value: "\(model.library.reminders.count)")
+        PanelHeading(text: "Recording")
+        link("Recordings", .recordings, note: "What you recorded, what is coming up, and how to record.", value: model.recordings.isBusy ? "Recording" : nil)
     }
 
     @ViewBuilder private var reminders: some View {
@@ -565,7 +587,7 @@ struct SettingsView: View {
         }
         PanelHeading(text: "Coming up")
         ForEach(model.library.reminders) { reminder in
-            PanelRow(title: reminder.title, note: reminder.start.formatted(.dateTime.weekday(.abbreviated)) + " " + reminder.start.formatted(date: .omitted, time: .shortened)
+            PanelRow(title: reminder.title, note: reminder.start.formatted(.dateTime.weekday(.abbreviated)) + " " + reminder.start.timeOfDay
                         + (reminder.channel.map { " · \($0.title)" } ?? ""), icon: "trash") { model.toggle(reminder) }
         }
         if model.library.reminders.isEmpty {
@@ -585,23 +607,49 @@ struct SettingsView: View {
             pick("Live scores in the player", note: "Over the picture while you watch.", named: { $0.title }, \.scores)
             if model.preferences.rewind { toggle("Big plays on the timeline", note: "Marks each score in a game once you've seen it. Swipe near one to go back to it.", \.bigPlays) }
         }
-        PanelHeading(text: "Sports page")
-        pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
         if let news = sports.news { hint(news) }
     }
 
     // MARK: Appearance
 
-    /// Everything about how Thor looks and moves, and what is there when it opens.
+    /// Everything about how Thor looks and moves.
     @ViewBuilder private var look: some View {
         let preferences = model.preferences
         PanelHeading(text: "Style")
         link("Colors", .accent, note: "The accent color, and how the selected item looks.", value: Accent.named(preferences.accent).name)
-        link("Animations", .motion, note: "Pages, the highlight and icons.", value: preferences.animations && !still ? "On" : "Off")
-        link("Left menu", .menu, note: "Shield, Thor's name, how it opens, and its pages.", value: preferences.menuStyle.name)
-        link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
-        link("Search", .search, note: "What it looks through, and what comes first.", value: preferences.searchScope.name)
-        PanelHeading(text: "Show on Home")
+        link("Animations", .motion, note: "Everything that moves: the launch, pages, the highlight, icons and what opens.", value: preferences.animations && !still ? "On" : "Off")
+        link("Left menu", .menu, note: "The shield and Thor's name.", value: preferences.shieldLook.name)
+        toggle("24-hour clock", note: "Times as 19:30 rather than 7:30 PM.", \.fullClock)
+        PanelHeading(text: "Layouts")
+        if model.showsTitles { link("Movies & TV layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: preferences.titleLook.name) }
+        pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
+        toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
+    }
+
+    // MARK: Menus and Home
+
+    /// What is in the left menu, on Home and above the apps, and where Thor starts.
+    @ViewBuilder private var shown: some View {
+        menuShown
+        homeShown
+        startShown
+    }
+
+    @ViewBuilder private var menuShown: some View {
+        PanelHeading(text: "In the left menu")
+        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
+            let off = model.preferences.menuOff.contains(page.rawValue)
+            PanelRow(title: name, value: off ? "Off" : "On") {
+                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
+            }
+        }
+        toggle("Show movies", note: "In the menu, on Home and in search.", \.movies)
+        toggle("Show TV shows", note: "In the menu, on Home and in search.", \.series)
+        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu. Home, Live TV and Settings always stay.")
+    }
+
+    @ViewBuilder private var homeShown: some View {
+        PanelHeading(text: "On Home")
         toggle("Games", \.homeGames)
         toggle("Favorite channels", \.homeFavorites)
         toggle("Recent channels", \.homeRecent)
@@ -612,12 +660,17 @@ struct SettingsView: View {
              [5, 7, 9, 12, 15, 20, 30, 60].map { (name: "\($0) seconds", value: $0) } + [(name: "Only by hand", value: 0)], \.heroSeconds)
         toggle("Games in the big picture", note: "On Home, before movies and TV shows.", \.heroGames)
         toggle("Artwork behind rows", note: "Keeps a picture behind the posters while you move through them.", \.rowArt)
-        PanelHeading(text: "Above your apps")
-        link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
+    }
+
+    @ViewBuilder private var startShown: some View {
+        let preferences = model.preferences
         PanelHeading(text: "When Thor opens")
         pick("Start with", note: "The first page you see.", named: { $0.name }, \.startPage)
         toggle("Open on the last channel", note: "Starts with what you watched last.", \.openLast)
         toggle("Always ask who's watching", note: "Starts at the profiles every time, even with only one.", \.askProfile)
+        PanelHeading(text: "Elsewhere")
+        link("Search", .search, note: "What it looks through, and what comes first.", value: preferences.searchScope.name)
+        link("Apple TV home screen", .home, note: "Channels and games above your apps, while Thor is highlighted.", value: preferences.homeRow ? "On" : "Off")
     }
 
     @ViewBuilder private var homeRows: some View {
@@ -657,7 +710,7 @@ struct SettingsView: View {
     @ViewBuilder private var searching: some View {
         PanelHeading(text: "Search in")
         radios(SearchScope.allCases.map { ($0.name, $0) }, \.searchScope)
-        if !model.showsTitles { hint("Movies and TV shows are off in Settings > Movies and TV, so only live TV is searched.") }
+        if !model.showsTitles { hint("Movies and TV shows are off in Settings > Menus and Home, so only live TV is searched.") }
         if model.preferences.searchScope != .live {
             PanelHeading(text: "Order of the results")
             let order = SearchPart.whole(model.preferences.searchOrder)
@@ -675,7 +728,7 @@ struct SettingsView: View {
         PanelHeading(text: "When Thor opens")
         toggle("Launch animation", note: still ? held : "Thor's name and the shield, every time you open Thor", \.intro)
         if model.preferences.intro {
-            toggle("Launch sound", note: "In 5.1, with the animation", \.introSound)
+            toggle("Launch sound", note: "A calm swell, with the animation", \.introSound)
             // Also says how the last one went, for finding out why nothing is heard.
             PanelRow(title: "Play it now", note: model.preferences.introSound ? "Last sound: \(model.opening ? "…" : LaunchSound.report)" : nil, icon: "play.fill") { model.introShows += 1 }
             PanelHeading(text: "Animation")
@@ -688,23 +741,24 @@ struct SettingsView: View {
         ShieldPicker()
         PanelHeading(text: "Thor's name")
         ThorNamePicker()
+    }
+
+    @ViewBuilder private var menuStyles: some View {
         PanelHeading(text: "Opening and closing")
         ForEach(MenuStyle.allCases, id: \.self) { style in
             PanelRow(title: style.name, note: style.note, icon: radio(model.preferences.menuStyle == style)) {
                 model.setPreferences { $0.menuStyle = style }
             }
         }
-        PanelHeading(text: "Pages in the menu")
-        link("Order of the pages", .menuOrder, note: "Which page comes first in the menu, and which last.")
-        ForEach([(Page.search, "Search"), (.sports, "Sports"), (.favorites, "Favorites"), (.recordings, "Recordings")] + (model.showsTitles ? [(Page.discover, "Discover")] : []), id: \.0) { page, name in
-            let off = model.preferences.menuOff.contains(page.rawValue)
-            PanelRow(title: name, value: off ? "Off" : "On") {
-                model.setPreferences { if off { $0.menuOff.removeAll { $0 == page.rawValue } } else { $0.menuOff.append(page.rawValue) } }
-            }
-        }
-        toggle("Movies", \.movies)
-        toggle("TV shows", \.series)
-        Text("Home, Live TV and Settings always stay.").font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
+    }
+
+    /// Above the choices in Animations: what else moves, each with a page of its own.
+    @ViewBuilder private var moving: some View {
+        let preferences = model.preferences
+        PanelHeading(text: "What opens")
+        link("Launch", .launch, note: "The animation when Thor opens, and its sound.", value: preferences.intro ? preferences.launchLook.name : "Off")
+        link("Left menu opening", .menuMotion, note: "How it opens and closes.", value: preferences.menuStyle.name)
+        link("Guide sections opening", .sections, note: "How the list of groups opens when you go left in the guide.", value: preferences.guideSections.name)
     }
 
     @ViewBuilder private var home: some View {
@@ -719,7 +773,7 @@ struct SettingsView: View {
             PanelRow(title: "Ready to show", note: model.homeRowWay == "" ? "This certificate lets Thor share nothing with the home screen" : model.homeRowWay.map { "Shared by \($0)" } ?? "Being prepared",
                      value: "\(model.homeRowCount)") {}
             PanelRow(title: "Last asked for", note: seen.map { "The home screen \($0.text)" } ?? "The home screen hasn't started Thor's extension yet",
-                     value: seen.map { $0.at.formatted(date: .omitted, time: .shortened) } ?? "Never") {}
+                     value: seen.map { $0.at.timeOfDay } ?? "Never") {}
             Text(HomeRowStore.obstacle() ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
                 .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
         }
@@ -730,17 +784,19 @@ struct SettingsView: View {
     @ViewBuilder private var lists: some View {
         let preferences = model.preferences
         PanelHeading(text: "Your playlists")
-        link("Playlist details", .playlist, note: "Login, end date, streams at once, and removing it.", value: model.info?.status ?? model.account?.name)
+        link("Playlist details", .playlist, note: "Login, end date, order, editing and removing.", value: model.info?.status ?? model.account.map { model.title(of: $0) })
         PanelRow(title: "Add another playlist", note: "An Xtream login or an M3U link.", icon: "plus") { model.addingPlaylist = true }
         if model.accounts.count > 1 {
             PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites.", value: preferences.together ? "On" : "Off") {
                 model.setTogether(!preferences.together)
             }
+            pick("Default playlist", note: "Comes first, and the guide's list opens on it.", model.defaultAccount.map { model.title(of: $0) } ?? "",
+                 model.accounts.map { one in Asking.Choice(name: model.title(of: one), on: one.id == model.defaultAccount?.id) { model.setDefault(one) } })
         }
         PanelHeading(text: "Updates")
         pick("Update playlists", note: (model.listsUpdated.map { "Last updated \(AppModel.moment($0)). " } ?? "") + "Happens while Thor is open.", named: { $0.name }, \.listRefresh)
         pick("Update TV guide", note: model.guideStatus, named: { $0.name }, \.guideRefresh)
-        PanelRow(title: "Update everything now", note: "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
+        PanelRow(title: "Update everything now", note: model.updateTrouble ?? "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
                  icon: "arrow.clockwise") { Task { await model.updateAll() } }
         link("Extra guide link", .link, note: "An XMLTV link, for channels your provider has no guide for.", value: preferences.extraGuide.isEmpty ? "None" : "On")
         link("Storage", .storage, note: "What Thor keeps to load faster.")
@@ -752,7 +808,7 @@ struct SettingsView: View {
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .fieldBase()
+            .fieldBase("Extra guide link (XMLTV), optional", link)
             .onSubmit {
                 model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                 Task { await model.loadGuide(force: true) }
@@ -762,25 +818,38 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var playlist: some View {
-        VStack(spacing: 14) {
-            line("Provider", model.account?.name ?? "–")
-            line(model.account?.isList == true ? "Kind" : "Username", model.account?.isList == true ? "M3U list" : model.account?.username ?? "–")
-            line("Status", model.info?.status ?? "–")
-            line("Expires", model.info?.expires.map { $0.formatted(date: .long, time: .omitted) } ?? "No end date")
-            line("Streams at once", model.info?.maxConnections.map(String.init) ?? "–")
-        }
-        .padding(30)
-        if model.accounts.count > 1 {
-            PanelHeading(text: "Remove a playlist")
-            ForEach(model.accounts) { account in
-                PanelRow(title: account.name, note: account.isList ? "M3U list" : account.username, value: account.id == model.account?.id ? "Main" : nil, icon: "trash") {
+        let several = model.accounts.count > 1
+        PanelHeading(text: several ? "Your playlists" : "Your playlist")
+        ForEach(model.accounts) { account in
+            let primary = several && account.id == model.defaultAccount?.id
+            PlaylistCard(account: account, name: model.title(of: account), info: model.infos[account.id],
+                         first: account.id == model.accounts.first?.id, primary: primary) { editing = account }
+            HStack(spacing: 24) {
+                if several {
+                    // Not disabled when there is nothing to do: the highlight would jump away.
+                    Button(primary ? "Primary" : "Make primary") { model.makePrimary(account) }.opacity(primary ? 0.5 : 1)
+                }
+                Button("Edit") { editing = account }
+                if several {
+                    Button { model.move(account, by: -1) } label: { Image(systemName: "arrow.up") }
+                        .opacity(account.id == model.accounts.first?.id ? 0.5 : 1)
+                        .accessibilityLabel("Move up")
+                    Button { model.move(account, by: 1) } label: { Image(systemName: "arrow.down") }
+                        .opacity(account.id == model.accounts.last?.id ? 0.5 : 1)
+                        .accessibilityLabel("Move down")
+                }
+                Button("Remove") {
                     removed = account
                     removing = true
                 }
+                Spacer(minLength: 0)
             }
-        } else {
-            PanelRow(title: "Remove this playlist", icon: "trash") { removed = nil; removing = true }
+            .buttonStyle(PillStyle())
+            .padding(.vertical, 8)
+            .focusSection()
+            PlaylistName(account: account)
         }
+        hint(several ? "The primary playlist comes first in the guide. The arrows change the order." : "Edit changes its login. Favorites stay.")
     }
 
     // MARK: Movies and series
@@ -790,31 +859,24 @@ struct SettingsView: View {
         PanelHeading(text: "Your own server")
         link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
         if model.jellyfin?.catalogs == true {
-            toggle("Choose a source first", note: "Play shows every source your server found. Off, Thor takes the first one.", \.pickSource)
+            PanelRow(title: "Auto play first source", note: "Play takes the first source your server found. Off, it shows them all to pick from.", value: model.preferences.pickSource ? "Off" : "On") {
+                model.setPreferences { $0.pickSource.toggle() }
+            }
+            toggle("Auto play previous source", note: "A movie or show you've watched plays with the source you had before.", \.previousSource)
         }
         PanelHeading(text: "Movies & TV")
-        if model.preferences.movies || model.preferences.series {
-            link("Layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: model.preferences.titleLook.name)
+        if model.showsTitles {
+            link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.")
+        } else {
+            hint("Movies and TV shows are off. Switch them on in Settings > Menus and Home.")
         }
-        if model.showsTitles { link("Lists", .rows, note: "Trending, popular and anime from Trakt, and lists you add with a link.") }
-        toggle("Show movies", note: "Adds them to the menu, Home and search.", \.movies)
         if model.preferences.movies {
             link("Movie categories", .movies, note: "Pick the ones to show.")
             link("Order of the movie categories", .movieOrder, note: "Move them up and down.")
         }
-        toggle("Show TV shows", note: "Adds them to the menu, Home and search.", \.series)
         if model.preferences.series {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
-        }
-        if model.showsTitles {
-            PanelHeading(text: "Watching")
-            toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
-        }
-        if model.preferences.series {
-            PanelHeading(text: "Episodes")
-            toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
-            pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         }
         if !TrackService.offered.isEmpty {
             PanelHeading(text: "What you've watched")
@@ -827,7 +889,7 @@ struct SettingsView: View {
     @ViewBuilder private var helping: some View {
         PanelHeading(text: "Profiles")
         link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
-        if Sync.isOffered { link("Sync across devices", .sync, note: "The same favorites and styles on every Apple TV, without an account.", value: model.sync.code == nil ? "Off" : "On") }
+        if Sync.isOffered { link(model.sync.code == nil ? "Create a Thor account" : "Thor account", .sync, note: "The same favorites and styles on every Apple TV.", value: model.sync.code == nil ? nil : "On") }
         PanelHeading(text: "Help")
         link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
         if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }
@@ -884,15 +946,20 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     switch section {
+                    case .connection: connection
+                    case .recordings: recordings
                     case .agent: agents
                     case .colors: colors
                     case .sections: SectionRows(shown: $shownSections)
                     case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
                     case .accent: AccentGrid()
-                    case .motion: MotionRows(shown: $shownMotion, still: still)
+                    case .motion:
+                        moving
+                        MotionRows(shown: $shownMotion, still: still)
                     case .launch: launch
                     case .menu: menuRows
+                    case .menuMotion: menuStyles
                     case .home: home
                     case .homeRows: homeRows
                     case .menuOrder: menuOrder
@@ -932,26 +999,92 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
         PanelRow(title: "When intros and credits are", value: "TheIntroDB") {}
+        PanelRow(title: "Missing episode pictures", note: "tvmaze.com, CC BY-SA", value: "TVmaze") {}
         if MovieDatabase.isOn { PanelRow(title: "About movies and TV shows", note: MovieDatabase.notice, value: "TMDB") {} }
         link("Privacy", .privacy)
         link("Licenses", .licenses)
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
             PanelRow(title: crash.step, note: crash.off.map { "Switched off: \($0.name)" },
-                     value: crash.at.formatted(date: .abbreviated, time: .shortened)) {}
+                     value: crash.at.dayAndTime) {}
             if let error = crash.error {
                 Text(error).font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34)
             }
         }
     }
+}
 
-    private func line(_ name: String, _ value: String) -> some View {
-        HStack {
-            Text(name).foregroundStyle(Theme.secondary)
-            Spacer()
-            Text(value).fontWeight(.semibold).lineLimit(1)
+/// A playlist and everything known about its subscription. A click changes its login.
+private struct PlaylistCard: View {
+    let account: Account
+    let name: String
+    let info: AccountInfo?
+    /// The one a search result lands on.
+    let first: Bool
+    let primary: Bool
+    let edit: () -> Void
+    @Environment(\.sought) private var sought
+    @Environment(AppModel.self) private var model
+    @FocusState private var here: Bool
+    @State private var size: (groups: Int, channels: Int)? = nil
+
+    var body: some View {
+        Button(action: edit) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 20) {
+                    Text(name).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                    Spacer()
+                    if primary { Image(systemName: "star.fill").font(.system(size: 28)) }
+                    Image(systemName: "pencil").font(.system(size: 28))
+                }
+                Divider()
+                HStack(alignment: .top, spacing: 20) {
+                    fact(account.isList ? "Kind" : "Username", account.isList ? "M3U list" : account.username)
+                    fact("Status", info?.status ?? "–")
+                    fact("Expires", info.map { $0.expires?.formatted(date: .abbreviated, time: .omitted) ?? "No end date" } ?? "–")
+                    fact("Streams at once", info?.maxConnections.map(String.init) ?? "–")
+                }
+                HStack(alignment: .top, spacing: 20) {
+                    fact("Categories", size.map { $0.groups.formatted() } ?? "–")
+                    fact("Channels", size.map { $0.channels.formatted() } ?? "–")
+                    // Keeps the two under the first columns of the row above.
+                    ForEach(0..<2, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                }
+            }
+            .padding(.vertical, 14)
         }
-        .font(.system(size: 26))
+        .buttonStyle(RowStyle(selected: true))
+        .focused($here)
+        .task(id: model.lineup) { size = await model.size(of: account) }
+        .task(id: sought) {
+            guard first, sought == "Remove this playlist" else { return }
+            // Once the list is on screen.
+            try? await Task.sleep(for: .milliseconds(150))
+            if !Task.isCancelled { here = true }
+        }
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(.system(size: 20, weight: .medium)).opacity(0.6)
+            Text(value).font(.system(size: 26, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Where a playlist gets its name, which shows in place of its address.
+private struct PlaylistName: View {
+    let account: Account
+    @Environment(AppModel.self) private var model
+    @State private var typed = ""
+
+    var body: some View {
+        TextField("Name this playlist", text: $typed)
+            .autocorrectionDisabled()
+            .fieldBase("Name this playlist", typed)
+            .onSubmit { model.rename(account, to: typed) }
+            .onAppear { typed = model.preferences.playlistNames[Playlist.mark(account)] ?? "" }
     }
 }
 

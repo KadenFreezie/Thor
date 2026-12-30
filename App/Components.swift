@@ -148,7 +148,8 @@ struct Art<Placeholder: View>: View {
         // The clear base takes the offered size, so a large image can never push the layout around.
         Color.clear
             .overlay(alignment: anchor) {
-                if let image {
+                // One that is in memory shows in the very first frame, or a card scrolled back to would blink.
+                if let image = image ?? url.flatMap({ ArtLoader.shared.cached($0, maxPixel) }) {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: fit ? .fit : .fill)
@@ -360,7 +361,7 @@ extension ChannelCard {
     /// "9:30 PM · ESPN", or "Sun 1:00 PM · FOX"
     private func when(_ p: Programme) -> String {
         guard p.start > Date() else { return item.title }
-        let time = p.start.formatted(date: .omitted, time: .shortened)
+        let time = p.start.timeOfDay
         let day = Calendar.current.isDateInToday(p.start) ? "" : p.start.formatted(.dateTime.weekday(.abbreviated)) + " "
         return "\(day)\(time) · \(item.title)"
     }
@@ -525,16 +526,19 @@ struct LiveBadge: View {
 }
 
 /// A film or series poster that opens its page. Holding the click offers favorites.
-/// Goes on where a movie or episode was left, or with the episode that comes next.
+/// Opens the page of a movie or show that was started, where it goes on from there or another episode can be picked.
 struct ResumeCard: View {
     let point: ResumePoint
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let waits = point.seconds == 0
-        Button { model.carryOn(point.item) } label: {
-            WideCard(item: point.item, progress: waits ? nil : point.fraction,
-                     note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        let card = WideCard(item: point.item, progress: waits ? nil : point.fraction,
+                            note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        return Group {
+            if let title = Title.continuing(point.item) { NavigationLink(value: title) { card } } else {
+                Button { model.carryOn(point.item) } label: { card }
+            }
         }
         .buttonStyle(CardStyle())
         .contextMenu {
@@ -583,5 +587,23 @@ struct FavouriteButton: View {
         Button { model.toggleFavourite(item) } label: {
             Label(on ? "Remove from favorites" : "Add to favorites", systemImage: on ? "heart.slash" : "heart")
         }
+    }
+}
+
+/// Whether Settings > Appearance asks for the 24-hour clock. Kept here, for text that is written where the settings aren't at hand.
+enum TimeOfDay {
+    nonisolated(unsafe) static var full = false
+}
+
+extension Date {
+    /// The time as the viewer wants to read it.
+    var timeOfDay: String {
+        guard TimeOfDay.full else { return formatted(date: .omitted, time: .shortened) }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: self)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    var dayAndTime: String {
+        TimeOfDay.full ? "\(formatted(date: .abbreviated, time: .omitted)), \(timeOfDay)" : formatted(date: .abbreviated, time: .shortened)
     }
 }

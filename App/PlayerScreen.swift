@@ -16,11 +16,11 @@ struct PlayerScreen: View {
 }
 
 /// Where the highlight can be in the player.
-enum PlayerTarget: Hashable { case bar, offer, button(String), choice(Int), row(String), game(String) }
+enum PlayerTarget: Hashable { case bar, offer, decline, button(String), choice(Int), row(String), game(String), tab(PlayerDrawer.Tab), card(String) }
 
-/// Title, round buttons and the time bar over a dark fade. Everything else lives in the options panel.
+/// Title and the time bar over a dark fade. Live TV has named buttons above it, a movie or an episode has tabs below it.
 /// The first click brings them up with the time bar highlighted. There, click pauses and left/right goes through time.
-/// Up leads to the buttons, and from them to the scores. With nothing on the picture, left opens the channel list on live TV.
+/// Up leads to the buttons, and from them to the scores. Down opens the tabs. With nothing on the picture, left opens the channel list on live TV.
 /// Back clears the picture first, then leaves.
 private struct PlayerControls: View {
     let player: PlayerModel
@@ -30,12 +30,17 @@ private struct PlayerControls: View {
     @Environment(\.moves) private var moves
     @State private var listing = false
     @State private var options = false
+    @State private var page = PlayerPanel.Page.top
+    /// The tab that is open under a movie's time bar.
+    @State private var drawer: PlayerDrawer.Tab?
     /// Asking whether to leave a paused channel.
     @State private var asking = false
     /// Asking whether to leave a movie or an episode, which waits meanwhile.
     @State private var exiting = false
     /// It was playing when the question came up.
     @State private var held = false
+    /// The place that question names.
+    @State private var leftAt = 0
     /// The answer was yes.
     @State private var gone = false
     @State private var menu: Menu?
@@ -47,7 +52,7 @@ private struct PlayerControls: View {
     @State private var swiping = false
     @FocusState private var focus: PlayerTarget?
 
-    enum Menu: String { case subtitles, audio }
+    enum Menu: String { case tracks }
 
     private var live: Bool { player.item.isLive }
     /// A panel is open over the picture.
@@ -57,13 +62,20 @@ private struct PlayerControls: View {
         guard live, !busy, !sports.hidesScores, app.preferences.scores == .always || app.preferences.scores == .controls && overlay else { return [] }
         return Array(sports.ahead.filter { $0.state == .live && $0.sides.count == 2 }.prefix(4))
     }
+    /// The game on this channel, for the corner.
+    private var here: Game? {
+        guard live, showing, !sports.hidesScores, app.preferences.scores != .off else { return nil }
+        return GameFinder.game(on: player.item, showing: guide.first { $0.isOn(at: Date()) }, of: sports.ahead)
+    }
+    /// The card with what it is about, once a paused movie has been left alone for a few seconds.
+    private var resting: Bool { !live && player.paused && !overlay && !busy && !exiting && !gone && player.hasPicture && player.failure == nil }
     /// Something to jump over, or the next episode.
     private var offer: EpisodeMarks.Offer? { busy || menu != nil || player.failure != nil || !player.hasPicture || gliding ? nil : player.offer }
     /// An aim is on the timeline of a movie or episode, waiting for a click.
     private var gliding: Bool { player.glide != nil }
     private var onButtons: Bool {
         switch focus {
-        case .button, .choice, .game: return true
+        case .button, .choice, .game, .tab, .card, .decline: return true
         default: return false
         }
     }
@@ -87,7 +99,8 @@ private struct PlayerControls: View {
             if player.buffering, player.hasPicture, player.failure == nil {
                 ShieldWait(height: 110).padding(.horizontal, 34).padding(.vertical, 24).glassPanel(radius: 60)
             }
-            PauseSign(paused: player.paused && player.failure == nil)
+            PauseSign(paused: player.paused && player.failure == nil && !resting)
+            if resting { PauseCard(player: player).transition(.opacity) }
             controls
             offering
             if !games.isEmpty, player.failure == nil {
@@ -105,11 +118,21 @@ private struct PlayerControls: View {
                 .transition(.opacity)
             }
             if player.showsFacts, !player.facts.isEmpty, !busy { facts }
+            if let here {
+                ScoreBox(game: here)
+                    // Below the strip of other games, where there is one.
+                    .padding(.top, games.isEmpty ? 50 : 130)
+                    .padding(.trailing, 60)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
             if listing {
                 channelList.transition(.move(edge: .leading).combined(with: .opacity))
             }
             if options {
-                PlayerPanel(player: player, show: guide.first { $0.isOn(at: Date()) }, close: { options = false }, touch: wake)
+                PlayerPanel(player: player, show: guide.first { $0.isOn(at: Date()) }, close: { options = false }, touch: wake, start: page)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if let failure = player.failure {
@@ -126,6 +149,8 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: listing)
         .animation(Theme.spring, value: options)
         .animation(Theme.spring, value: menu)
+        .animation(Theme.spring, value: drawer)
+        .animation(.easeInOut(duration: 0.3), value: resting)
         .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
         .alert("Leave this channel?", isPresented: $asking) {
@@ -150,7 +175,7 @@ private struct PlayerControls: View {
             }
             Button("Keep watching", role: .cancel) {}
         } message: {
-            Text("Your place at \(Duration.seconds(player.seconds).formatted(.time(pattern: player.seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))) is saved.")
+            Text("Your place at \(Duration.seconds(leftAt).formatted(.time(pattern: leftAt >= 3600 ? .hourMinuteSecond : .minuteSecond))) is saved.")
         }
         // However the question went away. The answer may come a moment after it.
         .onChange(of: exiting) { _, now in
@@ -169,7 +194,10 @@ private struct PlayerControls: View {
             if Demo.showsOptions { options = true }
             remote.wants = {
                 guard !busy, menu == nil else { return false }
-                return live ? player.rewindable && focus == .bar : player.canGlide && (focus == .bar || focus == .offer)
+                if live { return player.rewindable && focus == .bar }
+                // On the next episode's card a swipe goes between its two buttons.
+                if case .next? = player.offer, focus != .bar { return false }
+                return player.canGlide && (focus == .bar || focus == .offer)
             }
             remote.moved = { way, speed in
                 if !swiping { swiping = true }
@@ -195,7 +223,7 @@ private struct PlayerControls: View {
             Task {
                 // The buttons come back first, then the highlight can land on one.
                 try? await Task.sleep(for: .milliseconds(80))
-                if !busy { focus = .button("options") }
+                if !busy { focus = live ? .button("more") : drawer.map { PlayerTarget.tab($0) } ?? .bar }
             }
         }
         .onChange(of: listing) { _, now in focus = now ? .row(player.item.id) : .bar }
@@ -204,6 +232,11 @@ private struct PlayerControls: View {
             if now == nil, let closed, case .choice? = focus { focus = .button(closed.rawValue) }
         }
         .onChange(of: focus) { old, now in
+            if let drawer {
+                // Moving along the tabs opens them. Going back up to the time bar closes them.
+                if case .tab(let next)? = now, next != drawer { self.drawer = next }
+                if now == .bar { switch old { case .tab?, .card?: self.drawer = nil; default: break } }
+            }
             if let open = menu {
                 // An open menu belongs to its button. Leaving either of them closes it.
                 switch now {
@@ -220,13 +253,14 @@ private struct PlayerControls: View {
             menu = nil
             listing = false
             options = false
+            drawer = nil
             if now == nil { focus = .bar }
         }
         .onChange(of: player.finished) { _, done in if done { leave() } }
         .onChange(of: phase) { _, now in if now == .background { player.suspend() } }
         .task(id: touched) {
             guard !Demo.isOn else { return }
-            try? await Task.sleep(for: .seconds(busy ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
+            try? await Task.sleep(for: .seconds(busy || drawer != nil ? 45 : onButtons ? max(12, app.preferences.controlsTime) : app.preferences.controlsTime))
             guard !Task.isCancelled, player.aim == nil, !gliding else { return }
             if busy { listing = false; options = false } else { clear() }
         }
@@ -258,6 +292,10 @@ private struct PlayerControls: View {
             }
         }
         .task(id: player.item.id) {
+            drawer = nil
+            await player.loadAbout()
+        }
+        .task(id: player.item.id) {
             wake()
             guide = []
             if player.sleep == .end { player.setSleep(.off, showEnds: nil) }
@@ -279,25 +317,32 @@ private struct PlayerControls: View {
         ZStack(alignment: .bottomTrailing) {
             Color.clear.allowsHitTesting(false)
             if let offer {
-                OfferCard(offer: offer, next: player.next, countdown: player.countdown) { player.take(offer); focus = .bar }
-                    .focused($focus, equals: .offer)
-                    .onMoveCommand { way in
-                        // Everything but a click belongs to the time bar.
-                        if way == .up, showing { reach(.button(player.hasNext ? "next" : "subtitles")); return }
-                        focus = .bar
-                        if way == .left || way == .right { move(way) } else { wake() }
+                Group {
+                    if case .next = offer {
+                        NextCard(player: player, focus: $focus) { player.take(offer); focus = .bar } watch: { player.decline(); focus = .bar }
+                    } else {
+                        OfferCard(offer: offer) { player.take(offer); focus = .bar }.focused($focus, equals: .offer)
                     }
-                    .focusSection()
-                    .padding(.trailing, 20)
-                    .padding(.bottom, showing ? 250 : 40)
-                    .transition(.opacity)
+                }
+                .onMoveCommand { way in
+                    // Between the two buttons of the next episode's card.
+                    if case .next = offer, way == .left || way == .right { wake(); return }
+                    // Everything else but a click belongs to the time bar.
+                    if way == .up, showing, live { reach(.button("channels")); return }
+                    focus = .bar
+                    if way == .left || way == .right { move(way) } else { wake() }
+                }
+                .focusSection()
+                .padding(.trailing, 20)
+                .padding(.bottom, showing ? (drawer == nil ? 250 : 520) : 40)
+                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: offer)
         // The controls get their full time again after a swipe.
         .onChange(of: gliding) { _, now in if !now, overlay { touched = Date() } }
         .onChange(of: offer) { _, now in
-            if now == nil { if focus == .offer || focus == nil { focus = .bar } } else { reachOffer() }
+            if now == nil { if focus == .offer || focus == .decline || focus == nil { focus = .bar } } else if drawer == nil { reachOffer() }
         }
     }
 
@@ -326,6 +371,7 @@ private struct PlayerControls: View {
 
     private func back() {
         if gliding { player.dropGlide(); return }
+        if drawer != nil { drawer = nil; focus = .bar; wake(); return }
         if menu != nil { menu = nil; wake(); return }
         if listing { listing = false; return }
         if !overlay, offer != nil { player.decline(); focus = .bar; return }
@@ -342,6 +388,8 @@ private struct PlayerControls: View {
     private func askExit() {
         held = !player.paused
         if held { player.togglePause() }
+        // Read here: read by the alert itself, the whole player would be redrawn every second.
+        leftAt = player.seconds
         exiting = true
     }
 
@@ -349,6 +397,7 @@ private struct PlayerControls: View {
     private func clear() {
         overlay = false
         menu = nil
+        drawer = nil
         focus = .bar
         if offer != nil { reachOffer() }
     }
@@ -386,7 +435,8 @@ private struct PlayerControls: View {
         wake()
         switch direction {
         // The highlight finds its own way up. This is for when it doesn't.
-        case .up: if !hidden { reach(.button(live ? "channels" : player.hasNext ? "next" : "subtitles")) }
+        case .up: if !hidden, live { reach(.button("channels")) }
+        case .down: if !live, !swiping { open() }
         case .left: side(.leftArrow, hidden)
         case .right: side(.rightArrow, hidden)
         default: break
@@ -435,6 +485,19 @@ private struct PlayerControls: View {
         player.settle(after: 0.6)
     }
 
+    /// The tabs have to be on screen before one can take the highlight.
+    private func open() {
+        guard player.failure == nil, drawer == nil else { return }
+        drawer = .info
+        Task {
+            for wait in [60, 200, 300] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard drawer != nil, focus == .bar || focus == nil else { return }
+                focus = .tab(.info)
+            }
+        }
+    }
+
     private func reach(_ target: PlayerTarget) {
         Task {
             try? await Task.sleep(for: .milliseconds(150))
@@ -457,14 +520,16 @@ private struct PlayerControls: View {
                     .transition(.opacity)
             }
             VStack(spacing: 14) {
-                // The time bubble takes their place.
-                if showing, !gliding {
-                    HStack(alignment: .bottom, spacing: 40) {
+                // While a swipe aims, what it is stays above the line, as the viewer's place in it.
+                if showing || gliding {
+                    VStack(alignment: .leading, spacing: 26) {
                         TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
-                        Spacer(minLength: 0)
-                        buttons
+                        if live { buttons }
                     }
                     // As wide as the time bar, so that going up from it always ends up on a button.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Room for the time above where the swipe is heading.
+                    .padding(.bottom, gliding ? 34 : 0)
                     .focusSection()
                     .transition(arrival)
                 }
@@ -486,6 +551,12 @@ private struct PlayerControls: View {
                 .disabled(busy || player.failure != nil)
                 .onMoveCommand(perform: move)
                 .accessibilityLabel(player.paused ? "Play" : "Pause")
+                if showing, !gliding, !live {
+                    PlayerDrawer(player: player, tab: drawer, focus: $focus,
+                                 panel: { page = $0; options = true },
+                                 close: { drawer = nil; focus = .bar; wake() })
+                        .transition(arrival)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -524,13 +595,16 @@ private struct PlayerControls: View {
             if let on = guide.first(where: { $0.isOn(at: seen) }) {
                 let length = max(1, on.end.timeIntervalSince(on.start))
                 let place = { (date: Date) in min(1, max(0, date.timeIntervalSince(on.start) / length)) }
+                let goals = player.plays.map { (date: now.addingTimeInterval($0.at - player.edge), score: $0.score) }.filter { $0.date >= on.start && $0.date < on.end }
                 Scrubber(fraction: place(seen), lit: lit, kept: player.rewindable ? place(now.addingTimeInterval(-player.reach))...place(now) : nil,
-                         dots: player.plays.map { now.addingTimeInterval($0.at - player.edge) }.filter { $0 >= on.start && $0 < on.end }.map(place))
+                         dots: goals.map { place($0.date) })
+                    .overlay { TimelineNames(names: goals.map { TimelineName(at: place($0.date), text: $0.score) }) }
                 times(left: clock(on.start), right: guide.first { $0.start >= on.end }.map { "Next at \(clock($0.start)): \($0.title)" },
                       remaining: Int(on.end.timeIntervalSince(seen)))
             } else if player.rewindable, player.reach > 10 {
                 Scrubber(fraction: 1 - Double(player.behind ?? 0) / player.reach, lit: lit, kept: 0...1,
                          dots: player.plays.map { ($0.at - player.oldest) / player.reach })
+                    .overlay { TimelineNames(names: player.plays.map { TimelineName(at: ($0.at - player.oldest) / player.reach, text: $0.score) }) }
                 times(left: "-" + Clock.text(Int(player.reach)), right: "Live", remaining: nil)
             } else {
                 Scrubber(fraction: 1, lit: lit)
@@ -539,22 +613,37 @@ private struct PlayerControls: View {
         } else {
             let total = max(1, player.duration)
             let rest = max(0, player.duration - player.seconds)
-            Scrubber(fraction: Double(player.seconds) / Double(total), lit: lit, marks: player.chapters.map { Double($0) / Double(total) }, aim: player.glide.map { $0 / Double(total) })
+            Scrubber(fraction: Double(player.seconds) / Double(total), lit: lit, marks: player.chapters.map { Double($0) / Double(total) },
+                     striped: player.parts.map { Double($0.start) / Double(total)...max(Double($0.start), Double($0.end ?? total)) / Double(total) }, aim: player.glide.map { $0 / Double(total) })
                 .overlay {
-                    if let aim = player.glide { GlideBubble(fraction: aim / Double(total), target: Int(aim), delta: Int(aim) - player.seconds) }
+                    if player.glide == nil {
+                        let starts = player.chapters
+                        TimelineNames(names: starts.indices.map { i -> TimelineName in
+                            let end = i + 1 < starts.count ? starts[i + 1] : total
+                            return TimelineName(at: Double(starts[i]) / Double(total), room: Double(end - starts[i]) / Double(total), text: player.chapterName(i))
+                        })
+                    }
                 }
-            times(left: Clock.text(player.seconds),
-                  right: player.duration > 0 ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
-                  remaining: player.duration > 0 ? rest : nil)
+                .overlay {
+                    if let aim = player.glide {
+                        let chapter = player.chapters.lastIndex { $0 <= Int(aim) }
+                        GlideLabel(fraction: aim / Double(total), time: Clock.text(Int(aim)), chapter: chapter.map { player.chapterName($0) })
+                    }
+                }
+            // While aiming: how far the jump is beside where it is now, and what would be left from there.
+            times(left: Clock.text(player.seconds), jump: player.glide.map { Scrub.delta(Int($0) - player.seconds) },
+                  right: player.duration > 0 && player.glide == nil ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
+                  remaining: player.duration > 0 ? max(0, player.duration - Int(player.glide ?? Double(player.seconds))) : nil)
         }
     }
 
     /// The moment in the broadcast that is on screen, or that a swipe is heading for.
     private func moment(_ now: Date) -> Date { now.addingTimeInterval(-Double(player.behind ?? 0)) }
 
-    private func times(left: String, right: String?, remaining: Int?) -> some View {
+    private func times(left: String, jump: String? = nil, right: String?, remaining: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 22) {
             Text(left)
+            if let jump { Text(jump).foregroundStyle(Theme.secondary) }
             Spacer()
             if let right { Text(right).foregroundStyle(Theme.faint).lineLimit(1) }
             if let remaining { Text("-" + Clock.text(remaining)) }
@@ -563,32 +652,37 @@ private struct PlayerControls: View {
         .monospacedDigit()
     }
 
-    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func clock(_ date: Date) -> String { date.timeOfDay }
 
     // MARK: Buttons
 
     private var buttons: some View {
-        HStack(spacing: 20) {
-            if live { round("channels", "list.bullet", "Channels") { menu = nil; listing = true } }
-            if player.hasNext {
-                round("next", "forward.end.fill", "Next episode") { focus = .bar; player.switchTo(player.index + 1) }
+        let item = player.item
+        let show = guide.first { $0.isOn(at: Date()) }
+        return HStack(spacing: 16) {
+            pill("channels", "Channels") { menu = nil; listing = true }
+            if player.lastChannel != nil { pill("last", "Last channel") { player.goBack() } }
+            if let show, let source = app.archived(item), CatchUp.reaches(source, show.start) {
+                pill("over", "Start over") { player.close(); app.startOver(show, on: item) }
             }
-            round("subtitles", "captions.bubble", "Subtitles") { toggle(.subtitles) }
-            round("audio", "waveform", "Audio") { toggle(.audio) }
-            round("options", "slider.horizontal.3", "Options") { menu = nil; options = true }
+            let recording = app.recordings.running(on: item)
+            pill("record", recording == nil ? "Record" : "Stop recording") {
+                if let recording { app.recordings.stop(recording.id) } else { app.recordings.record(item, show, app) }
+                wake()
+            }
+            pill("multi", "Multiview") { player.close(); app.multiview(player.queue, at: player.index) }
+            pill("tracks", "Audio & CC") { toggle(.tracks) }
+            pill("more", "More") { menu = nil; page = .top; options = true }
         }
         // A long swipe through time shouldn't slip off the time bar.
         .disabled(swiping)
         .overlay(alignment: .bottomTrailing) {
-            if let menu { popover(menu).offset(y: -112).transition(.opacity) }
+            if let menu { popover(menu).offset(y: -100).transition(.opacity) }
         }
     }
 
-    private func round(_ id: String, _ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 31, weight: .semibold)) }
-            .buttonStyle(RoundStyle())
-            .focused($focus, equals: .button(id))
-            .accessibilityLabel(name)
+    private func pill(_ id: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(name, action: action).buttonStyle(PillStyle()).focused($focus, equals: .button(id))
     }
 
     private func toggle(_ which: Menu) { menu = menu == which ? nil : which; wake() }
@@ -596,16 +690,14 @@ private struct PlayerControls: View {
     private func popover(_ which: Menu) -> some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 4) {
-                switch which {
-                case .subtitles:
-                    choices(player.onAether || player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")", player.subtitleTracks.map { track in
-                        Choice(name: track.name, on: track.id == player.subtitleTrack) { player.choose(subtitle: track) }
-                    })
-                case .audio:
-                    choices("No other audio in this stream", player.audioTracks.map { track in
-                        Choice(name: track.name, on: track.id == player.audioTrack) { player.choose(audio: track) }
-                    })
-                }
+                label("Audio")
+                choices("No other audio in this stream", from: 0, player.audioTracks.map { track in
+                    Choice(name: track.name, on: track.id == player.audioTrack) { player.choose(audio: track) }
+                })
+                label("Subtitles")
+                choices(player.onAether || player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")", from: 100, player.subtitleTracks.map { track in
+                    Choice(name: track.name, on: track.id == player.subtitleTrack) { player.choose(subtitle: track) }
+                })
             }
             .padding(18)
         }
@@ -623,7 +715,12 @@ private struct PlayerControls: View {
         let pick: () -> Void
     }
 
-    @ViewBuilder private func choices(_ empty: String, _ list: [Choice]) -> some View {
+    private func label(_ text: String) -> some View {
+        Text(text).font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint).padding(.horizontal, 22).padding(.top, 8)
+    }
+
+    /// The first list takes the highlight as the menu opens. The numbers of the second begin further on.
+    @ViewBuilder private func choices(_ empty: String, from: Int, _ list: [Choice]) -> some View {
         if list.isEmpty {
             Text(empty).font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
         }
@@ -637,8 +734,8 @@ private struct PlayerControls: View {
                 .font(.system(size: 28, weight: .medium))
             }
             .buttonStyle(RowStyle())
-            .focused($focus, equals: .choice(i))
-            .onAppear { if choice.on || (i == 0 && !list.contains(where: \.on)) { focus = .choice(i) } }
+            .focused($focus, equals: .choice(from + i))
+            .onAppear { if from == 0, choice.on || (i == 0 && !list.contains(where: \.on)) { focus = .choice(i) } }
         }
     }
 
@@ -689,54 +786,163 @@ private struct PlayerControls: View {
     }
 }
 
-/// Floats over the timeline while a swipe goes through it: the time it is heading for, and how far that is.
-private struct GlideBubble: View {
+/// Where a swipe is heading: the time and the chapter, just above the line.
+private struct GlideLabel: View {
     let fraction: Double
-    let target: Int
-    let delta: Int
-    private let size = CGSize(width: 250, height: 118)
+    let time: String
+    let chapter: String?
+    private let width: CGFloat = 600
 
     var body: some View {
         GeometryReader { box in
-            VStack(spacing: 2) {
-                Text(Clock.text(target)).font(.system(size: 44, weight: .bold))
-                Text(Scrub.delta(delta)).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            let at = box.size.width * min(1, max(0, fraction))
+            HStack(spacing: 16) {
+                Text(time).monospacedDigit()
+                if let chapter { Text(chapter).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
-            .monospacedDigit()
-            .frame(width: size.width, height: size.height)
-            .glassPanel(radius: 34)
+            .font(.system(size: 28, weight: .semibold))
             // Over its place on the line, but never past the ends.
-            .offset(x: min(box.size.width - size.width, max(0, box.size.width * fraction - size.width / 2)), y: -size.height - 34)
+            .frame(width: width, alignment: at < width / 2 ? .leading : at > box.size.width - width / 2 ? .trailing : .center)
+            .offset(x: min(box.size.width - width, max(0, at - width / 2)), y: -40)
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// "Skip intro", or the next episode and how long until it starts.
+/// "Skip intro" and the like.
 private struct OfferCard: View {
     let offer: EpisodeMarks.Offer
-    let next: Playable?
-    let countdown: Int?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            switch offer {
-            case .skip(let kind, _):
-                Label("Skip \(kind.rawValue)", systemImage: "forward.fill")
-            case .next:
-                HStack(spacing: 18) {
-                    Image(systemName: "forward.end.fill")
-                    Text("Next episode\(place)")
-                    if let countdown { Text("in \(countdown)").monospacedDigit().opacity(0.7) }
-                }
-            }
+            if case .skip(let kind, _) = offer { Label("Skip \(kind.rawValue)", systemImage: "forward.fill") }
         }
         .buttonStyle(PillStyle())
     }
+}
 
-    private var place: String { Watched.place(next?.subtitle).map { ": S\($0.season) E\($0.number)" } ?? "" }
+/// The next episode: what it is, how long until it starts, and the way to stay with the credits.
+private struct NextCard: View {
+    let player: PlayerModel
+    var focus: FocusState<PlayerTarget?>.Binding
+    let play: () -> Void
+    let watch: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Next episode" + (player.countdown.map { " in \($0)" } ?? ""))
+                .font(.system(size: 23, weight: .heavy)).foregroundStyle(Theme.secondary).monospacedDigit()
+            if let next = player.next {
+                if let art = next.art {
+                    Art(url: art, maxPixel: 800) { Color.white.opacity(0.08) }
+                        .frame(width: 520, height: 180)
+                        .clipShape(Theme.badge)
+                }
+                Text(next.subtitle ?? next.title).font(.system(size: 30, weight: .bold)).lineLimit(2)
+                if let length = player.about?.lengths[next.streamID] {
+                    Text(length).font(.system(size: 22, weight: .medium)).foregroundStyle(Theme.faint)
+                }
+            }
+            HStack(spacing: 16) {
+                Button("Play now", action: play).buttonStyle(PillStyle(primary: true)).focused(focus, equals: .offer)
+                Button("Watch credits", action: watch).buttonStyle(PillStyle()).focused(focus, equals: .decline)
+            }
+        }
+        .frame(width: 520, alignment: .leading)
+        .padding(28)
+        .glassPanel(radius: 30)
+    }
+}
+
+/// Over a movie or an episode that has been paused for a while.
+private struct PauseCard: View {
+    let player: PlayerModel
+
+    var body: some View {
+        let item = player.item
+        let length = player.about?.lengths[item.streamID]
+        let line = [item.kind == .episode ? item.subtitle : nil, length].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 18) {
+            Text("PAUSED").font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint)
+            Text(item.title).font(.system(size: 62, weight: .heavy)).lineLimit(2)
+            if !line.isEmpty { Text(line).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary) }
+            if let plot = player.about?.plot { Text(plot).font(.system(size: 26)).foregroundStyle(Theme.secondary).lineLimit(6) }
+        }
+        .frame(maxWidth: 900, alignment: .leading)
+        .padding(.horizontal, 90)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing))
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+/// The score of the game on this channel.
+private struct ScoreBox: View {
+    let game: Game
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach([game.away, game.home].compactMap { $0 }, id: \.self) { side in
+                HStack(spacing: 22) {
+                    Text(side.team.short).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(side.score ?? "–").font(.system(size: 30, weight: .heavy)).monospacedDigit()
+                }
+            }
+            if !game.status.isEmpty { Text(game.status).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.faint) }
+        }
+        .font(.system(size: 26, weight: .bold))
+        .lineLimit(1)
+        .frame(width: 300)
+        .padding(22)
+        .glassPanel(radius: 14)
+    }
+}
+
+/// `at` and `room` are parts of the whole line. Without a room the words sit centered over their place.
+private struct TimelineName {
+    let at: Double
+    var room: Double?
+    let text: String
+}
+
+/// Words over the timeline: chapters where there is room for them, scores over their marks.
+private struct TimelineNames: View {
+    let names: [TimelineName]
+
+    var body: some View {
+        GeometryReader { box in
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                ForEach(Array(names.enumerated()), id: \.offset) { _, name in
+                    let width = name.room.map { box.size.width * $0 - 12 } ?? 220
+                    if width >= 110 {
+                        Text(name.text)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                            .frame(width: width, alignment: name.room == nil ? .center : .leading)
+                            .offset(x: box.size.width * name.at - (name.room == nil ? width / 2 : 0), y: -20)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Slanted lines, for what can be jumped over.
+private struct Stripes: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for x in stride(from: rect.minX - rect.height, to: rect.maxX, by: 11) {
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+        }
+        return path
+    }
 }
 
 /// While a channel opens: its logo on black, which gives way to the picture.
@@ -787,6 +993,8 @@ private struct Scrubber: View {
     let fraction: Double
     let lit: Bool
     var marks: [Double] = []
+    /// Recap, intro and credits.
+    var striped: [ClosedRange<Double>] = []
     /// The part of live TV that can be gone back to.
     var kept: ClosedRange<Double>?
     /// Scores.
@@ -799,8 +1007,9 @@ private struct Scrubber: View {
         GeometryReader { box in
             let width = box.size.width
             let position = width * min(1, max(0, fraction))
-            let thick: CGFloat = lit ? 17 : 9
-            let knob = CGSize(width: lit ? 12 : 6, height: lit ? 36 : 15)
+            let grown = lit && aim == nil
+            let thick: CGFloat = grown ? 17 : 9
+            let knob = CGSize(width: grown ? 12 : 6, height: grown ? 36 : 15)
             let cuts = [0] + marks.filter { $0 > 0.004 && $0 < 0.996 } + [1]
             ZStack(alignment: .leading) {
                 ForEach(0..<(cuts.count - 1), id: \.self) { i in
@@ -818,15 +1027,25 @@ private struct Scrubber: View {
                         .overlay(alignment: .leading) {
                             Rectangle().fill(Theme.accent).frame(width: min(length, max(0, position - start)))
                         }
+                        .overlay(alignment: .leading) {
+                            ZStack(alignment: .leading) {
+                                ForEach(Array(striped.enumerated()), id: \.offset) { _, part in
+                                    Stripes().stroke(Color.gray.opacity(0.9), lineWidth: 4)
+                                        .frame(width: max(0, width * (part.upperBound - part.lowerBound)))
+                                        .clipped()
+                                        .offset(x: width * part.lowerBound - start)
+                                }
+                            }
+                        }
                         .clipShape(Capsule())
                         .frame(width: length, height: thick)
                         .offset(x: start)
                 }
                 // Never in a rainbow, which would be a lot of color right over the picture. The line and its marker grow anyway.
-                Color.clear.frame(width: width, height: thick).rainbow(lit && !rainbow, Capsule())
+                Color.clear.frame(width: width, height: thick).rainbow(grown && !rainbow, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
-                    Circle().fill(Theme.accent).frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(Color.black, lineWidth: 3).padding(-3))
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(width: 11, height: 11)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black, lineWidth: 3).padding(-3))
                         .offset(x: min(width - 11, max(0, width * dot - 5.5)))
                         .transition(.scale.combined(with: .opacity))
                 }
@@ -835,7 +1054,7 @@ private struct Scrubber: View {
                     .opacity(aim == nil ? 1 : 0.45)
                     .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
                 if let aim {
-                    Capsule().fill(Color.white).frame(width: 8, height: 48)
+                    Capsule().fill(Color.white).frame(width: 6, height: 26)
                         .shadow(color: .black.opacity(0.7), radius: 6)
                         .offset(x: min(width - 8, max(0, width * aim - 4)))
                 }

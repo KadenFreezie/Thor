@@ -127,6 +127,7 @@ struct JellyfinItem: Decodable, Equatable {
     let studio: String?
     let countries: [String]
     let tmdb: Int?
+    let imdb: String?
     let isAnime: Bool
     let people: [Person]
     let poster: String?
@@ -170,6 +171,7 @@ struct JellyfinItem: Decodable, Equatable {
         studio = c.objects("Studios").first?.string("Name")
         countries = c.strings("ProductionLocations")
         tmdb = c.object("ProviderIds")?.int("Tmdb").flatMap { $0 > 0 ? $0 : nil }
+        imdb = c.object("ProviderIds")?.string("Imdb")
         let sites = ["Kitsu", "MyAnimeList", "AniList", "AniDB"], numbers = c.object("ProviderIds")
         isAnime = sites.contains { numbers?.string($0) != nil } || Anime.fits(genres: c.strings("Genres"), countries: c.strings("ProductionLocations"))
         people = c.objects("People").compactMap { one in

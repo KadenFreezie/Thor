@@ -1,0 +1,15 @@
+{
+  "model": "sonnet",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || { cd \"$CLAUDE_PROJECT_DIR\" && git config user.name 'Kaden Freezie' && git config user.email '224462808+KadenFreezie@users.noreply.github.com' && git config commit.gpgsign false; }"
+          }
+        ]
+      }
+    ]
+  }
+}

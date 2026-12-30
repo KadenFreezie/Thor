@@ -55,7 +55,25 @@ private struct Rainbow<S: InsettableShape>: ViewModifier {
     @Environment(\.rainbow) private var wanted
 
     func body(content: Content) -> some View {
-        content.overlay { if on, wanted || Theme.outline { RainbowRing(shape: shape, plain: wanted ? nil : Theme.accent).transition(.opacity) } }
+        content.overlay { if on, wanted || Theme.outline { RainbowRing(shape: shape, plain: wanted ? nil : Theme.accent).briefly().transition(.opacity) } }
+    }
+}
+
+/// An outline shows while the highlight is on the move, and goes once it has rested for a few seconds.
+private struct Briefly<ID: Equatable>: ViewModifier {
+    let id: ID
+    @State private var rested = false
+    @Environment(\.fadesOutline) private var fades
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(rested && fades ? 0 : 1)
+            .animation(.easeOut(duration: rested ? 0.6 : 0.15), value: rested)
+            .task(id: id) {
+                rested = false
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { rested = true }
+            }
     }
 }
 
@@ -69,7 +87,20 @@ extension EnvironmentValues {
     }
 }
 
+private struct FadesOutlineKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set over the pictures of multiview, where a resting outline would stay in the way. Everywhere else it stays.
+    var fadesOutline: Bool {
+        get { self[FadesOutlineKey.self] }
+        set { self[FadesOutlineKey.self] = newValue }
+    }
+}
+
 extension View {
+    /// Where outlines fade: gone after three seconds, and back whenever `id` changes.
+    func briefly<ID: Equatable>(_ id: ID = 0) -> some View { modifier(Briefly(id: id)) }
+
     /// The line around the highlight, if one is switched on: the rainbow, or else the accent.
     func rainbow(_ on: Bool, _ shape: some InsettableShape) -> some View { modifier(Rainbow(on: on, shape: shape)) }
 }

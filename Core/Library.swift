@@ -105,9 +105,16 @@ struct Library: Codable, Equatable {
     // MARK: Several playlists
 
     /// Addresses in M3U lists change from time to time. Everything saved gets the ones from a list just read.
+    var savedIDs: Set<String> {
+        Set((favourites + recentChannels + picks + resume.map(\.item) + reminders.compactMap(\.channel)).map(\.id))
+    }
+
     mutating func relink(from list: [Playable]) {
+        // Only what was saved is looked for: this runs on the main thread, with lists of tens of thousands.
+        let wanted = savedIDs
+        guard !wanted.isEmpty else { return }
         var all: [String: Playable] = [:]
-        for item in list { all[item.id] = item }
+        for item in list { let id = item.id; if wanted.contains(id) { all[id] = item } }
         func fresh(_ item: Playable) -> Playable {
             guard let now = all[item.id], now.link != item.link || now.archive != item.archive || now.catchup != item.catchup else { return item }
             var copy = item
@@ -174,6 +181,9 @@ struct Library: Codable, Equatable {
 
     /// Forgets everything from a playlist that was removed.
     mutating func drop(_ mark: String) { keep { $0 == mark ? nil : .some($0) } }
+
+    /// A playlist's login was changed, and with it its mark.
+    mutating func remark(_ old: String, to new: String) { keep { $0 == old ? .some(new) : .some($0) } }
 
     /// The main playlist was removed and the one with this mark takes its place.
     mutating func promote(_ mark: String) { keep { $0 == nil ? nil : $0 == mark ? .some(nil) : .some($0) } }
@@ -296,6 +306,8 @@ struct Library: Codable, Equatable {
         if seconds < 60, resume.contains(where: { $0.id == item.id && $0.seconds == 0 }) { return }
         resume.removeAll { $0.id == item.id }
         guard seconds >= 60, Double(seconds) < Double(duration) * 0.95 else { return }
+        // A show stands there once: this episode takes the place of the one before.
+        resume.removeAll { Self.watchedID($0.item) == Self.watchedID(item) }
         resume = Array(([ResumePoint(item: item, seconds: seconds, duration: duration)] + resume).prefix(40))
     }
 
@@ -314,6 +326,7 @@ struct Library: Codable, Equatable {
         watched = Array(([id] + watched.filter { $0 != id }).prefix(600))
         forget(item)
         guard let next, !resume.contains(where: { $0.id == next.id }) else { return }
+        resume.removeAll { Self.watchedID($0.item) == Self.watchedID(next) }
         resume = Array(([ResumePoint(item: next, seconds: 0, duration: 0)] + resume).prefix(40))
     }
 

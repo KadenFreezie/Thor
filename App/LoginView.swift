@@ -2,7 +2,10 @@ import SwiftUI
 
 /// Another TV login, from Settings. The first one is asked for by SetupView.
 struct LoginView: View {
+    /// The playlist whose login is being changed. Nil adds one.
+    var editing: Account? = nil
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ZStack {
@@ -31,7 +34,7 @@ struct LoginView: View {
                 }
                 .frame(width: 700, alignment: .leading)
 
-                LoginForm()
+                LoginForm(done: { if editing != nil { dismiss() } }, editing: editing)
             }
         }
     }
@@ -41,6 +44,7 @@ struct LoginView: View {
 struct LoginForm: View {
     /// Signed in.
     var done: () -> Void = {}
+    var editing: Account? = nil
     @Environment(AppModel.self) private var model
     @State private var server = ""
     @State private var username = ""
@@ -53,9 +57,9 @@ struct LoginForm: View {
             TextField("Server, e.g. http://example.com:8080", text: $server)
                 .keyboardType(.URL)
                 .textContentType(.URL)
-                .fieldBase()
-            TextField("Username", text: $username).textContentType(.username).fieldBase()
-            SecureField("Password", text: $password).textContentType(.password).fieldBase()
+                .fieldBase("Server, e.g. http://example.com:8080", server)
+            TextField("Username", text: $username).textContentType(.username).fieldBase("Username", username)
+            SecureField("Password", text: $password).textContentType(.password).fieldBase("Password", String(repeating: "•", count: password.count))
             Text(error ?? "For an M3U link, fill in only the server box." + (Sync.isOffered ? " The same goes for a sync code from your other Apple TV." : ""))
                 .font(.system(size: 24))
                 .foregroundStyle(error == nil ? Theme.faint : Color(red: 1, green: 0.55, blue: 0.5))
@@ -63,7 +67,7 @@ struct LoginForm: View {
             Button(action: signIn) {
                 HStack(spacing: 16) {
                     if busy { ProgressView() }
-                    Text(busy ? "Signing in" : "Sign in")
+                    Text(busy ? "Signing in" : editing == nil ? "Sign in" : "Save")
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -85,6 +89,10 @@ struct LoginForm: View {
         .background(Theme.subtle, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.hairline))
         .focusSection()
+        .onAppear {
+            guard let editing, server.isEmpty else { return }
+            (server, username, password) = (editing.server, editing.username, editing.password)
+        }
     }
 
     /// Everything from another Apple TV, and its login too if that one sends it along.
@@ -101,7 +109,7 @@ struct LoginForm: View {
     }
 
     private func signIn() {
-        if Sync.isOffered, SyncCode.read(server) != nil { join(); return }
+        if editing == nil, Sync.isOffered, SyncCode.read(server) != nil { join(); return }
         guard let account = Account.parse(server: server, username: username, password: password) else {
             error = "Fill in the server, username and password, or just an M3U link."
             return
@@ -109,7 +117,10 @@ struct LoginForm: View {
         busy = true
         error = nil
         Task {
-            do { try await model.signIn(account); done() } catch { self.error = error.localizedDescription }
+            do {
+                if let editing { try await model.replace(editing, with: account) } else { try await model.signIn(account) }
+                done()
+            } catch { self.error = error.localizedDescription }
             busy = false
         }
     }

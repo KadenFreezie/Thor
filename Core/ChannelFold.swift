@@ -45,7 +45,9 @@ enum ChannelFold {
     }
 
     static func byQuality(_ list: [Playable]) -> [Playable] {
-        list.enumerated().map { (rank: rank($0.element.title), at: $0.offset, item: $0.element) }
+        // Most channels have no copies, and reading the sharpness out of a name isn't free.
+        if list.count < 2 { return list }
+        return list.enumerated().map { (rank: rank($0.element.title), at: $0.offset, item: $0.element) }
             .sorted { ($1.rank, $0.at) < ($0.rank, $1.at) }.map(\.item)
     }
 

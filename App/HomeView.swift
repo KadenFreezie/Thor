@@ -29,6 +29,9 @@ struct HomeView: View {
         let own: [Spotlight.Row] = shelves.map { Spotlight.Row(name: $0.name, titles: $0.titles) }
         let picks: [Spotlight.Pick] = leads.map { Spotlight.Pick.game($0) } + Spotlight.mix(own, most: 8 - leads.count, model)
         let more = games.filter { !leads.contains($0) }
+        // Once for the whole page: folding the copies of hundreds of favorites is work, and the rows ask for them several times.
+        let starred = model.favouriteChannels
+        let recent = model.recentChannels.filter { !model.isFavourite($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
             if !picks.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(!lower ? 1 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.25), value: lower) }
@@ -42,7 +45,7 @@ struct HomeView: View {
                         }
                         .entrance(0)
                     }
-                    ForEach(HomePart.whole(model.preferences.homeOrder), id: \.self) { row($0, more: more, hero: !leads.isEmpty) }
+                    ForEach(HomePart.whole(model.preferences.homeOrder), id: \.self) { row($0, more: more, hero: !leads.isEmpty, starred: starred, recent: recent) }
                 }
                 .padding(.top, 54)
                 .padding(.bottom, 100)
@@ -67,15 +70,15 @@ struct HomeView: View {
     }
 
     /// One row, or nothing where there is nothing to show or Settings leaves it out.
-    @ViewBuilder private func row(_ part: HomePart, more: [Game], hero: Bool) -> some View {
+    @ViewBuilder private func row(_ part: HomePart, more: [Game], hero: Bool, starred: [Playable], recent: [Playable]) -> some View {
         let wanted = model.preferences
         switch part {
         case .resume:
             let points = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
             if !points.isEmpty { resumeRail(points).entrance(1) }
         case .favorites:
-            if wanted.homeFavorites, !model.favouriteChannels.isEmpty {
-                channelRail("Favorite channels", model.favouriteChannels) { model.page = .favorites }.entrance(2)
+            if wanted.homeFavorites, !starred.isEmpty {
+                channelRail("Favorite channels", starred) { model.page = .favorites }.entrance(2)
             }
         case .recent:
             if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
@@ -88,7 +91,7 @@ struct HomeView: View {
             }
         case .live:
             // Something live to start with, until there is a history to show.
-            if (model.favouriteChannels.isEmpty || !wanted.homeFavorites) && (recent.isEmpty || !wanted.homeRecent) && !liveNow.isEmpty {
+            if (starred.isEmpty || !wanted.homeFavorites) && (recent.isEmpty || !wanted.homeRecent) && !liveNow.isEmpty {
                 channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
             }
         case .games:
@@ -112,8 +115,6 @@ struct HomeView: View {
             }
         }
     }
-
-    private var recent: [Playable] { model.recentChannels.filter { !model.isFavourite($0) } }
 
     private func resumeRail(_ points: [ResumePoint]) -> some View {
         Rail(title: "Continue watching") {

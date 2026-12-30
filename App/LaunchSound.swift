@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// What is heard with both launch animations: Resources/launch.m4a, in 5.1.
-/// A soundbar or TV with fewer speakers gets it mixed down.
+/// What is heard with both launch animations: Resources/launch.m4a, a calm swell in stereo.
+/// It goes on after the picture is done, and fades by itself.
 @MainActor
 enum LaunchSound {
     private enum State { case idle, loading, ready, playing }

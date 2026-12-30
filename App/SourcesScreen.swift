@@ -174,7 +174,7 @@ struct SourcesScreen: View {
 
     private func play(_ source: JellyfinSource) {
         model.jelly.pick(source, of: item)
-        model.playing = PlayRequest(queue: request.queue, index: request.index, startAt: request.startAt)
+        model.playing = PlayRequest(queue: request.queue, index: request.index, startAt: request.startAt, picked: true)
     }
 
     /// Nothing can take the highlight before it is on screen.

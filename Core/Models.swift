@@ -136,6 +136,8 @@ struct Playable: Codable, Identifiable, Hashable {
     var guideID: String?
     /// The provider's category.
     var group: String?
+    /// All its categories, where the provider lists a channel in several.
+    var also: [String]?
     /// The mark of the playlist it comes from. Nil for the main one.
     var source: String?
     /// The address, for things from an M3U list. May hold a login, so it stays out of backups.
@@ -165,7 +167,7 @@ struct Playable: Codable, Identifiable, Hashable {
 }
 
 struct LiveRow: Decodable {
-    let playable: Playable
+    var playable: Playable
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
         guard let id = c.int("stream_id") else {
@@ -175,6 +177,9 @@ struct LiveRow: Decodable {
                             subtitle: nil, art: c.string("stream_icon"), fileExtension: "ts", rating: nil,
                             guideID: c.string("epg_channel_id"), group: c.string("category_id"),
                             archive: c.int("tv_archive") == 1 ? max(1, c.int("tv_archive_duration") ?? 1) : nil)
+        let ids = AnyKey("category_ids")
+        let all = (try? c.decode([Int].self, forKey: ids))?.map(String.init) ?? (try? c.decode([String].self, forKey: ids)) ?? []
+        if all.count > 1 { playable.also = all }
     }
 }
 

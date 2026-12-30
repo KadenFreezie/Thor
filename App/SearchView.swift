@@ -22,7 +22,7 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 50) {
                     TextField(prompt, text: $text)
                         .autocorrectionDisabled()
-                        .fieldBase()
+                        .fieldBase(prompt, text, icon: "magnifyingglass")
                         // In the middle, clear of the menu's pill in the corner.
                         .frame(width: 1000)
                         .frame(maxWidth: .infinity)

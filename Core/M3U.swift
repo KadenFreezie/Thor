@@ -38,6 +38,9 @@ struct M3UList {
     private(set) var channelGroups: [Category] = []
     private(set) var movieGroups: [Category] = []
 
+    /// Made once, not for every line of a list that can have hundreds of thousands.
+    private static let blank = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
+
     private static let films: Set<String> = ["mp4", "mkv", "avi", "mov", "m4v", "wmv", "mpg", "mpeg", "webm"]
 
     init(_ data: Data) {
@@ -47,7 +50,7 @@ struct M3UList {
         var extraGroup: String?
         var head: [String: String] = [:]
         for raw in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
-            let line = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}")))
+            let line = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: Self.blank)
             if line.isEmpty { continue }
             if line.hasPrefix("#EXTINF:") {
                 info = Self.read(line)

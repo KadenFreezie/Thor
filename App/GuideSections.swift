@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// The measures of each way to open the sections, for the guide itself and for its small copy in Settings.
@@ -90,6 +91,47 @@ struct SectionShade: View {
     }
 }
 
+/// One playlist's part of the list, behind its square.
+struct PlaylistSide: Identifiable, Equatable {
+    /// Nil for the main one.
+    let mark: String?
+    let name: String
+    let number: Int
+    /// One for each group, made once.
+    let lines: [Line]
+    /// Where each group stands in the list.
+    let place: [String: Int]
+    static let row: CGFloat = 72, gap: CGFloat = 5
+    struct Line: Identifiable, Equatable {
+        let id: String
+        let name: String
+        /// Stands above the first group under it.
+        let heading: String?
+    }
+    init(mark: String?, name: String, number: Int, runs: [SectionRun]) {
+        self.mark = mark
+        self.name = name
+        self.number = number
+        var seen = Set<String>(), lines: [Line] = []
+        for run in runs {
+            var heading = run.heading
+            for row in run.rows where seen.insert(row.id).inserted {
+                lines.append(Line(id: row.id, name: row.name, heading: heading))
+                heading = nil
+            }
+        }
+        self.lines = lines
+        var place: [String: Int] = [:]
+        for (i, line) in lines.enumerated() {
+            place[line.id] = i
+        }
+        self.place = place
+    }
+    var id: String { Self.id(mark) }
+    /// Also what the highlight knows the square by.
+    static func id(_ mark: String?) -> String { "side:\(mark ?? "")" }
+}
+
 /// The guide's sections, one under the other.
 struct SectionList: View {
     /// The unseen strip along the list's right side. Going right from any row lands on it.
@@ -97,6 +139,12 @@ struct SectionList: View {
     static let edit = "edit"
 
     let groups: [Category]
+    /// The same under their headings, for each playlist.
+    let sides: [PlaylistSide]
+    /// The playlist on show.
+    let side: String
+    /// Nil where the viewer may not say which comes first.
+    let makeDefault: ((PlaylistSide) -> Void)?
     /// Channels in each, where they are known.
     let counts: [String: Int]
     let current: String?
@@ -108,28 +156,12 @@ struct SectionList: View {
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
 
+    private var shown: PlaylistSide? { sides.first { $0.id == side } ?? sides.first }
+
     var body: some View {
-        ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(SectionRun.of(groups)) { run in
-                        if let heading = run.heading {
-                            Text(heading).font(.system(size: 21, weight: .bold)).foregroundStyle(Theme.secondary)
-                                .lineLimit(1).padding(.leading, 22).padding(.top, 14)
-                        }
-                        ForEach(run.rows) { row($0) }
-                    }
-                    if !model.profile.kids {
-                        Button { open(.categories(.live)) } label: { label("Edit this list", icon: "slider.horizontal.3") }
-                            .buttonStyle(RowStyle())
-                            .focused(focus, equals: Self.edit)
-                            .padding(.top, 14)
-                    }
-                }
-                .padding(15)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .task { if let current { scroll.scrollTo(current, anchor: .center) } }
+        VStack(spacing: 0) {
+            if sides.count > 1 { squares }
+            list
         }
         .focusSection()
         .overlay(alignment: .trailing) {
@@ -141,27 +173,206 @@ struct SectionList: View {
         }
     }
 
-    private func row(_ one: SectionRun.Row) -> some View {
-        Button { pick(one.id) } label: { label(one.name, count: counts[one.id]) }
-            .buttonStyle(RowStyle(selected: one.id == current))
-            .focused(focus, equals: one.id)
-            .id(one.id)
+    private var squares: some View {
+        HStack(spacing: 14) {
+            ForEach(sides) { one in
+                Button {} label: {
+                    VStack(spacing: 4) {
+                        Text("\(one.number)").font(.system(size: 40, weight: .bold))
+                        Text(one.name).font(.system(size: 20, weight: .semibold)).opacity(0.7).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 86)
+                }
+                .buttonStyle(RowStyle(selected: one.id == side))
+                .focused(focus, equals: one.id)
+                .contextMenu {
+                    if let makeDefault { Button { makeDefault(one) } label: { Label("Make default", systemImage: "pin") } }
+                }
+            }
+        }
+        .padding([.horizontal, .top], 15)
+        .focusSection()
+    }
+
+    @ViewBuilder private var list: some View {
+        if let shown {
+            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
+                .equatable()
+                // Another playlist's list starts where it should, not where the last one was.
+                .id(side)
+        }
+    }
+
+}
+
+/// The rows of the list, apart from what has the highlight: a step through hundreds of groups then draws none of this again.
+private struct SectionLines: View, Equatable {
+    let side: PlaylistSide
+    let groups: [Category]
+    let counts: [String: Int]
+    let current: String?
+    let kids: Bool
+    let radius: CGFloat
+    var focus: FocusState<String?>.Binding
+    let pick: (String) -> Void
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+    nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
+        a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
+    }
+
+    /// The room beside a row, for its outline and for growing under the highlight.
+    private static let insets = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
+
+    var body: some View {
+        let found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        ScrollViewReader { scroll in
+            // tvOS's own list, which reuses its rows. A lazy stack stood still for seconds at a step through hundreds of groups.
+            List {
+                ForEach(side.lines) { line in
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let heading = line.heading {
+                            SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
+                                .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
+                        }
+                        SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
+                                       group: found[line.id], pick: pick, open: open, hide: hide)
+                            .equatable()
+                            .focused(focus, equals: line.id)
+                            .frame(height: PlaylistSide.row)
+                            .padding(.bottom, PlaylistSide.gap)
+                    }
+                    .listRowInsets(Self.insets)
+                    .listRowBackground(Color.clear)
+                }
+                if !kids {
+                    Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
+                        .buttonStyle(RowStyle())
+                        .focused(focus, equals: SectionList.edit)
+                        .frame(height: PlaylistSide.row)
+                        .padding(.top, 14)
+                        .listRowInsets(Self.insets)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollIndicators(.hidden)
+            .contentMargins(.vertical, 15, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, PlaylistSide.row)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // Only to a row that is in this list: looking for one that isn't builds every row there is.
+            .task { if let current, side.place[current] != nil { scroll.scrollTo(current, anchor: .center) } }
+        }
+    }
+}
+
+/// A group's row. It is only drawn again when something it shows has changed, not at every step through the list.
+private struct SectionRowView: View, Equatable {
+    let id: String
+    let name: String
+    let count: Int?
+    let selected: Bool
+    let kids: Bool
+    let group: Category?
+    let pick: (String) -> Void
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+
+    nonisolated static func == (a: SectionRowView, b: SectionRowView) -> Bool {
+        a.id == b.id && a.name == b.name && a.count == b.count && a.selected == b.selected && a.kids == b.kids && a.group?.id == b.group?.id && a.group?.name == b.group?.name
+    }
+
+    var body: some View {
+        Button { pick(id) } label: { SectionLabel(name: name, count: count) }
+            .buttonStyle(RowStyle(selected: selected))
             .contextMenu {
-                if let group = groups.first(where: { $0.id == one.id }) {
+                if let group {
                     if group.id != AppModel.favoritesGroup.id {
                         Button { open(.arrange(.live, nil, at: group.id)) } label: { Label("Move this group", systemImage: "arrow.up.arrow.down") }
                     }
                     Button { open(.arrange(.live, group)) } label: { Label("Arrange its channels", systemImage: "list.number") }
-                    if group.id != AppModel.favoritesGroup.id, !model.profile.kids {
+                    if group.id != AppModel.favoritesGroup.id, !kids {
                         Button { hide(group) } label: { Label("Hide this group", systemImage: "eye.slash") }
                     }
                 }
             }
     }
+}
 
-    private func label(_ name: String, count: Int? = nil, icon: String? = nil) -> some View {
+/// How the names of groups are drawn.
+enum SectionName {
+    /// The one size for names that hold letters the system font doesn't have.
+    static let rare: CGFloat = 25
+
+    static func text(_ name: String, size: CGFloat, weight: Font.Weight) -> Text {
+        let parts = SmallPrint.parts(name).map { part -> Text in
+            switch part.look {
+            case .normal: return Text(verbatim: part.text).font(.system(size: size, weight: weight))
+            case .raised: return Text(verbatim: part.text).font(.system(size: size * 0.62, weight: weight)).baselineOffset(size * 0.3)
+            case .small: return Text(verbatim: part.text).font(.system(size: size * 0.74, weight: weight))
+            }
+        }
+        guard let first = parts.first else { return Text(verbatim: "") }
+        return parts.dropFirst().reduce(first) { $0 + $1 }
+    }
+
+    /// Has the system look for the letters it lacks before the list opens, away from the main thread.
+    static func prepare(_ groups: [Category]) {
+        Task.detached(priority: .userInitiated) {
+            let names = groups.map(\.name), before = Date()
+            let found = await learned.learn(names, size: SectionName.rare, weight: .semibold)
+            _ = await learned.learn(names, size: 21, weight: .bold)
+            guard found > 0 else { return }
+            testLog("Sections: \(found) unusual letters in \(names.count) names, found in \(Int(Date().timeIntervalSince(before) * 1000)) ms")
+        }
+    }
+
+    /// The same for any other text that is about to be drawn, in the size it is drawn in.
+    static func learn(_ texts: [String], size: CGFloat, weight: UIFont.Weight) async {
+        _ = await learned.learn(texts, size: size, weight: weight)
+    }
+
+    private static let learned = Learned()
+}
+
+/// Which letters from other fonts the system has found already. Each is looked for once, away from the main thread.
+private actor Learned {
+    private var known: [String: Set<Character>] = [:]
+
+    /// Returns how many were new.
+    func learn(_ texts: [String], size: CGFloat, weight: UIFont.Weight) -> Int {
+        let key = "\(size)|\(weight.rawValue)", old = known[key] ?? []
+        var new = Set<Character>()
+        for text in texts { for one in text where SmallPrint.isRare(one) && !old.contains(one) { new.insert(one) } }
+        guard !new.isEmpty else { return 0 }
+        let font = UIFont.systemFont(ofSize: size, weight: weight)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(new), attributes: [.font: font]))
+        _ = CTLineGetTypographicBounds(line, nil, nil, nil)
+        known[key] = old.union(new)
+        return new.count
+    }
+}
+
+/// For the Test Log: what the list of sections and the guide did since the last look. Plain numbers, so counting draws nothing.
+@MainActor enum SectionTally {
+    static var steps = 0, gaps = 0, guide = 0, rows = 0
+    static func reset() { (steps, gaps, guide, rows) = (0, 0, 0, 0) }
+    static func row() { rows += 1 }
+    static var work: String { "steps \(steps), gaps \(gaps), guide \(guide), rows \(rows)" }
+}
+
+private struct SectionLabel: View {
+    let name: String
+    var count: Int?
+    var icon: String?
+
+    var body: some View {
+        let _ = SectionTally.row()
         HStack(spacing: 10) {
-            Text(name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            // Fitting a name means trying it at one size after another. With letters from other fonts, each try is slow.
+            let rare = name.contains(where: SmallPrint.isRare)
+            SectionName.text(name, size: rare ? SectionName.rare : 28, weight: .semibold).lineLimit(1).minimumScaleFactor(rare ? 1 : 0.8)
             Spacer(minLength: 0)
             if let count { Text("\(count)").font(.system(size: 23, weight: .medium)).opacity(0.65).lineLimit(1).fixedSize() }
             if let icon { Image(systemName: icon).font(.system(size: 24)) }

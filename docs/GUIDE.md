@@ -25,11 +25,11 @@ Click a show that hasn't started to be reminded of it. Upcoming games have a **R
 
 ## Past shows
 
-Some providers keep what was on their channels for a few days. Where they do, hold the click on a channel in the guide for **Past shows**, or on what is on now for **Start over**, which is also under **Options** in the player. It works with Xtream logins and with M3U lists that say how to ask for it. If the wrong show plays, correct the hours with **Settings > TV Guide > Past shows time correction**. **Settings > Player > Start over and past shows** switches all of it off.
+Some providers keep what was on their channels for a few days. Where they do, hold the click on a channel in the guide for **Past shows**, or on what is on now for **Start over**, which is also a button in the player. It works with Xtream logins and with M3U lists that say how to ask for it. If the wrong show plays, correct the hours with **Settings > TV Guide > Past shows time correction**. **Settings > Player > Start over and past shows** switches all of it off.
 
 ## Recording
 
-Hold the click on a show in the guide and choose **Record**, or choose **Options > Record** in the player. **Settings > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home, and on a page of their own in the left menu: click a recording to play it, or one that is running or still to come to stop it. **Settings > Appearance > Left menu** takes the page out of the menu.
+Hold the click on a show in the guide and choose **Record**, or choose **Record** in the player. **Settings > TV Guide > Recordings** has what was recorded, what is still to come, how many minutes to add before and after, and when old recordings are deleted. They also show on Home, and on a page of their own in the left menu: click a recording to play it, or one that is running or still to come to stop it. **Settings > Menus and Home** takes the page out of the menu.
 
 - Thor has to be open. tvOS stops an app that isn't on screen, so going to the home screen, or switching the Apple TV off along with the TV, interrupts a recording. When Thor comes back before the show is over, it goes on in the same file.
 - On a plan with one stream, you can watch the channel that is being recorded, and no other. If a planned recording needs the stream you're using, Thor asks first and starts by itself after 30 seconds.
@@ -38,15 +38,15 @@ Hold the click on a show in the guide and choose **Record**, or choose **Options
 
 ## Playback
 
-**Settings > Appearance** can open Thor on the last channel, and **Settings > Picture and Sound** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
+**Settings > Menus and Home** can open Thor on the last channel, and **Settings > Picture and Sound** can match the TV to each stream's frame rate. Both start switched off. For the second one, also turn on **Match Content > Match Frame Rate** in the Apple TV's own **Settings > Video and Audio**.
 
 **Settings > Picture and Sound > True HDR and Dolby Vision** plays live channels that broadcast in HDR10, HLG or Dolby Vision with Apple's own decoders, so the TV gets the real thing. It starts switched off. Turn on **Match Content > Match Dynamic Range** in the Apple TV's settings too. Everything else keeps playing with VLC. It has no effect on AetherEngine, which does this by itself. Subtitles and picture looks aren't available on those channels.
 
-**Settings > Player > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. To compare the two, turn on **Options > Stream info** in the player.
+**Settings > Player > Connection > Engine for live channels** picks what plays them, always inside Thor. **AetherEngine** is the default: it shows HDR and Dolby Vision, passes Dolby Atmos on, and keeps 1080i sports smooth. If it can't play a channel, VLC takes over. After the second time that channel goes straight to VLC. Picking an engine again gives every channel a fresh start. AetherEngine has no picture looks, tones or volume boost, and starts a channel anew when you go between the guide and the player. If Thor closes by itself while it plays, Thor goes back to VLC. To compare the two, turn on **Stream info** in the player, under **More** on live TV and under **Info** in a movie.
 
-**Settings > Player > Engine for movies and episodes** starts on **VLC**, which plays them in stereo. **AetherEngine** is new there: it plays 5.1, Dolby TrueHD and DTS as surround, and HDR and Dolby Vision as they are. If it can't play a title, VLC goes on from the same place, and after the second time that source goes straight to VLC. Recordings and past shows always play with VLC. If Thor closes by itself while AetherEngine plays a title, movies and episodes go back to VLC, and channels stay as they are.
+**Settings > Player > Connection > Engine for movies and episodes** picks what plays those. **AetherEngine** is the default: it plays 5.1, Dolby TrueHD and DTS as surround, and HDR and Dolby Vision as they are. If it can't play a title, VLC goes on from the same place, and after the second time that source goes straight to VLC. **VLC** plays them in stereo, with picture looks and volume boost. Recordings and past shows always play with VLC. If Thor closes by itself while AetherEngine plays a title, movies and episodes go back to VLC, and channels stay as they are.
 
-**Settings > Picture and Sound** and **Settings > Player** also have:
+**Settings > Picture and Sound** and **Settings > Player > Connection** also have:
 
 - **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC.
 - **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
@@ -68,13 +68,17 @@ Sign in with an Xtream login, or put a plain M3U link in the server box on its o
 
 With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
-Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **Options > Version** in the player. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
+Used as one, the guide's list of groups has a square for each playlist at the top. Move onto a square to see that playlist's groups. Favorites, search and games still use all of them.
+
+**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
+
+Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
 ## Sports
 
-**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Sports > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Sports**.
+**Sports** shows live scores, schedules and tables for the big leagues and dozens more, and finds the channels in your playlist that carry each game. It looks for both teams in your guide and in channel names ("Showing it"), then for the networks listed for the game ("Maybe"). If a channel dies during a game, the next one takes over. **Teams** picks the teams and leagues you follow. **Settings > Sports > Hide all scores** hides them everywhere, and Thor then stops checking for them. **Leagues** picks which ones show, as two columns or as sport tiles: see **Settings > Appearance**.
 
 Scores come from TheSportsDB. When live scores are down, a line on the Sports page says so. Games, channels and reminders go on without them. Team names belong to their owners.
 
@@ -88,13 +92,13 @@ To search in Movies and TV, press up from the first row. The search keeps lookin
 
 **Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist once you connect Trakt. You can also add a link from a list service, which ends in `manifest.json`: Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
 
-In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Movies and TV > Movies & TV layout** has three others.
+In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Appearance > Movies & TV layout** has three others.
 
 A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
 
-Back asks before it closes a movie or an episode, which waits meanwhile. Your place is saved either way. **Settings > Movies and TV > Ask before leaving a movie or show** switches the question off.
+Back asks before it closes a movie or an episode, which waits meanwhile. Your place is saved either way. **Settings > Player > Ask before leaving a movie or show** switches the question off.
 
-**Settings > Movies and TV > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
+**Settings > Player > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
 
 **Settings > Movies and TV > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
 
@@ -115,8 +119,8 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 - Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps. Thor brings them in every time it opens, along with what the server knows from Trakt, Simkl and the like. **Not watched** on the Movies and TV page then leaves out what you've seen.
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
-- Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch off **Settings > Movies and TV > Choose a source first**.
-- Where it has files, Play starts at once, and **Sources** on a title's page lists them if there are several.
+- Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch on **Settings > Movies and TV > Auto play first source**. **Auto play previous source** plays a movie or show you have watched with the source you had before. A source that Thor took by itself and that shows no picture within 15 seconds makes way for the next one; one you pick from the list is left alone. An episode that the server has no picture of gets one from [TVmaze](https://www.tvmaze.com), where it has one.
+- Where it has files, Play starts at once. To pick a different source, hold the click on **Play** and choose **Choose a source**.
 - To change the source while you watch, open the player's options and choose **Source**. It goes on from the same place.
 - If a source doesn't start, Thor tries the next one.
 - Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.
@@ -125,12 +129,15 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 ## Look, storage and updates
 
-**Settings > Appearance** has everything about how Thor looks:
+**Settings > Appearance** has everything about how Thor looks and moves:
 
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
-- **Launch:** two animations to choose from, the shield behind Thor's name or the shield as the O, and their sound.
-- **Left menu:** the shield, the look of Thor's name, six ways to open and close, the pages it shows, and their order.
-- **Animations:** four ways to change pages, five ways for the highlight to move between cards, and eight ways for icons to move, from still to drawing themselves. Only the icon you land on or switch on moves. The choice you're on plays beside the list. The switch on top turns all of it off.
+- **Animations:** everything that moves. Four ways to change pages, five ways for the highlight to move between cards, and eight ways for icons to move, from still to drawing themselves. Only the icon you land on or switch on moves. The choice you're on plays beside the list. The switch turns those off. Here too: the **launch** (two animations, the shield behind Thor's name or the shield as the O, and their sound), six ways for the **left menu** to open and close, and four ways for the **guide's sections** to open.
+- **Left menu:** the shield and the look of Thor's name.
+- **24-hour clock:** times as 19:30. Off, they are written as the Apple TV writes them.
+- **Layouts:** of Movies & TV and of the Leagues page, and a compact guide.
+
+**Settings > Menus and Home** has what is shown where: the pages in the left menu and their order, movies and TV shows on or off, the rows on Home, the big picture, what Thor opens with, search, and the Apple TV's home screen.
 
 **Settings** has a search at the top. It also knows other words for a setting, such as "sidebar" for the menu.
 
@@ -150,23 +157,31 @@ Open the group list in the guide and hold the click on a group to hide it, or ho
 
 The page is served by the Apple TV itself, only while the code is on screen, and goes no further than your home network. It isn't encrypted there, so use your own Wi-Fi rather than a public one.
 
-**Settings > Appearance > Always ask who's watching** starts Thor at the profiles every time.
+**Settings > Menus and Home > Always ask who's watching** starts Thor at the profiles every time.
 
 Each profile has its own favorites, order, hidden groups and teams. Playlists and settings are shared.
 
-## Sync across devices
+## Thor account
 
-**Settings > Profiles and Help > Sync across devices** keeps your profiles, colors and styles, favorites, order, hidden groups, teams, reminders and places in movies the same on every Apple TV. It needs no account:
+**Settings > Profiles and Help > Create a Thor account** keeps your profiles, colors and styles, favorites, order, hidden groups, teams, reminders and places in movies the same on every Apple TV.
 
-1. On the Apple TV that has everything, choose **Start syncing**. It shows a code.
+With an account, scan the QR code on that page with your phone. It opens a web page where you sign in or create an account with a username (3 to 24 letters, numbers, dots or dashes) and a password of 8 or more. The Apple TV then signs in by itself. There is no email.
+
+- Do the same on each Apple TV.
+- A forgotten password can be replaced: scan the QR code on any Apple TV that is still signed in. The same adds an account to a sync code you already use.
+- **Delete my account and synced data** removes both, for all devices.
+
+It also works without an account:
+
+1. On the Apple TV that has everything, choose **Make a sync code**. It shows a code.
 2. On the other one, type that code in the same place. On a new Apple TV, you can also type it as the server on the first screen. With an iPhone nearby, scan the code and paste it with the phone's keyboard.
 
 A device that joins takes over the look of the others and adds its own favorites to theirs. After that, changes arrive as soon as Thor is opened, or within half an hour while it is open. If two devices change the same thing, the one that syncs last wins.
 
 - **Sync the TV login too** signs new devices in by themselves. It is off at first.
 - Recordings, the PIN, Trakt and Simkl, Jellyfin, and settings that depend on the TV or the network stay on each device: engine, buffer, HDR, frame rate, sound delay and the like. A moving profile picture arrives as a still one.
-- Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose the code and all your devices, what was synced is lost.
-- **Delete my synced data** removes it from the server for good. What is on each device stays.
+- Everything is encrypted before it leaves the Apple TV, and the server never gets the code. That also means that nobody can recover it: if you lose your password or code and all your devices, what was synced is lost.
+- **Delete my account and synced data** removes it from the server for good. What is on each device stays.
 
 ## Test log
 
@@ -174,7 +189,7 @@ A device that joins takes over the look of the others and adds its own favorites
 
 ## Home
 
-The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. **Settings > Appearance** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
+The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. **Settings > Menus and Home** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
 
 ## Home screen row
 
@@ -186,7 +201,7 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Search
 
-**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Appearance > Search** picks what it looks through, and whether live TV, movies or TV shows come first.
+**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Menus and Home > Search** picks what it looks through, and whether live TV, movies or TV shows come first.
 
 ## Player
 
@@ -197,7 +212,8 @@ The first click brings up the time bar and the buttons, with the time bar select
 | Click | Pause or play | Pause or play |
 | Press left / right | Rewind / forward | 10 seconds back / 30 forward |
 | Swipe left / right | Rewind / forward | Moves a marker along the timeline |
-| Up | Buttons, then live scores | Buttons |
+| Up | Buttons, then live scores | - |
+| Down | - | Tabs |
 | Left, with the controls hidden | Channel list | Rewind |
 | Back | Hide the controls, then return to the guide | Hide the controls, then leave |
 
@@ -205,7 +221,9 @@ In movies and episodes a swipe works with the controls hidden too. Slow is exact
 
 Live channels can be paused and rewound as far back as you have been watching, or as far as there is room for on the Apple TV. Going back to the guide keeps the recording, and changing the channel deletes it. In a game, each score gets a mark on the timeline once you have seen it, and a swipe near one goes to just before it. The first has a switch in **Settings > Player**, the second in **Settings > Sports**. Channels that come in parts (HLS) can't be paused this way.
 
-**Options** holds the last channel, favorites, recording, starting over, multiview, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), speed, a sleep timer and stream info. Picture and sound choices are remembered.
+On live TV, buttons above the time bar lead to the channels, the last channel, starting over, recording, multiview, **Audio & CC** and **More**: favorites, version, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), a sleep timer and stream info. Picture and sound choices are remembered. The score of the game on the channel stands in the corner.
+
+In a movie or an episode, press down for tabs: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
 
 Live scores show with the controls, always, or never: see **Settings**.
 

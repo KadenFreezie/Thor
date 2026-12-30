@@ -66,6 +66,7 @@ struct SettingsTiles: View {
         case "Delete old recordings": return p.recordKeep == 0 ? "Never" : "After \(p.recordKeep) days"
         case "One entry per channel": return on(p.fold)
         case "Use all playlists as one": return on(p.together)
+        case "Default playlist": return model.defaultAccount.map { model.title(of: $0) }
         case "Play the next episode": return on(p.autoplayNext)
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
@@ -95,7 +96,7 @@ struct SettingsTiles: View {
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
-        case "Engine for movies and episodes": return p.titleEngine.name
+        case "Engine for movies and episodes": return p.filmEngine.name
         case "Buffer": return p.buffer.name
         case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
@@ -119,13 +120,15 @@ struct SettingsTiles: View {
         case "Search in": return p.searchScope.name
         case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
-        case "Choose a source first": return model.jellyfin?.catalogs == true ? on(p.pickSource) : "Needs Jellyfin"
+        case "Auto play first source": return model.jellyfin?.catalogs == true ? on(!p.pickSource) : "Needs Jellyfin"
+        case "Auto play previous source": return model.jellyfin?.catalogs == true ? on(p.previousSource) : "Needs Jellyfin"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
         case "Accent color": return Accent.named(p.accent).name
         case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
         case "Thor's name in the menu": return p.nameLook.name
+        case "24-hour clock": return on(p.fullClock)
         case "Animations": return on(p.animations)
         case "Changing pages": return p.pageMotion.name
         case "Moving the highlight": return p.highlightMotion.name
@@ -152,7 +155,7 @@ struct SettingsTiles: View {
         case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
-        case "Sync across devices": return on(model.sync.code != nil)
+        case "Thor account": return on(model.sync.code != nil)
         case "Version": return AppModel.version
         default: return nil
         }
@@ -179,7 +182,7 @@ struct SettingsTiles: View {
                     Image(systemName: section.icon).font(.system(size: 56, weight: .semibold)).frame(height: 66)
                     Spacer(minLength: 0)
                     if section == .help, model.newVersion != nil { Circle().fill(Color.white).frame(width: 14, height: 14).accessibilityLabel("A new version is out") }
-                    if section == .recordings, model.recordings.isBusy { RecordingBadge() }
+                    if section == .guide, model.recordings.isBusy { RecordingBadge() }
                 }
                 Spacer(minLength: 0)
                 Text(section.name).font(.system(size: 38, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)

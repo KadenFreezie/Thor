@@ -126,13 +126,17 @@ struct TitleFacts: Equatable, Sendable {
     var spots: [String: Int] = [:]
 
     /// Without a genre of its own, a title has the one its category is named after.
-    init(id: String, title: String, year: Int?, genre: String?, rating: String?, added: Int?, isSeries: Bool, group: String?, groupName: String?, now: Int) {
+    /// `genres` reads a text's genres. Over a whole library the same few texts come up again and again, so the caller can remember them.
+    init(id: String, title: String, year: Int?, genre: String?, rating: String?, added: Int?, isSeries: Bool, group: String?, groupName: String?, now: Int,
+         genres read: (String) -> [Genre] = Genre.of) {
         self.id = id
-        key = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).trimmingCharacters(in: .whitespaces)
+        // Folding is slow over a whole library, and for plain letters it is only the small ones.
+        key = (title.utf8.allSatisfy { $0 < 128 } ? title.lowercased() : title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil))
+            .trimmingCharacters(in: .whitespaces)
         plain = TitleWords.plain(title)
         self.year = year ?? Self.year(in: title, now: now)
-        let own = genre.map(Genre.of) ?? []
-        genres = own.isEmpty ? groupName.map(Genre.of) ?? [] : own
+        let own = genre.map(read) ?? []
+        genres = own.isEmpty ? groupName.map(read) ?? [] : own
         let score = rating.flatMap(Double.init) ?? 0
         // A perfect score only means that hardly anyone has voted.
         self.rating = score > 9.6 ? 0 : score

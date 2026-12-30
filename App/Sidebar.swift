@@ -123,7 +123,7 @@ struct Sidebar: View {
                     if model.accounts.count > 1, !model.preferences.together, !model.profile.kids {
                         separator
                         ForEach(model.accounts) { account in
-                            row(.playlist(account.id), account.name,
+                            row(.playlist(account.id), model.title(of: account),
                                 account.id == model.account?.id ? "checkmark.circle.fill" : "circle") {
                                 if account.id != model.account?.id { model.use(account) }
                             }
