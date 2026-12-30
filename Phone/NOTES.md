@@ -33,3 +33,8 @@ Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, tracker
 - Recordings and multiview: iOS stops an app in the background, and a phone screen is small. Ask before building.
 - Lists and Discover: `App/ListStore.swift` is tied to TV screens; its model would need splitting off.
 - Profile PIN, editing profiles, Jellyfin logins in sync, seeking within a catch-up show.
+
+## 2026-12-30, after the first try of phone-5
+- Kaden reported: Movies spinner never ended, only one TV row, no grid guide, no profile picture. Added: PhoneGuide.swift (grid; default on iPad),
+  All/Movies/TV Shows (All by default), an empty state with Try Again, category-by-category fallback, and App/ProfilePhoto.swift shared for Face.
+  Sync carries only the still picture: a moving one is picked again on the phone. Why Movies came back empty is not known yet.

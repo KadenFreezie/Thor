@@ -6,12 +6,21 @@ struct PhoneLive: View {
     /// Nil for favorites.
     @State private var group: String?
     @State private var chosen = false
+    @Environment(\.horizontalSizeClass) private var size
+    /// The guide or the list, as last picked. The guide is where there is room for it.
+    @AppStorage("phoneLiveLook") private var look = ""
+    private var grid: Bool { look.isEmpty ? size == .regular : look == "guide" }
 
     var body: some View {
         NavigationStack {
             let list = model.channels(in: group)
-            List(list) { PhoneChannelRow(channel: $0, list: list) }
-                .listStyle(.plain)
+            Group {
+                if grid {
+                    PhoneGuide(list: list)
+                } else {
+                    List(list) { PhoneChannelRow(channel: $0, list: list) }.listStyle(.plain)
+                }
+            }
                 .overlay {
                     if !model.loaded {
                         ShieldWait(height: 100)
@@ -50,6 +59,8 @@ struct PhoneLive: View {
                 .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
             }
             Spacer()
+            Button(grid ? "List" : "Guide", systemImage: grid ? "list.bullet" : "calendar.day.timeline.left") { look = grid ? "list" : "guide" }
+                .buttonStyle(.glass)
         }
         .padding(.horizontal)
     }

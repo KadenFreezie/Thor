@@ -6,7 +6,7 @@ on:
   push:
     branches: [dev]
     paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml, App/Artwork.swift, App/TitleTypes.swift,
-            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift, App/Tracker.swift]
+            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift, App/Tracker.swift, App/ProfilePhoto.swift]
   workflow_dispatch:
 
 permissions:

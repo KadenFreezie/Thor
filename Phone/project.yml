@@ -33,6 +33,7 @@ targets:
       - ../App/IconMoves.swift
       - ../App/Sync.swift
       - ../App/Tracker.swift
+      - ../App/ProfilePhoto.swift
       - { path: ../Resources/launch.m4a, buildPhase: resources }
       - Assets.xcassets
       - { path: ../Licenses, type: folder, buildPhase: resources }

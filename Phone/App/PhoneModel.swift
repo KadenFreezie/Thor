@@ -49,6 +49,11 @@ final class PhoneModel {
     let jelly = JellyfinHome()
     private var shelf: JellyfinHome.Shelf?
     var jellyProblem: String?
+    /// The provider's films and shows: whether they were asked for, and what went wrong.
+    var titlesReady = false
+    var titlesProblem: String?
+    /// A moving picture picked on this phone. The Apple TV's stays there: sync takes only its first still.
+    private var faces: [String: LocalFace] = PhoneModel.read("faces") ?? [:] { didSet { Self.save(faces, "faces") } }
     private var file: GuideFile?
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
@@ -115,13 +120,65 @@ final class PhoneModel {
             problem = error.localizedDescription
             return
         }
+        await loadTitles()
+        if account.isList { await readGuide() }
+    }
+
+    func reloadTitles() async {
+        titlesReady = false
+        jelly.forgetLists()
+        await loadTitles()
+    }
+
+    private func loadTitles() async {
+        defer { titlesReady = true }
         await loadJelly()
         // Not every provider has films or shows.
-        movies = (try? await provider.movies(category: nil)) ?? []
+        titlesProblem = nil
         movieGroups = (try? await provider.categories(.movies)) ?? []
-        series = (try? await provider.series(category: nil)) ?? []
+        movies = await everything(movieGroups) { try await provider.movies(category: $0) }
         seriesGroups = (try? await provider.categories(.series)) ?? []
-        if account.isList { await readGuide() }
+        series = await everything(seriesGroups) { try await provider.series(category: $0) }
+    }
+
+    /// All at once, and category by category where a provider's list is too much for one answer.
+    private func everything<T>(_ groups: [Category], _ ask: (String?) async throws -> [T]) async -> [T] {
+        do { return try await ask(nil) } catch {
+            var found: [T] = []
+            for group in groups.prefix(30) { found += (try? await ask(group.id)) ?? [] }
+            if found.isEmpty, !groups.isEmpty { titlesProblem = error.localizedDescription }
+            return found
+        }
+    }
+
+    // MARK: Profile picture
+
+    private struct LocalFace: Codable {
+        let still: Data
+        let step: Double
+        let stamp: Int
+    }
+
+    func face(_ one: Profile) -> Profile {
+        guard let own = faces[one.id] else { return one }
+        var shown = one
+        shown.photo = own.still
+        shown.step = own.step
+        shown.stamp = own.stamp
+        return shown
+    }
+
+    /// False if the picture doesn't move.
+    func take(picture: Data) async -> Bool {
+        let one = profile
+        guard let ready = await Task.detached(operation: { ProfilePhoto.convert(picture) }).value,
+              let strip = ready.strip, let step = ready.step else { return false }
+        let new = LocalFace(still: ready.still, step: step, stamp: -Int(Date().timeIntervalSince1970))
+        var next = one
+        next.stamp = new.stamp
+        ProfilePhoto.keep(strip, for: next, replacing: face(one))
+        faces[one.id] = new
+        return true
     }
 
     func loadJelly() async {

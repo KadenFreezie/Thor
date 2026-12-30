@@ -3,20 +3,23 @@ import SwiftUI
 /// Movies and TV shows share one page, as on the Apple TV: a row for each category.
 struct PhoneTitles: View {
     @Environment(PhoneModel.self) private var model
-    @State private var section = Catalogue.movies
+    /// Nil for both.
+    @State private var section: Catalogue?
     @Namespace private var zoom
 
     var body: some View {
         NavigationStack {
+            let rows = self.rows
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     Picker("Show", selection: $section) {
-                        Text("Movies").tag(Catalogue.movies)
-                        Text("TV Shows").tag(Catalogue.series)
+                        Text("All").tag(Catalogue?.none)
+                        Text("Movies").tag(Catalogue?.some(.movies))
+                        Text("TV Shows").tag(Catalogue?.some(.series))
                     }
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
-                    ForEach(model.shelves(section), id: \.group.id) { shelf in
+                    ForEach(rows, id: \.id) { shelf in
                         VStack(alignment: .leading, spacing: 10) {
                             NavigationLink { PhoneShelf(name: shelf.group.name, titles: shelf.titles) } label: {
                                 HStack(spacing: 6) {
@@ -44,19 +47,34 @@ struct PhoneTitles: View {
                 .animation(.snappy, value: section)
             }
             .overlay {
-                if model.shelves(section).isEmpty {
-                    if let problem = model.jellyProblem {
-                        ContentUnavailableView { Label(problem, systemImage: "wifi.slash") } actions: {
-                            Button("Try Again") { Task { await model.loadJelly() } }.buttonStyle(.glass)
-                        }
-                    } else {
+                if rows.isEmpty {
+                    if let problem = model.jellyProblem ?? model.titlesProblem {
+                        ContentUnavailableView { Label(problem, systemImage: "wifi.slash") } actions: { again }
+                    } else if !model.titlesReady {
                         ShieldWait(height: 110)
+                    } else {
+                        ContentUnavailableView { Label("Nothing here", systemImage: "film") } actions: { again }
                     }
                 }
             }
+            .refreshable { await model.reloadTitles() }
             .navigationTitle("Movies & TV")
             .navigationDestination(for: Title.self) { title in
                 PhoneDetail(title: title).navigationTransition(.zoom(sourceID: title.id, in: zoom))
+            }
+        }
+    }
+
+    private var again: some View {
+        Button("Try Again") { Task { await model.reloadTitles() } }.buttonStyle(.glass)
+    }
+
+    /// Movies and shows take turns, so that both are in sight.
+    private var rows: [(id: String, group: Category, titles: [Title])] {
+        let lists = (section.map { [$0] } ?? [.movies, .series]).map { ($0, model.shelves($0)) }
+        return (0..<(lists.map(\.1.count).max() ?? 0)).flatMap { i in
+            lists.compactMap { kind, list in
+                i < list.count ? (id: "\(kind.rawValue)|\(list[i].group.id)", group: list[i].group, titles: list[i].titles) : nil
             }
         }
     }

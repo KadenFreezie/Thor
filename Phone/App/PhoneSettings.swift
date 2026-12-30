@@ -1,9 +1,12 @@
 import SwiftUI
+import PhotosUI
 
 struct PhoneSettings: View {
     let signOut: () -> Void
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var picked: PhotosPickerItem?
+    @State private var still = false
 
     var body: some View {
         @Bindable var model = model
@@ -14,6 +17,22 @@ struct PhoneSettings: View {
                         NavigationLink(model.sync.code == nil ? "Sign in, to sync with your Apple TV" : model.sync.name.map { "Signed in as \($0)" } ?? "Syncing") {
                             PhoneAccount(model: model)
                         }
+                    }
+                }
+                Section {
+                    HStack(spacing: 14) {
+                        Face(profile: model.face(model.profile), size: 56)
+                        Text(model.profile.name).font(.headline)
+                    }
+                    PhotosPicker("Choose a moving picture", selection: $picked, matching: .images)
+                } header: { Text("Profile") } footer: {
+                    Text(still ? "That picture doesn't move. Pick a GIF." : "Your picture from the Apple TV shows here once synced. A moving one has to be picked again on this device.")
+                }
+                .onChange(of: picked) { _, item in
+                    guard let item else { return }
+                    Task {
+                        if let data = try? await item.loadTransferable(type: Data.self) { still = !(await model.take(picture: data)) }
+                        picked = nil
                     }
                 }
                 Section("Accent color") {
