@@ -263,7 +263,7 @@ struct GameStatus: View {
         case .live: return hideScores || game.status.isEmpty ? "Live" : game.status
         case .final: return game.status.isEmpty ? "Final" : game.status
         case .upcoming:
-            let time = game.start.formatted(date: .omitted, time: .shortened)
+            let time = game.start.timeOfDay
             let calendar = Calendar.current
             // A tournament has a first day, but no time.
             if game.league.style == .event, game.start == calendar.startOfDay(for: game.start) {

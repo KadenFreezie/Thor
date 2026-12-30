@@ -153,7 +153,7 @@ final class AppModel {
     /// What each provider says about its account, by account ID.
     private(set) var infos: [String: AccountInfo] = [:]
     private(set) var library: Library
-    private(set) var preferences: Preferences
+    private(set) var preferences: Preferences { didSet { TimeOfDay.full = preferences.fullClock } }
     /// Trakt and Simkl.
     let tracker = Tracker()
     let recordings = Recordings()
@@ -305,6 +305,7 @@ final class AppModel {
         household = home
         library = Demo.isOn ? Demo.library : Self.stored(Self.libraryKey(active, home.activeID)) ?? Library()
         preferences = settings
+        TimeOfDay.full = settings.fullClock
         Agent.use(preferences.agent)
         choosingProfile = Demo.isOn ? Demo.showsProfiles : home.profiles.count > 1 || preferences.askProfile
         launching = choosingProfile
@@ -1927,7 +1928,7 @@ final class AppModel {
 
     /// "7:56 PM", with the day if it wasn't today.
     static func moment(_ date: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.timeOfDay
         return Calendar.current.isDateInToday(date) ? time : date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
     }
 

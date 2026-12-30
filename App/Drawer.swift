@@ -479,7 +479,7 @@ private struct PastPanel: View {
                 ForEach(days, id: \.day) { day in
                     PanelHeading(text: name(day.day))
                     ForEach(day.shows) { show in
-                        PanelRow(title: show.title, value: show.start.formatted(date: .omitted, time: .shortened)) {
+                        PanelRow(title: show.title, value: show.start.timeOfDay) {
                             model.drawer = nil
                             Task {
                                 // The panel has to be gone before the player can open.

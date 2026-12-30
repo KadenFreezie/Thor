@@ -289,6 +289,8 @@ struct Preferences: Codable, Equatable {
     var listsOff: [String] = []
     var searchScope = SearchScope.all
     var searchOrder: [SearchPart] = SearchPart.allCases
+    /// Times as 19:30. Off, they are written as the Apple TV writes them.
+    var fullClock = false
     var animations = true
     var pageMotion = PageMotion.follow
     var highlightMotion = HighlightMotion.lift
@@ -423,6 +425,7 @@ struct Preferences: Codable, Equatable {
         searchScope = (try? c.decode(SearchScope.self, forKey: .searchScope)) ?? .all
         searchOrder = SearchPart.whole((try? c.decode([SearchPart].self, forKey: .searchOrder)) ?? [])
         guideSections = (try? c.decode(SectionStyle.self, forKey: .guideSections)) ?? .unfold
+        fullClock = (try? c.decode(Bool.self, forKey: .fullClock)) ?? false
         animations = (try? c.decode(Bool.self, forKey: .animations)) ?? true
         pageMotion = (try? c.decode(PageMotion.self, forKey: .pageMotion)) ?? .follow
         highlightMotion = (try? c.decode(HighlightMotion.self, forKey: .highlightMotion)) ?? .lift

@@ -22,7 +22,7 @@ struct MenuHeader: View {
             title
             Spacer(minLength: 12)
             TimelineView(.periodic(from: .now, by: 5)) { context in
-                Text(context.date.formatted(date: .omitted, time: .shortened))
+                Text(context.date.timeOfDay)
                     .font(.system(size: 25, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondary)

@@ -587,7 +587,7 @@ struct SettingsView: View {
         }
         PanelHeading(text: "Coming up")
         ForEach(model.library.reminders) { reminder in
-            PanelRow(title: reminder.title, note: reminder.start.formatted(.dateTime.weekday(.abbreviated)) + " " + reminder.start.formatted(date: .omitted, time: .shortened)
+            PanelRow(title: reminder.title, note: reminder.start.formatted(.dateTime.weekday(.abbreviated)) + " " + reminder.start.timeOfDay
                         + (reminder.channel.map { " · \($0.title)" } ?? ""), icon: "trash") { model.toggle(reminder) }
         }
         if model.library.reminders.isEmpty {
@@ -619,6 +619,7 @@ struct SettingsView: View {
         link("Colors", .accent, note: "The accent color, and how the selected item looks.", value: Accent.named(preferences.accent).name)
         link("Animations", .motion, note: "Everything that moves: the launch, pages, the highlight, icons and what opens.", value: preferences.animations && !still ? "On" : "Off")
         link("Left menu", .menu, note: "The shield and Thor's name.", value: preferences.shieldLook.name)
+        toggle("24-hour clock", note: "Times as 19:30 rather than 7:30 PM.", \.fullClock)
         PanelHeading(text: "Layouts")
         if model.showsTitles { link("Movies & TV layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: preferences.titleLook.name) }
         pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
@@ -772,7 +773,7 @@ struct SettingsView: View {
             PanelRow(title: "Ready to show", note: model.homeRowWay == "" ? "This certificate lets Thor share nothing with the home screen" : model.homeRowWay.map { "Shared by \($0)" } ?? "Being prepared",
                      value: "\(model.homeRowCount)") {}
             PanelRow(title: "Last asked for", note: seen.map { "The home screen \($0.text)" } ?? "The home screen hasn't started Thor's extension yet",
-                     value: seen.map { $0.at.formatted(date: .omitted, time: .shortened) } ?? "Never") {}
+                     value: seen.map { $0.at.timeOfDay } ?? "Never") {}
             Text(HomeRowStore.obstacle() ?? "The extension is installed and signed. Keep Thor in the top row of the home screen, highlight it and wait a few seconds. If it stays \"Never\", restart the Apple TV once.")
                 .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
         }
@@ -1005,7 +1006,7 @@ struct SettingsView: View {
         if let crash = Trail.report {
             PanelHeading(text: "Closed by itself")
             PanelRow(title: crash.step, note: crash.off.map { "Switched off: \($0.name)" },
-                     value: crash.at.formatted(date: .abbreviated, time: .shortened)) {}
+                     value: crash.at.dayAndTime) {}
             if let error = crash.error {
                 Text(error).font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34)
             }

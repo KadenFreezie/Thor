@@ -59,7 +59,7 @@ enum HomeRowWriter {
         let teams = game.sides.map(\.team.short).joined(separator: " at ")
         let calendar = Calendar.current
         let day = calendar.isDateInToday(game.start) ? "" : game.start.formatted(.dateTime.weekday(.abbreviated)) + " "
-        return "\(teams), \(day)\(game.start.formatted(date: .omitted, time: .shortened))"
+        return "\(teams), \(day)\(game.start.timeOfDay)"
     }
 
     // MARK: Cards

@@ -134,7 +134,7 @@ struct GameView: View {
                 }
                 Divider().overlay(Theme.hairline)
             }
-            line("Starts", game.start.formatted(date: .abbreviated, time: .shortened))
+            line("Starts", game.start.dayAndTime)
             if !game.networks.isEmpty { line("Networks", game.networks.map(GameFinder.fullName).joined(separator: ", ")) }
             if let venue = game.venue { line("Where", venue) }
             if let note = game.note, !game.sides.isEmpty { line("About", note) }

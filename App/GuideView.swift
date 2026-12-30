@@ -853,7 +853,7 @@ struct GuideView: View {
         focus = .cell(first.id, windowStart(Date(), ahead))
     }
 
-    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func clock(_ date: Date) -> String { date.timeOfDay }
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
 }
 
@@ -943,7 +943,7 @@ private struct CellLabel: View {
                 HStack(spacing: 8) {
                     if reminds { Image(systemName: "bell.fill").accessibilityLabel("Reminder set") }
                     if records { Image(systemName: "record.circle").accessibilityLabel("Records") }
-                    Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.badge.map { " · \($0)" } ?? ""))
+                    Text(programme.start.timeOfDay + (programme.badge.map { " · \($0)" } ?? ""))
                 }
                 .font(.system(size: 19, weight: .medium)).opacity(0.6)
                 SectionName.text(programme.title, size: 26, weight: .semibold)

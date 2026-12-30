@@ -652,7 +652,7 @@ private struct PlayerControls: View {
         .monospacedDigit()
     }
 
-    private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func clock(_ date: Date) -> String { date.timeOfDay }
 
     // MARK: Buttons
 

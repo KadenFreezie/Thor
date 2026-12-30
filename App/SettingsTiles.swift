@@ -128,6 +128,7 @@ struct SettingsTiles: View {
         case "Accent color": return Accent.named(p.accent).name
         case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
         case "Thor's name in the menu": return p.nameLook.name
+        case "24-hour clock": return on(p.fullClock)
         case "Animations": return on(p.animations)
         case "Changing pages": return p.pageMotion.name
         case "Moving the highlight": return p.highlightMotion.name

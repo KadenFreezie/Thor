@@ -361,7 +361,7 @@ extension ChannelCard {
     /// "9:30 PM · ESPN", or "Sun 1:00 PM · FOX"
     private func when(_ p: Programme) -> String {
         guard p.start > Date() else { return item.title }
-        let time = p.start.formatted(date: .omitted, time: .shortened)
+        let time = p.start.timeOfDay
         let day = Calendar.current.isDateInToday(p.start) ? "" : p.start.formatted(.dateTime.weekday(.abbreviated)) + " "
         return "\(day)\(time) · \(item.title)"
     }
@@ -587,5 +587,23 @@ struct FavouriteButton: View {
         Button { model.toggleFavourite(item) } label: {
             Label(on ? "Remove from favorites" : "Add to favorites", systemImage: on ? "heart.slash" : "heart")
         }
+    }
+}
+
+/// Whether Settings > Appearance asks for the 24-hour clock. Kept here, for text that is written where the settings aren't at hand.
+enum TimeOfDay {
+    nonisolated(unsafe) static var full = false
+}
+
+extension Date {
+    /// The time as the viewer wants to read it.
+    var timeOfDay: String {
+        guard TimeOfDay.full else { return formatted(date: .omitted, time: .shortened) }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: self)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    var dayAndTime: String {
+        TimeOfDay.full ? "\(formatted(date: .abbreviated, time: .omitted)), \(timeOfDay)" : formatted(date: .abbreviated, time: .shortened)
     }
 }

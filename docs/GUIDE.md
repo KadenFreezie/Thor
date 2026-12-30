@@ -134,6 +134,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 - **Colors:** 28 accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Animations:** everything that moves. Four ways to change pages, five ways for the highlight to move between cards, and eight ways for icons to move, from still to drawing themselves. Only the icon you land on or switch on moves. The choice you're on plays beside the list. The switch turns those off. Here too: the **launch** (two animations, the shield behind Thor's name or the shield as the O, and their sound), six ways for the **left menu** to open and close, and four ways for the **guide's sections** to open.
 - **Left menu:** the shield and the look of Thor's name.
+- **24-hour clock:** times as 19:30. Off, they are written as the Apple TV writes them.
 - **Layouts:** of Movies & TV and of the Leagues page, and a compact guide.
 
 **Settings > Menus and Home** has what is shown where: the pages in the left menu and their order, movies and TV shows on or off, the rows on Home, the big picture, what Thor opens with, search, and the Apple TV's home screen.

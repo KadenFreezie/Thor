@@ -91,6 +91,7 @@ enum SettingsIndex {
         Entry("Accent color", "accent", "Appearance", "color colour theme highlight red blue green purple", row: "Fill"),
         Entry("Accent fill or outline", "accent", "Appearance", "color colour border theme highlight selection", row: "Fill"),
         Entry("Rainbow outline", "accent", "Appearance", "rgb border color colour highlight selection"),
+        Entry("24-hour clock", "look", "Appearance", "time format military am pm hour"),
         Entry("Animations", "motion", "Appearance", "motion moving effects off"),
         Entry("Changing pages", "motion", "Appearance", "animation motion transition tabs menu slide zoom", row: PageMotion.follow.name),
         Entry("Moving the highlight", "motion", "Appearance", "animation motion cards selection focus glide lean light lift", row: HighlightMotion.lift.name),
