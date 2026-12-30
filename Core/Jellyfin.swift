@@ -607,6 +607,13 @@ struct JellyfinClient {
         return try await page("/Items", query + Self.listed).items
     }
 
+    /// What has this actor in it, or is from this studio.
+    func works(_ name: String, studio: Bool) async throws -> [JellyfinItem] {
+        let query: [(String, String?)] = [(studio ? "Studios" : "Person", name), ("IncludeItemTypes", "Movie,Series"), ("Recursive", "true"),
+                                          ("SortBy", "PremiereDate"), ("SortOrder", "Descending"), ("StartIndex", "0"), ("Limit", "60")]
+        return try await page("/Items", query + Self.listed).items
+    }
+
     /// A catalog looks for streams when it is asked for sources, which takes long, so those are left out there.
     func item(_ id: String, sources: Bool) async throws -> JellyfinItem {
         let fields = "Overview,Genres,DateCreated,ProviderIds,People,Studios,Taglines,ProductionLocations,RemoteTrailers" + (sources ? ",MediaSources" : "")

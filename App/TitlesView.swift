@@ -318,6 +318,7 @@ struct TitlesView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 5) {
                 controls(rows: true)
+                NavigationLink(value: CalendarRoute()) { Text("Calendar").frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(RowStyle())
                 PanelHeading(text: "Genre")
                 genreRow("All", nil)
                 ForEach(genres, id: \.self) { genreRow($0.name, $0) }
@@ -346,6 +347,7 @@ struct TitlesView: View {
         HStack(spacing: 14) {
             controls(rows: false)
             TitleMenu(name: "Genre", value: filter.genre?.name ?? "All", row: false, options: choices("All", genres.map { ("\($0.name) (\(answer.genres[$0] ?? 0))", $0) }), now: filter.genre) { filter.genre = $0 }
+            NavigationLink(value: CalendarRoute()) { Text("Calendar") }.buttonStyle(PillStyle())
             Spacer(minLength: 0)
         }
         .padding(.leading, inset)

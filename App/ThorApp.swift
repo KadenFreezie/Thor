@@ -278,6 +278,8 @@ struct MainView: View {
                 .environment(\.menuShift, open ? style.shift : 0)
                 .environment(\.menuPace, style.pace)
                 .navigationDestination(for: Title.self) { DetailView(title: $0) }
+                .navigationDestination(for: Maker.self) { MakerPage(maker: $0) }
+                .navigationDestination(for: CalendarRoute.self) { _ in CalendarPage() }
                 .navigationDestination(for: Game.self) { GameView(opened: $0) }
             }
             .focusSection()

@@ -263,6 +263,13 @@ final class JellyfinHome {
         return take(found, login.mark)
     }
 
+    func works(_ name: String, studio: Bool) async throws -> [Title] {
+        guard let client, let login else { return [] }
+        let found = try await client.works(name, studio: studio)
+        guard self.login == login else { return [] }
+        return take(found, login.mark)
+    }
+
     private func take(_ items: [JellyfinItem], _ mark: String) -> [Title] {
         var seen = Set<String>()
         return items.compactMap { item in
@@ -282,6 +289,7 @@ final class JellyfinHome {
         out.badges = item.badges
         out.imdb = item.imdb
         out.trailer = item.trailer
+        out.studio = item.studio
         if case .series = title {
             let list = try await client.episodes(of: id)
             guard self.login == login else { throw CancellationError() }

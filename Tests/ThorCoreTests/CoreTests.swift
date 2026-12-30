@@ -36,6 +36,14 @@ final class SpokenTests: XCTestCase {
     }
 }
 
+final class ReleaseCalendarTests: XCTestCase {
+    func testNextEpisode() {
+        let answer = #"{"name":"X","_embedded":{"nextepisode":{"season":2,"number":4,"name":"Salt","airstamp":"2027-01-02T01:00:00+00:00"}}}"#
+        XCTAssertEqual(ReleaseCalendar.read(Data(answer.utf8)), .init(season: 2, number: 4, name: "Salt", date: Date(timeIntervalSince1970: 1_798_851_600)))
+        XCTAssertNil(ReleaseCalendar.read(Data(#"{"name":"X"}"#.utf8)))
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")

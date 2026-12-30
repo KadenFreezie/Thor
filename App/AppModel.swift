@@ -141,6 +141,8 @@ struct TitleDetail {
     var imdb: String?
     /// The trailer's number at YouTube.
     var trailer: String?
+    /// Only from a Jellyfin server.
+    var studio: String?
 
     /// All episodes in order, ready to play.
     func queue(of series: Series) -> [Playable] {

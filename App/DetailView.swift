@@ -27,7 +27,7 @@ struct DetailView: View {
                     if case .series(let series) = title { episodes(series) }
                     if !credits.isEmpty { small }
                     if !cast.isEmpty {
-                        Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0) } }
+                        Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0, server: title.remote != nil) } }
                     }
                     if !kin.isEmpty {
                         Rail(title: "More like this") { ForEach(kin) { PosterLink(title: $0) } }
@@ -260,6 +260,9 @@ struct DetailView: View {
                 }
                 trailer
             }
+            if let studio = detail?.studio {
+                NavigationLink(value: Maker(name: studio, studio: true)) { Text(studio).lineLimit(1) }.buttonStyle(PillStyle())
+            }
         }
         .focusSection()
         .alert("The trailer didn't open", isPresented: $noYouTube) {} message: { Text("Trailers play in the YouTube app. Install it from the App Store on this Apple TV.") }
@@ -374,8 +377,15 @@ struct DetailView: View {
 private struct PersonCard: View {
     let person: CastMember
 
+    /// Only a Jellyfin server knows what else someone is in.
+    var server = false
+
     var body: some View {
-        Button {} label: { Face(person: person) }.buttonStyle(CardStyle())
+        if server {
+            NavigationLink(value: Maker(name: person.name, photo: person.photo)) { Face(person: person) }.buttonStyle(CardStyle())
+        } else {
+            Button {} label: { Face(person: person) }.buttonStyle(CardStyle())
+        }
     }
 
     private struct Face: View {
