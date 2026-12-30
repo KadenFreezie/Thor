@@ -148,7 +148,8 @@ struct PlayerPanel: View {
 
     @ViewBuilder private var find: some View {
         PanelHeading(text: "Find subtitles")
-        if OnlineSubtitles.key.isEmpty {
+        // A Jellyfin server may search by itself, with no key here.
+        if OnlineSubtitles.key.isEmpty, player.item.remote == nil {
             row("first", "Add your OpenSubtitles key", note: "Settings > Picture and Sound") { close() }
         } else {
             row("first", "Language", value: Locale(identifier: "en_US").localizedString(forIdentifier: wanted) ?? wanted) {
@@ -167,9 +168,19 @@ struct PlayerPanel: View {
     }
 
     private func search() async {
-        guard page == .find, !OnlineSubtitles.key.isEmpty, let url = player.subtitleSearch(language: wanted) else { return }
+        guard page == .find else { return }
         results = nil
         trouble = nil
+        let item = player.item, language = wanted
+        if item.remote != nil {
+            let found = await app.jelly.subtitles(item, language: language)
+            if Task.isCancelled { return }
+            if !found.isEmpty { results = found; return }
+        }
+        guard !OnlineSubtitles.key.isEmpty, let url = player.subtitleSearch(language: language) else {
+            trouble = "Your server found none. With your own OpenSubtitles key, in Settings > Picture and Sound, Thor can also look itself."
+            return
+        }
         do {
             let found = try await OnlineSubtitles.search(url)
             if !Task.isCancelled { results = found }
@@ -181,7 +192,7 @@ struct PlayerPanel: View {
         trouble = nil
         Task {
             do {
-                let file = try await OnlineSubtitles.fetch(one.id)
+                let file = one.server == nil ? try await OnlineSubtitles.fetch(one.id) : try await app.jelly.subtitleFile(one)
                 guard player.item.id == item else { return }
                 player.show(found: one, at: file, language: wanted)
                 close()

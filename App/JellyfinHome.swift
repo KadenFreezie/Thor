@@ -263,6 +263,22 @@ final class JellyfinHome {
         return take(found, login.mark)
     }
 
+    /// Empty where the server has no subtitle plugin, or doesn't let this account use it.
+    func subtitles(_ item: Playable, language: String) async -> [SubtitleSearch.Found] {
+        guard let client, let id = item.remote else { return [] }
+        let three = Locale.LanguageCode(String(language.prefix(2))).identifier(.alpha3) ?? language
+        return (try? await client.remoteSubtitles(id, language: three)) ?? []
+    }
+
+    /// Fetches one of those into a file, which both players can read.
+    func subtitleFile(_ one: SubtitleSearch.Found) async throws -> URL {
+        guard let client, let id = one.server else { throw JellyfinError.signedOut }
+        let data = try await client.remoteSubtitle(id)
+        let place = FileManager.default.temporaryDirectory.appendingPathComponent("server-\(UUID().uuidString).\(one.format)")
+        try data.write(to: place)
+        return place
+    }
+
     func works(_ name: String, studio: Bool) async throws -> [Title] {
         guard let client, let login else { return [] }
         let found = try await client.works(name, studio: studio)

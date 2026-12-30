@@ -61,6 +61,16 @@ final class SubtitleSyncTests: XCTestCase {
     }
 }
 
+final class ServerSubtitleTests: XCTestCase {
+    func testAnswer() throws {
+        let answer = #"[{"Id":"a","Name":"One","Format":"SRT","DownloadCount":1},{"Id":"b","Format":"../x","DownloadCount":5,"HearingImpaired":true},{"Name":"no id"}]"#
+        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.readServer(Data(answer.utf8))), [
+            .init(id: 1, name: "Subtitles", downloads: 5, forDeaf: true, server: "b", format: "srt"),
+            .init(id: 0, name: "One", downloads: 1, forDeaf: false, server: "a", format: "srt"),
+        ])
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")

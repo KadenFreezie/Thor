@@ -7,6 +7,23 @@ enum SubtitleSearch {
         let name: String
         let downloads: Int
         let forDeaf: Bool
+        /// What a Jellyfin server calls it, where the server's own plugin found it.
+        var server: String? = nil
+        var format = "srt"
+    }
+
+    /// What a Jellyfin server's subtitle plugin answers. The most fetched first.
+    static func readServer(_ data: Data) -> [Found]? {
+        struct One: Decodable { let Id: String?; let Name: String?; let Format: String?; let DownloadCount: Int?; let HearingImpaired: Bool? }
+        guard let all = try? JSONDecoder().decode([One].self, from: data) else { return nil }
+        return all.enumerated().compactMap { place, one -> Found? in
+            guard let id = one.Id, !id.isEmpty else { return nil }
+            // It becomes part of a file's name.
+            let format = one.Format?.lowercased() ?? ""
+            return Found(id: place, name: one.Name ?? "Subtitles", downloads: one.DownloadCount ?? 0, forDeaf: one.HearingImpaired == true,
+                         server: id, format: ["srt", "ass", "ssa", "vtt"].contains(format) ? format : "srt")
+        }
+        .sorted { $0.downloads > $1.downloads }
     }
 
     static let languages = ["en", "es", "fr", "de", "it", "pt-br", "pt-pt", "nl", "pl", "sv", "no", "da", "fi", "ar", "he", "tr", "el", "hi", "ja", "ko", "ru", "zh-cn"]
