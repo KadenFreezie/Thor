@@ -53,6 +53,9 @@ struct GuideView: View {
     @State private var counts: [String: Int] = [:]
     /// The list's headings, worked out once and not at every step through it.
     @State private var sides: [PlaylistSide] = []
+    /// What is being given a new name, and what has been typed for it.
+    @State private var renaming: Renaming?
+    @State private var typed = ""
     /// The channel that was highlighted last, and since when none is.
     @State private var lastRow: String?
     @State private var away: Date?
@@ -139,6 +142,7 @@ struct GuideView: View {
             }
         }
         .task(id: model.generation) { await start() }
+        .modifier(RenameQuestion(renaming: $renaming, typed: $typed, save: save))
         .task(id: model.category[.live]) {
             // Moving through the sections only shows what is in them, and going back finds everything as it was.
             switched = entered && !choosing && listed != groupID.map { Self.mark(model.generation, $0) }
@@ -484,7 +488,8 @@ struct GuideView: View {
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
                 SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
-                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:)) { group in
+                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:),
+                              rename: { ask(.group($0), $0.name) }) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
                     model.applyHiding()
@@ -632,6 +637,7 @@ struct GuideView: View {
                             Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
                             if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
+                            if !model.profile.kids { Button { ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
                             if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
                         }
                         .padding(.trailing, 8)
@@ -716,6 +722,24 @@ struct GuideView: View {
         shown = channel
         if case .cell(channel.id, _)? = focus, cell?.programme != nil { return }
         cell = Self.running(schedule[channel.id])
+    }
+
+    private func ask(_ what: Renaming, _ name: String) {
+        typed = name
+        renaming = what
+    }
+
+    /// The list changes in place, so the highlight stays where it is.
+    private func save(_ what: Renaming, _ name: String) {
+        switch what {
+        case .channel(let channel):
+            let title = model.rename(channel: channel, to: name)
+            if shown?.id == channel.id { shown?.title = title }
+            Task { await refold() }
+        case .group(let group):
+            _ = model.rename(group: group, to: name)
+            Task { if let fresh = try? await model.groups(.live) { groups = fresh } }
+        }
     }
 
     private func hide(_ channel: Playable) {
@@ -851,6 +875,23 @@ struct GuideView: View {
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
 }
 
+private enum Renaming { case channel(Playable), group(Category) }
+
+/// Asks for the new name. Apart from the guide, whose own list of what it does is long enough.
+private struct RenameQuestion: ViewModifier {
+    @Binding var renaming: Renaming?
+    @Binding var typed: String
+    let save: (Renaming, String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { what in
+            TextField("Name", text: $typed)
+            Button("Save") { save(what, typed) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Leave it empty to go back to your provider's name.") }
+    }
+}
+
 /// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
 private struct SectionColumn: View {
     let groups: [Category]
@@ -864,6 +905,7 @@ private struct SectionColumn: View {
     let aim: (String) -> Void
     let pick: (String?) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
     @FocusState private var section: String?
@@ -873,7 +915,7 @@ private struct SectionColumn: View {
 
     var body: some View {
         SectionList(groups: groups, sides: sides, side: side ?? model.side(of: start),
-                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, rename: rename, hide: hide)
             .task {
                 // Kept from here on: resting on Favorites mustn't turn the list over to another playlist.
                 if side == nil { side = model.side(of: start) }

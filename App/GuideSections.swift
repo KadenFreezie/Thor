@@ -153,6 +153,7 @@ struct SectionList: View {
     let pick: (String) -> Void
     /// Closes the list and opens a panel.
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
 
@@ -197,7 +198,7 @@ struct SectionList: View {
 
     @ViewBuilder private var list: some View {
         if let shown {
-            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
+            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, rename: rename, hide: hide)
                 .equatable()
                 // Another playlist's list starts where it should, not where the last one was.
                 .id(side)
@@ -217,6 +218,7 @@ private struct SectionLines: View, Equatable {
     var focus: FocusState<String?>.Binding
     let pick: (String) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
         a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
@@ -237,7 +239,7 @@ private struct SectionLines: View, Equatable {
                                 .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
                         }
                         SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
-                                       group: found[line.id], pick: pick, open: open, hide: hide)
+                                       group: found[line.id], pick: pick, open: open, rename: rename, hide: hide)
                             .equatable()
                             .focused(focus, equals: line.id)
                             .frame(height: PlaylistSide.row)
@@ -277,6 +279,7 @@ private struct SectionRowView: View, Equatable {
     let group: Category?
     let pick: (String) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
 
     nonisolated static func == (a: SectionRowView, b: SectionRowView) -> Bool {
@@ -293,6 +296,7 @@ private struct SectionRowView: View, Equatable {
                     }
                     Button { open(.arrange(.live, group)) } label: { Label("Arrange its channels", systemImage: "list.number") }
                     if group.id != AppModel.favoritesGroup.id, !kids {
+                        Button { rename(group) } label: { Label("Rename this group", systemImage: "pencil") }
                         Button { hide(group) } label: { Label("Hide this group", systemImage: "eye.slash") }
                     }
                 }

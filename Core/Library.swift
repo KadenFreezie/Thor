@@ -8,6 +8,12 @@ struct ResumePoint: Codable, Identifiable, Hashable {
     var fraction: Double { duration > 0 ? min(1, Double(seconds) / Double(duration)) : 0 }
 }
 
+/// A name of the viewer's own, and the provider's one, for going back.
+struct Renamed: Codable, Hashable {
+    let name: String
+    let was: String
+}
+
 /// Favourites, recent channels and resume points. Kept small on purpose:
 /// tvOS limits how much an app may keep permanently.
 struct Library: Codable, Equatable {
@@ -19,6 +25,9 @@ struct Library: Codable, Equatable {
     /// Hidden categories, as "live|12": the same number means different things for channels and movies.
     private(set) var hiddenGroups: Set<String> = []
     private(set) var hiddenChannels: [Playable] = []
+    /// Names given from the phone: groups by their key, as above, and channels by their ID.
+    private(set) var groupNames: [String: Renamed] = [:]
+    private(set) var channelNames: [String: Renamed] = [:]
     /// For a kids profile: the only categories it sees. A category the provider adds later stays out until it is picked.
     private(set) var allowedGroups: Set<String>?
     /// The user's own order: categories by page, and channels by category. Only the rearranged start is kept.
@@ -44,6 +53,8 @@ struct Library: Codable, Equatable {
         watched = (try? c.decode([String].self, forKey: .watched)) ?? []
         hiddenGroups = (try? c.decode(Set<String>.self, forKey: .hiddenGroups)) ?? []
         hiddenChannels = (try? c.decode(LossyList<Playable>.self, forKey: .hiddenChannels))?.items ?? []
+        groupNames = (try? c.decode([String: Renamed].self, forKey: .groupNames)) ?? [:]
+        channelNames = (try? c.decode([String: Renamed].self, forKey: .channelNames)) ?? [:]
         allowedGroups = try? c.decode(Set<String>.self, forKey: .allowedGroups)
         groupOrder = (try? c.decode([String: [String]].self, forKey: .groupOrder)) ?? [:]
         channelOrder = (try? c.decode([String: [String]].self, forKey: .channelOrder)) ?? [:]
@@ -78,7 +89,63 @@ struct Library: Codable, Equatable {
 
     mutating func setHidden(_ hidden: Bool, channel: Playable) {
         hiddenChannels.removeAll { $0.id == channel.id }
-        if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
+        guard hidden else { return }
+        // Only what the list of hidden channels needs: tvOS allows little to be kept.
+        var slim = channel
+        (slim.art, slim.guideID, slim.link, slim.catchup, slim.also) = (nil, nil, nil, nil, nil)
+        hiddenChannels = Array((hiddenChannels + [slim]).suffix(Self.mostHidden))
+    }
+
+    static let mostHidden = 1500
+
+    // MARK: Names
+
+    /// An empty name, or the provider's own, goes back to the provider's.
+    mutating func rename(_ section: Catalogue, group id: String, was: String, to name: String) {
+        let key = Self.groupKey(section, id), was = groupNames[key]?.was ?? was
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        groupNames[key] = name.isEmpty || name == was ? nil : Renamed(name: name, was: was)
+    }
+
+    mutating func rename(channel: Playable, to name: String) {
+        let id = channel.id, was = channelNames[id]?.was ?? channel.title
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        channelNames[id] = name.isEmpty || name == was ? nil : Renamed(name: name, was: was)
+        // What was saved under it is called the same.
+        let title = channelNames[id]?.name ?? was
+        func fix(_ item: Playable) -> Playable {
+            guard item.id == id else { return item }
+            var copy = item
+            copy.title = title
+            return copy
+        }
+        favourites = favourites.map(fix)
+        recentChannels = recentChannels.map(fix)
+        picks = picks.map(fix)
+        hiddenChannels = hiddenChannels.map(fix)
+    }
+
+    func name(_ section: Catalogue, _ group: Category) -> Category {
+        groupNames[Self.groupKey(section, group.id)].map { Category(id: group.id, name: $0.name) } ?? group
+    }
+
+    /// A provider's list with the viewer's own names.
+    func renamed(_ list: [Playable]) -> [Playable] {
+        guard !channelNames.isEmpty else { return list }
+        return list.map { item in
+            guard let own = channelNames[item.id] else { return item }
+            var copy = item
+            copy.title = own.name
+            return copy
+        }
+    }
+
+    /// Hides and names from another login at the same provider, for a playlist that is new here.
+    mutating func takeEdits(from other: Library) {
+        hiddenGroups = other.hiddenGroups.filter { !$0.contains("~") }
+        hiddenChannels = other.hiddenChannels.filter { $0.source == nil }
+        groupNames = other.groupNames.filter { !$0.key.contains("~") }
+        channelNames = other.channelNames.filter { !$0.key.contains("@") }
     }
 
     // MARK: Copies of a channel
@@ -171,7 +238,9 @@ struct Library: Codable, Equatable {
         let own = other.favourites.filter { $0.source == nil }.map { $0.from(mark) }
         favourites = Array((favourites + own.filter { !isFavourite($0) }).suffix(300))
         resume = Array((resume + other.resume.filter { $0.item.source == nil }.map { ResumePoint(item: $0.item.from(mark), seconds: $0.seconds, duration: $0.duration) }).prefix(40))
-        hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(400))
+        hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(Self.mostHidden))
+        for (old, own) in other.groupNames where !old.contains("~") { groupNames[key(old)] = own }
+        for (channel, own) in other.channelNames where !channel.contains("@") { channelNames["\(channel)@\(mark)"] = own }
         hiddenGroups.formUnion(other.hiddenGroups.filter { !$0.contains("~") }.map(key))
         picks = Array((picks + other.picks.filter { $0.source == nil }.map { $0.from(mark) }).suffix(300))
         splits.formUnion(other.splits.filter { !$0.contains("@") }.map { "\($0)@\(mark)" })
@@ -210,6 +279,8 @@ struct Library: Codable, Equatable {
         picks = picks.compactMap(item)
         splits = Set(splits.compactMap(channel))
         hiddenGroups = Set(hiddenGroups.compactMap(key))
+        groupNames = Dictionary(groupNames.compactMap { old, own in key(old).map { ($0, own) } }) { a, _ in a }
+        channelNames = Dictionary(channelNames.compactMap { old, own in channel(old).map { ($0, own) } }) { a, _ in a }
         allowedGroups = allowedGroups.map { Set($0.compactMap(key)) }
         groupOrder = groupOrder.mapValues { $0.compactMap(group) }
         channelOrder = Dictionary(channelOrder.compactMap { id, list in group(id).map { ($0, list.compactMap(channel)) } }) { a, _ in a }
