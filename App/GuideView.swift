@@ -577,76 +577,11 @@ struct GuideView: View {
     }
 
     private func row(_ channel: Playable, from: Date, to: Date, now: Date) -> some View {
-        let copies = model.versions(of: channel).count
-        return HStack(spacing: 10) {
-            HStack(spacing: 16) {
-                ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
-                VStack(alignment: .leading, spacing: 6) {
-                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
-                    let quality = Quality.of(channel.title)
-                    if quality != nil || copies > 1 {
-                        HStack(spacing: 10) {
-                            if let quality { Text(quality) }
-                            if copies > 1 {
-                                HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
-                                    .accessibilityLabel("\(copies) versions")
-                            }
-                        }
-                        .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Theme.secondary)
-                    }
-                }
-                .opacity(narrow ? 0 : 1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .frame(width: 320, height: rowHeight)
-            .frame(width: nameWidth, alignment: .leading)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-
-            HStack(spacing: 0) {
-                stop(ahead > earliest ? .earlier(channel.id) : .sections(channel.id))
-                ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
-                    let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
-                    let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
-                    let recording = block.programme.flatMap { model.recordings.open(channel, $0.start) }
-                    Button { choose(block, on: channel, later, now) } label: {
-                        CellLabel(cell: block, known: schedule[channel.id] != nil, reminds: later.map { model.library.reminds($0.id) } ?? false, records: recording != nil)
-                    }
-                        .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
-                        .focused($focus, equals: .cell(channel.id, block.start))
-                        .contextMenu {
-                            if later != nil || block.end <= now { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
-                            if let recording {
-                                Button { model.recordings.stop(recording.id) } label: { Label(recording.state == .running ? "Stop recording" : "Don't record", systemImage: "stop.circle") }
-                            } else if let programme = block.programme, programme.end > now {
-                                Button { model.recordings.record(channel, programme, model) } label: { Label("Record", systemImage: "record.circle") }
-                            }
-                            if let source = model.archived(channel) {
-                                if let programme = block.programme, programme.isOn(at: now), CatchUp.reaches(source, programme.start) {
-                                    Button { startOver(programme, on: channel) } label: { Label("Start over", systemImage: "backward.end") }
-                                }
-                                Button { model.drawer = .past(channel) } label: { Label("Past shows", systemImage: "clock.arrow.circlepath") }
-                            }
-                            FavouriteButton(item: channel)
-                            if copies > 1 {
-                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
-                            } else if model.preferences.fold, model.library.splits.contains(channel.id) {
-                                Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
-                            }
-                            Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
-                            Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
-                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
-                            if !model.profile.kids { Button { ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
-                            if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
-                        }
-                        .padding(.trailing, 8)
-                        .frame(width: width, height: rowHeight)
-                }
-                if ahead < furthest { stop(.later(channel.id)) }
-            }
-            .frame(width: timeWidth, alignment: .leading)
-        }
+        let key = RowKey(channel: channel, programmes: schedule[channel.id], from: from, to: to, now: now, copies: model.versions(of: channel).count,
+                         archive: model.archived(channel), earlier: ahead > earliest, later: ahead < furthest,
+                         nameWidth: nameWidth, timeWidth: timeWidth, rowHeight: rowHeight)
+        return Row(key: key, focus: $focus, page: self)
+            .equatable()
         .task(id: "\(model.guideVersion)|\(round)") {
             // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
             try? await Task.sleep(for: .milliseconds(!choosing ? 180 : schedule[channel.id] == nil ? 300 : 700))
@@ -661,17 +596,6 @@ struct GuideView: View {
             if schedule[channel.id] != found { schedule[channel.id] = found }
             if shown?.id == channel.id || shown == nil { showCurrent(channel) }
         }
-    }
-
-    private func stop(_ spot: Spot) -> some View {
-        Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: rowHeight) }
-            .buttonStyle(StopStyle())
-            .focused($focus, equals: spot)
-            .accessibilityHidden(true)
-    }
-
-    private func elapsed(_ cell: GuideCell, _ now: Date) -> Double {
-        min(1, max(0, now.timeIntervalSince(cell.start) / cell.end.timeIntervalSince(cell.start)))
     }
 
     // MARK: Moving about
@@ -981,6 +905,113 @@ private struct CellLabel: View {
         .lineLimit(1)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// Everything a channel's row is drawn from. A row is only drawn again when this changes, not at every move of the highlight.
+private struct RowKey: Equatable {
+    let channel: Playable
+    let programmes: [Programme]?
+    let from, to, now: Date
+    let copies: Int
+    let archive: Playable?
+    let earlier, later: Bool
+    let nameWidth, timeWidth, rowHeight: CGFloat
+}
+
+extension GuideView {
+    fileprivate struct Row: View, Equatable {
+        fileprivate let key: RowKey
+        fileprivate let focus: FocusState<Spot?>.Binding
+        /// For what a press does. Whatever is drawn comes from the key, or from what the model tells of by itself.
+        fileprivate let page: GuideView
+
+        nonisolated static func == (a: Row, b: Row) -> Bool { a.key == b.key }
+
+        var body: some View {
+        let channel = key.channel, from = key.from, to = key.to, now = key.now, copies = key.copies, model = page.model
+        let nameWidth = key.nameWidth, timeWidth = key.timeWidth, rowHeight = key.rowHeight, narrow = nameWidth < 320
+        return HStack(spacing: 10) {
+            HStack(spacing: 16) {
+                ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
+                    let quality = Quality.of(channel.title)
+                    if quality != nil || copies > 1 {
+                        HStack(spacing: 10) {
+                            if let quality { Text(quality) }
+                            if copies > 1 {
+                                HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
+                                    .accessibilityLabel("\(copies) versions")
+                            }
+                        }
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Theme.secondary)
+                    }
+                }
+                .opacity(narrow ? 0 : 1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(width: 320, height: rowHeight)
+            .frame(width: nameWidth, alignment: .leading)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+            HStack(spacing: 0) {
+                stop(key.earlier ? .earlier(channel.id) : .sections(channel.id))
+                ForEach(GuideCell.row(key.programmes ?? [], from: from, to: to)) { block in
+                    let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
+                    let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
+                    let recording = block.programme.flatMap { model.recordings.open(channel, $0.start) }
+                    Button { page.choose(block, on: channel, later, now) } label: {
+                        CellLabel(cell: block, known: key.programmes != nil, reminds: later.map { model.library.reminds($0.id) } ?? false, records: recording != nil)
+                    }
+                        .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
+                        .focused(focus, equals: .cell(channel.id, block.start))
+                        .contextMenu {
+                            if later != nil || block.end <= now { Button { page.watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
+                            if let recording {
+                                Button { model.recordings.stop(recording.id) } label: { Label(recording.state == .running ? "Stop recording" : "Don't record", systemImage: "stop.circle") }
+                            } else if let programme = block.programme, programme.end > now {
+                                Button { model.recordings.record(channel, programme, model) } label: { Label("Record", systemImage: "record.circle") }
+                            }
+                            if let source = key.archive {
+                                if let programme = block.programme, programme.isOn(at: now), CatchUp.reaches(source, programme.start) {
+                                    Button { page.startOver(programme, on: channel) } label: { Label("Start over", systemImage: "backward.end") }
+                                }
+                                Button { model.drawer = .past(channel) } label: { Label("Past shows", systemImage: "clock.arrow.circlepath") }
+                            }
+                            FavouriteButton(item: channel)
+                            if copies > 1 {
+                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
+                            } else if model.preferences.fold, model.library.splits.contains(channel.id) {
+                                Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
+                            }
+                            Button { model.multiview(page.channels, at: page.channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
+                            Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
+                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
+                            if !model.profile.kids { Button { page.ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
+                            if !model.profile.kids { Button { page.hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
+                        }
+                        .padding(.trailing, 8)
+                        .frame(width: width, height: rowHeight)
+                }
+                if key.later { stop(.later(channel.id)) }
+            }
+            .frame(width: timeWidth, alignment: .leading)
+        }
+        }
+
+        private func stop(_ spot: Spot) -> some View {
+            Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: key.rowHeight) }
+                .buttonStyle(StopStyle())
+                .focused(focus, equals: spot)
+                .accessibilityHidden(true)
+        }
+
+        private func elapsed(_ cell: GuideCell, _ now: Date) -> Double {
+            min(1, max(0, now.timeIntervalSince(cell.start) / cell.end.timeIntervalSince(cell.start)))
+        }
     }
 }
 

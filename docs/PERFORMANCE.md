@@ -49,20 +49,24 @@ Each gave exactly the same output as before.
 - The guide's list of sections stood still for up to 4 s at a step through 932 groups. Not the preview, not rows being built
   and not the guide redrawing (all logged). `List` in place of `LazyVStack` fixed it: 0 stalls in Kaden's log.
 
+## Pass of 2026-12-30
+
+Not timed: try it on a TV.
+
+- Full movie and show lists are kept on disk like the channel lists (`AppModel.titles`), and fetched again behind them.
+- Home asks for three categories at once, and My Sports for four days at once after the first.
+- A guide row is only drawn again when what it shows changes (`GuideView.Row`, `RowKey`). Anything new that a row draws
+  has to be in `RowKey`, or be read from the model where the model tells of its changes.
+
 ## Left alone, for another time
 
 In the order of what they might gain.
 
-1. **The guide redraws every row on screen at each move** (`GuideView.row`). Making a row its own `Equatable` view would
-   fix it, but it can upset the highlight and leave menus or badges stale, so it needs a TV at hand.
-2. **Guide cells that are on air each have their own glass** (`CellStyle`). Dropping it would scroll more lightly, but
+1. **Guide cells that are on air each have their own glass** (`CellStyle`). Dropping it would scroll more lightly, but
    changes the look.
-3. **Movies and TV's backdrop is blurred live** where a title has no wide picture, and its rows are drawn through a mask.
-4. **Requests that wait for each other**: My Sports fetches its days one by one, Home its category rows, and the Trakt
-   lists follow each other. Running a few together would help, but providers limit connections.
-5. **M3U lists are read again at every start** (4.8 s for 150,000 entries on the server).
-6. **Movie and show lists aren't kept on disk**, so they are downloaded at every start. Keeping them changes how fresh
-   they are.
+2. **Movies and TV's backdrop is blurred live** where a title has no wide picture, and its rows are drawn through a mask.
+3. **The Trakt lists follow each other.** Running a few together would help.
+4. **M3U lists are read again at every start** (4.8 s for 150,000 entries on the server).
 
 ## Measuring again
 
