@@ -692,7 +692,7 @@ struct JellyfinClient {
             case "boxsets"?:
                 let sets = (try? await sets(in: view.id, most: 24)) ?? []
                 plans += sets.map { Plan(id: $0.id, name: $0.name, types: "Movie,Series") }
-            default: break
+            default: testLog("Jellyfin: \(view.name) left out, it holds \(view.collection ?? "nothing named")")
             }
         }
         let all = Array(plans.prefix(60))
@@ -715,18 +715,26 @@ struct JellyfinClient {
                 }
             }
         }
+        // A catalog that was asked for the first time can be too slow, or still empty. Each gets one more try, by itself.
+        if catalogs, trouble as? JellyfinError != .signedOut {
+            for i in all.indices.filter({ found[$0]?.items.isEmpty != false }).prefix(8) {
+                try Task.checkCancellation()
+                do { found[i] = try await whole(all[i], catalogs: catalogs, patience: 45) } catch { testLog("Jellyfin: \(all[i].name) didn't answer, \(error.localizedDescription)") }
+            }
+        }
+        for (i, plan) in all.enumerated() { testLog("Jellyfin: \(plan.name) (\(plan.types)): \(found[i].map { String($0.items.count) } ?? "no answer")") }
         try Task.checkCancellation()
         if let trouble, found.isEmpty || trouble as? JellyfinError == .signedOut { throw trouble }
         return found.sorted { $0.key < $1.key }.map(\.value).filter { !$0.items.isEmpty }
     }
 
-    private func whole(_ plan: Plan, catalogs: Bool) async throws -> JellyfinGroup {
+    private func whole(_ plan: Plan, catalogs: Bool, patience: TimeInterval? = nil) async throws -> JellyfinGroup {
         let most = catalogs ? 100 : 6000, step = catalogs ? 100 : 500
         var items: [JellyfinItem] = [], calls = 0
         while items.count < most, calls < 12 {
             calls += 1
             let page: JellyfinPage
-            do { page = try await list(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: catalogs ? 25 : 60) } catch {
+            do { page = try await list(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: patience ?? (catalogs ? 25 : 60)) } catch {
                 // What there is so far is better than nothing.
                 if items.isEmpty { throw error }
                 break
