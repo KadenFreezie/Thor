@@ -51,3 +51,10 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - [ ] Picture-in-picture and background sound
 - [ ] Recordings, several channels at once (iPad)
 - [ ] Lists and Discover, search like the TV's, profile PIN and editing
+
+## 2026-12-30, from Kaden's screen recording
+- Fixed: shield over Home's rows while loading, Home jumping when the big picture arrived, big picture filling a sideways phone,
+  Live TV title missing over the guide, times drawn over "No favorites yet", "No guide" shown while still loading.
+- Open: Jellyfin (catalogs) gave one shows list and no movies. Libraries that fail or come back empty are now asked once more and
+  logged; Settings > Send the test log brings the log out. Next: read it.
+- Seen, not changed: the group menu has names twice; a college basketball game said "Q1" (from the scores server).

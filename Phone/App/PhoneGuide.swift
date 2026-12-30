@@ -74,7 +74,7 @@ private struct PhoneGuideRow: View {
             name.modifier(Stuck(scroll: scroll)).zIndex(1)
             ZStack(alignment: .topLeading) {
                 if on.isEmpty {
-                    block("No guide", nil, from: origin, to: end, now: true) { model.play(channel, in: list) }
+                    block(model.guideAnswered(channel) ? "No guide" : "Loading…", nil, from: origin, to: end, now: true) { model.play(channel, in: list) }
                 }
                 ForEach(on) { programme in
                     let playing = programme.start <= now && programme.end > now

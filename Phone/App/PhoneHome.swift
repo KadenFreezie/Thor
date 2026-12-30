@@ -6,6 +6,7 @@ struct PhoneHome: View {
     @Environment(PhoneModel.self) private var model
     @State private var page = ""
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
     @State private var settings = false
     @Namespace private var zoom
 
@@ -13,7 +14,13 @@ struct PhoneHome: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    if !model.newest.isEmpty { hero }
+                    if !model.newest.isEmpty {
+                        hero
+                    } else if !model.titlesReady {
+                        // Its place is kept, so that the rows don't jump down when it arrives.
+                        RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.white.opacity(0.08))
+                            .frame(height: heroHeight).padding(.horizontal)
+                    }
                     if !model.resumePoints.isEmpty {
                         PhoneRow(name: "Continue watching") {
                             ForEach(model.resumePoints) { point in
@@ -46,7 +53,8 @@ struct PhoneHome: View {
                     ContentUnavailableView { Label(problem, systemImage: "wifi.slash") } actions: {
                         Button("Try Again") { Task { await model.load() } }.buttonStyle(.glass)
                     }
-                } else if !model.loaded {
+                } else if !model.loaded, model.resumePoints.isEmpty, model.favourites.isEmpty, model.library.recentChannels.isEmpty {
+                    // Only while there is nothing to look at: what the phone remembers is there at once.
                     ShieldWait(height: 110)
                 }
             }
@@ -67,6 +75,9 @@ struct PhoneHome: View {
             .sheet(isPresented: $settings) { PhoneSettings(signOut: signOut).environment(model) }
         }
     }
+
+    /// Lower on a phone held sideways, where it would fill the screen.
+    private var heroHeight: CGFloat { height == .compact ? 250 : width == .regular ? 560 : 430 }
 
     /// The newest films, moving on by itself.
     private var hero: some View {
@@ -95,7 +106,7 @@ struct PhoneHome: View {
             }
         }
         .tabViewStyle(.page)
-        .frame(height: width == .regular ? 560 : 430)
+        .frame(height: heroHeight)
         .task(id: page) {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, shown.count > 1 else { return }

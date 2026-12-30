@@ -60,6 +60,7 @@ final class PhoneModel {
     /// A moving picture picked on this phone. The Apple TV's stays there: sync takes only its first still.
     private var faces: [String: LocalFace] = PhoneModel.read("faces") ?? [:] { didSet { Self.save(faces, "faces") } }
     private var file: GuideFile?
+    private var guideRead = false
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
     private var key: String { Self.libraryKey(account, household.activeID) }
@@ -223,10 +224,15 @@ final class PhoneModel {
     /// An Xtream server is asked channel by channel, as each comes into view.
     func askGuide(_ channel: Playable) async {
         guard channel.isLive, !account.isList, guide(channel).isEmpty else { return }
-        if let found = try? await provider.guide(channel: channel.streamID, limit: 12) { short[channel.id] = found }
+        // Kept even when nothing came, so that the guide can tell "none" from "not yet".
+        short[channel.id] = (try? await provider.guide(channel: channel.streamID, limit: 12)) ?? []
     }
 
+    /// False while a channel's guide is still on its way.
+    func guideAnswered(_ channel: Playable) -> Bool { account.isList ? guideRead : short[channel.id] != nil }
+
     private func readGuide() async {
+        defer { guideRead = true }
         guard file == nil, let url = await provider.guideFiles().first else { return }
         file = await Task.detached { () -> GuideFile? in
             let new = FileManager.default.temporaryDirectory.appendingPathComponent("guide.xml")

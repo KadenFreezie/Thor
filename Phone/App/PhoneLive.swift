@@ -15,7 +15,8 @@ struct PhoneLive: View {
         NavigationStack {
             let list = model.channels(in: group)
             Group {
-                if grid {
+                // An empty guide would show nothing but the times.
+                if grid, !list.isEmpty {
                     PhoneGuide(list: list)
                 } else {
                     List(list) { PhoneChannelRow(channel: $0, list: list) }.listStyle(.plain)
@@ -30,6 +31,8 @@ struct PhoneLive: View {
                 }
                 .safeAreaInset(edge: .top) { chips }
                 .navigationTitle("Live TV")
+                // The large title doesn't draw over a guide that scrolls both ways.
+                .navigationBarTitleDisplayMode(grid && !list.isEmpty ? .inline : .large)
                 .refreshable { await model.load() }
                 .onChange(of: model.loaded, initial: true) { _, loaded in
                     // Someone without favorites starts in the first group.
