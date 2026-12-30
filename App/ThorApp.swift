@@ -92,7 +92,7 @@ struct RootView: View {
         .modifier(RecordingAlerts(active: model.playing == nil))
         .onChange(of: phase, initial: true) { _, now in
             model.awake = now == .active
-            if now == .active { Trail.resume(); model.stir() } else if now == .background { Trail.pause(); model.carried = nil }
+            if now == .active { Trail.resume(); model.stir() } else if now == .background { Trail.pause(); model.carried = nil } else { Trail.rest() }
         }
         .onChange(of: model.playing == nil) { _, closed in if closed { Trail.mark(.browsing, after: 5) } else { LaunchSound.stop() } }
         // The Apple TV keeps Thor in memory, so most of the time opening it only brings it back. It gets ready for that on the
