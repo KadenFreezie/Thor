@@ -99,6 +99,15 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertNil(GenreRow.popular.query(.drama, now: 2026).first { $0.0 == "years" })
     }
 
+    func testAnimeStaysInItsPlaces() {
+        let kite = TitleFacts(id: "1", title: "Kite", year: 2020, genre: "Animation", rating: "9", added: nil, isSeries: false, group: "movies|anime", groupName: "Anime", now: 2026)
+        let shelves = TitleShelf.plan([kite], kind: .all, groups: [(id: "movies|anime", name: "Anime")], anime: ["1"])
+        XCTAssertFalse(shelves.contains { $0.filter.genre == nil && $0.filter.group == nil })
+        XCTAssertFalse(TitleFilter().keeps(kite, ["1"]))
+        XCTAssertTrue(TitleFilter(genre: .animation).keeps(kite, ["1"]))
+        XCTAssertTrue(TitleFilter(group: "movies|anime").keeps(kite, ["1"]))
+    }
+
     func testAnime() {
         XCTAssertTrue(Anime.names("Anime most watched this week"))
         XCTAssertTrue(Anime.names("EN | ANIME"))

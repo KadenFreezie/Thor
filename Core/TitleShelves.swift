@@ -178,8 +178,8 @@ struct TitleFilter: Equatable, Sendable {
         return !unseen || !seen.contains(one.id)
     }
 
-    /// Anime has rows of its own. Among the genres it counts as animation only, or it fills the others.
-    func keeps(_ one: TitleFacts, _ anime: Set<String>) -> Bool { genre == nil || genre == .animation || !anime.contains(one.id) }
+    /// Anime stays out of everything but Animation and the playlist's own categories, or it fills the rest.
+    func keeps(_ one: TitleFacts, _ anime: Set<String>) -> Bool { genre == .animation || (genre == nil && group != nil) || !anime.contains(one.id) }
 
     /// The places of what fits, in order.
     func pick(_ all: [TitleFacts], seen: Set<String> = []) -> [Int] {

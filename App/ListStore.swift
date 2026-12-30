@@ -151,15 +151,18 @@ final class ListStore {
         // A server made of catalogs can look for anything. Everyone else sees only what they have.
         let looks = model.titlesByGroup, movies = model.shows(.movie), series = model.shows(.series)
         let lists = order.compactMap { key in raw[key].map { (key: key, name: $0.name, titles: $0.titles, least: $0.least) } }
-        let most = Self.most
+        let most = Self.most, drawn = model.titleStore.anime.union(model.jelly.anime)
         let made = await Task.detached(priority: .userInitiated) { () -> (rows: [Row], anime: Set<String>) in
             let index = ListIndex(names)
             var anime = Set<String>()
             let rows = lists.compactMap { list -> Row? in
                 var out: [Entry] = [], seen = Set<String>()
+                // What is trending and popular is for everything else: anime has a list of its own.
+                let general = list.key.hasPrefix("trakt|trending") || list.key.hasPrefix("trakt|popular")
                 for one in list.titles where out.count < most && (one.isSeries ? series : movies) {
                     let entry = Self.entry(one, index, titles, looks)
                     if one.isAnime, case .title(let title)? = entry { anime.insert(title.id) }
+                    if general, one.isAnime || entry.map({ drawn.contains($0.id) }) == true { continue }
                     if let entry, seen.insert(entry.id).inserted { out.append(entry) }
                 }
                 return out.count >= list.least ? Row(id: list.key, name: list.name, entries: out) : nil
@@ -207,6 +210,8 @@ final class ListStore {
         }
         let titles = model.titleStore.titles, stamp = model.titleStore.stamp, looks = model.titlesByGroup, most = Self.most
         let kept = index?.stamp == stamp ? index?.index : nil
+        // What the library or a list knows to be anime, where Trakt doesn't say so.
+        let drawn = genre == .animation ? [] : model.titleStore.anime.union(model.jelly.anime).union(anime)
         let made = await Task.detached(priority: .userInitiated) { () -> (rows: [Row], index: ListIndex) in
             let index = kept ?? ListIndex(titles.map { title -> (name: String, year: Int?, isSeries: Bool) in
                 switch title {
@@ -219,7 +224,7 @@ final class ListStore {
             let rows = lists.compactMap { list -> Row? in
                 var out: [Entry] = []
                 for one in list.titles where out.count < most {
-                    if let entry = Self.entry(one, index, titles, looks), seen.insert(entry.id).inserted { out.append(entry) }
+                    if let entry = Self.entry(one, index, titles, looks), !drawn.contains(entry.id), seen.insert(entry.id).inserted { out.append(entry) }
                 }
                 return out.isEmpty ? nil : Row(id: list.id, name: list.name, entries: out)
             }
