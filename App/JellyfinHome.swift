@@ -84,6 +84,8 @@ final class JellyfinHome {
         let source: JellyfinSource
         let session: String?
         let converted: Bool
+        /// Whether there is another source to go on to.
+        let another: Bool
         let texts: [(name: String, url: URL)]
     }
 
@@ -413,7 +415,7 @@ final class JellyfinHome {
         let order = Array(([first].compactMap { $0 } + answer.sources.filter { $0 != first }).prefix(Self.tries))
         func made(_ source: JellyfinSource, _ session: String?, converted: Bool) -> Stream? {
             guard let url = client.address(of: source, item: id, session: session, converted: converted) else { return nil }
-            return Stream(url: url, source: source, session: session, converted: converted,
+            return Stream(url: url, source: source, session: session, converted: converted, another: place + 1 < order.count,
                           texts: source.texts(language).compactMap { text in client.address(of: text).map { (name: text.name, url: $0) } })
         }
         if order.indices.contains(place) {

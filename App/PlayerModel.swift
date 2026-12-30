@@ -248,6 +248,11 @@ final class PlayerModel {
     @ObservationIgnored private var stream: JellyfinHome.Stream?
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var version = 0
+    /// The title whose source was picked by hand, when the player was opened from the list.
+    @ObservationIgnored private var byHand: String?
+    /// Since when the source that is opening has had its address, and whether a slow one was left for this title.
+    @ObservationIgnored private var sourceSince = Date()
+    @ObservationIgnored private var leftSlow = false
     /// Subtitles that come as files of their own. They are loaded one by one, as VLC doesn't tell which is which.
     @ObservationIgnored private var texts: [(name: String, url: URL)] = []
     @ObservationIgnored private var textNames: [Int32: String] = [:]
@@ -269,6 +274,7 @@ final class PlayerModel {
         queue = request.queue
         index = request.index
         backups = request.backups
+        byHand = request.picked && request.queue.indices.contains(request.index) ? request.queue[request.index].id : nil
         self.app = app
         let live = request.queue.indices.contains(request.index) && request.queue[request.index].isLive
         // AetherEngine opens the channel itself.
@@ -396,6 +402,7 @@ final class PlayerModel {
         if paused {
             paused = false
             lastMove = Date()
+            sourceSince = Date()
             // Still waiting for the server: it starts by itself.
             if item.isLive { open(at: nil) } else if asking == nil { if let aether { aether.play() } else { vlc.play() } }
         } else {
@@ -715,6 +722,8 @@ final class PlayerModel {
     private func pictured() {
         guard !hasPicture else { return }
         hasPicture = true
+        // Previous source goes on to mean the one that did play.
+        if leftSlow, app.preferences.previousSource, app.jelly.remembers(item), let stream { app.jelly.pick(stream.source, of: item) }
         took = asked.map { Date().timeIntervalSince($0) }
         testLog("Player: \(item.title), first picture with \(aether != nil ? "AetherEngine" : cast != nil ? "the HDR player" : "VLC")\(took.map { String(format: " after %.1f s", $0) } ?? ""), \(memoryLeft) MB of memory left")
     }
@@ -726,6 +735,7 @@ final class PlayerModel {
         asking = nil
         stream = nil
         version = 0
+        leftSlow = false
         seeking?.cancel()
         dropGlide()
         seekTarget = nil
@@ -917,6 +927,7 @@ final class PlayerModel {
             switch answer {
             case .success(let found?):
                 self.stream = found
+                self.sourceSince = Date()
                 testLog("Player: source \(number + 1) from the Jellyfin server\(found.converted ? ", converted" : "")")
                 if self.wantsAether, self.beginAether(found.url, at: start) { return }
                 self.endAether()
@@ -1735,6 +1746,7 @@ final class PlayerModel {
         if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
         if paused, !item.isLive, asking == nil, let aether, aether.status.state == .playing { aether.pause() }
         guard !paused, retry == nil, asking == nil else { return }
+        if tooSlow { nextSource(); return }
         if let aether { if item.isLive { tick(aether) } else { tick(film: aether) }; return }
         if recorder != nil, local == nil {
             // Still waiting for the channel to answer.
@@ -1805,6 +1817,25 @@ final class PlayerModel {
             if still > (item.isLive ? patience : max(30, patience)) { reconnect(hung: true) }
         }
         if Date().timeIntervalSince(lastSave) > 15 { save() }
+    }
+
+    /// A source that Thor took by itself, first or previous, gets 15 seconds to show a picture while there is another to try.
+    private var tooSlow: Bool {
+        !hasPicture && stream?.another == true && byHand != item.id && app.jellyfin?.catalogs == true && Date().timeIntervalSince(sourceSince) > 15
+    }
+
+    private func nextSource() {
+        testLog("Player: source \(version + 1) showed nothing in 15 s, trying the next one")
+        version += 1
+        leftSlow = true
+        stream = nil
+        // The next one can be another kind of file.
+        skipsAether = false
+        aetherFailed = false
+        attempt = 0
+        endAether()
+        buffering = true
+        open(at: seconds)
     }
 
     /// Seconds without a picture before something is done about it. A channel that never came up is given less when a copy is waiting.

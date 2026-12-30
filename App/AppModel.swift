@@ -14,6 +14,8 @@ struct PlayRequest: Identifiable {
     var multi = false
     /// First the list of sources that a Jellyfin server found. The player follows in its place.
     var choosing = false
+    /// The source was just picked from that list by hand, so Thor doesn't leave it for being slow.
+    var picked = false
 }
 
 /// A place in the guide to go to.
