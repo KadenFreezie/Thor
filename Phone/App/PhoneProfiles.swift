@@ -90,6 +90,8 @@ struct PhoneFavorites: View {
             .listStyle(.plain)
             .overlay { if all.isEmpty { ContentUnavailableView("No favorites yet", systemImage: "heart", description: Text("Tap the heart beside a channel.")) } }
             .navigationTitle("Favorites")
+            .navigationDestination(for: Title.self) { PhoneDetail(title: $0) }
+            .toolbar { NavigationLink { PhoneCalendar() } label: { Label("Calendar", systemImage: "calendar") } }
         }
     }
 }
