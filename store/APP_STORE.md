@@ -139,6 +139,7 @@ Thor is to earn money. What each service says about that, read on 2026-12-29:
 | [Simkl](https://api.simkl.org/api-rules.md) | Allowed up to $150 a month, then it needs a license |
 | [TheIntroDB](https://theintrodb.org/docs/api-terms) | Needs a written agreement: a flat fee per app, nothing owed before launch. Never part of a paid feature |
 | [TMDB](https://www.themoviedb.org/api-terms-of-use) | Needs a written agreement |
+| [TVmaze](https://www.tvmaze.com/api) | Allowed, with credit and share-alike (CC BY-SA). Used for missing episode pictures. Who owns a picture is not settled by that |
 
 **TMDB** isn't used. The code is there, but does nothing without a `TMDB_KEY`, and that stays unset until there is an agreement. A Jellyfin server looks titles up itself.
 

@@ -8,6 +8,7 @@ struct DetailView: View {
     @Environment(AppModel.self) private var model
     @State private var detail: TitleDetail?
     @State private var extra: TitleExtra?
+    @State private var stills: [Int: String] = [:]
     @State private var kin: [Title] = []
     @State private var season: Int?
     @State private var failed = false
@@ -48,6 +49,18 @@ struct DetailView: View {
             }
         }
         .task { await findKin() }
+        .task(id: detail?.imdb) { await findStills() }
+    }
+
+    private func findStills() async {
+        guard case .series = title, let found = detail, let url = found.imdb.flatMap(EpisodeStills.find) else { return }
+        func ask(_ url: URL) async -> Data? {
+            guard let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+                  (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return answer.0
+        }
+        guard let show = await ask(url).flatMap(EpisodeStills.show), let list = EpisodeStills.list(show), let data = await ask(list) else { return }
+        stills = EpisodeStills.match(found.seasons, data)
     }
 
     /// The season of the episode that is next, or else the first one.
@@ -271,7 +284,7 @@ struct DetailView: View {
                     ForEach(shown) { episode in
                         Button {
                             if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                        } label: { EpisodeCard(episode: episode, fallback: detail?.backdrop ?? title.art, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
+                        } label: { EpisodeCard(episode: episode, still: stills[episode.id], fallback: detail?.backdrop ?? title.art, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
                         .buttonStyle(CardStyle())
                         .contextMenu {
                             if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
@@ -327,7 +340,8 @@ private struct PersonCard: View {
 
 struct EpisodeCard: View {
     let episode: Episode
-    /// The show's picture, for an episode the provider has none of.
+    /// One from TVmaze, and the show's picture, for an episode the server or provider has none of.
+    var still: String?
     var fallback: String?
     let resume: ResumePoint?
     var watched = false
@@ -341,11 +355,15 @@ struct EpisodeCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Art(url: episode.art, maxPixel: 700) {
-                ZStack {
-                    Color(white: 0.14)
-                    Art(url: fallback, maxPixel: 700) { Color.clear }.opacity(0.45)
-                    Text("\(episode.number)").font(.system(size: 64, weight: .bold)).foregroundStyle(.white.opacity(0.85)).shadow(radius: 8)
+            // A Jellyfin server gives the show's picture for an episode without one. TVmaze's own of the episode goes before that.
+            let shared = still != nil && episode.art?.contains("/Backdrop?") == true
+            Art(url: shared ? nil : episode.art, maxPixel: 700) {
+                Art(url: still, maxPixel: 700) {
+                    ZStack {
+                        Color(white: 0.14)
+                        Art(url: fallback, maxPixel: 700) { Color.clear }.opacity(0.45)
+                        Text("\(episode.number)").font(.system(size: 64, weight: .bold)).foregroundStyle(.white.opacity(0.85)).shadow(radius: 8)
+                    }
                 }
                 .frame(width: 420, height: 236)
                 .clipped()

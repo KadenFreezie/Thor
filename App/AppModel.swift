@@ -135,6 +135,8 @@ struct TitleDetail {
     var age: String?
     /// "4K", "HDR", "5.1".
     var badges: [String] = []
+    /// Only from a Jellyfin server: what finds episode pictures it lacks.
+    var imdb: String?
 
     /// All episodes in order, ready to play.
     func queue(of series: Series) -> [Playable] {

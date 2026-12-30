@@ -277,6 +277,7 @@ final class JellyfinHome {
         var out = TitleDetail(plot: item.overview, genre: item.genres.isEmpty ? nil : item.genres.joined(separator: ", "), year: item.year.map(String.init), backdrop: item.backdrop, tmdb: item.tmdb)
         out.age = item.age
         out.badges = item.badges
+        out.imdb = item.imdb
         if case .series = title {
             let list = try await client.episodes(of: id)
             guard self.login == login else { throw CancellationError() }

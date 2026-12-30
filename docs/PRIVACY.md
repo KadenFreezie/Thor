@@ -38,6 +38,8 @@ Links to lists, only if you add one in the same place. Thor asks that address fo
 
 TheIntroDB, while you play an episode, to find out when its intro and credits are. Thor sends the show's number at The Movie Database, the season, the episode and its length, and nothing about you. To stop it, switch off both Play the next episode and Skip intros and recaps under Settings, Movies and TV.
 
+TVmaze, when you open the page of a show from your Jellyfin server, for pictures of episodes that the server has none of. Thor sends the show's number at IMDb and nothing about you, and loads the pictures from there.
+
 The Movie Database (TMDB), only in versions of Thor that show its information. When you open the page of a movie or show, or rest on it in the list, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent. Titles from a Jellyfin server aren't looked up there.
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.
