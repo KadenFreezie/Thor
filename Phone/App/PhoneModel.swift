@@ -13,7 +13,7 @@ final class PhoneModel {
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
 
     let account: Account
-    private let provider: TVProvider
+    let provider: TVProvider
     var groups: [Category] = []
     /// Copies of a channel as one entry, as on the Apple TV.
     var channels: [Playable] = []
