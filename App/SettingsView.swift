@@ -850,25 +850,6 @@ struct SettingsView: View {
             PlaylistName(account: account)
         }
         hint(several ? "The primary playlist comes first in the guide. The arrows change the order." : "Edit changes its login. Favorites stay.")
-        if !model.profile.kids {
-            PanelHeading(text: "Channel editor")
-            // A row, so that the highlight can bring the code on screen.
-            Button {} label: {
-                HStack(spacing: 40) {
-                    PhoneCode(size: 240, page: "channels")
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Scan with your phone").font(.system(size: 32, weight: .bold))
-                        Text("Hide and rename groups and channels. Playlists from the same provider change together.")
-                            .font(.system(size: 24)).opacity(0.7)
-                        Text("Your phone has to be on the same Wi-Fi.").font(.system(size: 22)).opacity(0.6)
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 14)
-            }
-            .buttonStyle(RowStyle(selected: true))
-        }
     }
 
     // MARK: Movies and series

@@ -18,8 +18,6 @@ final class PhoneSetup {
     @ObservationIgnored private var word = ""
     @ObservationIgnored private var screens = 0
     @ObservationIgnored private weak var model: AppModel?
-    /// The channels the editor was last sent, by ID, with their copies: what it asks to change.
-    @ObservationIgnored private var sent: [String: [Playable]] = [:]
 
     func appear(_ model: AppModel) {
         self.model = model
@@ -142,15 +140,6 @@ final class PhoneSetup {
             guard parts.count > 1 || request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
                   let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
             return WebReply(type: "text/html; charset=utf-8", body: html)
-        case ("GET", "channels"):
-            guard let page = Bundle.main.url(forResource: "channels", withExtension: "html"),
-                  let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
-            return WebReply(type: "text/html; charset=utf-8", body: html)
-        case ("GET", "shield"):
-            guard let picture = UIImage(named: "Shield")?.pngData() else { return .problem("No picture.", code: 404) }
-            return WebReply(type: "image/png", body: picture)
-        case ("POST", "list"): return await list(fields, model)
-        case ("POST", "edit"): return await change(fields, model)
         case ("GET", "log"):
             note = "Log sent to your phone"
             return WebReply(type: "text/html; charset=utf-8", body: Data(TestLog.page(TestLog.shared.lines).utf8))
@@ -203,70 +192,6 @@ final class PhoneSetup {
             return .json(await state(model))
         default: return .problem("Nothing here.", code: 404)
         }
-    }
-
-    /// What the channel editor shows: the groups, one group's channels, or what a search finds.
-    private func list(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
-        if let problem = barred(model) { return problem }
-        let group = fields["group"] as? String
-        let words = (fields["words"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
-        do {
-            let library = model.library
-            var reply: [String: Any] = [:]
-            if group == nil {
-                let groups = try await model.categories(.live)
-                reply["groups"] = groups.filter { words.isEmpty || $0.name.localizedCaseInsensitiveContains(words) }.map { one -> [String: Any] in
-                    let was = library.groupNames[Library.groupKey(.live, one.id)]?.was
-                    return ["id": one.id, "name": one.name, "was": was ?? "", "hidden": library.isHidden(.live, group: one.id)]
-                }
-                reply["total"] = groups.count
-                reply["shown"] = groups.filter { !library.isHidden(.live, group: $0.id) }.count
-            }
-            if group != nil || !words.isEmpty {
-                let found = try await model.editorChannels(group: group, matching: words.isEmpty || group != nil ? nil : words)
-                let names = Dictionary((try await model.categories(.live)).map { ($0.id, $0.name) }) { a, _ in a }
-                let now = model.library
-                reply["channels"] = found.lines.compactMap { copies -> [String: Any]? in
-                    guard let first = copies.first else { return nil }
-                    sent[first.id] = copies
-                    let own = now.channelNames[first.id]
-                    return ["id": first.id, "name": own?.name ?? first.title, "was": own?.was ?? "",
-                            "group": first.group.flatMap { names[$0] } ?? "", "hidden": copies.allSatisfy(now.isHidden(channel:))]
-                }
-                reply["more"] = found.more
-            }
-            return .json(reply)
-        } catch {
-            return .problem("The TV couldn't load the list. Try again.")
-        }
-    }
-
-    /// One group or channel hidden, shown or renamed.
-    private func change(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
-        if let problem = barred(model) { return problem }
-        guard let id = fields["id"] as? String else { return .problem("Nothing to change.") }
-        let hidden = fields["hidden"] as? Bool, name = (fields["name"] as? String).map { String($0.prefix(80)) }
-        if fields["kind"] as? String == "group" {
-            guard let group = (try? await model.categories(.live))?.first(where: { $0.id == id }) else { return .problem("That group is gone. Reload the page.") }
-            if let hidden { model.setHidden(hidden, .live, groups: [id]) }
-            if let name { model.rename(group: id, was: group.name, to: name) }
-        } else {
-            guard let copies = sent[id] else { return .problem("Reload the page and try again.") }
-            for one in copies {
-                if let hidden { model.setHidden(hidden, channel: one) }
-                if let name { model.rename(channel: one, to: name) }
-            }
-        }
-        model.editorChanged()
-        note = "Channels changed from your phone"
-        return .json([:])
-    }
-
-    /// The editor changes the playlist of whoever is on the TV.
-    private func barred(_ model: AppModel) -> WebReply? {
-        guard model.account != nil else { return .problem("Sign in to your TV login first.") }
-        guard !model.profile.kids else { return .problem("The TV is on a kids profile. Change the profile there first.") }
-        return nil
     }
 
     private func login(_ fields: [String: Any], _ model: AppModel) async -> WebReply {

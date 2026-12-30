@@ -469,16 +469,6 @@ final class AppModel {
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
         if account == nil, !fromPhone, !welcoming { comeIn() }
-        if let twin = accounts.first(where: { $0.id != candidate.id && $0.provider == candidate.provider }) {
-            // What was hidden and renamed for that provider holds for this login too.
-            for profile in household.profiles {
-                let key = Self.libraryKey(candidate, profile.id)
-                guard UserDefaults.standard.data(forKey: key) == nil, let theirs = saved(twin, profile.id) else { continue }
-                var own = Library()
-                own.takeEdits(from: theirs)
-                Self.store(own, key)
-            }
-        }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -907,12 +897,11 @@ final class AppModel {
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
-        func named(_ list: [Category]) -> [Category] { list.map { library.name(section, $0) } }
-        if let hit = categoryCache[section] { return named(hit) }
+        if let hit = categoryCache[section] { return hit }
         let names: [[String]] = try await kept(groupsKey(section), isEmpty: \.isEmpty) {
             try await self.askGroups(section)
         } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
-        return named(names.map { Category(id: $0[0], name: $0[1]) })
+        return names.map { Category(id: $0[0], name: $0[1]) }
     }
 
     private func groupsKey(_ section: Catalogue) -> String {
@@ -976,12 +965,11 @@ final class AppModel {
         let own = library
         let list = await Task.detached(priority: .userInitiated) { Self.visible(whole, in: category, own) }.value
         // The full list is for searching in, where every copy counts.
-        guard category != nil else { return list }
-        guard preferences.fold else { return own.renamed(list) }
+        guard category != nil, preferences.fold else { return list }
         let picks = visiblePicks, splits = library.splits, all = list
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
-        return own.renamed(entries.map(\.shown))
+        return entries.map(\.shown)
     }
 
     /// How many categories and channels a playlist in use has, for its card in Settings. Nil for one that isn't in use, or while there is no list.
@@ -1091,7 +1079,7 @@ final class AppModel {
     func versions(of channel: Playable) -> [Playable] {
         _ = copyRound
         guard preferences.fold, channel.isLive, !library.splits.contains(channel.id) else { return [channel] }
-        return library.renamed(allCopies?.byID[channel.id] ?? copies[channel.id] ?? [channel])
+        return allCopies?.byID[channel.id] ?? copies[channel.id] ?? [channel]
     }
 
     /// Looks through every channel, other groups and playlists included.
@@ -1425,33 +1413,6 @@ final class AppModel {
         saveHousehold()
     }
 
-    // MARK: The phone's editor
-
-    /// Live channels of one group, or those whose name has `words` in it, hidden ones included: one line each as in the guide,
-    /// with every copy behind it. Names are the provider's. `more` says that the list was cut short.
-    func editorChannels(group: String?, matching words: String?) async throws -> (lines: [[Playable]], more: Bool) {
-        var list: [Playable] = []
-        if let group {
-            if let all = channelCache["all"] { list = all.filter { $0.group == group || $0.also?.contains(group) == true } }
-            if list.isEmpty { list = try await fetchChannels(group) }
-            list = library.arranged(channels: list, in: group)
-        } else if let words {
-            var all = channelCache["all"]
-            if all == nil { all = try await everyChannel() }
-            let own = library.channelNames
-            let every = all ?? []
-            list = await Task.detached(priority: .userInitiated) {
-                every.filter { $0.title.localizedCaseInsensitiveContains(words) || own[$0.id]?.name.localizedCaseInsensitiveContains(words) == true }
-            }.value
-        }
-        let most = group == nil ? 200 : 1000, more = list.count > most
-        list = Array(list.prefix(most))
-        guard preferences.fold else { return (list.map { [$0] }, more) }
-        let splits = library.splits
-        let entries = await Task.detached(priority: .userInitiated) { [list] in ChannelFold.fold(list, splits: splits) }.value
-        return (entries.map { entry in [entry.shown] + entry.versions.filter { $0.id != entry.shown.id } }, more)
-    }
-
     // MARK: Order
 
     func arrange(_ section: Catalogue, groups ids: [String]) {
@@ -1477,57 +1438,15 @@ final class AppModel {
     // MARK: Hiding
 
     func setHidden(_ hidden: Bool, _ section: Catalogue, groups: [String]) {
-        for (source, ids) in Dictionary(grouping: groups.map(Playlist.split), by: { $0.mark }) {
-            spread(from: source) { library, mark in library.setHidden(hidden, section, groups: ids.map { Playlist.wrap($0.id, mark) }) }
-        }
+        change { $0.setHidden(hidden, section, groups: groups) }
         if let open = category[section], library.isHidden(section, group: open) { category[section] = nil }
         hidingChanged = true
     }
 
     func setHidden(_ hidden: Bool, channel: Playable) {
-        spread(from: channel.source) { library, mark in library.setHidden(hidden, channel: channel.from(mark)) }
+        change { $0.setHidden(hidden, channel: channel) }
         finder = nil
         hidingChanged = true
-    }
-
-    /// `was` is the provider's name for it.
-    func rename(group id: String, was: String, to name: String) {
-        let (source, raw) = Playlist.split(id)
-        let was = library.groupNames[Library.groupKey(.live, id)]?.was ?? was
-        spread(from: source) { library, mark in library.rename(.live, group: Playlist.wrap(raw, mark), was: was, to: name) }
-        hidingChanged = true
-    }
-
-    /// The channel comes with the provider's name.
-    func rename(channel: Playable, to name: String) {
-        spread(from: channel.source) { library, mark in library.rename(channel: channel.from(mark), to: name) }
-        hidingChanged = true
-    }
-
-    /// Hides and names hold for every playlist from the same provider. Each of them has its own library, where
-    /// its own things go without a mark, and the others' with theirs while they are used together.
-    private func spread(from source: String?, _ apply: (inout Library, String?) -> Void) {
-        guard let from = owner(source) ?? account else { return }
-        let same = accounts.filter { $0.provider == from.provider }
-        for keeper in accounts where keeper.provider == from.provider || keeper.id == account?.id {
-            let marks = same.filter { $0.id == keeper.id || preferences.together }
-                .map { one -> String? in one.id == keeper.id ? nil : Playlist.mark(one) }
-            if keeper.id == account?.id {
-                change { library in for mark in marks { apply(&library, mark) } }
-                continue
-            }
-            let key = Self.libraryKey(keeper, household.activeID)
-            var other: Library = Self.stored(key) ?? Library()
-            for mark in marks { apply(&other, mark) }
-            Self.store(other, key)
-        }
-    }
-
-    /// The phone's editor has no panel to close: the pages read their lists again straight away.
-    func editorChanged() {
-        applyHiding()
-        guideMemory = nil
-        listRound += 1
     }
 
     /// Called when the panel closes, so pages reload once rather than after every switch.
@@ -1573,9 +1492,7 @@ final class AppModel {
         if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
         let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
-        var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
-        // Found by the provider's names, which say more, and shown under the viewer's.
-        found = found.map { ChannelMatch(channel: library.renamed([$0.channel])[0], certainty: $0.certainty, network: $0.network) }
+        let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
         if finder?.version == from { matchCache[key] = found }
         return found
     }
@@ -1780,7 +1697,6 @@ final class AppModel {
                 Self.store(next, Self.libraryKey(account, profile.id))
                 guard account.id == self.account?.id, profile.id == household.activeID else { continue }
                 moved = next.hiddenGroups != was.hiddenGroups || next.allowedGroups != was.allowedGroups || next.hiddenChannels != was.hiddenChannels
-                    || next.groupNames != was.groupNames || next.channelNames != was.channelNames
                     || next.groupOrder != was.groupOrder || next.channelOrder != was.channelOrder
                 library = next
             }
@@ -1842,10 +1758,6 @@ final class AppModel {
         found.channels = found.channels.filter { first($0, "") }.map(current)
         found.now = found.now.filter { first($0.channel, "|\($0.programme.start)") }
         found.later = found.later.filter { first($0.channel, "|\($0.programme.start)") }
-        func named(_ hit: GuideSearch.Hit) -> GuideSearch.Hit { GuideSearch.Hit(channel: library.renamed([hit.channel])[0], programme: hit.programme) }
-        found.channels = library.renamed(found.channels)
-        found.now = found.now.map(named)
-        found.later = found.later.map(named)
         return found
     }
 

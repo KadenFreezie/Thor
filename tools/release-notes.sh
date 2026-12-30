@@ -4,7 +4,7 @@
 # wouldn't notice, the commits that start with "Internal", stands below with "* ", which looks the same on GitHub.
 set -euo pipefail
 # Taken out again before anyone had it.
-gone='TMDB key takes a key of your own'
+gone='TMDB key takes a key of your own\|hide and rename groups and channels from your phone'
 # By date rather than by ancestry: tags from before 4.0 aren't part of today's history.
 since=$([ -n "$1" ] && git log -1 --format=%ct "$1" || echo 0)
 all=$(git log --no-merges --format='%ct %s' "$2" | awk -v s="$since" '$1 > s' | cut -d' ' -f2- | sed -E 's/ *\[skip ci\]//' | grep -v -e "$gone" || true)

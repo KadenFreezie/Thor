@@ -151,8 +151,6 @@ Thor checks this repository for a newer version. A dot on **Settings** means the
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
 
-**From your phone:** scan the code at the bottom of **Settings**, on the playlist's own page. Hide and rename groups and single channels, and search for either. Leaving a name empty goes back to the provider's. What you hide or rename counts for every playlist on this Apple TV from the same provider. The phone has to be on the same Wi-Fi.
-
 ## Profiles and your phone
 
 **Settings > Profiles and Help > Profiles and phone setup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
