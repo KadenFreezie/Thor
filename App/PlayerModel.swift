@@ -243,8 +243,7 @@ final class PlayerModel {
     @ObservationIgnored private var described = false
     /// What is shown for a moment as a movie or episode starts.
     private(set) var arrived: [String] = []
-    /// When a film stopped to load, and the version offered in its place.
-    @ObservationIgnored private var stalls: [Date] = []
+    /// The less sharp version offered to a film that keeps stopping (`stalls`), once per title.
     @ObservationIgnored private var askedLighter = false
     @ObservationIgnored private var lighter: JellyfinSource?
     /// Where the viewer was before, for going back and forth between two channels.
@@ -818,7 +817,6 @@ final class PlayerModel {
         syncing = nil
         syncNote = ""
         arrived = []
-        stalls = []
         askedLighter = false
         fileMarks = EpisodeMarks()
         foundMarks = EpisodeMarks()
