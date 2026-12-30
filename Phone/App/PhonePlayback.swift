@@ -17,11 +17,11 @@ struct PlayRequest: Identifiable {
 
 enum Page { case live, sports }
 
-/// Recording hasn't come to the phone yet, so there is never one running.
-@MainActor final class Recordings {
-    var isBusy: Bool { false }
-    func feed(of channel: Playable) -> LiveRecorder? { nil }
-    func streams(of source: String?) -> Int { 0 }
+/// The Apple TV's guide plays a small picture, which recordings make way for. The phone has none.
+struct NoPreview {
+    var entry: Playable? { nil }
+    func end() {}
+    func play(_ channel: Playable, app: PhoneModel) {}
 }
 
 extension PhoneModel {
@@ -41,13 +41,22 @@ extension PhoneModel {
     func saw(_ item: Playable, lines: Int) {}
     func versions(of channel: Playable) -> [Playable] { [channel] }
     func extra(_ title: Title, _ detail: TitleDetail?) async -> TitleExtra? { nil }
-    func streamsLeft(_ item: Playable) -> Int { info?.maxConnections ?? 1 }
-    func recordingInTheWay(of item: Playable) -> Recording? { nil }
     func watched(_ channel: Playable) { library.watched(channel: channel) }
     func unwatched(_ channel: Playable) { library.unwatched(channel: channel) }
 
+    var preview: NoPreview? { nil }
+    func streamLimit(_ item: Playable) -> Int? { info?.maxConnections }
+    func play(_ queue: [Playable], at index: Int) { if queue.indices.contains(index) { play(queue[index], in: queue) } }
+
+    /// Always as one long broadcast, which can simply be written down.
+    func recordURL(_ channel: Playable) -> URL? {
+        guard let url = provider.streamURL(channel, attempt: 0, format: .ts), !url.isPieces else { return nil }
+        return url
+    }
+
     func streamURL(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
-        item.remote == nil ? address(item, attempt: attempt, from: from) : nil
+        if item.isRecording { return recordings.file(for: item) }
+        return item.remote == nil ? address(item, attempt: attempt, from: from) : nil
     }
 
     /// Watched to the end.

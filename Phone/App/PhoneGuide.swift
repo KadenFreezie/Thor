@@ -109,6 +109,7 @@ private struct PhoneGuideRow: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Schedule", systemImage: "calendar", action: schedule)
+            RecordButton(channel: channel)
             Button("Favorite", systemImage: model.library.isFavourite(channel) ? "heart.fill" : "heart") { model.library.toggleFavourite(channel) }
         }
         .accessibilityLabel(channel.title)

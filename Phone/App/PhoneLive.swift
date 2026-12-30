@@ -121,6 +121,7 @@ struct PhoneChannelRow: View {
         .task { await model.askGuide(channel) }
         .contextMenu {
             Button("Schedule", systemImage: "calendar") { schedule = true }
+            RecordButton(channel: channel)
             Button("Rename", systemImage: "pencil") { name = channel.title; renaming = true }
             Button("Hide Channel", systemImage: "eye.slash", role: .destructive) { model.library.setHidden(true, channel: channel) }
         }

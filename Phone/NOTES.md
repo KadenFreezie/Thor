@@ -48,7 +48,8 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
       Stubbed for now: recordings, other copies of a channel (versions(of:)), TMDB extras, the moving of a picture between guide and player.
 - [x] Playback controls and settings (PhonePlayerExtras.swift): tracks, online subtitles, timing, shape, sleep, speed, skip and up next. Not on a device yet.
 - [ ] Picture-in-picture and background sound
-- [ ] Recordings, several channels at once (iPad)
+- [x] Recordings (App/Recordings.swift shared, PhoneRecordings.swift). Not on a device yet.
+- [ ] Several channels at once (iPad)
 - [ ] Lists and Discover, search like the TV's, profile PIN and editing
 
 ## 2026-12-30, from Kaden's screen recording

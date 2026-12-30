@@ -79,12 +79,14 @@ struct PhoneTabs: View {
             // Asked every few seconds, and only now and then is there anything to do.
             while !Task.isCancelled {
                 model.sync.tick(model)
+                model.recordings.check(model)
                 try? await Task.sleep(for: .seconds(5))
             }
         }
         // A sidebar on an iPad.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .modifier(RecordingAlerts(active: model.watching == nil))
         .environment(model)
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
         .task { await model.load() }
