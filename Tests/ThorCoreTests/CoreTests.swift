@@ -5,32 +5,20 @@ import FoundationNetworking
 @testable import ThorCore
 
 final class EditTests: XCTestCase {
-    func testRenamesAndHidesCarryOver() {
+    func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")
         channel.group = "3"
         var library = Library()
         library.toggleFavourite(channel)
         library.rename(channel: channel, to: " ESPN ")
         library.rename(.live, group: "3", was: "US| SPORTS", to: "Sports")
-        library.setHidden(true, channel: channel)
         XCTAssertEqual(library.favourites.first?.title, "ESPN")
         XCTAssertEqual(library.renamed([channel]).first?.title, "ESPN")
         XCTAssertEqual(library.name(.live, Category(id: "3", name: "US| SPORTS")).name, "Sports")
 
-        var other = Library()
-        other.takeEdits(from: library)
-        XCTAssertTrue(other.isHidden(channel: channel))
-        XCTAssertEqual(other.renamed([channel]).first?.title, "ESPN")
-
         library.rename(channel: channel, to: "")
         XCTAssertEqual(library.favourites.first?.title, "US| ESPN")
         XCTAssertTrue(library.channelNames.isEmpty)
-    }
-
-    func testProviderIgnoresTheLogin() {
-        let one = Account(server: "http://tv.example.com:8080", username: "a", password: "1")
-        let two = Account(server: "http://TV.example.com", username: "b", password: "2")
-        XCTAssertEqual(one.provider, two.provider)
     }
 }
 

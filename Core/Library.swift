@@ -89,14 +89,8 @@ struct Library: Codable, Equatable {
 
     mutating func setHidden(_ hidden: Bool, channel: Playable) {
         hiddenChannels.removeAll { $0.id == channel.id }
-        guard hidden else { return }
-        // Only what the list of hidden channels needs: tvOS allows little to be kept.
-        var slim = channel
-        (slim.art, slim.guideID, slim.link, slim.catchup, slim.also) = (nil, nil, nil, nil, nil)
-        hiddenChannels = Array((hiddenChannels + [slim]).suffix(Self.mostHidden))
+        if hidden { hiddenChannels = Array((hiddenChannels + [channel]).suffix(400)) }
     }
-
-    static let mostHidden = 1500
 
     // MARK: Names
 
@@ -138,14 +132,6 @@ struct Library: Codable, Equatable {
             copy.title = own.name
             return copy
         }
-    }
-
-    /// Hides and names from another login at the same provider, for a playlist that is new here.
-    mutating func takeEdits(from other: Library) {
-        hiddenGroups = other.hiddenGroups.filter { !$0.contains("~") }
-        hiddenChannels = other.hiddenChannels.filter { $0.source == nil }
-        groupNames = other.groupNames.filter { !$0.key.contains("~") }
-        channelNames = other.channelNames.filter { !$0.key.contains("@") }
     }
 
     // MARK: Copies of a channel
@@ -238,7 +224,7 @@ struct Library: Codable, Equatable {
         let own = other.favourites.filter { $0.source == nil }.map { $0.from(mark) }
         favourites = Array((favourites + own.filter { !isFavourite($0) }).suffix(300))
         resume = Array((resume + other.resume.filter { $0.item.source == nil }.map { ResumePoint(item: $0.item.from(mark), seconds: $0.seconds, duration: $0.duration) }).prefix(40))
-        hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(Self.mostHidden))
+        hiddenChannels = Array((hiddenChannels + other.hiddenChannels.filter { $0.source == nil }.map { $0.from(mark) }).suffix(400))
         for (old, own) in other.groupNames where !old.contains("~") { groupNames[key(old)] = own }
         for (channel, own) in other.channelNames where !channel.contains("@") { channelNames["\(channel)@\(mark)"] = own }
         hiddenGroups.formUnion(other.hiddenGroups.filter { !$0.contains("~") }.map(key))

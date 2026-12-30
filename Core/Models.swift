@@ -3,8 +3,6 @@ import Foundation
 struct Account: Codable, Equatable, Identifiable {
     /// Tells playlists apart. Never includes the password.
     var id: String { isList ? "m3u-\(Backup.fingerprint(server))" : "\(username)@\(server)" }
-    /// Playlists from the same provider share its numbers for channels and groups.
-    var provider: String { URLComponents(string: server)?.host?.lowercased() ?? server }
     /// A plain M3U link rather than a login. The link is then in `server`.
     var isList: Bool { username.isEmpty && password.isEmpty }
     var name: String { server == Self.demo ? "Demo" : URLComponents(string: server)?.host ?? server }

@@ -469,16 +469,6 @@ final class AppModel {
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
         if account == nil, !fromPhone, !welcoming { comeIn() }
-        if let twin = accounts.first(where: { $0.id != candidate.id && $0.provider == candidate.provider }) {
-            // What was hidden and renamed for that provider holds for this login too.
-            for profile in household.profiles {
-                let key = Self.libraryKey(candidate, profile.id)
-                guard UserDefaults.standard.data(forKey: key) == nil, let theirs = saved(twin, profile.id) else { continue }
-                var own = Library()
-                own.takeEdits(from: theirs)
-                Self.store(own, key)
-            }
-        }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -1450,60 +1440,36 @@ final class AppModel {
     // MARK: Hiding
 
     func setHidden(_ hidden: Bool, _ section: Catalogue, groups: [String]) {
-        for (source, ids) in Dictionary(grouping: groups.map(Playlist.split), by: { $0.mark }) {
-            spread(from: source) { library, mark in library.setHidden(hidden, section, groups: ids.map { Playlist.wrap($0.id, mark) }) }
-        }
+        change { $0.setHidden(hidden, section, groups: groups) }
         if let open = category[section], library.isHidden(section, group: open) { category[section] = nil }
         hidingChanged = true
     }
 
     func setHidden(_ hidden: Bool, channel: Playable) {
-        spread(from: channel.source) { library, mark in library.setHidden(hidden, channel: channel.from(mark)) }
+        change { $0.setHidden(hidden, channel: channel) }
         finder = nil
         hidingChanged = true
     }
 
-    /// Renames a group, or goes back to the provider's name with an empty one. Returns what it is called now.
-    func rename(group: Category, to name: String) -> String {
-        let (source, raw) = Playlist.split(group.id)
-        let was = library.groupNames[Library.groupKey(.live, group.id)]?.was ?? group.name
-        spread(from: source) { library, mark in library.rename(.live, group: Playlist.wrap(raw, mark), was: was, to: name) }
+    /// Renames a group, or goes back to the provider's name with an empty one.
+    func rename(group: Category, to name: String) {
+        change { $0.rename(.live, group: group.id, was: group.name, to: name) }
         hidingChanged = true
-        return library.groupNames[Library.groupKey(.live, group.id)]?.name ?? was
     }
 
-    /// The same for a channel and all its copies.
+    /// The same for a channel and all its copies. Returns what it is called now.
     func rename(channel: Playable, to name: String) -> String {
         let was = library.channelNames[channel.id]?.was ?? channel.title
         for one in versions(of: channel) {
             var own = one
             own.title = library.channelNames[one.id]?.was ?? one.title
-            spread(from: own.source) { library, mark in library.rename(channel: own.from(mark), to: name) }
+            change { $0.rename(channel: own, to: name) }
         }
         // Search and Sports read the names again.
         finder = nil
         search = nil
         hidingChanged = true
         return library.channelNames[channel.id]?.name ?? was
-    }
-
-    /// Hides and names hold for every playlist from the same provider. Each of them has its own library, where
-    /// its own things go without a mark, and the others' with theirs while they are used together.
-    private func spread(from source: String?, _ apply: (inout Library, String?) -> Void) {
-        guard let from = owner(source) ?? account else { return }
-        let same = accounts.filter { $0.provider == from.provider }
-        for keeper in accounts where keeper.provider == from.provider || keeper.id == account?.id {
-            let marks = same.filter { $0.id == keeper.id || preferences.together }
-                .map { one -> String? in one.id == keeper.id ? nil : Playlist.mark(one) }
-            if keeper.id == account?.id {
-                change { library in for mark in marks { apply(&library, mark) } }
-                continue
-            }
-            let key = Self.libraryKey(keeper, household.activeID)
-            var other: Library = Self.stored(key) ?? Library()
-            for mark in marks { apply(&other, mark) }
-            Self.store(other, key)
-        }
     }
 
     /// Called when the panel closes, so pages reload once rather than after every switch.

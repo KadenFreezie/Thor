@@ -151,7 +151,7 @@ Thor checks this repository for a newer version. A dot on **Settings** means the
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
 
-**Rename** is in the same place: hold the click on a channel in the guide, or on a group in the group list. Leaving the name empty goes back to your provider's. What you hide or rename counts for every playlist on this Apple TV from the same provider.
+**Rename** is in the same place: hold the click on a channel in the guide, or on a group in the group list. Leaving the name empty goes back to your provider's.
 
 ## Profiles and your phone
 

@@ -737,7 +737,7 @@ struct GuideView: View {
             if shown?.id == channel.id { shown?.title = title }
             Task { await refold() }
         case .group(let group):
-            _ = model.rename(group: group, to: name)
+            model.rename(group: group, to: name)
             Task { if let fresh = try? await model.groups(.live) { groups = fresh } }
         }
     }
