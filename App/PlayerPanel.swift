@@ -138,6 +138,7 @@ struct PlayerPanel: View {
         row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }
         if player.onAether { row("soft", "Softer in HDR", value: settings.softText ? "On" : "Off") { app.setPlayer { $0.softText.toggle() } } }
         if player.onAether, !player.item.isLive { row("aloud", "Read aloud", value: settings.readAloud ? "On" : "Off") { app.setPlayer { $0.readAloud.toggle() } } }
+        if player.canSync { row("sync", "Line up with the speech", note: player.syncNote.isEmpty ? "For subtitles that run early or late" : player.syncNote) { player.lineUp() } }
         if player.canFindText { row("find", "Search online", icon: "chevron.right") { show(.find, from: "find") } }
     }
 

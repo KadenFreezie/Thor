@@ -44,6 +44,23 @@ final class ReleaseCalendarTests: XCTestCase {
     }
 }
 
+final class SubtitleSyncTests: XCTestCase {
+    func testFindsTheDelay() throws {
+        // Lines at uneven places, and speech that comes 2.3 seconds after each.
+        let lines = (0..<15).map { i -> (from: Double, to: Double) in
+            let from = Double(i) * 6 + Double(i * i % 7) * 0.7
+            return (from, from + 1.5 + Double(i % 3))
+        }
+        var loudness: [Int: Float] = [:]
+        for step in 0..<800 {
+            let time = (Double(step) + 0.5) * SubtitleSync.step - 2.3
+            loudness[step] = lines.contains { time >= $0.from && time < $0.to } ? 0.2 : 0.002
+        }
+        XCTAssertEqual(try XCTUnwrap(SubtitleSync.delay(loudness: loudness, lines: lines)), 2.3, accuracy: 0.15)
+        XCTAssertNil(SubtitleSync.delay(loudness: loudness, lines: []))
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")

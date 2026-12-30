@@ -202,6 +202,12 @@ public final class EnginePlayer {
     /// Seconds. More is later. Belongs to what is playing, so opening something else ends it.
     public func add(text url: URL) { core.add(text: url) }
 
+    /// Hears the dialogue channel for a while: how loud it was in each step of the film, `step` seconds long.
+    public func listen(step: Double, enough: Int, patience: Double) async -> [Int: Float] { await core.listen(step: step, enough: enough, patience: patience) }
+
+    /// When each line of the subtitles that are read comes and goes, as their file has it.
+    public var textTimes: [(from: Double, to: Double)] { core.textTimes }
+
     /// The film's own loudness, from 0 to 1: turned down while something speaks over it.
     public var volume: Float {
         get { core.volume }
@@ -392,6 +398,32 @@ private final class Core {
     func setRate(_ wanted: Float) {
         rate = wanted
         engine.setRate(wanted)
+    }
+
+    var textTimes: [(from: Double, to: Double)] { engine.subtitleCues.map { (from: $0.startTime, to: $0.endTime) } }
+
+    func listen(step: Double, enough: Int, patience: Double) async -> [Int: Float] {
+        let stream = engine.installAudioTap(channels: .dialogue)
+        // Ends the stream where nothing comes, as on pause.
+        let limit = Task { [engine] in
+            try? await Task.sleep(for: .seconds(patience))
+            if !Task.isCancelled { engine.removeAudioTap() }
+        }
+        var sums: [Int: (squares: Float, count: Int)] = [:]
+        for await piece in stream {
+            guard let samples = piece.buffer.floatChannelData?[0] else { continue }
+            for i in 0..<Int(piece.buffer.frameLength) {
+                let at = Int((piece.sourceTime + Double(i) / piece.buffer.format.sampleRate) / step)
+                var sum = sums[at] ?? (0, 0)
+                sum.squares += samples[i] * samples[i]
+                sum.count += 1
+                sums[at] = sum
+            }
+            if sums.count >= enough || Task.isCancelled { break }
+        }
+        limit.cancel()
+        engine.removeAudioTap()
+        return sums.mapValues { ($0.squares / Float($0.count)).squareRoot() }
     }
 
     var volume: Float {

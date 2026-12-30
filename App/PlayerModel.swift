@@ -814,6 +814,9 @@ final class PlayerModel {
         aetherFailed = false
         aetherWorked = false
         described = false
+        syncing?.cancel()
+        syncing = nil
+        syncNote = ""
         arrived = []
         stalls = []
         askedLighter = false
@@ -2042,6 +2045,32 @@ final class PlayerModel {
         Task {
             try? await Task.sleep(for: .seconds(6))
             if item.id == id { arrived = [] }
+        }
+    }
+
+    // MARK: Lining subtitles up
+
+    /// What became of it, in the words shown beside the row.
+    private(set) var syncNote = ""
+    @ObservationIgnored private var syncing: Task<Void, Never>?
+
+    var canSync: Bool { aether != nil && !item.isLive && subtitleTrack != -1 }
+
+    /// Listens for a minute or so, then moves the subtitles to where the speech is.
+    func lineUp() {
+        guard canSync, syncing == nil, let aether else { return }
+        syncNote = "Listening, about a minute"
+        let wanted = item.id
+        syncing = Task {
+            let heard = await aether.listen(step: SubtitleSync.step, enough: 700, patience: 120)
+            guard !Task.isCancelled, item.id == wanted else { return }
+            syncing = nil
+            guard let later = SubtitleSync.delay(loudness: heard, lines: aether.textTimes) else {
+                syncNote = "Couldn't tell"
+                return
+            }
+            shiftText(Int((later * 1000).rounded()) - textDelay)
+            syncNote = later == 0 ? "Already in step" : String(format: "Moved %.1f s %@", abs(later), later > 0 ? "later" : "earlier")
         }
     }
 
