@@ -70,14 +70,30 @@ struct CalendarPage: View {
 
     private func look() async {
         guard found == nil else { return }
-        var out: [Coming] = []
-        for show in shows {
-            guard !Task.isCancelled else { return }
-            guard let url = ReleaseCalendar.address(Watched.name(show.title).title),
-                  let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
-                  let next = ReleaseCalendar.read(answer.0) else { continue }
-            out.append(Coming(show: show, next: next))
+        let all = shows
+        // All at once: one after the other takes half a minute with many shows.
+        let out = await withTaskGroup(of: (Int, ReleaseCalendar.Next?).self) { group -> [Coming] in
+            for (i, show) in all.enumerated() {
+                guard let url = ReleaseCalendar.address(Watched.name(show.title).title) else { continue }
+                group.addTask { (i, await Self.next(url)) }
+            }
+            var out: [Coming] = []
+            for await (i, next) in group {
+                if let next { out.append(Coming(show: all[i], next: next)) }
+            }
+            return out
         }
-        found = out.sorted { $0.next.date < $1.next.date }
+        guard !Task.isCancelled else { return }
+        found = out.sorted { ($0.next.date, $0.show.title) < ($1.next.date, $1.show.title) }
+    }
+
+    /// TVmaze answers only so many questions in ten seconds, and says so: those are asked again.
+    private nonisolated static func next(_ url: URL) async -> ReleaseCalendar.Next? {
+        for _ in 0..<5 {
+            guard !Task.isCancelled, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)) else { return nil }
+            if (answer.1 as? HTTPURLResponse)?.statusCode != 429 { return ReleaseCalendar.read(answer.0) }
+            try? await Task.sleep(for: .seconds(4))
+        }
+        return nil
     }
 }

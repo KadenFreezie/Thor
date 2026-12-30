@@ -44,7 +44,6 @@ enum FileBadges {
     }
 }
 
-/// Someone in front of the camera.
 /// A title's trailer is a video at YouTube. Providers send its number or a link, Jellyfin a link.
 enum Trailer {
     static func youTube(_ text: String?) -> String? {
@@ -61,6 +60,7 @@ enum Trailer {
     }
 }
 
+/// Someone in front of the camera.
 struct CastMember: Equatable, Hashable, Identifiable, Sendable {
     let name: String
     var role: String?

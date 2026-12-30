@@ -181,13 +181,14 @@ struct TitleAnswer: Sendable {
             func tile(_ name: String, _ change: (inout TitleFilter) -> Void) -> Tile? {
                 var one = TitleFilter(kind: filter.kind, sort: .newest)
                 change(&one)
-                if let i = best.first(where: { one.takes(facts[$0]) }) { return Tile(name: name, arts: titles[i].art.map { [$0] } ?? [], filter: one) }
-                return facts.contains { one.takes($0) } ? Tile(name: name, arts: [], filter: one) : nil
+                if let i = best.first(where: { one.takes(facts[$0]) && one.keeps(facts[$0], anime) }) { return Tile(name: name, arts: titles[i].art.map { [$0] } ?? [], filter: one) }
+                // No tile that would open an empty page.
+                return facts.contains { one.takes($0) && one.keeps($0, anime) } ? Tile(name: name, arts: [], filter: one) : nil
             }
             let found = posters(filter.kind, titles, facts, anime)
             out.tiles = Genre.allCases.compactMap { genre in
                 let one = TitleFilter(kind: filter.kind, sort: .newest, genre: genre)
-                return facts.contains { one.takes($0) } ? Tile(name: genre.name, arts: found[genre] ?? [], filter: one) : nil
+                return facts.contains { one.takes($0) && one.keeps($0, anime) } ? Tile(name: genre.name, arts: found[genre] ?? [], filter: one) : nil
             }
             // Discover's first page has only the genres. The others go through the whole list once per tile.
             if query.look == .tiles {

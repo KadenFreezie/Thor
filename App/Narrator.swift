@@ -34,9 +34,19 @@ final class Narrator {
         player?.volume = 1
     }
 
+    /// Going through every voice takes a moment, which a line that is due doesn't have.
+    private static var voices: [String: AVSpeechSynthesisVoice] = [:]
+
     /// The best one the Apple TV has for the language.
     private static func voice(_ tongue: String?) -> AVSpeechSynthesisVoice? {
         guard let tongue else { return nil }
+        if let known = voices[tongue] { return known }
+        let found = best(tongue)
+        voices[tongue] = found
+        return found
+    }
+
+    private static func best(_ tongue: String) -> AVSpeechSynthesisVoice? {
         let own = AVSpeechSynthesisVoice.currentLanguageCode()
         if own.hasPrefix(tongue) { return AVSpeechSynthesisVoice(language: own) }
         return AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(tongue) }.max { $0.quality.rawValue < $1.quality.rawValue }

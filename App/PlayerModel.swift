@@ -623,6 +623,8 @@ final class PlayerModel {
             }
             if let aether = self.aether { aether.seek(to: Double(target)) } else { self.vlc.time = VLCTime(int: Int32(target * 1000)) }
             self.lastMove = Date()
+            // The wait for the picture that follows isn't a stop.
+            self.steadySince = nil
             self.seekTarget = nil
         }
     }
@@ -1165,6 +1167,9 @@ final class PlayerModel {
     private func endAether() {
         guard let aether else { return }
         self.aether = nil
+        syncing?.cancel()
+        syncing = nil
+        syncNote = ""
         range = nil
         rewindable = false
         onAether = false
@@ -1872,6 +1877,7 @@ final class PlayerModel {
                 described = true
                 if app.preferences.player.showBadges { announce() }
             }
+            if !item.isLive { offerLighter() }
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
@@ -1897,6 +1903,7 @@ final class PlayerModel {
                 let playing = steadySince.map { lastMove.timeIntervalSince($0) > 3 } ?? false
                 note(\.buffering, true)
                 steadySince = nil
+                if playing, !item.isLive { stalls.append(Date()) }
                 if playing, stalled() { return }
             }
             nudge(still)
