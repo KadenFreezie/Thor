@@ -53,6 +53,8 @@ struct GuideView: View {
     @State private var counts: [String: Int] = [:]
     /// The list's headings, worked out once and not at every step through it.
     @State private var sides: [PlaylistSide] = []
+    /// The menu of playlists is open over the list.
+    @State private var picking = false
     /// What is being given a new name, and what has been typed for it.
     @State private var renaming: Renaming?
     @State private var typed = ""
@@ -176,7 +178,12 @@ struct GuideView: View {
         }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
         .onChange(of: choosing || !atTop, initial: true) { _, steps in if steps { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
-        .onChange(of: model.steps) { _, _ in if choosing { leaveSections() } else if !atTop { toTop() } }
+        .onChange(of: model.steps) { _, _ in
+            if choosing, picking {
+                model.rearrange()
+                picking = false
+            } else if choosing { leaveSections() } else if !atTop { toTop() }
+        }
         .onPlayPauseCommand { if choosing { pick(aimed) } else { openSections(from: focus) } }
         // Closing a panel that was opened from a channel brings the highlight back to it.
         .onChange(of: model.drawer) { closed, now in
@@ -216,7 +223,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
-        .onChange(of: groups) { _, now in sides = model.sides(now); SectionName.prepare(now) }
+        .onChange(of: groups) { _, now in sides = model.guideSides(now); SectionName.prepare(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -275,7 +282,8 @@ struct GuideView: View {
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
         held = false
-        sides = model.sides(groups)
+        sides = model.guideSides(groups)
+        picking = false
         choosing = true
         Task { await count() }
     }
@@ -487,7 +495,7 @@ struct GuideView: View {
                 .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
+                SectionColumn(groups: groups, sides: sides, picking: $picking, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
                               aim: { aimed = $0 }, pick: pick, open: leaveSections(for:),
                               rename: { ask(.group($0), $0.name) }) { group in
                     leaveSections()
@@ -820,6 +828,7 @@ private struct RenameQuestion: ViewModifier {
 private struct SectionColumn: View {
     let groups: [Category]
     let sides: [PlaylistSide]
+    @Binding var picking: Bool
     let counts: [String: Int]
     let current: String?
     let start: String?
@@ -834,15 +843,15 @@ private struct SectionColumn: View {
     @Environment(AppModel.self) private var model
     @FocusState private var section: String?
     @State private var aimed: String?
-    /// The playlist whose square was passed over last.
+    /// The playlist on show.
     @State private var side: String?
 
     var body: some View {
-        SectionList(groups: groups, sides: sides, side: side ?? model.side(of: start),
+        SectionList(groups: groups, sides: sides, side: side ?? first, picking: $picking, choose: choose,
                     makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, rename: rename, hide: hide)
             .task {
-                // Kept from here on: resting on Favorites mustn't turn the list over to another playlist.
-                if side == nil { side = model.side(of: start) }
+                // Kept from here on: a new default playlist mustn't turn the list over.
+                if side == nil { side = first }
                 // The list can't take the highlight before it is on screen.
                 for wait in [40, 120, 250, 300] {
                     try? await Task.sleep(for: .milliseconds(wait))
@@ -868,16 +877,51 @@ private struct SectionColumn: View {
                     testLog("Sections: playlist \(number) stood still \(one.times) times and stuttered \(one.short) times, \(Int(one.longest * 1000)) ms at most")
                 }
             }
-            .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
-            .onChange(of: section) { _, now in
+            .onChange(of: model.entries) { _, _ in section = picking ? side : aimed ?? start }
+            .onChange(of: picking) { _, open in
+                if open {
+                    // The menu can't take the highlight before it is on screen.
+                    Task {
+                        for wait in [40, 120, 250] {
+                            try? await Task.sleep(for: .milliseconds(wait))
+                            guard picking, section == nil || section == SectionList.pill else { break }
+                            section = side
+                        }
+                    }
+                } else if section == nil || isOption(section) {
+                    section = SectionList.pill
+                }
+            }
+            .onChange(of: section) { was, now in
                 // Only ever switched on here: a moment between two rows mustn't switch the whole timeline on and off.
                 if now != nil, !held { held = true }
                 guard let now else { return }
                 model.stir()
-                if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
-                else if now == SectionList.exit { pick(aimed ?? start) }
-                else if now != SectionList.edit { aimed = now; aim(now) }
+                if isOption(now) { return }
+                // Up out of the menu closes it.
+                if picking, isOption(was) { picking = false }
+                if now == SectionList.exit { pick(aimed ?? start) }
+                else if now != SectionList.edit, now != SectionList.pill { aimed = now; aim(now) }
             }
+    }
+
+    /// The playlist picked last, as long as the section on show is in it. Otherwise the section's own.
+    private var first: String {
+        if let kept = model.sectionSide, let one = sides.first(where: { $0.id == kept }),
+           start == nil || one.place[start ?? ""] != nil { return kept }
+        return model.side(of: start)
+    }
+
+    private func isOption(_ id: String?) -> Bool { sides.contains { $0.id == id } }
+
+    private func choose(_ id: String) {
+        model.rearrange()
+        // The button has the highlight before the menu goes.
+        section = SectionList.pill
+        picking = false
+        if side != id { aimed = nil }
+        side = id
+        model.sectionSide = id
     }
 }
 

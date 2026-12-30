@@ -408,12 +408,21 @@ final class AppModel {
         return accounts.enumerated().map { i, one in
             let mark = one.id == account.id ? nil : Playlist.mark(one)
             let name = title(of: one), tail = " · \(name)"
-            // Under its own square a group needn't say whose it is.
+            // Under its own playlist a group needn't say whose it is.
             let own = groups.filter { $0.id == Self.favoritesGroup.id || Playlist.split($0.id).mark == mark }
                 .map { $0.name.hasSuffix(tail) ? Category(id: $0.id, name: String($0.name.dropLast(tail.count))) : $0 }
             return PlaylistSide(mark: mark, name: name, number: i + 1, runs: SectionRun.of(own))
         }
     }
+
+    /// The guide's sides, with All in front of them when there is more than one playlist.
+    func guideSides(_ groups: [Category]) -> [PlaylistSide] {
+        let each = sides(groups)
+        return each.count > 1 ? [PlaylistSide(all: each, favorites: Self.favoritesGroup.id)] + each : each
+    }
+
+    /// What was last picked in the guide's playlist menu. Not kept for the next start.
+    @ObservationIgnored var sectionSide: String?
 
     /// The side that a group is on.
     func side(of group: String?) -> String {

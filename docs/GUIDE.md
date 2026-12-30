@@ -68,9 +68,9 @@ Sign in with an Xtream login, or put a plain M3U link in the server box on its o
 
 With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
-Used as one, the guide's list of groups has a square for each playlist at the top. Move onto a square to see that playlist's groups. Favorites, search and games still use all of them.
+Used as one, the guide's list of groups has a button at the top that names the playlist on show. Click it and pick **All** or one playlist. All lists each playlist's groups under its name. Favorites, search and games still use all of them.
 
-**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
+**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a playlist in the guide's menu does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
 
 Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
