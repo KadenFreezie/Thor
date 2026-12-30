@@ -142,7 +142,8 @@ enum SettingsIndex {
         Entry("Play the next episode", "player", "Player", "autoplay automatic series binge credits up next"),
         Entry("Skip intros and recaps", "player", "Player", "intro recap opening credits introdb automatic button"),
         Entry("Jellyfin", "titles", "Movies and TV", "server own library login sign in media home nas films quick connect"),
-        Entry("Choose a source first", "titles", "Movies and TV", "jellyfin sources versions streams pick select quality list ask"),
+        Entry("Auto play first source", "titles", "Movies and TV", "jellyfin sources versions streams pick select quality list ask choose"),
+        Entry("Auto play previous source", "titles", "Movies and TV", "jellyfin sources versions streams last same remember resume"),
         Entry("Trakt and Simkl", "tracking", "Movies and TV", "scrobble scrobbling sync watched history track tracker tracking connect account", row: "Trakt"),
 
         Entry("Profiles", "people", "Profiles and Help", "people users accounts kids family pin photo picture gif avatar name"),

@@ -271,7 +271,7 @@ struct DetailView: View {
                     ForEach(shown) { episode in
                         Button {
                             if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                        } label: { EpisodeCard(episode: episode, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
+                        } label: { EpisodeCard(episode: episode, fallback: detail?.backdrop ?? title.art, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
                         .buttonStyle(CardStyle())
                         .contextMenu {
                             if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
@@ -329,6 +329,8 @@ private struct PersonCard: View {
 
 struct EpisodeCard: View {
     let episode: Episode
+    /// The show's picture, for an episode the provider has none of.
+    var fallback: String?
     let resume: ResumePoint?
     var watched = false
 
@@ -344,8 +346,11 @@ struct EpisodeCard: View {
             Art(url: episode.art, maxPixel: 700) {
                 ZStack {
                     Color(white: 0.14)
-                    Text("\(episode.number)").font(.system(size: 64, weight: .bold)).foregroundStyle(Theme.faint)
+                    Art(url: fallback, maxPixel: 700) { Color.clear }.opacity(0.45)
+                    Text("\(episode.number)").font(.system(size: 64, weight: .bold)).foregroundStyle(.white.opacity(0.85)).shadow(radius: 8)
                 }
+                .frame(width: 420, height: 236)
+                .clipped()
             }
             .frame(width: 420, height: 236)
             .overlay(alignment: .bottom) {

@@ -63,10 +63,11 @@ private struct Rainbow<S: InsettableShape>: ViewModifier {
 private struct Briefly<ID: Equatable>: ViewModifier {
     let id: ID
     @State private var rested = false
+    @Environment(\.fadesOutline) private var fades
 
     func body(content: Content) -> some View {
         content
-            .opacity(rested ? 0 : 1)
+            .opacity(rested && fades ? 0 : 1)
             .animation(.easeOut(duration: rested ? 0.6 : 0.15), value: rested)
             .task(id: id) {
                 rested = false
@@ -86,8 +87,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct FadesOutlineKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set over the pictures of multiview, where a resting outline would stay in the way. Everywhere else it stays.
+    var fadesOutline: Bool {
+        get { self[FadesOutlineKey.self] }
+        set { self[FadesOutlineKey.self] = newValue }
+    }
+}
+
 extension View {
-    /// Gone after three seconds, and back whenever `id` changes.
+    /// Where outlines fade: gone after three seconds, and back whenever `id` changes.
     func briefly<ID: Equatable>(_ id: ID = 0) -> some View { modifier(Briefly(id: id)) }
 
     /// The line around the highlight, if one is switched on: the rainbow, or else the accent.

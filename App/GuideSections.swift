@@ -187,8 +187,34 @@ struct SectionList: View {
     }
 
     private var list: some View {
-        let lines = self.lines, found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), kids = model.profile.kids
-        return ScrollViewReader { scroll in
+        SectionLines(lines: lines, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
+            .equatable()
+            // Another playlist's list starts where it should, not where the last one was.
+            .id(side)
+    }
+
+}
+
+/// The rows of the list, apart from what has the highlight: a step through hundreds of groups then draws none of this again.
+private struct SectionLines: View, Equatable {
+    let lines: [PlaylistSide.Line]
+    let groups: [Category]
+    let counts: [String: Int]
+    let current: String?
+    let kids: Bool
+    let radius: CGFloat
+    var focus: FocusState<String?>.Binding
+    let pick: (String) -> Void
+    let open: (Drawer) -> Void
+    let hide: (Category) -> Void
+
+    nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
+        a.lines == b.lines && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
+    }
+
+    var body: some View {
+        let found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 5) {
                     ForEach(lines) { line in
@@ -206,7 +232,7 @@ struct SectionList: View {
                     if !kids {
                         Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
                             .buttonStyle(RowStyle())
-                            .focused(focus, equals: Self.edit)
+                            .focused(focus, equals: SectionList.edit)
                             .padding(.top, 14)
                     }
                 }
@@ -216,10 +242,7 @@ struct SectionList: View {
             // Only to a row that is in this list: looking for one that isn't builds every row there is.
             .task { if let current, lines.contains(where: { $0.id == current }) { scroll.scrollTo(current, anchor: .center) } }
         }
-        // Another playlist's list starts where it should, not where the last one was.
-        .id(side)
     }
-
 }
 
 /// A group's row. It is only drawn again when something it shows has changed, not at every step through the list.

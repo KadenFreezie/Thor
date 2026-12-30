@@ -43,6 +43,22 @@ final class JellyfinHome {
     /// The source picked by hand, by title, and the family it is from, for the next episodes of that show.
     private var picks: [String: String] = [:]
     @ObservationIgnored private var family: (show: String, name: String)?
+    /// Whether what was picked before the last start counts too.
+    @ObservationIgnored var wantsPrevious: () -> Bool = { false }
+    /// Picks that outlast a start: the source by title, and the family by show.
+    private static let pickedKey = "jellyfinPicked", familyKey = "jellyfinFamily"
+    private static func kept(_ key: String) -> [String: String] { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
+    private static func keep(_ value: String, _ id: String, _ key: String) {
+        var all = kept(key)
+        if all[id] == nil, all.count >= 500, let any = all.keys.first { all[any] = nil }
+        all[id] = value
+        UserDefaults.standard.set(all, forKey: key)
+    }
+
+    /// Whether this one, or an episode of its show, was played from a source that was picked.
+    func remembers(_ item: Playable) -> Bool {
+        Self.kept(Self.pickedKey)[item.id] != nil || item.show.map { Self.kept(Self.familyKey)[$0] != nil } == true
+    }
     /// The lists on the server are not what they were.
     @ObservationIgnored var changed: () -> Void = {}
 
@@ -368,12 +384,16 @@ final class JellyfinHome {
     func pick(_ source: JellyfinSource, of item: Playable) {
         picks[item.id] = source.id
         family = source.family.flatMap { name in item.show.map { (show: $0, name: name) } }
+        Self.keep(source.id, item.id, Self.pickedKey)
+        if let family { Self.keep(family.name, family.show, Self.familyKey) }
     }
 
     /// What Thor would play by itself: the one that was picked, one like it from the episode before, or else the server's favorite.
     func expected(_ item: Playable, in sources: [JellyfinSource]) -> JellyfinSource? {
-        let like = family.flatMap { $0.show == item.show ? $0.name : nil }
-        return sources.first { $0.id == picks[item.id] } ?? sources.first { like != nil && $0.family == like } ?? sources.first
+        let before = wantsPrevious()
+        let like = family.flatMap { $0.show == item.show ? $0.name : nil } ?? (before ? item.show.flatMap { Self.kept(Self.familyKey)[$0] } : nil)
+        let id = picks[item.id] ?? (before ? Self.kept(Self.pickedKey)[item.id] : nil)
+        return sources.first { $0.id == id } ?? sources.first { like != nil && $0.family == like } ?? sources.first
     }
 
     func face(_ item: Playable) async -> Face? {
@@ -464,13 +484,16 @@ extension AppModel {
     /// After a start, a change of profile, or a profile that is gone.
     func attachJellyfin() {
         jelly.changed = { [weak self] in self?.titlesMoved() }
+        jelly.wantsPrevious = { [weak self] in self?.preferences.previousSource == true }
         jelly.attach(profile.kids || Demo.isOn ? nil : jelly.links[profile.id])
     }
 
     // MARK: Sources
 
     /// Whether the list of sources comes before this plays. Only for servers that go looking for them: a file at home is just played.
-    func asksSource(_ item: Playable) -> Bool { item.remote != nil && jellyfin?.catalogs == true && preferences.pickSource }
+    func asksSource(_ item: Playable) -> Bool {
+        item.remote != nil && jellyfin?.catalogs == true && preferences.pickSource && !(preferences.previousSource && jelly.remembers(item))
+    }
 
     /// Opens the list of sources, also from the player, whose place then goes along.
     func chooseSource(_ queue: [Playable], at index: Int, from seconds: Int? = nil) {

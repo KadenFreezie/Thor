@@ -128,10 +128,11 @@ struct MultiScreen: View {
                 }
             }
             .frame(width: 1920, height: 1080, alignment: .topLeading)
+            .environment(\.fadesOutline, true)
             // While a channel is picked, the pictures move over beside the panel and go on playing.
             .scaleEffect(picker == nil ? 1 : 0.49, anchor: .leading)
             .offset(x: picker == nil ? 0 : 20)
-            controls
+            controls.environment(\.fadesOutline, true)
             if let picker {
                 ChannelPicker(note: limitNote) { channel in choose(channel, for: picker) }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -356,7 +357,11 @@ struct ChannelPicker: View {
                 if let note { Text(note).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
                 if sides.count > 1, !searching { squares }
                 HStack(alignment: .top, spacing: 16) {
-                    if !searching { groupList.frame(width: 300) }
+                    if !searching {
+                        PickerGroups(lines: lines, selected: group, focus: $focus) { open($0, move: true) }
+                            .equatable()
+                            .frame(width: 300)
+                    }
                     channelList
                 }
             }
@@ -391,22 +396,6 @@ struct ChannelPicker: View {
         .focusSection()
     }
 
-    private var groupList: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 5) {
-                ForEach(lines) { line in
-                    Button { open(line.id, move: true) } label: {
-                        Text(line.name).font(.system(size: 25, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .buttonStyle(RowStyle(selected: line.id == group))
-                    .focused($focus, equals: "group|\(line.id)")
-                }
-            }
-            .padding(10)
-        }
-        .focusSection()
-    }
-
     private var channelList: some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 8) {
@@ -422,7 +411,8 @@ struct ChannelPicker: View {
                     ForEach(channels) { row($0) }
                 }
             }
-            .padding(10)
+            // A row grows and gets its outline under the highlight: with less room, its ends are cut off.
+            .padding(18)
         }
         .focusSection()
     }
@@ -476,5 +466,31 @@ struct ChannelPicker: View {
         guard !Task.isCancelled else { return }
         var seen = Set<String>()
         found = (result.channels + result.now.map(\.channel)).filter { seen.insert($0.id).inserted }
+    }
+}
+
+/// The groups, apart from the rest: a playlist has hundreds, and drawing them all again at every step made the highlight lag.
+private struct PickerGroups: View, Equatable {
+    let lines: [PlaylistSide.Line]
+    let selected: String
+    var focus: FocusState<String?>.Binding
+    let open: (String) -> Void
+
+    nonisolated static func == (a: PickerGroups, b: PickerGroups) -> Bool { a.lines == b.lines && a.selected == b.selected }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 5) {
+                ForEach(lines) { line in
+                    Button { open(line.id) } label: {
+                        Text(line.name).font(.system(size: 25, weight: .semibold)).lineLimit(1)
+                    }
+                    .buttonStyle(RowStyle(selected: line.id == selected))
+                    .focused(focus, equals: "group|\(line.id)")
+                }
+            }
+            .padding(14)
+        }
+        .focusSection()
     }
 }

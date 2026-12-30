@@ -835,7 +835,10 @@ struct SettingsView: View {
         PanelHeading(text: "Your own server")
         link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
         if model.jellyfin?.catalogs == true {
-            toggle("Choose a source first", note: "Play shows every source your server found. Off, Thor takes the first one.", \.pickSource)
+            PanelRow(title: "Auto play first source", note: "Play takes the first source your server found. Off, it shows them all to pick from.", value: model.preferences.pickSource ? "Off" : "On") {
+                model.setPreferences { $0.pickSource.toggle() }
+            }
+            toggle("Auto play previous source", note: "A movie or show you've watched plays with the source you had before.", \.previousSource)
         }
         PanelHeading(text: "Movies & TV")
         if model.showsTitles {

@@ -120,7 +120,8 @@ struct SettingsTiles: View {
         case "Search in": return p.searchScope.name
         case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
-        case "Choose a source first": return model.jellyfin?.catalogs == true ? on(p.pickSource) : "Needs Jellyfin"
+        case "Auto play first source": return model.jellyfin?.catalogs == true ? on(!p.pickSource) : "Needs Jellyfin"
+        case "Auto play previous source": return model.jellyfin?.catalogs == true ? on(p.previousSource) : "Needs Jellyfin"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
         case "Start with": return p.startPage.name
