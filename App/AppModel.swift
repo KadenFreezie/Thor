@@ -329,6 +329,8 @@ final class AppModel {
         case .aether?: preferences.engine = .vlc
         case .aetherTitles?: preferences.filmEngine = .vlc
         case .fullLayer?: preferences.player.fullLayer = false
+        case .speakers?: preferences.player.speakers = .off
+        case .passthrough?: preferences.player.passthrough = false
         case .rewind?: preferences.rewind = false
         case nil: break
         }

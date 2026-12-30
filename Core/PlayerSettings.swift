@@ -35,6 +35,10 @@ struct PlayerSettings: Codable, Equatable {
     var fullLayer = false
     /// TrueHD and DTS of a movie as they were made, up to 7.1, not as Dolby Digital Plus. AetherEngine only.
     var lossless = false
+    /// The speakers that TrueHD Atmos and DTS:X of a movie are placed on. AetherEngine only.
+    var speakers = Speakers.off
+    /// Dolby and DTS sound of a movie, sent to the receiver as it is. AetherEngine only.
+    var passthrough = false
     /// Automatic is the language of the sound.
     var textLanguage = Language.automatic
     var textStyle = TextStyle.white
@@ -74,6 +78,11 @@ struct PlayerSettings: Codable, Equatable {
         color = 0
         upscale = false
         fullLayer = false
+    }
+
+    enum Speakers: String, Codable, CaseIterable {
+        case off, l512 = "5.1.2", l514 = "5.1.4", l712 = "7.1.2", l714 = "7.1.4", l916 = "9.1.6"
+        var name: String { self == .off ? "Off" : rawValue }
     }
 
     enum Voices: String, Codable, CaseIterable {
@@ -261,6 +270,8 @@ struct PlayerSettings: Codable, Equatable {
         upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
         fullLayer = (try? c.decode(Bool.self, forKey: .fullLayer)) ?? false
         lossless = (try? c.decode(Bool.self, forKey: .lossless)) ?? false
+        speakers = (try? c.decode(Speakers.self, forKey: .speakers)) ?? .off
+        passthrough = (try? c.decode(Bool.self, forKey: .passthrough)) ?? false
         textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
         textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
         pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best

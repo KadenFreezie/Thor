@@ -40,6 +40,10 @@ public final class EnginePlayer {
         public var fullLayer = false
         /// Keeps TrueHD and DTS whole, for a receiver that takes multichannel PCM.
         public var lossless = false
+        /// Where TrueHD Atmos and DTS:X place their sounds, such as "5.1.4". Nil leaves their height out.
+        public var speakers: String?
+        /// Dolby and DTS go to the receiver as they are.
+        public var passthrough = false
         /// 1080i as 60 pictures a second. Otherwise as 30.
         public var smooth = true
         /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
@@ -336,6 +340,14 @@ private final class Core {
             wanted.generatesBackgroundScrubPreviews = false
             wanted.preferDualLayerDolbyVision = plan.fullLayer
             if plan.lossless { wanted.audioBridgeMode = .lossless }
+            let layout = plan.speakers.flatMap { SpatialSpeakerLayout(rawValue: $0) }
+            if let layout { wanted.objectAudioRendering = .render(layout) }
+            if plan.passthrough {
+                // TrueHD would need a part of tvOS that apps may not use.
+                wanted.audioBitstreamPassthroughCodecs = [.ac3, .eac3, .dts, .dtsHD]
+                // With speakers chosen, DTS:X gets its height here. Over this route it often arrives as plain DTS.
+                wanted.audioBitstreamDecodesDTSX = layout != nil
+            }
             wanted.externalSubtitles = plan.texts.map { ExternalSubtitleTrack(url: $0.url, name: $0.name) }
         }
         let options = wanted, start = plan.live ? nil : plan.start

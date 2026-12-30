@@ -8,7 +8,8 @@ LGPL 3 with an app store exception (see LICENSE). Changed for Thor on 2026-12-27
 - `Package.swift`: only the engine itself, without the SMB part, the command line tool, the tests and the optional parts.
   FFmpeg comes from FFmpegBuild-SPM, which holds the same files and is much smaller to download. Its version
   is fixed, so that the source published with Thor is the source of what is used.
-- One optional part is back and on: `DualLayerDolbyVision`, for Profile 7 FEL movies.
+- Three optional parts are back and on: `DualLayerDolbyVision`, for Profile 7 FEL movies, and `TrueHDObjectAudio`
+  and `DTSXObjectAudio`. `BitstreamMediaClock` stays off: it uses a part of tvOS that apps may not use.
 - `renewSilentLiveSource(after:)` in `AetherEngine+Live.swift`, down to `endSilentLiveConnection(after:)` in
   `AVIOReader.swift`. The engine waits 20 seconds before it replaces a connection that has gone silent. With this Thor
   can have it done as soon as the picture stands still. Each place says "Added for Thor".

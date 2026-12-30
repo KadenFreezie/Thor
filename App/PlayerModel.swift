@@ -1037,8 +1037,7 @@ final class PlayerModel {
     /// False if the engine can't be had at all.
     private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
-        // The full layer is blamed first: with it off, a crash that stays is AetherEngine's.
-        let now: Trail.Risk = item.isLive ? .aether : app.preferences.player.fullLayer ? .fullLayer : .aetherTitles
+        let now: Trail.Risk = item.isLive ? .aether : Self.titleRisk(app.preferences.player)
         if let risk, risk != now { Trail.release(risk) }
         risk = now
         Trail.hold(now)
@@ -1078,6 +1077,8 @@ final class PlayerModel {
             plan.live = false
             plan.fullLayer = settings.fullLayer
             plan.lossless = settings.lossless
+            plan.speakers = settings.speakers == .off ? nil : settings.speakers.rawValue
+            plan.passthrough = settings.passthrough
             plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
             // How many streams there may be at once is about the provider's plan.
             if item.remote != nil { plan.alone = false }
@@ -1088,6 +1089,13 @@ final class PlayerModel {
         if speed != 1 { player.setRate(speed) }
         if textDelay != 0 { player.shift(text: Double(textDelay) / 1000) }
         return true
+    }
+
+    /// What is blamed for a crash in a movie. The extras come first: with them off, a crash that stays is AetherEngine's.
+    private static func titleRisk(_ s: PlayerSettings) -> Trail.Risk {
+        if s.passthrough { return .passthrough }
+        if s.speakers != .off { return .speakers }
+        return s.fullLayer ? .fullLayer : .aetherTitles
     }
 
     private static func mix(_ s: PlayerSettings) -> EnginePlayer.Mix {
