@@ -28,32 +28,66 @@ struct PhoneGuide: View {
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             // From the last half hour.
             let origin = Date(timeIntervalSinceReferenceDate: (clock.date.timeIntervalSinceReferenceDate / 1800).rounded(.down) * 1800)
-            ScrollView([.horizontal, .vertical]) {
-                LazyVStack(alignment: .leading, spacing: 4, pinnedViews: .sectionHeaders) {
-                    Section {
+            // The times stand above the channels rather than over them, so nothing shows between the two.
+            VStack(spacing: 6) {
+                PhoneGuideTimes(origin: origin, now: clock.date, side: side, scroll: scroll)
+                ScrollView([.horizontal, .vertical]) {
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(list) { channel in
                             PhoneGuideRow(channel: channel, list: list, origin: origin, now: clock.date, side: side, scroll: scroll) { schedule = channel }
                         }
-                    } header: { times(origin, side) }
+                    }
+                    .frame(width: side + GuideSize.width, alignment: .leading)
                 }
-                .frame(width: side + GuideSize.width, alignment: .leading)
+                .defaultScrollAnchor(.topLeading)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in scroll.x = max(0, x) }
+                // Cut off at the top only: it still runs on under the tab bar.
+                .mask { Rectangle().padding(.bottom, -200) }
             }
-            .defaultScrollAnchor(.topLeading)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in scroll.x = max(0, x) }
         }
         .sheet(item: $schedule) { PhoneSchedule(channel: $0).environment(model).presentationDetents([.medium, .large]) }
     }
+}
 
-    private func times(_ origin: Date, _ side: CGFloat) -> some View {
+/// The bar of times, as the Apple TV's: a panel with the day above the channels and full hours in bold.
+private struct PhoneGuideTimes: View {
+    let origin: Date
+    let now: Date
+    let side: CGFloat
+    let scroll: GuideScroll
+    @Environment(PhoneModel.self) private var model
+
+    var body: some View {
+        // The day at the left edge, which scrolling can carry past midnight.
+        let left = origin.addingTimeInterval(Double(scroll.x / GuideSize.minute) * 60)
+        let ahead = CGFloat(now.timeIntervalSince(origin) / 60) * GuideSize.minute
         HStack(spacing: 0) {
-            Color.black.frame(width: side, height: 26).modifier(Stuck(scroll: scroll)).zIndex(1)
-            ForEach(0..<GuideSize.hours * 2, id: \.self) { half in
-                Text(origin.addingTimeInterval(Double(half) * 1800).timeOfDay)
-                    .font(.caption.bold()).foregroundStyle(.secondary)
-                    .frame(width: 30 * GuideSize.minute, height: 26, alignment: .leading)
+            Text(Calendar.current.isDateInToday(left) ? "Today" : left.formatted(.dateTime.weekday(.abbreviated)))
+                .font(.caption.bold())
+                .frame(width: side - 8)
+            ZStack(alignment: .leading) {
+                Color.clear
+                ForEach(0..<GuideSize.hours * 2, id: \.self) { half in
+                    let tick = origin.addingTimeInterval(Double(half) * 1800)
+                    let hour = Calendar.current.component(.minute, from: tick) == 0
+                    Text(tick.timeOfDay)
+                        .font(.caption.weight(hour ? .heavy : .semibold))
+                        .foregroundStyle(hour ? Color.white : .secondary)
+                        .fixedSize()
+                        .offset(x: CGFloat(half) * 30 * GuideSize.minute + 8 - scroll.x)
+                }
+                Text(now.timeOfDay)
+                    .font(.caption2.weight(.heavy)).foregroundStyle(model.onTint)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(model.tint, in: PhoneShape.badge)
+                    .frame(width: 80)
+                    .offset(x: ahead - 40 - scroll.x)
             }
+            .clipped()
         }
-        .background(.black)
+        .frame(height: 40)
+        .background(.white.opacity(0.1), in: PhoneShape.card)
+        .padding(.horizontal, 8)
     }
 }
 

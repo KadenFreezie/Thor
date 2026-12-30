@@ -17,9 +17,14 @@ struct PhoneLive: View {
             Group {
                 // An empty guide would show nothing but the times.
                 if grid, !list.isEmpty {
-                    PhoneGuide(list: list)
+                    VStack(spacing: 0) {
+                        chips.padding(.vertical, 8)
+                        PhoneGuide(list: list)
+                    }
                 } else {
-                    List(list) { PhoneChannelRow(channel: $0, list: list) }.listStyle(.plain)
+                    List(list) { PhoneChannelRow(channel: $0, list: list) }
+                        .listStyle(.plain)
+                        .safeAreaInset(edge: .top) { chips.padding(.bottom, 8).background(.black) }
                 }
             }
                 .overlay {
@@ -29,11 +34,12 @@ struct PhoneLive: View {
                         ContentUnavailableView("No favorites yet", systemImage: "heart", description: Text("Tap the heart beside a channel."))
                     }
                 }
-                .safeAreaInset(edge: .top) { chips }
                 .navigationTitle("Live TV")
                 .phoneWash()
                 // The large title doesn't draw over a guide that scrolls both ways.
                 .navigationBarTitleDisplayMode(grid && !list.isEmpty ? .inline : .large)
+                .toolbarBackground(.black, for: .navigationBar)
+                .toolbarBackgroundVisibility(grid && !list.isEmpty ? .visible : .automatic, for: .navigationBar)
                 .refreshable { await model.load() }
                 .onChange(of: model.loaded, initial: true) { _, loaded in
                     // Someone without favorites starts in the first group.
@@ -55,13 +61,6 @@ struct PhoneLive: View {
                 Label(model.shownGroups.first { $0.id == group }?.name ?? "All groups", systemImage: "chevron.down").lineLimit(1)
             }
             .buttonStyle(.glass)
-            if let group {
-                Button("Hide Group", systemImage: "eye.slash") {
-                    model.library.setHidden(true, .live, groups: [group])
-                    self.group = nil
-                }
-                .labelStyle(.iconOnly).buttonStyle(.glass)
-            }
             Spacer()
             Button(grid ? "List" : "Guide", systemImage: grid ? "list.bullet" : "calendar.day.timeline.left") { look = grid ? "list" : "guide" }
                 .buttonStyle(.glass)

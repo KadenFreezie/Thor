@@ -141,6 +141,8 @@ final class PhoneModel {
     }
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
+    /// The same without the guide, for while that is still on its way.
+    @ObservationIgnored private var namesOnly: GameFinder?
     private var key: String { Self.libraryKey(account, household.activeID) }
 
     private static func libraryKey(_ account: Account, _ profile: String) -> String {
@@ -505,6 +507,7 @@ final class PhoneModel {
         foldRound += 1
         let round = foldRound
         finder = nil
+        namesOnly = nil
         guard preferences.fold else { channels = all; copies = [:]; return }
         let picks = library.picks.filter { !library.isHidden(channel: $0) }, splits = library.splits
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
@@ -532,14 +535,20 @@ final class PhoneModel {
     func unsplit(_ channel: Playable) { library.unsplit(every.filter { ChannelFold.Mark($0)?.name == ChannelFold.Mark(channel)?.name }) }
 
     /// The user's channels that carry a game, best first.
-    func channels(for game: Game) async -> [ChannelMatch] {
-        if finder == nil {
+    func channels(for game: Game, quick: Bool = false) async -> [ChannelMatch] {
+        if quick, finder == nil {
+            if namesOnly == nil {
+                let all = every
+                guard !all.isEmpty else { return [] }
+                namesOnly = await Task.detached { GameFinder(channels: all, guide: nil) }.value
+            }
+        } else if finder == nil {
             await readGuide()
             let all = every, guide = file
             guard !all.isEmpty else { return [] }
             finder = await Task.detached { GameFinder(channels: all, guide: guide) }.value
         }
-        guard let finder else { return [] }
+        guard let finder = finder ?? (quick ? namesOnly : nil) else { return [] }
         let liked = Set(library.favourites.map(\.id))
         let found = await Task.detached { finder.channels(for: game, favourites: liked) }.value
         // Not what this profile doesn't get to see.
