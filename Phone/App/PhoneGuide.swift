@@ -130,7 +130,7 @@ private struct PhoneGuideRow: View {
             }
             .padding(.horizontal, 8)
             .frame(width: width, height: GuideSize.row, alignment: .leading)
-            .background(playing && programme != nil ? model.tint.opacity(0.3) : .white.opacity(0.08))
+            .background(.white.opacity(playing && programme != nil ? 0.18 : 0.08))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
