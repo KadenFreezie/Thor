@@ -222,36 +222,44 @@ private struct SectionLines: View, Equatable {
         a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
     }
 
+    /// The room beside a row, for its outline and for growing under the highlight.
+    private static let insets = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 15)
+
     var body: some View {
         let found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                // Lazy, so SwiftUI adds the rows as the list moves: hundreds of groups then cost no more than a few.
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(side.lines) { line in
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let heading = line.heading {
-                                SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
-                                    .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
-                            }
-                            SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
-                                           group: found[line.id], pick: pick, open: open, hide: hide)
-                                .equatable()
-                                .focused(focus, equals: line.id)
-                                .frame(height: PlaylistSide.row)
-                                .padding(.bottom, PlaylistSide.gap)
+            // tvOS's own list, which reuses its rows. A lazy stack stood still for seconds at a step through hundreds of groups.
+            List {
+                ForEach(side.lines) { line in
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let heading = line.heading {
+                            SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
+                                .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
                         }
-                    }
-                    if !kids {
-                        Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
-                            .buttonStyle(RowStyle())
-                            .focused(focus, equals: SectionList.edit)
+                        SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
+                                       group: found[line.id], pick: pick, open: open, hide: hide)
+                            .equatable()
+                            .focused(focus, equals: line.id)
                             .frame(height: PlaylistSide.row)
-                            .padding(.top, 14)
+                            .padding(.bottom, PlaylistSide.gap)
                     }
+                    .listRowInsets(Self.insets)
+                    .listRowBackground(Color.clear)
                 }
-                .padding(15)
+                if !kids {
+                    Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
+                        .buttonStyle(RowStyle())
+                        .focused(focus, equals: SectionList.edit)
+                        .frame(height: PlaylistSide.row)
+                        .padding(.top, 14)
+                        .listRowInsets(Self.insets)
+                        .listRowBackground(Color.clear)
+                }
             }
+            .listStyle(.plain)
+            .scrollIndicators(.hidden)
+            .contentMargins(.vertical, 15, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, PlaylistSide.row)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             // Only to a row that is in this list: looking for one that isn't builds every row there is.
             .task { if let current, side.place[current] != nil { scroll.scrollTo(current, anchor: .center) } }
