@@ -422,7 +422,7 @@ struct SettingsView: View {
         PanelHeading(text: "Movies and episodes")
         toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
         toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
-        toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts. With AetherEngine.", \.player.showBadges)
+        toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts.", \.player.showBadges)
         pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         PanelHeading(text: "When something doesn't play")
         link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")

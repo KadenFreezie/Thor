@@ -1868,6 +1868,10 @@ final class PlayerModel {
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
             if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(memory) }
             readTracks()
+            if !item.isLive, !described, let steadySince, Date().timeIntervalSince(steadySince) > 5 {
+                described = true
+                if app.preferences.player.showBadges { announce() }
+            }
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
@@ -2034,12 +2038,22 @@ final class PlayerModel {
     // MARK: What is playing, and a slow connection
 
     private func announce(_ status: EnginePlayer.Status) {
-        let id = item.id
         var list: [String] = []
         if status.width >= 3000 { list.append("4K") } else if status.width >= 1800 { list.append("1080p") } else if status.width >= 1200 { list.append("720p") }
         if let range = status.range { list.append(range) }
         if let sound = status.sounds.first(where: { $0.id == status.sound }) { list.append(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels)) }
-        arrived = list
+        show(badges: list)
+    }
+
+    /// For VLC, which says less: what the server knows about the version, or else the size of the picture.
+    private func announce() {
+        let known = stream?.source.badges ?? [], size = vlc.videoSize
+        show(badges: known.isEmpty ? FileBadges.of(width: Int(size.width), height: Int(size.height), transfer: nil, channels: nil) : known)
+    }
+
+    private func show(badges: [String]) {
+        let id = item.id
+        arrived = badges
         Task {
             try? await Task.sleep(for: .seconds(6))
             if item.id == id { arrived = [] }
