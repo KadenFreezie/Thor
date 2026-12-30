@@ -14,7 +14,7 @@ final class Film: XCTestCase {
     @MainActor func testGuide() {
         app.launchArguments = ["-demo", "YES", "-page", "live"]
         app.launch()
-        pause(8)
+        pause(20)  // a fresh simulator is slow to settle
         print("FILM start \(Date().timeIntervalSince1970)")
         pause(1.5)
         press(.down)
