@@ -32,6 +32,7 @@ struct SettingsView: View {
     @State private var editing: Account?
     @State private var link = ""
     @State private var agent = ""
+    @State private var subtitleKey = ""
     /// The failovers were just cleared.
     @State private var cleared = false
     @State private var clearing = false
@@ -542,6 +543,14 @@ struct SettingsView: View {
         pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
+        toggle("Softer subtitles in HDR", note: "With AetherEngine. White letters are very bright over an HDR picture.", \.player.softText)
+        TextField("OpenSubtitles key", text: $subtitleKey)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .fieldBase("OpenSubtitles key", subtitleKey)
+            .onSubmit { OnlineSubtitles.key = subtitleKey }
+            .onAppear { subtitleKey = OnlineSubtitles.key }
+        hint("To search subtitles online from the player. Make a free account at opensubtitles.com, create an API key there, and type it here: the iPhone's keyboard can paste it.")
     }
 
     @ViewBuilder private var colors: some View {

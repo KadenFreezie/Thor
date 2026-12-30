@@ -200,6 +200,8 @@ public final class EnginePlayer {
     /// Nil switches them off.
     public func choose(text id: Int?) { if let id { core.engine.selectSubtitleTrack(index: id) } else { core.engine.clearSubtitle() } }
     /// Seconds. More is later. Belongs to what is playing, so opening something else ends it.
+    public func add(text url: URL) { core.add(text: url) }
+
     public func shift(text seconds: Double) { core.shift(text: seconds) }
     /// The subtitles for this very moment.
     public var captions: [Caption] { core.captions }
@@ -385,6 +387,9 @@ private final class Core {
         rate = wanted
         engine.setRate(wanted)
     }
+
+    /// A subtitle file found while the title plays.
+    func add(text url: URL) { engine.selectSidecarSubtitle(url: url) }
 
     func shift(text seconds: Double) {
         textDelay = seconds

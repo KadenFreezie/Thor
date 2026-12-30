@@ -14,6 +14,20 @@ final class TrailerTests: XCTestCase {
     }
 }
 
+final class SubtitleSearchTests: XCTestCase {
+    func testAddressAndAnswer() throws {
+        let show = try XCTUnwrap(SubtitleSearch.address(title: "The Wire", year: 2002, season: 1, episode: 3, tmdb: nil, language: "en"))
+        XCTAssertEqual(show.query, "episode_number=3&languages=en&query=the%20wire&season_number=1")
+        let movie = try XCTUnwrap(SubtitleSearch.address(title: "Heat", year: 1995, season: nil, episode: nil, tmdb: 949, language: "de"))
+        XCTAssertEqual(movie.query, "languages=de&tmdb_id=949")
+        XCTAssertEqual(SubtitleSearch.language("fra,fre,fr"), "fr")
+        XCTAssertEqual(SubtitleSearch.language("por,pt"), "pt-br")
+        XCTAssertEqual(SubtitleSearch.language(nil), "en")
+        let answer = #"{"data":[{"attributes":{"release":"A","download_count":2,"files":[{"file_id":1}]}},{"attributes":{"release":"","download_count":9,"hearing_impaired":true,"files":[{"file_id":2,"file_name":"B"}]}},{"attributes":{"files":[{"file_id":3},{"file_id":4}]}}]}"#
+        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.read(Data(answer.utf8))), [.init(id: 2, name: "B", downloads: 9, forDeaf: true), .init(id: 1, name: "A", downloads: 2, forDeaf: false)])
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")

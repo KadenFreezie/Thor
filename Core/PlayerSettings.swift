@@ -16,6 +16,8 @@ struct PlayerSettings: Codable, Equatable {
     var tone = Tone.normal
     var loudness = Loudness.normal
     var textSize = TextSize.normal
+    /// Subtitles less bright over an HDR picture. AetherEngine's only: VLC draws its own.
+    var softText = false
     var language = Language.automatic
     /// Lifts speech. AetherEngine raises the voices themselves, VLC the tones they are in.
     var voices = Voices.off
@@ -258,6 +260,7 @@ struct PlayerSettings: Codable, Equatable {
         tone = (try? c.decode(Tone.self, forKey: .tone)) ?? .normal
         loudness = (try? c.decode(Loudness.self, forKey: .loudness)) ?? .normal
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .normal
+        softText = (try? c.decode(Bool.self, forKey: .softText)) ?? false
         language = (try? c.decode(Language.self, forKey: .language)) ?? .automatic
         // Up to 4.0.116 this was one of the tones.
         voices = (try? c.decode(Voices.self, forKey: .voices)) ?? ((try? c.decode(String.self, forKey: .tone)) == "voices" ? .medium : .off)

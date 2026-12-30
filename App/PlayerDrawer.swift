@@ -191,6 +191,7 @@ struct PlayerDrawer: View {
                 VStack(alignment: .leading, spacing: 12) {
                     pill("sound", "Sound settings") { panel(.sound) }
                     pill("style", "Subtitle settings") { panel(.subtitles) }
+                    if player.canFindText { pill("find", "Search online") { panel(.find) } }
                 }
             }
         }

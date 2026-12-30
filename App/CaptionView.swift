@@ -9,6 +9,10 @@ final class CaptionView: UIView {
     /// What the ones on screen were laid out for.
     private var laid: (size: CGSize, aspect: Double) = (.zero, 0)
     private var ticker: Task<Void, Never>?
+    /// The picture is in HDR, where white letters are much brighter than in SDR.
+    var hdr = false { didSet { soften() } }
+
+    private func soften() { alpha = hdr && settings.softText ? 0.62 : 1 }
 
     init(_ player: EnginePlayer) {
         self.player = player
@@ -37,6 +41,7 @@ final class CaptionView: UIView {
     func dress(_ next: PlayerSettings) {
         guard next != settings else { return }
         settings = next
+        soften()
         lay()
     }
 

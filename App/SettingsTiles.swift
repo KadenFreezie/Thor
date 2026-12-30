@@ -95,6 +95,7 @@ struct SettingsTiles: View {
         case "Preferred subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
         case "Subtitle size": return p.player.textSize.name
         case "Subtitle style": return p.player.textStyle.name
+        case "Softer subtitles in HDR": return on(p.player.softText)
         case "HLS quality": return p.player.pieces.name
         case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
