@@ -36,6 +36,8 @@ public final class EnginePlayer {
         public var mix = Mix()
         /// Makes standard and 720p pictures sharper on a larger TV.
         public var upscale = false
+        /// Both layers of a Profile 7 FEL movie, at the price of Dolby Digital Plus Atmos.
+        public var fullLayer = false
         /// 1080i as 60 pictures a second. Otherwise as 30.
         public var smooth = true
         /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
@@ -330,6 +332,7 @@ private final class Core {
         if !plan.live {
             // Thor shows no small pictures along the timeline, and they would take a connection of their own.
             wanted.generatesBackgroundScrubPreviews = false
+            wanted.preferDualLayerDolbyVision = plan.fullLayer
             wanted.externalSubtitles = plan.texts.map { ExternalSubtitleTrack(url: $0.url, name: $0.name) }
         }
         let options = wanted, start = plan.live ? nil : plan.start

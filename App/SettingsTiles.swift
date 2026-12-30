@@ -76,6 +76,7 @@ struct SettingsTiles: View {
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name
         case "Upscaling": return on(p.player.upscale)
+        case "Full Dolby Vision layer": return on(p.player.fullLayer)
         case "Look": return p.player.look.name
         case "Brightness": return PlayerSettings.step(p.player.brightness)
         case "Contrast": return PlayerSettings.step(p.player.contrast)

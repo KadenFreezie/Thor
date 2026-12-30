@@ -31,6 +31,8 @@ struct PlayerSettings: Codable, Equatable {
     var color = 0
     /// AetherEngine only.
     var upscale = false
+    /// Puts the second layer of a Profile 7 FEL movie back into the picture. AetherEngine only.
+    var fullLayer = false
     /// Automatic is the language of the sound.
     var textLanguage = Language.automatic
     var textStyle = TextStyle.white
@@ -69,6 +71,7 @@ struct PlayerSettings: Codable, Equatable {
         contrast = 0
         color = 0
         upscale = false
+        fullLayer = false
     }
 
     enum Voices: String, Codable, CaseIterable {
@@ -254,6 +257,7 @@ struct PlayerSettings: Codable, Equatable {
         contrast = min(2, max(-2, (try? c.decode(Int.self, forKey: .contrast)) ?? 0))
         color = min(2, max(-2, (try? c.decode(Int.self, forKey: .color)) ?? 0))
         upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
+        fullLayer = (try? c.decode(Bool.self, forKey: .fullLayer)) ?? false
         textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
         textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
         pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best

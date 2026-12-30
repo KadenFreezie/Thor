@@ -7,6 +7,8 @@ let package = Package(
     name: "AetherEngine",
     platforms: [.tvOS("17.4")],
     products: [.library(name: "AetherEngine", targets: ["AetherEngine"])],
+    // The second layer of Profile 7 FEL movies. Off unless Thor asks for it, with LoadOptions.preferDualLayerDolbyVision.
+    traits: [.default(enabledTraits: ["DualLayerDolbyVision"]), "DualLayerDolbyVision"],
     dependencies: [
         // The same files as FFmpegBuild, without its whole history: about 890 MB less for every build to fetch.
         // An exact version, because tools/sources.sh offers the source of just that one.

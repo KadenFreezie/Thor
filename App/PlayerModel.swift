@@ -1037,7 +1037,8 @@ final class PlayerModel {
     /// False if the engine can't be had at all.
     private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
-        let now = item.isLive ? Trail.Risk.aether : .aetherTitles
+        // The full layer is blamed first: with it off, a crash that stays is AetherEngine's.
+        let now: Trail.Risk = item.isLive ? .aether : app.preferences.player.fullLayer ? .fullLayer : .aetherTitles
         if let risk, risk != now { Trail.release(risk) }
         risk = now
         Trail.hold(now)
@@ -1075,6 +1076,7 @@ final class PlayerModel {
         plan.lines = settings.pieces.height
         if !item.isLive {
             plan.live = false
+            plan.fullLayer = settings.fullLayer
             plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
             // How many streams there may be at once is about the provider's plan.
             if item.remote != nil { plan.alone = false }

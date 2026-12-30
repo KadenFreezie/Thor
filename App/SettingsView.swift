@@ -522,6 +522,7 @@ struct SettingsView: View {
         pick("Aspect ratio", note: "How the picture fills the screen.", named: { $0.name }, \.player.shape)
         pick("Smooth motion", note: "Deinterlacing, for channels sent in 1080i.", named: { $0.name }, \.player.smoothing)
         toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
+        toggle("Full Dolby Vision layer", note: "For 4K Blu-ray rips with a full enhancement layer. Dolby Digital Plus Atmos plays as ordinary surround.", \.player.fullLayer)
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings.", \.matchRate)
         toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range.", \.hdr)
         link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
