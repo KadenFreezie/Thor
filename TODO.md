@@ -47,3 +47,10 @@ Not tried either: the Simkl watchlist and your own Trakt lists as rows, and addi
 - Picture in picture
 - A PIN for single channels and groups
 - Sync between Apple TVs
+
+## Later
+- 3D, in this order: a 3D button in the player with subtitles for both eyes; one eye only and red-cyan; spatial video (MV-HEVC) turned side by side;
+  3D Blu-ray (MVC) last, which needs a new decoder and a license check. tvOS apps can't switch a TV into 3D.
+- Emby, Plex and network shares (WebDAV, SMB): left out until someone can try them.
+- Trailers that play on the focused poster, and intro clips before a movie: both need video files of the viewer's own to play.
+
