@@ -23,7 +23,7 @@ struct PhoneTitles: View {
                         VStack(alignment: .leading, spacing: 10) {
                             NavigationLink { PhoneShelf(name: shelf.group.name, titles: shelf.titles) } label: {
                                 HStack(spacing: 6) {
-                                    Text(shelf.group.name).font(.title3.bold()).lineLimit(1)
+                                    PhoneHeading(name: shelf.group.name)
                                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                                 }
                             }
@@ -59,6 +59,7 @@ struct PhoneTitles: View {
             }
             .refreshable { await model.reloadTitles() }
             .navigationTitle("Movies & TV")
+            .phoneWash()
             .toolbar {
                 NavigationLink { PhoneCalendar() } label: { Label("Calendar", systemImage: "calendar") }
                 NavigationLink { PhoneDiscover() } label: { Label("Discover", systemImage: "safari") }

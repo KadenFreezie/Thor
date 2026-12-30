@@ -25,7 +25,6 @@ struct PhonePlayer: View {
             if let player { screen(player) }
         }
         .statusBarHidden()
-        .modifier(RecordingAlerts(active: true))
         .onAppear {
             turn(.landscape)
             if player == nil { player = PlayerModel(model.request(watching), app: model) }

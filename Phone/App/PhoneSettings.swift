@@ -36,23 +36,26 @@ struct PhoneSettings: View {
                         picked = nil
                     }
                 }
-                Section("Accent color") {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 12) {
-                            ForEach(Accent.all) { one in
-                                let chosen = model.preferences.accent == one.name
-                                Button { withAnimation(.snappy) { model.preferences.accent = one.name } } label: {
-                                    Circle().fill(Color(red: one.red, green: one.green, blue: one.blue))
-                                        .frame(width: 34, height: 34)
-                                        .padding(3)
-                                        .overlay(Circle().strokeBorder(.white, lineWidth: chosen ? 2 : 0))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(one.name)
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 10)], spacing: 10) {
+                        ForEach(Accent.all) { one in
+                            let chosen = model.preferences.accent == one.name
+                            Button { withAnimation(.snappy) { model.preferences.accent = one.name } } label: {
+                                Circle().fill(Color(red: one.red, green: one.green, blue: one.blue))
+                                    .frame(width: 34, height: 34)
+                                    .padding(3)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: chosen ? 2 : 0))
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(one.name)
                         }
                     }
-                    .scrollIndicators(.hidden)
+                    .padding(.vertical, 4)
+                    .sensoryFeedback(.selection, trigger: model.preferences.accent)
+                } header: {
+                    Text("Accent color")
+                } footer: {
+                    Text(model.preferences.accent)
                 }
                 Section("When Thor opens") {
                     Picker("Animation", selection: $model.preferences.launchLook) {
@@ -83,7 +86,6 @@ struct PhoneSettings: View {
                         NavigationLink("Trakt and Simkl") { PhoneTracking(model: model) }
                     }
                     NavigationLink("Lists") { PhoneLists() }
-                    NavigationLink("Recordings") { PhoneRecordings() }
                     NavigationLink("Picture and Sound") { PhonePlaybackSettings() }
                     NavigationLink("Hidden channels and groups") { PhoneHidden(model: model) }
                 }
@@ -103,6 +105,7 @@ struct PhoneSettings: View {
                 }
             }
             .navigationTitle("Settings")
+            .phoneWash()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }

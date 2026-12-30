@@ -16,14 +16,6 @@ struct PhoneSchedule: View {
                         HStack {
                             row(programme)
                             Spacer()
-                            if programme.end > Date() {
-                                let planned = model.recordings.open(channel, programme.start)
-                                Button {
-                                    if let planned { model.recordings.stop(planned.id) } else { model.recordings.record(channel, programme, model) }
-                                } label: { Image(systemName: planned == nil ? "record.circle" : "stop.circle.fill").contentTransition(.symbolEffect(.replace)) }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel(planned == nil ? "Record" : "Stop recording")
-                            }
                             if programme.start > Date() {
                                 let reminder = Reminder(programme, on: channel)
                                 let on = model.library.reminds(reminder.id)

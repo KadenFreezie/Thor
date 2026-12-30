@@ -48,7 +48,7 @@ struct PhoneHome: View {
                 .padding(.bottom)
                 .animation(.snappy, value: model.loaded)
             }
-            .background(Color.black)
+            .phoneWash()
             .overlay {
                 if let problem = model.problem {
                     ContentUnavailableView { Label(problem, systemImage: "wifi.slash") } actions: {

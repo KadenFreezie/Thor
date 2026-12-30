@@ -66,3 +66,8 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - Open: Jellyfin (catalogs) gave one shows list and no movies. Libraries that fail or come back empty are now asked once more and
   logged; Settings > Send the test log brings the log out. Next: read it.
 - Seen, not changed: the group menu has names twice; a college basketball game said "Q1" (from the scores server).
+
+## Kaden, 2026-12-31
+- No recordings on iPhone or iPad. (App/Recordings.swift stays shared, as the player asks it things; nothing starts one.)
+- An iPhone has five tabs, the last Search: Favorites, Calendar and Discover are on its page. No "More" tab.
+- The accent has to show: tint everywhere, light from the top of each page, marks on row names, hearts.

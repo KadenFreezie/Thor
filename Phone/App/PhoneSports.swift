@@ -36,6 +36,7 @@ struct PhoneSports: View {
                 }
             }
             .navigationTitle("Sports")
+            .phoneWash()
             .navigationDestination(for: Game.self) { PhoneGame(game: $0) }
             .toolbar {
                 Button("Leagues and teams", systemImage: "slider.horizontal.3") { leagues = true }

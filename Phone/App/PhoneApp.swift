@@ -73,17 +73,18 @@ struct PhoneTabs: View {
             Tab("Live TV", systemImage: "tv") { PhoneLive() }
             Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
             if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
-            // In the iPad's sidebar, where there is room for the Apple TV's whole menu.
-            if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
-            Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
-            Tab("Recordings", systemImage: "record.circle") { NavigationStack { PhoneRecordings() } }.defaultVisibility(.hidden, for: .tabBar)
+            // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
+            // in place of Search for them, so there they are on the Search page.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
+                Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+            }
             Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
         }
         .task {
             // Asked every few seconds, and only now and then is there anything to do.
             while !Task.isCancelled {
                 model.sync.tick(model)
-                model.recordings.check(model)
                 try? await Task.sleep(for: .seconds(5))
             }
         }
@@ -95,10 +96,11 @@ struct PhoneTabs: View {
                 PhoneProfilePicker { withAnimation(.snappy) { model.choosingProfile = false } }.transition(.opacity)
             }
         }
-        .modifier(RecordingAlerts(active: model.watching == nil))
         .environment(model)
         .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
+        // Outermost, so that sheets and the player take the accent too.
+        .tint(model.tint)
         .task { await model.load() }
         .onChange(of: phase) { _, now in
             if now == .active {

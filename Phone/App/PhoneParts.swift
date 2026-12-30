@@ -58,7 +58,7 @@ struct PhoneRow<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(name).font(.title3.bold()).padding(.horizontal)
+            PhoneHeading(name: name).padding(.horizontal)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     content().arrives()
@@ -104,5 +104,42 @@ struct PhonePoster: View {
             Text(title.name).font(.caption).lineLimit(1)
         }
         .frame(width: width)
+    }
+}
+
+/// The accent as light from the top of a page. White, the usual one, leaves it black.
+private struct PhoneWash: ViewModifier {
+    @Environment(PhoneModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let white = model.preferences.accent == "White"
+        content
+            .scrollContentBackground(white ? .automatic : .hidden)
+            .background {
+                ZStack(alignment: .top) {
+                    Color.black
+                    if !white {
+                        LinearGradient(colors: [model.tint.opacity(0.32), .clear], startPoint: .top, endPoint: .bottom).frame(height: 420)
+                    }
+                }
+                .ignoresSafeArea()
+            }
+    }
+}
+
+extension View {
+    func phoneWash() -> some View { modifier(PhoneWash()) }
+}
+
+/// A row's name, with a mark in the accent.
+struct PhoneHeading: View {
+    let name: String
+    @Environment(PhoneModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if model.preferences.accent != "White" { Capsule().fill(model.tint).frame(width: 4, height: 18) }
+            Text(name).font(.title3.bold()).lineLimit(1)
+        }
     }
 }

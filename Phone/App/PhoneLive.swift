@@ -31,6 +31,7 @@ struct PhoneLive: View {
                 }
                 .safeAreaInset(edge: .top) { chips }
                 .navigationTitle("Live TV")
+                .phoneWash()
                 // The large title doesn't draw over a guide that scrolls both ways.
                 .navigationBarTitleDisplayMode(grid && !list.isEmpty ? .inline : .large)
                 .refreshable { await model.load() }
@@ -111,6 +112,7 @@ struct PhoneChannelRow: View {
             }
             Button { model.library.toggleFavourite(channel) } label: {
                 Image(systemName: model.library.isFavourite(channel) ? "heart.fill" : "heart").frame(width: 30, height: 40)
+                    .foregroundStyle(model.library.isFavourite(channel) ? model.tint : .white)
                     .contentTransition(.symbolEffect(.replace))
             }
             .sensoryFeedback(.selection, trigger: model.library.isFavourite(channel))
@@ -121,7 +123,6 @@ struct PhoneChannelRow: View {
         .task { await model.askGuide(channel) }
         .contextMenu {
             Button("Schedule", systemImage: "calendar") { schedule = true }
-            RecordButton(channel: channel)
             Button("Watch Several", systemImage: "rectangle.split.2x2") { model.multi = PhoneWatching(item: channel, list: list) }
             Button("Rename", systemImage: "pencil") { name = channel.title; renaming = true }
             Button("Hide Channel", systemImage: "eye.slash", role: .destructive) { model.library.setHidden(true, channel: channel) }

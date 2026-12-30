@@ -81,10 +81,17 @@ struct PinRow: View {
 
 /// Favorite channels and titles, as the Apple TV's page.
 struct PhoneFavorites: View {
+    var body: some View {
+        NavigationStack {
+            PhoneFavoritesPage().navigationDestination(for: Title.self) { PhoneDetail(title: $0) }
+        }
+    }
+}
+
+struct PhoneFavoritesPage: View {
     @Environment(PhoneModel.self) private var model
 
     var body: some View {
-        NavigationStack {
             let all = model.favourites
             let channels = all.filter(\.isLive)
             List {
@@ -102,9 +109,8 @@ struct PhoneFavorites: View {
             .listStyle(.plain)
             .overlay { if all.isEmpty { ContentUnavailableView("No favorites yet", systemImage: "heart", description: Text("Tap the heart beside a channel.")) } }
             .navigationTitle("Favorites")
-            .navigationDestination(for: Title.self) { PhoneDetail(title: $0) }
             .toolbar { NavigationLink { PhoneCalendar() } label: { Label("Calendar", systemImage: "calendar") } }
-        }
+            .phoneWash()
     }
 }
 

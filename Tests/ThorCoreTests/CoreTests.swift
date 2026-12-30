@@ -2146,8 +2146,8 @@ final class CoreTests: XCTestCase {
     }
 
     func testAccents() {
-        XCTAssertEqual(Accent.all.count, 28)
-        XCTAssertEqual(Set(Accent.all.map(\.name)).count, 28)
+        XCTAssertEqual(Accent.all.count, 36)
+        XCTAssertEqual(Set(Accent.all.map(\.name)).count, 36)
         for accent in Accent.all {
             // Words on it can be read, and it stands out from the graphite around it.
             XCTAssertGreaterThan(accent.contrast, 4.5, accent.name)

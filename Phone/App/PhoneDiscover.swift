@@ -56,7 +56,7 @@ struct PhoneListRail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(row.name).font(.title3.bold()).lineLimit(1).padding(.horizontal)
+            PhoneHeading(name: row.name).padding(.horizontal)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(row.entries) { card($0) }
