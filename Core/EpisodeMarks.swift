@@ -28,6 +28,8 @@ struct EpisodeMarks: Equatable {
         case skip(Kind, to: Int)
         /// `early` when the credits are known to be running, so that going on by itself cuts nothing off.
         case next(early: Bool)
+        /// A version that asks less of a connection that keeps stopping.
+        case lighter(String)
     }
 
     var parts: [Part] = []

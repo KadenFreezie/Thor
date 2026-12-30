@@ -45,6 +45,7 @@ final class JellyfinHome {
     @ObservationIgnored private var family: (show: String, name: String)?
     /// Whether what was picked before the last start counts too.
     @ObservationIgnored var wantsPrevious: () -> Bool = { false }
+    @ObservationIgnored var wantsSharpness: () -> String = { "" }
     /// Picks that outlast a start: the source by title, and the family by show.
     private static let pickedKey = "jellyfinPicked", familyKey = "jellyfinFamily"
     private static func kept(_ key: String) -> [String: String] { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
@@ -397,7 +398,8 @@ final class JellyfinHome {
         let before = wantsPrevious()
         let like = family.flatMap { $0.show == item.show ? $0.name : nil } ?? (before ? item.show.flatMap { Self.kept(Self.familyKey)[$0] } : nil)
         let id = picks[item.id] ?? (before ? Self.kept(Self.pickedKey)[item.id] : nil)
-        return sources.first { $0.id == id } ?? sources.first { like != nil && $0.family == like } ?? sources.first
+        let wanted = wantsSharpness()
+        return sources.first { $0.id == id } ?? sources.first { like != nil && $0.family == like } ?? sources.first { $0.sharpness == wanted } ?? sources.first
     }
 
     func face(_ item: Playable) async -> Face? {
@@ -489,6 +491,7 @@ extension AppModel {
     func attachJellyfin() {
         jelly.changed = { [weak self] in self?.titlesMoved() }
         jelly.wantsPrevious = { [weak self] in self?.preferences.previousSource == true }
+        jelly.wantsSharpness = { [weak self] in self?.preferences.firstSharpness ?? "" }
         jelly.attach(profile.kids || Demo.isOn ? nil : jelly.links[profile.id])
     }
 

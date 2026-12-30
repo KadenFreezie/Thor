@@ -97,6 +97,8 @@ struct SettingsTiles: View {
         case "Subtitle style": return p.player.textStyle.name
         case "Softer subtitles in HDR": return on(p.player.softText)
         case "Read subtitles aloud": return on(p.player.readAloud)
+        case "Show what's playing": return on(p.player.showBadges)
+        case "Sources first": return p.firstSharpness.isEmpty ? "Server's order" : p.firstSharpness
         case "HLS quality": return p.player.pieces.name
         case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)

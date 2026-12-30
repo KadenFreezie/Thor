@@ -227,7 +227,7 @@ Live channels can be paused and rewound as far back as you have been watching, o
 
 On live TV, buttons above the time bar lead to the channels, the last channel, starting over, recording, multiview, **Audio & CC** and **More**: favorites, version, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), a sleep timer and stream info. Picture and sound choices are remembered. The score of the game on the channel stands in the corner.
 
-In a movie or an episode, press down for tabs: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
+In a movie or an episode, press down for tabs: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. **Settings > Player > Show what's playing** names resolution, HDR and sound as it starts. With Jellyfin, **Sources first** picks which sharpness Play takes, and a film that keeps stopping offers a less sharp one. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
 
 Live scores show with the controls, always, or never: see **Settings**.
 

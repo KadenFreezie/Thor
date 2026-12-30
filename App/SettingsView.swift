@@ -422,6 +422,7 @@ struct SettingsView: View {
         PanelHeading(text: "Movies and episodes")
         toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
         toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+        toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts. With AetherEngine.", \.player.showBadges)
         pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         PanelHeading(text: "When something doesn't play")
         link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")
@@ -886,6 +887,10 @@ struct SettingsView: View {
                 model.setPreferences { $0.pickSource.toggle() }
             }
             toggle("Auto play previous source", note: "A movie or show you've watched plays with the source you had before.", \.previousSource)
+            PanelRow(title: "Sources first", note: "Where there are several, Play takes the first of this sharpness.", value: model.preferences.firstSharpness.isEmpty ? "Server's order" : model.preferences.firstSharpness) {
+                let all = ["", "4K", "1080p", "720p"]
+                model.setPreferences { $0.firstSharpness = all[((all.firstIndex(of: $0.firstSharpness) ?? 0) + 1) % all.count] }
+            }
         }
         PanelHeading(text: "Movies & TV")
         if model.showsTitles {

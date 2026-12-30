@@ -241,6 +241,12 @@ final class PlayerModel {
     @ObservationIgnored private var connected = true
     /// What AetherEngine makes of the channel was noted in the test log.
     @ObservationIgnored private var described = false
+    /// What is shown for a moment as a movie or episode starts.
+    private(set) var arrived: [String] = []
+    /// When a film stopped to load, and the version offered in its place.
+    @ObservationIgnored private var stalls: [Date] = []
+    @ObservationIgnored private var askedLighter = false
+    @ObservationIgnored private var lighter: JellyfinSource?
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
@@ -808,6 +814,9 @@ final class PlayerModel {
         aetherFailed = false
         aetherWorked = false
         described = false
+        arrived = []
+        stalls = []
+        askedLighter = false
         fileMarks = EpisodeMarks()
         foundMarks = EpisodeMarks()
         asksMarks?.cancel()
@@ -1278,7 +1287,12 @@ final class PlayerModel {
             if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
             let steady = Date().timeIntervalSince(steadySince ?? Date())
             if steady > 15 { attempt = 0 }
-            if !described, steady > 5 { described = true; describe(status) }
+            if !described, steady > 5 {
+                described = true
+                describe(status)
+                if app.preferences.player.showBadges { announce(status) }
+            }
+            offerLighter()
             if steady > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
             if seekTarget == nil, status.position > 0 { note(\.seconds, Int(status.position)) }
             if status.duration > 0 { note(\.duration, Int(status.duration)) }
@@ -1326,7 +1340,7 @@ final class PlayerModel {
         let still = Date().timeIntervalSince(lastMove)
         if still > 1.5 {
             note(\.buffering, true)
-            if steadySince != nil, hasPicture { stops += 1 }
+            if steadySince != nil, hasPicture { stops += 1; stalls.append(Date()) }
             steadySince = nil
         }
         if still > max(30, patience) { lostFilm("nothing came for \(Int(still)) s") }
@@ -1991,6 +2005,7 @@ final class PlayerModel {
 
     /// What there is to jump over or go on to at this moment.
     private func lookAhead() {
+        if case .lighter? = offer { return }
         guard item.kind == .episode, item.past == nil, duration > 0, seekTarget == nil, glide == nil, Date() > quietUntil else { return }
         findMarks()
         let wish = app.preferences.skipIntros
@@ -2015,11 +2030,48 @@ final class PlayerModel {
         if left <= 0 { goToNext() }
     }
 
+    // MARK: What is playing, and a slow connection
+
+    private func announce(_ status: EnginePlayer.Status) {
+        let id = item.id
+        var list: [String] = []
+        if status.width >= 3000 { list.append("4K") } else if status.width >= 1800 { list.append("1080p") } else if status.width >= 1200 { list.append("720p") }
+        if let range = status.range { list.append(range) }
+        if let sound = status.sounds.first(where: { $0.id == status.sound }) { list.append(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels)) }
+        arrived = list
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if item.id == id { arrived = [] }
+        }
+    }
+
+    private static func rank(_ source: JellyfinSource) -> Int { ["720p": 1, "1080p": 2, "4K": 3][source.sharpness ?? ""] ?? 0 }
+
+    /// Three stops in three minutes, and a server with a less sharp version of the same: the viewer is asked.
+    private func offerLighter() {
+        guard !askedLighter, offer == nil, let playing = stream?.source, item.remote != nil,
+              stalls.filter({ Date().timeIntervalSince($0) < 180 }).count >= 3 else { return }
+        askedLighter = true
+        let wanted = item
+        Task {
+            guard let all = try? await app.jelly.versions(of: wanted).sources, item.id == wanted.id, offer == nil else { return }
+            let lower = all.filter { Self.rank($0) > 0 && Self.rank($0) < Self.rank(playing) }
+            guard let best = lower.max(by: { Self.rank($0) < Self.rank($1) }) else { return }
+            lighter = best
+            offer = .lighter(best.sharpness ?? "another version")
+        }
+    }
+
     func take(_ offer: EpisodeMarks.Offer) {
         touch()
         switch offer {
         case .skip(_, let end): jump(to: end)
         case .next: goToNext()
+        case .lighter:
+            guard let lighter else { return }
+            app.jelly.pick(lighter, of: item)
+            self.offer = nil
+            begin(at: seconds)
         }
     }
 

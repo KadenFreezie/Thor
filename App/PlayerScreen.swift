@@ -118,6 +118,18 @@ private struct PlayerControls: View {
                 .transition(.opacity)
             }
             if player.showsFacts, !player.facts.isEmpty, !busy { facts }
+            if !player.arrived.isEmpty, !busy {
+                HStack(spacing: 14) {
+                    ForEach(player.arrived, id: \.self) { badge in
+                        Text(badge).font(.system(size: 24, weight: .bold)).padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+                .padding(.leading, Theme.edge)
+                .padding(.top, 70)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .allowsHitTesting(false)
+            }
             if let here {
                 ScoreBox(game: here)
                     // Below the strip of other games, where there is one.
@@ -814,6 +826,7 @@ private struct OfferCard: View {
     var body: some View {
         Button(action: action) {
             if case .skip(let kind, _) = offer { Label("Skip \(kind.rawValue)", systemImage: "forward.fill") }
+            if case .lighter(let version) = offer { Label("Slow connection: play \(version)", systemImage: "wifi.exclamationmark") }
         }
         .buttonStyle(PillStyle())
     }

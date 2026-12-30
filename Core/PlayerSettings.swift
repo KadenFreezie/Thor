@@ -20,6 +20,8 @@ struct PlayerSettings: Codable, Equatable {
     var softText = false
     /// Movies and episodes read their subtitles aloud. AetherEngine's only.
     var readAloud = false
+    /// "4K · Dolby Vision · Atmos" for a few seconds as a movie or episode starts.
+    var showBadges = false
     var language = Language.automatic
     /// Lifts speech. AetherEngine raises the voices themselves, VLC the tones they are in.
     var voices = Voices.off
@@ -264,6 +266,7 @@ struct PlayerSettings: Codable, Equatable {
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .normal
         softText = (try? c.decode(Bool.self, forKey: .softText)) ?? false
         readAloud = (try? c.decode(Bool.self, forKey: .readAloud)) ?? false
+        showBadges = (try? c.decode(Bool.self, forKey: .showBadges)) ?? false
         language = (try? c.decode(Language.self, forKey: .language)) ?? .automatic
         // Up to 4.0.116 this was one of the tones.
         voices = (try? c.decode(Voices.self, forKey: .voices)) ?? ((try? c.decode(String.self, forKey: .tone)) == "voices" ? .medium : .off)

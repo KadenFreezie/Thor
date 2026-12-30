@@ -316,6 +316,8 @@ struct Preferences: Codable, Equatable {
     var pickSource = true
     /// Plays the source of the last time, without the list.
     var previousSource = false
+    /// Which sharpness Play takes where there are several sources: "4K", "1080p", "720p", or empty for the server's order.
+    var firstSharpness = ""
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -444,6 +446,7 @@ struct Preferences: Codable, Equatable {
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
         previousSource = (try? c.decode(Bool.self, forKey: .previousSource)) ?? false
+        firstSharpness = (try? c.decode(String.self, forKey: .firstSharpness)) ?? ""
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
