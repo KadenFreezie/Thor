@@ -34,6 +34,8 @@ targets:
       - ../App/Sync.swift
       - ../App/Tracker.swift
       - ../App/ProfilePhoto.swift
+      - { path: ../Resources/about.jpg, buildPhase: resources }
+      - { path: ../docs/PRIVACY.md, buildPhase: resources }
       - { path: ../Resources/launch.m4a, buildPhase: resources }
       - Assets.xcassets
       - { path: ../Licenses, type: folder, buildPhase: resources }

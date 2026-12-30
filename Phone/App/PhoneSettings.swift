@@ -92,9 +92,7 @@ struct PhoneSettings: View {
                     Button("Sign Out", role: .destructive) { dismiss(); model.sync.leave(); signOut() }
                 }
                 Section("About") {
-                    LabeledContent("Thor", value: PhoneModel.version)
-                    NavigationLink("Licenses") { PhoneLicenses() }
-                    Text("Made by Kaden Ward").foregroundStyle(.secondary)
+                    NavigationLink("About Thor") { PhoneAbout() }
                 }
             }
             .navigationTitle("Settings")

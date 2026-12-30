@@ -41,7 +41,7 @@ Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, tracker
 
 ## Plan from 2026-12-30: bring over the rest (Kaden: "all of the stuff that appletv has", save usage, note as you go)
 Do in this order, one commit each, tick when pushed. A new chat carries on at the first unticked line.
-- [ ] About Thor in Settings (MakerFace from App/AboutPanel.swift, What's New, privacy, licenses)
+- [x] About Thor in Settings (PhoneAbout.swift). No What's New yet: the phone build has no release notes of its own.
 - [ ] Playback engines: share App/PlayerModel.swift with the phone, so it gets the VLC fallback, retries and the rest.
       Needs: MobileVLCKit 3.7.4 for the phone (Phone/ has no Podfile yet; same version as TVVLCKit, LGPL, see thor-release),
       `#if os(tvOS)` around TVVLCKit and AVDisplayManager, also EngineMemory, MediaOptions, StereoSound, CaptionView,
