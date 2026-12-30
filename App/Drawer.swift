@@ -44,6 +44,26 @@ struct PanelHeading: View {
     }
 }
 
+/// Rows that can run to hundreds, in tvOS's own list, which reuses them. A lazy stack stood still for seconds at a step.
+struct LongList<Rows: View>: View {
+    var spacing: CGFloat = 10
+    /// The room around the rows, for the outline and for growing under the highlight.
+    var room: CGFloat = 36
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        List {
+            Group { rows }
+                .listRowInsets(EdgeInsets(top: 0, leading: room, bottom: spacing, trailing: room))
+                .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+        .scrollIndicators(.hidden)
+        .contentMargins(.vertical, room, for: .scrollContent)
+        .environment(\.defaultMinListRowHeight, 1)
+    }
+}
+
 struct PanelRow: View {
     let title: String
     var note: String?
@@ -89,46 +109,47 @@ private struct CategoryPanel: View {
     var body: some View {
         let chosen = model.category[section] ?? categories.first?.id
         ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    PanelHeading(text: section == .live ? "Channel groups" : section == .movies ? "Movie categories" : "TV show categories")
-                    if section == .live {
-                        PanelRow(title: "Search the guide", icon: "magnifyingglass") { model.drawer = nil; model.page = .search }
+            LongList {
+                PanelHeading(text: section == .live ? "Channel groups" : section == .movies ? "Movie categories" : "TV show categories")
+                if section == .live {
+                    PanelRow(title: "Search the guide", icon: "magnifyingglass") { model.drawer = nil; model.page = .search }
+                }
+                if !model.profile.kids {
+                    HStack(spacing: 10) {
+                        PanelRow(title: "Reorder", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
+                        PanelRow(title: section == .live ? "Hide groups" : "Hide", icon: "eye.slash") { model.drawer = .manage(section) }
                     }
-                    if !model.profile.kids {
-                        HStack(spacing: 10) {
-                            PanelRow(title: "Reorder", icon: "arrow.up.arrow.down") { model.drawer = .arrange(section, nil) }
-                            PanelRow(title: section == .live ? "Hide groups" : "Hide", icon: "eye.slash") { model.drawer = .manage(section) }
-                        }
-                        .padding(.bottom, 16)
+                    .padding(.bottom, 16)
+                }
+                ForEach(categories) { category in
+                    PanelRow(title: category.name, icon: radio(category.id == chosen)) {
+                        model.category[section] = category.id
+                        model.drawer = nil
                     }
-                    ForEach(categories) { category in
-                        PanelRow(title: category.name, icon: radio(category.id == chosen)) {
-                            model.category[section] = category.id
-                            model.drawer = nil
+                    .focused($focus, equals: category.id)
+                    .contextMenu {
+                        if category.id != AppModel.favoritesGroup.id {
+                            Button { model.drawer = .arrange(section, nil, at: category.id) } label: { Label("Move this group", systemImage: "arrow.up.arrow.down") }
                         }
-                        .focused($focus, equals: category.id)
-                        .id(category.id)
-                        .contextMenu {
-                            if category.id != AppModel.favoritesGroup.id {
-                                Button { model.drawer = .arrange(section, nil, at: category.id) } label: { Label("Move this group", systemImage: "arrow.up.arrow.down") }
-                            }
-                            if section == .live {
-                                Button { model.drawer = .arrange(section, category) } label: { Label("Arrange its channels", systemImage: "list.number") }
-                            }
-                            if category.id != AppModel.favoritesGroup.id, !model.profile.kids {
-                                Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
-                            }
+                        if section == .live {
+                            Button { model.drawer = .arrange(section, category) } label: { Label("Arrange its channels", systemImage: "list.number") }
+                        }
+                        if category.id != AppModel.favoritesGroup.id, !model.profile.kids {
+                            Button { hide(category) } label: { Label("Hide this group", systemImage: "eye.slash") }
                         }
                     }
                 }
-                .padding(36)
             }
             .task {
                 categories = (try? await model.groups(section)) ?? []
                 let start = model.category[section] ?? categories.first?.id
                 scroll.scrollTo(start ?? "", anchor: .center)
-                focus = start
+                // A row far down takes a moment to be there.
+                for (turn, wait) in [60, 200, 300].enumerated() {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    if Task.isCancelled { return }
+                    if turn == 0 || focus == nil { focus = start }
+                }
             }
         }
     }
@@ -164,23 +185,19 @@ struct ArrangePanel: View {
                 }
                 .padding(.horizontal, 36)
                 .padding(.top, 20)
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(list.rows.indices, id: \.self) { i in
-                            let held = list.held == i
-                            PanelRow(title: list.rows[i].title, value: held ? "\(i + 1) of \(list.rows.count)" : nil,
-                                     icon: held ? "arrow.up.and.down" : "line.3.horizontal") { click(i) }
-                                .focused($slot, equals: i)
-                                .scaleEffect(held ? 1.02 : 1)
-                                .opacity(list.held == nil || held ? 1 : 0.55)
-                                .contextMenu {
-                                    Button { place(i, at: 0) } label: { Label("Move to the top", systemImage: "arrow.up.to.line") }
-                                    Button { place(i, at: list.rows.count - 1) } label: { Label("Move to the bottom", systemImage: "arrow.down.to.line") }
-                                }
-                                .id(i)
-                        }
+                LongList {
+                    ForEach(list.rows.indices, id: \.self) { i in
+                        let held = list.held == i
+                        PanelRow(title: list.rows[i].title, value: held ? "\(i + 1) of \(list.rows.count)" : nil,
+                                 icon: held ? "arrow.up.and.down" : "line.3.horizontal") { click(i) }
+                            .focused($slot, equals: i)
+                            .scaleEffect(held ? 1.02 : 1)
+                            .opacity(list.held == nil || held ? 1 : 0.55)
+                            .contextMenu {
+                                Button { place(i, at: 0) } label: { Label("Move to the top", systemImage: "arrow.up.to.line") }
+                                Button { place(i, at: list.rows.count - 1) } label: { Label("Move to the bottom", systemImage: "arrow.down.to.line") }
+                            }
                     }
-                    .padding(36)
                 }
             }
             .onChange(of: slot) { _, now in if let now { list.carry(to: now) } }
@@ -246,34 +263,31 @@ struct ManagePanel: View {
 
     var body: some View {
         let hidden = model.library.hiddenChannels
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
-                HStack(spacing: 10) {
-                    PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
-                    PanelRow(title: "Hide all", icon: "eye.slash") { model.setHidden(true, section, groups: categories.map(\.id)) }
-                }
-                ForEach(categories) { category in
-                    let off = model.library.isHidden(section, group: category.id)
-                    PanelRow(title: category.name, value: off ? "Hidden" : nil, icon: off ? "circle" : "checkmark.circle.fill") {
-                        model.setHidden(!off, section, groups: [category.id])
-                    }
-                    .opacity(off ? 0.6 : 1)
-                }
-                if section == .live, !hidden.isEmpty {
-                    PanelHeading(text: "Hidden channels")
-                    ForEach(hidden) { channel in
-                        PanelRow(title: channel.title, value: "Show", icon: "eye") { model.setHidden(false, channel: channel) }
-                    }
-                }
-                Text(section == .live
-                     ? "Hidden groups and channels also stay out of search, Home and Sports. To hide one channel, hold the click on it in the guide."
-                     : "Hidden categories also stay out of search and Home.")
-                    .font(.system(size: 22))
-                    .foregroundStyle(Theme.faint)
-                    .padding(22)
+        LongList {
+            PanelHeading(text: section == .live ? "Show these groups" : "Show these categories")
+            HStack(spacing: 10) {
+                PanelRow(title: "Show all", icon: "eye") { model.setHidden(false, section, groups: categories.map(\.id)) }
+                PanelRow(title: "Hide all", icon: "eye.slash") { model.setHidden(true, section, groups: categories.map(\.id)) }
             }
-            .padding(36)
+            ForEach(categories) { category in
+                let off = model.library.isHidden(section, group: category.id)
+                PanelRow(title: category.name, value: off ? "Hidden" : nil, icon: off ? "circle" : "checkmark.circle.fill") {
+                    model.setHidden(!off, section, groups: [category.id])
+                }
+                .opacity(off ? 0.6 : 1)
+            }
+            if section == .live, !hidden.isEmpty {
+                PanelHeading(text: "Hidden channels")
+                ForEach(hidden) { channel in
+                    PanelRow(title: channel.title, value: "Show", icon: "eye") { model.setHidden(false, channel: channel) }
+                }
+            }
+            Text(section == .live
+                 ? "Hidden groups and channels also stay out of search, Home and Sports. To hide one channel, hold the click on it in the guide."
+                 : "Hidden categories also stay out of search and Home.")
+                .font(.system(size: 22))
+                .foregroundStyle(Theme.faint)
+                .padding(22)
         }
         .task { categories = (try? await model.categories(section)) ?? [] }
     }
@@ -377,48 +391,44 @@ private struct FollowPanel: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if let league {
-                        let whole = sports.choices.leagues.contains(league.path)
-                        PanelHeading(text: league.name)
-                        PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
-                            .focused($focus, equals: league.path)
-                        if !teams.isEmpty { PanelHeading(text: "Teams") }
-                        ForEach(teams) { team in
-                            TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
+            LongList {
+                if let league {
+                    let whole = sports.choices.leagues.contains(league.path)
+                    PanelHeading(text: league.name)
+                    PanelRow(title: "Every \(league.name) game", icon: whole ? "star.fill" : "star") { sports.edit { $0.toggle(league: league.path) } }
+                        .focused($focus, equals: league.path)
+                    if !teams.isEmpty { PanelHeading(text: "Teams") }
+                    ForEach(teams) { team in
+                        TeamRow(team: team, on: sports.choices.follows(team)) { sports.edit { $0.toggle(team) } }
+                            .focused($focus, equals: team.id)
+                    }
+                    if league.style == .teams, teams.isEmpty {
+                        if failed {
+                            Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(60)
+                        }
+                    }
+                } else {
+                    if !sports.choices.teams.isEmpty {
+                        PanelHeading(text: "Your teams")
+                        ForEach(sports.choices.teams) { team in
+                            TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
                                 .focused($focus, equals: team.id)
                         }
-                        if league.style == .teams, teams.isEmpty {
-                            if failed {
-                                Text("The team list can't be reached right now.").font(.system(size: 26)).foregroundStyle(Theme.secondary).padding(22)
-                            } else {
-                                ProgressView().frame(maxWidth: .infinity).padding(60)
-                            }
-                        }
-                    } else {
-                        if !sports.choices.teams.isEmpty {
-                            PanelHeading(text: "Your teams")
-                            ForEach(sports.choices.teams) { team in
-                                TeamRow(team: team, on: true) { sports.edit { $0.toggle(team) } }
-                                    .focused($focus, equals: team.id)
-                            }
-                        }
-                        PanelHeading(text: "Leagues")
-                        ForEach(leagues) { item in
-                            PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
-                                     icon: "chevron.right") {
-                                last = item.path
-                                model.drawer = .follow(item.path)
-                            }
-                            .focused($focus, equals: item.path)
-                            .id(item.path)
-                        }
-                        Text("There are more to switch on under Leagues, on the Sports page.")
-                            .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                     }
+                    PanelHeading(text: "Leagues")
+                    ForEach(leagues) { item in
+                        PanelRow(title: item.name, note: sports.choices.leagues.contains(item.path) ? "Following every game" : nil,
+                                 icon: "chevron.right") {
+                            last = item.path
+                            model.drawer = .follow(item.path)
+                        }
+                        .focused($focus, equals: item.path)
+                    }
+                    Text("There are more to switch on under Leagues, on the Sports page.")
+                        .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(22)
                 }
-                .padding(36)
             }
             .task { await highlight(scroll) }
         }
@@ -467,31 +477,28 @@ private struct PastPanel: View {
     @FocusState private var focus: Date?
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                PanelHeading(text: "Past shows on \(channel.title)")
-                if days.isEmpty {
-                    if searched {
-                        Text("Your provider has nothing for this channel.").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(22)
-                        PanelRow(title: "Close", icon: "xmark") { model.drawer = nil }.focused($focus, equals: .distantPast)
-                    } else { ShieldWait().frame(maxWidth: .infinity, minHeight: 400) }
-                }
-                ForEach(days, id: \.day) { day in
-                    PanelHeading(text: name(day.day))
-                    ForEach(day.shows) { show in
-                        PanelRow(title: show.title, value: show.start.timeOfDay) {
-                            model.drawer = nil
-                            Task {
-                                // The panel has to be gone before the player can open.
-                                try? await Task.sleep(for: .milliseconds(250))
-                                model.startOver(show, on: channel)
-                            }
+        LongList {
+            PanelHeading(text: "Past shows on \(channel.title)")
+            if days.isEmpty {
+                if searched {
+                    Text("Your provider has nothing for this channel.").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(22)
+                    PanelRow(title: "Close", icon: "xmark") { model.drawer = nil }.focused($focus, equals: .distantPast)
+                } else { ShieldWait().frame(maxWidth: .infinity, minHeight: 400) }
+            }
+            ForEach(days, id: \.day) { day in
+                PanelHeading(text: name(day.day))
+                ForEach(day.shows) { show in
+                    PanelRow(title: show.title, value: show.start.timeOfDay) {
+                        model.drawer = nil
+                        Task {
+                            // The panel has to be gone before the player can open.
+                            try? await Task.sleep(for: .milliseconds(250))
+                            model.startOver(show, on: channel)
                         }
-                        .focused($focus, equals: show.start)
                     }
+                    .focused($focus, equals: show.start)
                 }
             }
-            .padding(36)
         }
         .task {
             let found = await model.pastShows(channel)

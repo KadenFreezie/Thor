@@ -397,22 +397,18 @@ struct ChannelPicker: View {
     }
 
     private var channelList: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 8) {
-                if searching {
-                    ForEach(found) { row($0) }
-                    if found.isEmpty { Text("Nothing found").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(40) }
-                } else if group == Self.gamesGroup {
-                    ForEach(games, id: \.game.id) { entry in
-                        PanelRow(title: entry.game.sides.map(\.team.short).joined(separator: " at "), note: entry.channel.title) { choose(entry.channel) }
-                    }
-                } else {
-                    if loading { ProgressView().frame(maxWidth: .infinity).padding(60) }
-                    ForEach(channels) { row($0) }
+        LongList(spacing: 8, room: 18) {
+            if searching {
+                ForEach(found) { row($0) }
+                if found.isEmpty { Text("Nothing found").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(40) }
+            } else if group == Self.gamesGroup {
+                ForEach(games, id: \.game.id) { entry in
+                    PanelRow(title: entry.game.sides.map(\.team.short).joined(separator: " at "), note: entry.channel.title) { choose(entry.channel) }
                 }
+            } else {
+                if loading { ProgressView().frame(maxWidth: .infinity).padding(60) }
+                ForEach(channels) { row($0) }
             }
-            // A row grows and gets its outline under the highlight: with less room, its ends are cut off.
-            .padding(18)
         }
         .focusSection()
     }
@@ -479,17 +475,14 @@ private struct PickerGroups: View, Equatable {
     nonisolated static func == (a: PickerGroups, b: PickerGroups) -> Bool { a.lines == b.lines && a.selected == b.selected }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 5) {
-                ForEach(lines) { line in
-                    Button { open(line.id) } label: {
-                        Text(line.name).font(.system(size: 25, weight: .semibold)).lineLimit(1)
-                    }
-                    .buttonStyle(RowStyle(selected: line.id == selected))
-                    .focused(focus, equals: "group|\(line.id)")
+        LongList(spacing: 5, room: 14) {
+            ForEach(lines) { line in
+                Button { open(line.id) } label: {
+                    Text(line.name).font(.system(size: 25, weight: .semibold)).lineLimit(1)
                 }
+                .buttonStyle(RowStyle(selected: line.id == selected))
+                .focused(focus, equals: "group|\(line.id)")
             }
-            .padding(14)
         }
         .focusSection()
     }

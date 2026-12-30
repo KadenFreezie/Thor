@@ -16,7 +16,7 @@ Kaden wants Claude to use as little as it can, and doesn't mind if updates take 
 - Don't tidy, redesign or look for trouble elsewhere. A bug you happen to see: name it in a line, leave it.
 - Stay out of Engine/, Packages/, server/ and sync/ unless the task is about them, or the cause turns out to lie there.
 - Keep what commands print short: filter logs with rg, head or tail.
-- A list the highlight goes through, with hundreds of rows: `List`, not `LazyVStack` in a `ScrollView`, which stands still for seconds
+- A list the highlight goes through, with hundreds of rows: `LongList` (App/Drawer.swift) or `List`, not `LazyVStack` in a `ScrollView`, which stands still for seconds
   at a step (the guide's 932 groups, fixed in 4.0.173 after four tries). Measure first, with the stall timer in `SectionColumn`.
 - Times on screen: `date.timeOfDay` or `date.dayAndTime` (App/Components.swift), so that the 24-hour clock holds everywhere.
 - A big feature: first a short plan with the files it touches, and wait for his yes. Then build that, without planning again unless something blocks it.

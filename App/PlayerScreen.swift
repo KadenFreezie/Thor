@@ -757,23 +757,19 @@ private struct PlayerControls: View {
     private var channelList: some View {
         HStack {
             ScrollViewReader { scroll in
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 6) {
-                        ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, channel in
-                            Button { player.switchTo(i); listing = false } label: {
-                                HStack(spacing: 20) {
-                                    ChannelLogo(item: channel)
-                                    ChannelLine(channel: channel)
-                                }
-                                // All as high, also before the guide is there: the list has to know where a row far down will be.
-                                .frame(height: 64)
+                LongList(spacing: 6, room: 24) {
+                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { i, channel in
+                        Button { player.switchTo(i); listing = false } label: {
+                            HStack(spacing: 20) {
+                                ChannelLogo(item: channel)
+                                ChannelLine(channel: channel)
                             }
-                            .buttonStyle(RowStyle(selected: i == player.index))
-                            .focused($focus, equals: .row(channel.id))
-                            .id(channel.id)
+                            // All as high, also before the guide is there: the list has to know where a row far down will be.
+                            .frame(height: 64)
                         }
+                        .buttonStyle(RowStyle(selected: i == player.index))
+                        .focused($focus, equals: .row(channel.id))
                     }
-                    .padding(24)
                 }
                 .task { await highlight(scroll) }
             }
