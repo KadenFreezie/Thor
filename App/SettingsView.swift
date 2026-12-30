@@ -54,7 +54,7 @@ struct SettingsView: View {
 
     enum Section: String, Hashable {
         case player, media, guide, sports, titles, lists, shown, look, help
-        case connection, colors, agent
+        case connection, colors, theater, agent
         case order, groups, reminders, recordings
         case accent, motion, launch, menu, menuMotion, sections, menuOrder, home, homeRows, search
         case playlist, link, storage
@@ -81,6 +81,7 @@ struct SettingsView: View {
             case .connection: return "Connection"
             case .menuMotion: return "Left Menu Opening"
             case .colors: return "Picture Colors"
+            case .theater: return "Home Theater"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
@@ -131,6 +132,7 @@ struct SettingsView: View {
             case .connection: return "antenna.radiowaves.left.and.right"
             case .menuMotion: return "sidebar.left"
             case .colors: return "camera.filters"
+            case .theater: return "hifispeaker.2.fill"
             case .agent: return "network"
             case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
             case .layout: return "rectangle.grid.2x2.fill"
@@ -166,7 +168,7 @@ struct SettingsView: View {
             switch self {
             case .connection: return .player
             case .agent: return .connection
-            case .colors: return .media
+            case .colors, .theater: return .media
             case .order, .groups, .reminders, .recordings: return .guide
             case .menuOrder, .home, .homeRows, .search: return .shown
             case .accent, .motion, .menu, .layout: return .look
@@ -524,21 +526,17 @@ struct SettingsView: View {
         pick("Aspect ratio", note: "How the picture fills the screen.", named: { $0.name }, \.player.shape)
         pick("Smooth motion", note: "Deinterlacing, for channels sent in 1080i.", named: { $0.name }, \.player.smoothing)
         toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
-        toggle("Full Dolby Vision layer", note: "For 4K Blu-ray rips with a full enhancement layer. Dolby Digital Plus Atmos plays as ordinary surround.", \.player.fullLayer)
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings.", \.matchRate)
         toggle("True HDR and Dolby Vision", note: "For live channels on VLC. Needs Match Content > Match Dynamic Range.", \.hdr)
         link("Picture colors", .colors, note: "Look, brightness, contrast and color, with VLC.", value: model.preferences.player.look.name)
         PanelHeading(text: "Sound")
         pick("Preferred audio language", note: "What channels, movies and episodes start with, when they have it.", named: { $0.name }, \.player.language)
-        toggle("Lossless surround", note: "TrueHD, DTS-HD and DTS in movies, up to 7.1. Needs a receiver, or a soundbar on eARC. On older ARC it plays as stereo.", \.player.lossless)
-        pick("Atmos speakers", note: "Your speakers, for the height effects of TrueHD Atmos and DTS:X in movies. Needs a Dolby Atmos receiver or soundbar.", named: { $0.name }, \.player.speakers)
-        toggle("Pass-through", note: "Experimental: your receiver decodes Dolby and DTS itself. Turn the volume down first, wrong gear plays loud noise. Needs Continuous Audio Connection off on the Apple TV.", \.player.passthrough)
         toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
         pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
         pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }
         pick("Volume boost", note: "With VLC.", named: { $0.name }, \.player.loudness)
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
-        pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
+        link("Home theater", .theater, note: "For a receiver or soundbar: Atmos speakers, lossless sound, pass-through, audio delay, and the full Dolby Vision layer.")
         PanelHeading(text: "Subtitles")
         toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels that have them.", \.captions)
         pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
@@ -553,6 +551,17 @@ struct SettingsView: View {
             .onSubmit { OnlineSubtitles.key = subtitleKey }
             .onAppear { subtitleKey = OnlineSubtitles.key }
         hint("To search subtitles online from the player. Make a free account at opensubtitles.com, create an API key there, and type it here: the iPhone's keyboard can paste it.")
+    }
+
+    /// What only matters with a receiver, a soundbar or discs copied whole.
+    @ViewBuilder private var theater: some View {
+        PanelHeading(text: "Sound")
+        toggle("Lossless surround", note: "TrueHD, DTS-HD and DTS in movies, up to 7.1. Needs a receiver, or a soundbar on eARC. On older ARC it plays as stereo.", \.player.lossless)
+        pick("Atmos speakers", note: "Your speakers, for the height effects of TrueHD Atmos and DTS:X in movies. Needs a Dolby Atmos receiver or soundbar.", named: { $0.name }, \.player.speakers)
+        toggle("Pass-through", note: "Experimental: your receiver decodes Dolby and DTS itself. Turn the volume down first, wrong gear plays loud noise. Needs Continuous Audio Connection off on the Apple TV.", \.player.passthrough)
+        pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
+        PanelHeading(text: "Picture")
+        toggle("Full Dolby Vision layer", note: "For 4K Blu-ray rips with a full enhancement layer. Dolby Digital Plus Atmos plays as ordinary surround.", \.player.fullLayer)
     }
 
     @ViewBuilder private var colors: some View {
@@ -981,6 +990,7 @@ struct SettingsView: View {
                     case .recordings: recordings
                     case .agent: agents
                     case .colors: colors
+                    case .theater: theater
                     case .sections: SectionRows(shown: $shownSections)
                     case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
