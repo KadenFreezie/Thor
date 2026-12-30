@@ -758,7 +758,9 @@ struct GuideView: View {
     private func start() async {
         error = nil
         do {
+            let asked = Date()
             groups = try await model.groups(.live)
+            testLog("Guide: \(model.sides(groups).map { "playlist \($0.number) has \($0.lines.count) groups" }.joined(separator: ", ")), ready in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
             // On the side: nothing on screen waits for it.
             Task { await count() }
             if groupID == nil || listed != Self.mark(model.generation, groupID ?? "") {
@@ -775,7 +777,10 @@ struct GuideView: View {
             }
             await loadChannels()
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            testLog("Guide: the groups didn't load, \(error.localizedDescription)")
+            self.error = error.localizedDescription
+        }
     }
 
     private func loadChannels() async {
@@ -788,7 +793,10 @@ struct GuideView: View {
             channels = []
         }
         let list: [Playable]
+        // For the Test Log: which playlist the group is on, how long it took and what came of it.
+        let asked = Date(), number = model.sides(groups).first { $0.id == model.side(of: group) }?.number ?? 0
         do { list = try await model.channels(group) } catch {
+            if !Task.isCancelled { testLog("Guide: a group on playlist \(number) didn't load, \(error.localizedDescription)") }
             guard !Task.isCancelled, group == groupID, listed != mark else { return }
             missing = true
             loading = false
@@ -798,6 +806,7 @@ struct GuideView: View {
             return
         }
         guard !Task.isCancelled else { return }
+        testLog("Guide: a group on playlist \(number) has \(list.count) channels, loaded in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
         // The first rows come filled, where the programmes are already here.
         var filled: [String: [Programme]] = [:]
         for one in list.prefix(12) where schedule[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
