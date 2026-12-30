@@ -9,6 +9,7 @@ enum Licenses {
         ("libzvbi", "Michael H. Schimek and others", "LGPL 2.1"),
         ("dav1d", "VideoLAN and dav1d authors", "BSD"),
         ("libdovi", "quietvoid and contributors", "MIT"),
+        ("LibTrueHD", "Rainbaby and contributors, packaged by superuser404notfound", "MIT, Apache 2.0"),
         ("Anime4K", "bloc97", "MIT"),
         ("zimg", "Sekrit-Twc", "WTFPL"),
     ]
