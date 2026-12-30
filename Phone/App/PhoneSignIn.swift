@@ -10,19 +10,27 @@ enum PhoneLogin {
     ]
     private static let standby = "logins"
 
-    static func load() -> Account? {
+    /// The one in use stands first.
+    static func all() -> [Account] {
         var q = query
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
         let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
-        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return nil }
-        return (try? JSONDecoder().decode([Account].self, from: data))?.first
+        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return [] }
+        return (try? JSONDecoder().decode([Account].self, from: data)) ?? []
     }
 
-    static func save(_ account: Account?) {
+    static func load() -> Account? { all().first }
+
+    /// Puts it in use, keeping the others.
+    static func save(_ account: Account) { write([account] + all().filter { $0.id != account.id }) }
+
+    static func remove(_ id: String) { write(all().filter { $0.id != id }) }
+
+    private static func write(_ list: [Account]) {
         SecItemDelete(query as CFDictionary)
         UserDefaults.standard.removeObject(forKey: standby)
-        guard let account, let data = try? JSONEncoder().encode([account]) else { return }
+        guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         let new: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
         if SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil) != errSecSuccess { UserDefaults.standard.set(data, forKey: standby) }
     }

@@ -73,3 +73,4 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - The accent has to show: tint everywhere, light from the top of each page, marks on row names, hearts.
 - The look is the Apple TV's: its card shapes (PhoneShape, phoneCard), settings as tiles and rows as tiles (ThorList). No pills, no circles for buttons.
 - Picture-in-picture: Engine/EnginePlayer.swift with the engine's own PictureInPictureSession, in App/PlayerModel.swift for iOS only. Not for what VLC plays. Untried on a device.
+- Sources (PhoneSources.swift), several playlists, TV Guide and Connection settings (PhoneGuideSettings.swift). Untried on a device.

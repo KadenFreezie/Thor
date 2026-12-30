@@ -59,6 +59,11 @@ struct PhoneDetail: View {
             case .movie(let movie):
                 let resume = model.resumeSeconds(movie) != nil
                 play(resume ? "Resume" : "Play") { model.play(movie) }
+                    .contextMenu {
+                        if movie.remote != nil, !model.asksSource(movie) {
+                            Button("Choose a Source", systemImage: "square.stack.3d.up") { model.chooseSource(movie) }
+                        }
+                    }
                 if resume {
                     Button("From Beginning", systemImage: "arrow.counterclockwise") { model.play(movie, fromStart: true) }
                         .labelStyle(.iconOnly).buttonStyle(.glass)
@@ -117,6 +122,11 @@ struct PhoneDetail: View {
             LazyVStack(spacing: 14) {
                 ForEach(seasons.first { $0.number == chosen }?.episodes ?? []) { episode in
                     Button { start(episode) } label: { row(episode) }.buttonStyle(PhonePress())
+                        .contextMenu {
+                            if let one = item(episode), one.remote != nil, !model.asksSource(one) {
+                                Button("Choose a Source", systemImage: "square.stack.3d.up") { model.chooseSource(one) }
+                            }
+                        }
                 }
             }
             .padding(.horizontal)

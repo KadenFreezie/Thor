@@ -33,10 +33,19 @@ extension PhoneModel {
     func request(_ watching: PhoneWatching) -> PlayRequest {
         let list = watching.list.contains { $0.id == watching.item.id } ? watching.list : [watching.item]
         return PlayRequest(queue: list, index: list.firstIndex { $0.id == watching.item.id } ?? 0,
-                           startAt: watching.fromStart ? nil : resumeSeconds(watching.item))
+                           startAt: watching.fromStart ? nil : resumeSeconds(watching.item), picked: watching.picked)
     }
 
     var jellyfin: JellyfinLogin? { jelly.login }
+
+    /// As on the Apple TV (App/JellyfinApp.swift): a server made of catalogs has many sources to pick from.
+    func asksSource(_ item: Playable) -> Bool {
+        item.remote != nil && jelly.login?.catalogs == true && preferences.pickSource && !(preferences.previousSource && jelly.remembers(item))
+    }
+
+    func chooseSource(_ item: Playable, in list: [Playable] = []) {
+        watching = PhoneWatching(item: item, list: list, choosing: true)
+    }
     var page: Page { .sports }
     var leavesToGuide: Bool { false }
     var dozing: Bool { false }

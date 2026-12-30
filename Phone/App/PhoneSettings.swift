@@ -7,15 +7,18 @@ struct PhoneSettings: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picked: PhotosPickerItem?
     @State private var still = false
+    @State private var adding = false
 
     /// The Apple TV's tiles, without what is only about a TV.
     private enum Place: String, CaseIterable, Identifiable {
-        case player, media, sports, titles, playlist, look, profiles, account, about
+        case player, media, guide, sports, titles, playlist, connection, look, profiles, account, about
         var id: String { rawValue }
         var name: String {
             switch self {
             case .player: return "Player"
             case .media: return "Picture and Sound"
+            case .guide: return "TV Guide"
+            case .connection: return "Connection"
             case .sports: return "Sports"
             case .titles: return "Movies and TV"
             case .playlist: return "Playlist"
@@ -29,6 +32,8 @@ struct PhoneSettings: View {
             switch self {
             case .player: return "play.fill"
             case .media: return "speaker.wave.2.fill"
+            case .guide: return "calendar"
+            case .connection: return "antenna.radiowaves.left.and.right"
             case .sports: return "trophy.fill"
             case .titles: return "film"
             case .playlist: return "list.bullet"
@@ -79,6 +84,8 @@ struct PhoneSettings: View {
             switch place {
             case .player: playing
             case .media: PhonePlaybackSettings()
+            case .guide: PhoneGuideSettings()
+            case .connection: PhoneConnection()
             case .sports: PhoneLeagues()
             case .titles: titles
             case .playlist: playlist
@@ -121,15 +128,35 @@ struct PhoneSettings: View {
                 NavigationLink("Trakt and Simkl") { PhoneTracking(model: model) }
             }
             NavigationLink("Lists") { PhoneLists() }
+            if model.jelly.login?.catalogs == true {
+                Toggle("Auto play first source", isOn: Binding(get: { !model.preferences.pickSource }, set: { model.preferences.pickSource = !$0 }))
+                Toggle("Auto play previous source", isOn: Binding(get: { model.preferences.previousSource }, set: { model.preferences.previousSource = $0 }))
+            }
         }
     }
 
     private var playlist: some View {
-        ThorList {
+        let others = PhoneLogin.all().filter { $0.id != model.account.id }
+        return ThorList {
             LabeledContent("Signed in to", value: model.account.name)
+            ForEach(others, id: \.id) { other in
+                Button("Switch to \(other.name)") { dismiss(); model.brought(other) }
+            }
+            Button("Add a Playlist") { adding = true }
             NavigationLink("Hidden channels and groups") { PhoneHidden(model: model) }
-            // Sync goes with it, so that signing in to it again brings everything back.
-            Button("Sign Out", role: .destructive) { dismiss(); model.sync.leave(); signOut() }
+            // With the last one sync goes too, so that signing in to it again brings everything back.
+            Button(others.isEmpty ? "Sign Out" : "Remove This Playlist", role: .destructive) {
+                dismiss()
+                if others.isEmpty { model.sync.leave() }
+                signOut()
+            }
+        }
+        .sheet(isPresented: $adding) {
+            PhoneSignIn { new in
+                adding = false
+                dismiss()
+                model.brought(new)
+            }
         }
     }
 

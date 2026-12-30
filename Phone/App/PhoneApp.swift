@@ -13,7 +13,10 @@ struct PhoneApp: App {
             ZStack {
                 Color.black.ignoresSafeArea()
                 if let account {
-                    PhoneTabs(account: account) { PhoneLogin.save(nil); self.account = nil }
+                    PhoneTabs(account: account, use: { PhoneLogin.save($0); self.account = $0 }) {
+                        PhoneLogin.remove(account.id)
+                        self.account = PhoneLogin.load()
+                    }
                         .id(account.id)
                 } else {
                     PhoneSignIn { PhoneLogin.save($0); account = $0 }
@@ -58,11 +61,13 @@ extension Account {
 
 /// The same pages and icons as the Apple TV's menu.
 struct PhoneTabs: View {
+    let use: (Account) -> Void
     let signOut: () -> Void
     @State private var model: PhoneModel
     @Environment(\.scenePhase) private var phase
 
-    init(account: Account, signOut: @escaping () -> Void) {
+    init(account: Account, use: @escaping (Account) -> Void, signOut: @escaping () -> Void) {
+        self.use = use
         self.signOut = signOut
         _model = State(wrappedValue: PhoneModel(account: account))
     }
@@ -99,11 +104,19 @@ struct PhoneTabs: View {
         }
         .environment(model)
         .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
-        .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
+        .fullScreenCover(item: $model.watching) { one in
+            Group {
+                if one.choosing { PhoneSources(watching: one) } else { PhonePlayer(watching: one) }
+            }
+            .environment(model)
+        }
         // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
         .tint(model.tint)
         .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
-        .task { await model.load() }
+        .task {
+            model.brought = use
+            await model.load()
+        }
         .onChange(of: phase) { _, now in
             if now == .active {
                 model.jelly.wake()

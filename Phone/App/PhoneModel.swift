@@ -5,7 +5,10 @@ struct PhoneWatching: Identifiable {
     let item: Playable
     var list: [Playable] = []
     var fromStart = false
-    var id: String { item.id }
+    /// A source is still to be picked, or was just picked by hand.
+    var choosing = false
+    var picked = false
+    var id: String { item.id + (choosing ? "|choose" : picked ? "|picked" : "") }
 }
 
 @MainActor @Observable
@@ -57,7 +60,14 @@ final class PhoneModel {
             if library.reminders != oldValue.reminders { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
         }
     }
-    var preferences: Preferences { didSet { Self.save(preferences, "preferences"); changed() } }
+    var preferences: Preferences {
+        didSet {
+            Self.save(preferences, "preferences")
+            changed()
+            Agent.use(preferences.agent)
+            if preferences.remindLead != oldValue.remindLead { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
+        }
+    }
     /// The same account as on the Apple TV: see the sync part below.
     let sync = Sync()
     /// The TV provider's login, when sync brings one to a phone that isn't signed in yet.
@@ -94,6 +104,7 @@ final class PhoneModel {
         choosingProfile = household.profiles.count > 1
         library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
+        Agent.use(preferences.agent)
         limit()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
@@ -332,7 +343,8 @@ final class PhoneModel {
     /// What is on and what comes after.
     func guide(_ channel: Playable, count: Int = 2) -> [Programme] {
         let all = account.isList ? file?.programmes(id: channel.guideID, name: channel.title) ?? [] : short[channel.id] ?? []
-        return Array(all.filter { $0.end > Date() }.prefix(count))
+        let shift = preferences.guideShift
+        return Array(all.lazy.map { $0.shifted(hours: shift) }.filter { $0.end > Date() }.prefix(count))
     }
 
     /// An Xtream server is asked channel by channel, as each comes into view.
@@ -473,7 +485,7 @@ final class PhoneModel {
 
     func play(_ item: Playable, in list: [Playable] = [], fromStart: Bool = false) {
         if item.isLive { library.watched(channel: item) }
-        watching = PhoneWatching(item: item, list: list, fromStart: fromStart)
+        watching = PhoneWatching(item: item, list: list, fromStart: fromStart, choosing: asksSource(item))
     }
 
     func address(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
@@ -481,7 +493,7 @@ final class PhoneModel {
         var item = item
         // A favorite that came from another device has no address of its own: a list's channel is found again by its number.
         if account.isList, item.link == nil, let own = (every + movies).first(where: { $0.id == item.id }) { item = own }
-        return provider.streamURL(item, attempt: attempt, format: .automatic)
+        return provider.streamURL(item, attempt: attempt, format: preferences.format)
     }
 
     private func archiveURL(_ item: Playable, _ past: Past, from: Int, attempt: Int) -> URL? {
@@ -499,6 +511,7 @@ final class PhoneModel {
         var known = (try? await provider.past(channel)) ?? []
         if known.isEmpty { known = file?.programmes(id: channel.guideID, name: channel.title) ?? [] }
         let now = Date()
+        known = known.map { $0.shifted(hours: preferences.guideShift) }
         return known.filter { $0.end <= now && CatchUp.reaches(channel, $0.start, now: now) }.sorted { $0.start > $1.start }
     }
 
