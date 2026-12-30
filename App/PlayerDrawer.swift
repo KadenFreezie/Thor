@@ -44,8 +44,9 @@ struct PlayerDrawer: View {
                     if tab == nil {
                         Text(one.name).font(.system(size: 25, weight: .semibold)).foregroundStyle(Theme.faint)
                     } else {
-                        Button(one.name) {}
-                            .buttonStyle(PillStyle(primary: one == tab))
+                        Button {} label: { Text(one.name).frame(minWidth: 130) }
+                            .buttonStyle(LinkStyle())
+                            .background(Color.white.opacity(one == tab ? 0.18 : 0), in: Theme.link)
                             .focused(focus, equals: .tab(one))
                     }
                 }
@@ -100,11 +101,13 @@ struct PlayerDrawer: View {
     }
 
     private var chapters: some View {
-        let starts = player.chapters
+        let starts = player.chapters, length = player.duration
         let now = starts.lastIndex { $0 <= player.seconds } ?? 0
         return cards(starts.indices.map { i -> Card in
             let part = player.skippable(at: starts[i])
-            return Card(id: "chapter\(i)", title: player.chapterName(i), note: Clock.text(starts[i]) + (part.map { " · \($0.rawValue), skippable" } ?? ""), on: i == now) {
+            let end = i + 1 < starts.count ? starts[i + 1] : length
+            let long = end > starts[i] ? " · \(max(1, (end - starts[i]) / 60)) min" : ""
+            return Card(id: "chapter\(i)", title: player.chapterName(i), note: Clock.text(starts[i]) + long + (part.map { " · \($0.rawValue), skippable" } ?? ""), on: i == now) {
                 player.seek(starts[i] - player.seconds)
                 close()
             }

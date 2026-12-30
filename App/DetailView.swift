@@ -20,6 +20,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 56) {
                     header
                     if case .series(let series) = title { episodes(series) }
+                    if !credits.isEmpty { small }
                     if !cast.isEmpty {
                         Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0) } }
                     }
@@ -115,86 +116,94 @@ struct DetailView: View {
 
     private var backdrop: some View {
         Art(url: detail?.backdrop ?? extra?.backdrop, maxPixel: 1920) { Color.clear }
-            .mask(LinearGradient(colors: [.clear, .black.opacity(0.75), .black], startPoint: .leading, endPoint: .trailing))
-            .mask(LinearGradient(colors: [.black, .black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom))
-            .opacity(0.75)
+            .mask(LinearGradient(colors: [.black.opacity(0.55), .black], startPoint: .leading, endPoint: .trailing))
+            .mask(LinearGradient(colors: [.black, .black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom))
             .ignoresSafeArea()
     }
 
+    /// The picture stays clear at the top: the name, what it is and the buttons stand below it on the left, the story beside them.
     private var header: some View {
-        HStack(alignment: .top, spacing: 70) {
-            Art(url: title.art, maxPixel: 900) { TitlePlaceholder(title: title.name) }
-                .frame(width: 400, height: 600)
-                .cardFrame()
-            VStack(alignment: .leading, spacing: 22) {
-                if let logo = extra?.logo {
-                    Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { name }
-                        .frame(width: 620, height: 170)
-                        .accessibilityLabel(title.name)
-                } else { name }
-                if let tagline = extra?.tagline { Text(tagline).font(.system(size: 28, weight: .medium)).italic().foregroundStyle(Theme.secondary).lineLimit(1) }
-                HStack(spacing: 18) {
-                    Facts(items: [rating, detail?.year, length, count])
-                    ForEach(badges, id: \.self) { badge in
-                        Text(badge).font(.system(size: 20, weight: .bold)).padding(.horizontal, 11).padding(.vertical, 4)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
-                    }
+        VStack(alignment: .leading, spacing: 20) {
+            if let logo = extra?.logo {
+                Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { name }
+                    .frame(width: 560, height: 160)
+                    .accessibilityLabel(title.name)
+            } else { name.frame(maxWidth: 1100, alignment: .leading) }
+            HStack(spacing: 18) {
+                Facts(items: [rating, detail?.year, genres, length, count])
+                ForEach(badges, id: \.self) { badge in
+                    Text(badge).font(.system(size: 20, weight: .bold)).padding(.horizontal, 11).padding(.vertical, 4)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
                 }
-                if let genres { Text(genres).font(.system(size: 25, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1) }
-                if let plot { Text(plot).font(.system(size: 28)).foregroundStyle(.white.opacity(0.85)).lineLimit(6) }
-                if !credits.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(credits, id: \.name) { line in
-                            HStack(alignment: .firstTextBaseline, spacing: 18) {
-                                Text(line.name).foregroundStyle(Theme.faint).frame(width: 150, alignment: .leading)
-                                Text(line.value).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                            }
-                        }
-                    }
-                    .font(.system(size: 24, weight: .medium))
-                }
-                actions.padding(.top, 14)
             }
-            .frame(maxWidth: 1100, alignment: .leading)
-            .padding(.top, 20)
+            HStack(alignment: .bottom, spacing: 60) {
+                actions.frame(width: 560, alignment: .leading)
+                if let plot { Text(plot).font(.system(size: 27)).foregroundStyle(.white.opacity(0.85)).lineLimit(4).frame(maxWidth: 1050, alignment: .leading) }
+            }
         }
         .padding(.horizontal, Theme.edge)
-        .frame(maxWidth: .infinity, minHeight: 640, alignment: .topLeading)
-        // Play stands beside the poster, so nothing is straight above the first faces of the cast: from there, up found nothing.
+        .frame(maxWidth: .infinity, minHeight: 560, alignment: .bottomLeading)
+        // The buttons are narrow, so from the far end of a row below, up would find nothing without this.
         .focusSection()
+    }
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(credits, id: \.name) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
+                    Text(line.name).foregroundStyle(Theme.faint).frame(width: 150, alignment: .leading)
+                    Text(line.value).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                }
+            }
+        }
+        .font(.system(size: 24, weight: .medium))
+        .padding(.horizontal, Theme.edge)
     }
 
     private var name: some View { Text(title.name).font(.system(size: 70, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6) }
 
     private var actions: some View {
-        HStack(spacing: 26) {
+        VStack(alignment: .leading, spacing: 18) {
             switch title {
             case .movie(let movie):
                 let resume = model.resumeSeconds(movie)
                 Button { model.play(movie) } label: {
-                    Label(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", systemImage: "play.fill")
+                    Label(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", systemImage: "play.fill").frame(width: 440)
                 }
                 .buttonStyle(PillStyle(primary: true))
-                if resume != nil {
-                    Button { model.play(movie, fromStart: true) } label: { Label("Start over", systemImage: "arrow.counterclockwise") }
-                        .buttonStyle(PillStyle())
+                HStack(spacing: 18) {
+                    if resume != nil {
+                        Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
+                            .buttonStyle(PillStyle())
+                            .accessibilityLabel("Start over")
+                    }
+                    sources([movie], 0)
+                    heart
                 }
-                sources([movie], 0)
             case .series(let series):
                 if let next = nextUp(series) {
-                    Button { model.play(next.queue, at: next.index) } label: { Label(next.label, systemImage: "play.fill") }
+                    Button { model.play(next.queue, at: next.index) } label: { Label(next.label, systemImage: "play.fill").frame(width: 440) }
                         .buttonStyle(PillStyle(primary: true))
-                    sources(next.queue, next.index)
-                } else if failed {
-                    Text(title.remote == nil ? "The provider didn't send any episodes." : "Your Jellyfin server didn't send any episodes.").font(.system(size: 26)).foregroundStyle(Theme.faint)
+                    HStack(spacing: 18) {
+                        sources(next.queue, next.index)
+                        heart
+                    }
+                } else {
+                    if failed {
+                        Text(title.remote == nil ? "The provider didn't send any episodes." : "Your Jellyfin server didn't send any episodes.").font(.system(size: 26)).foregroundStyle(Theme.faint)
+                    }
+                    heart
                 }
             }
-            let saved = model.isFavourite(title.playable)
-            Button { model.toggleFavourite(title.playable) } label: { MovingSymbol(saved ? "heart.fill" : "heart") }
-                .buttonStyle(PillStyle())
-                .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
         }
         .focusSection()
+    }
+
+    private var heart: some View {
+        let saved = model.isFavourite(title.playable)
+        return Button { model.toggleFavourite(title.playable) } label: { MovingSymbol(saved ? "heart.fill" : "heart") }
+            .buttonStyle(PillStyle())
+            .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
     }
 
     /// A Jellyfin server can have the same thing several times over. Where Play already asks, it needs no button of its own.
@@ -253,20 +262,31 @@ struct DetailView: View {
             .focusSection()
         }
         let all = queue(series)
-        LazyVStack(spacing: 8) {
-            ForEach(seasons.first { $0.number == season }?.episodes ?? []) { episode in
-                Button {
-                    if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
-                } label: { EpisodeRow(episode: episode, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
-                .buttonStyle(RowStyle())
-                .contextMenu {
-                    if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
-                        Button("Choose a source") { model.chooseSource(all, at: i) }
+        let shown = seasons.first { $0.number == season }?.episodes ?? []
+        // Where the viewer is: the episode that is next.
+        let at = nextPoint(all).flatMap { point in shown.first { $0.id == point.item.streamID }?.id }
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 30) {
+                    ForEach(shown) { episode in
+                        Button {
+                            if let i = all.firstIndex(where: { $0.streamID == episode.id }) { model.play(all, at: i) }
+                        } label: { EpisodeCard(episode: episode, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
+                        .buttonStyle(CardStyle())
+                        .contextMenu {
+                            if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
+                                Button("Choose a source") { model.chooseSource(all, at: i) }
+                            }
+                        }
+                        .id(episode.id)
                     }
                 }
+                .padding(.horizontal, Theme.edge)
+                .padding(.vertical, 20)
             }
+            .scrollClipDisabled()
+            .onChange(of: at, initial: true) { _, now in if let now { scroll.scrollTo(now, anchor: .leading) } }
         }
-        .padding(.horizontal, Theme.edge - 22)
         .focusSection()
     }
 }
@@ -307,7 +327,7 @@ private struct PersonCard: View {
     }
 }
 
-struct EpisodeRow: View {
+struct EpisodeCard: View {
     let episode: Episode
     let resume: ResumePoint?
     var watched = false
@@ -320,31 +340,28 @@ struct EpisodeRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 32) {
-            Art(url: episode.art, maxPixel: 520) {
+        VStack(alignment: .leading, spacing: 10) {
+            Art(url: episode.art, maxPixel: 700) {
                 ZStack {
                     Color(white: 0.14)
-                    Text("\(episode.number)").font(.system(size: 52, weight: .bold)).foregroundStyle(Theme.faint)
+                    Text("\(episode.number)").font(.system(size: 64, weight: .bold)).foregroundStyle(Theme.faint)
                 }
             }
-            .frame(width: 256, height: 144)
+            .frame(width: 420, height: 236)
             .overlay(alignment: .bottom) {
-                if let resume { ProgressLine(value: resume.fraction).padding(12) }
+                if let resume { ProgressLine(value: resume.fraction).padding(14) }
             }
             .overlay(alignment: .topTrailing) {
                 if watched, resume == nil {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 28)).foregroundStyle(.white).shadow(radius: 6).padding(10).accessibilityLabel("Watched")
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 30)).foregroundStyle(.white).shadow(radius: 6).padding(12).accessibilityLabel("Watched")
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 8) {
-                Text("\(episode.number). \(episode.title)").font(.system(size: 30, weight: .semibold)).lineLimit(1)
-                let line = facts.compactMap { $0 }.joined(separator: "  ·  ")
-                if !line.isEmpty { Text(line).font(.system(size: 22)).opacity(0.6) }
-                if let plot = episode.plot {
-                    Text(plot).font(.system(size: 24)).opacity(0.7).lineLimit(2)
-                }
-            }
+            .cardFrame()
+            Text("\(episode.number). \(episode.title)").font(.system(size: 26, weight: .semibold)).lineLimit(1)
+            let line = facts.compactMap { $0 }.joined(separator: "  ·  ")
+            if !line.isEmpty { Text(line).font(.system(size: 20)).opacity(0.6).lineLimit(1) }
+            if let plot = episode.plot { Text(plot).font(.system(size: 21)).opacity(0.7).lineLimit(2, reservesSpace: true) }
         }
+        .frame(width: 420, alignment: .leading)
     }
 }

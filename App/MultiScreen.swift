@@ -119,12 +119,18 @@ struct MultiScreen: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black
-            ForEach(placed, id: \.tile.id) { place in
-                picture(place.tile)
-                    .frame(width: place.box.width, height: place.box.height)
-                    .padding(.leading, place.box.x)
-                    .padding(.top, place.box.y)
+            ZStack(alignment: .topLeading) {
+                ForEach(placed, id: \.tile.id) { place in
+                    picture(place.tile)
+                        .frame(width: place.box.width, height: place.box.height)
+                        .padding(.leading, place.box.x)
+                        .padding(.top, place.box.y)
+                }
             }
+            .frame(width: 1920, height: 1080, alignment: .topLeading)
+            // While a channel is picked, the pictures move over beside the panel and go on playing.
+            .scaleEffect(picker == nil ? 1 : 0.49, anchor: .leading)
+            .offset(x: picker == nil ? 0 : 20)
             controls
             if let picker {
                 ChannelPicker(note: limitNote) { channel in choose(channel, for: picker) }
@@ -312,68 +318,113 @@ struct MultiScreen: View {
     }
 }
 
-/// Channels for a multiview slot: games on now, favorites and recent ones, then every group.
+/// Channels for a multiview slot, picked as in the guide: search, the playlists and their groups, with what is on.
 struct ChannelPicker: View {
     var note: String?
     let choose: (Playable) -> Void
     @Environment(AppModel.self) private var app
     @Environment(SportsModel.self) private var sports
     @State private var games: [(game: Game, channel: Playable)] = []
-    @State private var groups: [Category] = []
-    @State private var group: Category?
+    @State private var sides: [PlaylistSide] = []
+    @State private var side = ""
+    @State private var group = ""
     @State private var channels: [Playable] = []
+    @State private var loading = false
+    @State private var text = ""
+    @State private var found: [Playable] = []
     @FocusState private var focus: String?
 
+    /// Beside the groups, for what isn't one.
+    private static let gamesGroup = "games", recentGroup = "recent"
+
+    private var query: String { text.trimmingCharacters(in: .whitespaces) }
+    private var searching: Bool { query.count >= 2 }
+    private var lines: [PlaylistSide.Line] {
+        var extra: [PlaylistSide.Line] = []
+        if !games.isEmpty { extra.append(.init(id: Self.gamesGroup, name: "Games on now", heading: nil)) }
+        if !app.library.recentChannels.isEmpty { extra.append(.init(id: Self.recentGroup, name: "Recent", heading: nil)) }
+        return extra + ((sides.first { $0.id == side } ?? sides.first)?.lines ?? [])
+    }
+
     var body: some View {
-        let favourites = app.favouriteChannels
         HStack {
             Spacer()
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if let note { Text(note).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary).padding(.horizontal, 22) }
-                    if let group {
-                        PanelHeading(text: group.name)
-                        if channels.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(60) }
-                        ForEach(channels) { row($0) }
-                    } else {
-                        if !games.isEmpty {
-                            PanelHeading(text: "Games on now")
-                            ForEach(games, id: \.game.id) { entry in
-                                PanelRow(title: entry.game.sides.map(\.team.short).joined(separator: " at "), note: entry.channel.title) { choose(entry.channel) }
-                            }
-                        }
-                        if !favourites.isEmpty {
-                            PanelHeading(text: "Favorites")
-                            ForEach(favourites) { row($0) }
-                        } else if !app.library.recentChannels.isEmpty {
-                            PanelHeading(text: "Recent")
-                            ForEach(app.library.recentChannels) { row($0) }
-                        }
-                        PanelHeading(text: "All channels")
-                        ForEach(groups) { item in
-                            PanelRow(title: item.name, icon: "chevron.right") { open(item) }.focused($focus, equals: "group|\(item.id)")
-                        }
-                    }
+            VStack(spacing: 18) {
+                TextField("Search channels and what's on", text: $text)
+                    .autocorrectionDisabled()
+                    .fieldBase("Search channels and what's on", text, icon: "magnifyingglass")
+                if let note { Text(note).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary) }
+                if sides.count > 1, !searching { squares }
+                HStack(alignment: .top, spacing: 16) {
+                    if !searching { groupList.frame(width: 300) }
+                    channelList
                 }
-                .padding(30)
             }
-            .frame(width: 700)
-            .clipShape(RoundedRectangle(cornerRadius: 44, style: .continuous))
+            .padding(24)
+            .frame(width: 910, height: 1032)
             .glassPanel(radius: 44)
             .padding(24)
             .focusSection()
         }
         .frame(width: 1920, height: 1080)
-        // Inside a group, Back returns to the list of groups.
-        .onExitCommand(perform: group == nil ? nil : { leaveGroup() })
-        .task {
-            groups = ((try? await app.groups(.live)) ?? []).filter { $0.id != AppModel.favoritesGroup.id }
-            if favourites.isEmpty, app.library.recentChannels.isEmpty, focus == nil { focus = groups.first.map { "group|\($0.id)" } }
-            for game in sports.ahead.filter({ $0.state == .live && $0.sides.count == 2 }).prefix(6) {
-                if let channel = await app.channels(for: game).first?.channel { games.append((game, channel)) }
+        .task { await start() }
+        .task(id: query) { await search() }
+    }
+
+    private var squares: some View {
+        HStack(spacing: 14) {
+            ForEach(sides) { one in
+                Button {
+                    side = one.id
+                    if let first = one.lines.first { open(first.id, move: false) }
+                } label: {
+                    VStack(spacing: 2) {
+                        Text("\(one.number)").font(.system(size: 32, weight: .bold))
+                        Text(one.name).font(.system(size: 19, weight: .semibold)).opacity(0.7).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(RowStyle(selected: one.id == side))
+                .focused($focus, equals: one.id)
             }
         }
-        .onAppear { focus = (favourites.first ?? app.library.recentChannels.first)?.id }
+        .focusSection()
+    }
+
+    private var groupList: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 5) {
+                ForEach(lines) { line in
+                    Button { open(line.id, move: true) } label: {
+                        Text(line.name).font(.system(size: 25, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .buttonStyle(RowStyle(selected: line.id == group))
+                    .focused($focus, equals: "group|\(line.id)")
+                }
+            }
+            .padding(10)
+        }
+        .focusSection()
+    }
+
+    private var channelList: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 8) {
+                if searching {
+                    ForEach(found) { row($0) }
+                    if found.isEmpty { Text("Nothing found").font(.system(size: 26)).foregroundStyle(Theme.faint).padding(40) }
+                } else if group == Self.gamesGroup {
+                    ForEach(games, id: \.game.id) { entry in
+                        PanelRow(title: entry.game.sides.map(\.team.short).joined(separator: " at "), note: entry.channel.title) { choose(entry.channel) }
+                    }
+                } else {
+                    if loading { ProgressView().frame(maxWidth: .infinity).padding(60) }
+                    ForEach(channels) { row($0) }
+                }
+            }
+            .padding(10)
+        }
+        .focusSection()
     }
 
     private func row(_ channel: Playable) -> some View {
@@ -387,25 +438,43 @@ struct ChannelPicker: View {
         .focused($focus, equals: channel.id)
     }
 
-    private func open(_ item: Category) {
-        group = item
-        channels = []
-        Task {
-            let found = (try? await app.channels(item.id)) ?? []
-            // Another group may have been opened while this one was slow to come.
-            guard group == item else { return }
-            channels = found
-            await Task.yield()
-            focus = channels.first?.id
+    private func start() async {
+        let groups = (try? await app.groups(.live)) ?? []
+        sides = app.sides(groups)
+        side = app.side(of: nil)
+        let first = !app.favouriteChannels.isEmpty ? AppModel.favoritesGroup.id
+            : !app.library.recentChannels.isEmpty ? Self.recentGroup : lines.first?.id ?? ""
+        open(first, move: true)
+        for game in sports.ahead.filter({ $0.state == .live && $0.sides.count == 2 }).prefix(6) {
+            if let channel = await app.channels(for: game).first?.channel { games.append((game, channel)) }
         }
     }
 
-    private func leaveGroup() {
-        let last = group
-        group = nil
+    /// Shows a group's channels. With `move`, the highlight goes to the first of them.
+    private func open(_ id: String, move: Bool) {
+        group = id
+        channels = []
+        loading = id != Self.gamesGroup
         Task {
+            var list: [Playable] = []
+            if id == Self.recentGroup { list = app.library.recentChannels }
+            else if id != Self.gamesGroup { list = (try? await app.channels(id)) ?? [] }
+            // Another group may have been opened while this one was slow to come.
+            guard group == id else { return }
+            channels = list
+            loading = false
             await Task.yield()
-            focus = last.map { "group|\($0.id)" }
+            if move { focus = list.first?.id ?? "group|\(id)" }
         }
+    }
+
+    private func search() async {
+        guard searching else { found = []; return }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        let result = await app.searchGuide(query)
+        guard !Task.isCancelled else { return }
+        var seen = Set<String>()
+        found = (result.channels + result.now.map(\.channel)).filter { seen.insert($0.id).inserted }
     }
 }
