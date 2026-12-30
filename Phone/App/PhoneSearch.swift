@@ -13,6 +13,7 @@ struct PhoneSearch: View {
     /// What the answers are for.
     @State private var answered = ""
     @State private var opened: Title?
+    @State private var problem: String?
     /// The last few, newest first, one to a line.
     @AppStorage("phoneRecentSearches") private var kept = ""
 
@@ -25,36 +26,77 @@ struct PhoneSearch: View {
                 if searching { results } else { start }
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.immediately)
             .overlay {
-                if searching, answered == words, nothing { ContentUnavailableView.search(text: words) }
+                if searching, nothing {
+                    if answered != words {
+                        ShieldWait(height: 80)
+                    } else if let problem {
+                        ContentUnavailableView(problem, systemImage: "wifi.slash")
+                    } else {
+                        ContentUnavailableView.search(text: words)
+                    }
+                }
             }
+            .safeAreaInset(edge: .top) { bar }
             .navigationTitle("Search")
             .navigationDestination(for: Title.self) { PhoneDetail(title: $0) }
             .navigationDestination(for: Game.self) { PhoneGame(game: $0) }
             .navigationDestination(item: $opened) { PhoneDetail(title: $0) }
             .phoneWash()
         }
-        .searchable(text: $words, prompt: "Channels, programs, movies, teams")
-        .searchScopes($scope) {
-            ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .onSubmit(of: .search) { remember() }
         .task(id: words) {
             // A moment's rest, so that a server isn't asked about every letter.
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             let asked = words
-            let answer = asked.count > 1 ? await model.search(asked) : []
-            let found = asked.count > 1 ? await model.search(guide: asked) : GuideSearch.Result()
+            programmes = GuideSearch.Result()
+            problem = nil
+            do { titles = asked.count > 1 ? try await model.found(asked) : [] } catch {
+                if Task.isCancelled { return }
+                titles = []
+                problem = error.localizedDescription
+            }
             guard !Task.isCancelled else { return }
-            titles = answer
-            programmes = found
+            // Shown at once: the programs wait for the whole guide, which can take a while.
             answered = asked
+            let listed = asked.count > 1 ? await model.search(guide: asked) : GuideSearch.Result()
+            if !Task.isCancelled { programmes = listed }
+        }
+    }
+
+    /// The field, and what to look through.
+    private var bar: some View {
+        VStack(spacing: 2) {
+            ThorSearchField(prompt: "Channels, programs, movies, teams", text: $words) { remember() }
+            if searching {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(Scope.allCases, id: \.self) { one in
+                            if scope == one {
+                                Button(one.rawValue) { scope = one }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+                            } else {
+                                Button(one.rawValue) { scope = one }.buttonStyle(.glass)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                .scrollIndicators(.hidden)
+            }
         }
     }
 
     /// Before anything is typed.
     @ViewBuilder private var start: some View {
+        // Without them a search for a film finds nothing, which looks broken.
+        if !model.hasTitles, model.titlesReady, !model.profile.kids {
+            Section {
+                link("Sign in to Jellyfin", "film") { PhoneJellyfin() }
+            } footer: {
+                Text("This profile has no movies or TV shows yet, so only channels and games are searched.")
+            }
+        }
         Section {
             link("Favorites", "heart.fill") { PhoneFavoritesPage() }
             link("Calendar", "calendar") { PhoneCalendar() }

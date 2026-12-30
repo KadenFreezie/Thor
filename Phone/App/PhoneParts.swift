@@ -235,3 +235,29 @@ struct ThorList<Content: View>: View {
         List { content().thorRows() }.listStyle(.plain)
     }
 }
+
+/// A search field with Thor's corners: the system's own is a pill.
+struct ThorSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var submit: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $text)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .onSubmit(submit)
+            if !text.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(Color.white.opacity(0.1), in: PhoneShape.card)
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+    }
+}

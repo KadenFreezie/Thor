@@ -443,9 +443,12 @@ final class PhoneModel {
         }
     }
 
-    func search(_ words: String) async -> [Title] {
+    func search(_ words: String) async -> [Title] { (try? await found(words)) ?? [] }
+
+    /// The same, saying why when the server doesn't answer.
+    func found(_ words: String) async throws -> [Title] {
         if profile.kids { return [] }
-        if jelly.login != nil { return (try? await jelly.search(words, movies: true, series: true)) ?? [] }
+        if jelly.login != nil { return try await jelly.search(words, movies: true, series: true) }
         return Array((titles(.movies) + titles(.series)).lazy.filter { $0.name.localizedStandardContains(words) }.prefix(60))
     }
 

@@ -371,7 +371,7 @@ struct PhoneLeague: View {
                 }
             }
         }
-        .searchable(text: $words, prompt: "Find a team")
+        .safeAreaInset(edge: .top) { ThorSearchField(prompt: "Find a team", text: $words) }
         .overlay {
             if !loaded { ShieldWait(height: 80) }
         }

@@ -107,7 +107,8 @@ struct PhoneMulti: View {
                 }
                 .foregroundStyle(.white)
             }
-            .searchable(text: $words, prompt: "Find a channel")
+            .listStyle(.plain)
+            .safeAreaInset(edge: .top) { ThorSearchField(prompt: "Find a channel", text: $words) }
             .navigationTitle("Add a channel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { adding = false } }
