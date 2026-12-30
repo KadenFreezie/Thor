@@ -557,6 +557,7 @@ struct GuideView: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 CategoryButton(section: .live, name: groupName, plain: true, summons: summons) { openSections(from: nil) }
+                    .tourSpot("categories")
                 Spacer(minLength: 0)
                 if ahead != 0 { Button("Now") { ahead = 0 }.buttonStyle(LinkStyle()) }
             }
@@ -988,6 +989,7 @@ extension GuideView {
                             if copies > 1 {
                                 HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
                                     .accessibilityLabel("\(copies) versions")
+                                    .tourSpot("copies:\(channel.id)")
                             }
                         }
                         .font(.system(size: 16, weight: .heavy))
@@ -1001,6 +1003,7 @@ extension GuideView {
             .frame(width: 320, height: rowHeight)
             .frame(width: nameWidth, alignment: .leading)
             .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .tourSpot("row:\(channel.id)")
 
             HStack(spacing: 0) {
                 stop(key.earlier ? .earlier(channel.id) : .sections(channel.id))
@@ -1040,6 +1043,7 @@ extension GuideView {
                         }
                         .padding(.trailing, 8)
                         .frame(width: width, height: rowHeight)
+                        .tourSpot(later == nil ? nil : "soon:\(channel.id)")
                 }
                 if key.later { stop(.later(channel.id)) }
             }

@@ -203,12 +203,21 @@ struct SettingsView: View {
         } message: {
             Text("Its login, favorites and resume points are removed from this Apple TV.")
         }
+        .onChange(of: Tour.shared.step, initial: true) { _, step in toured(step) }
         .alert("Delete every recording?", isPresented: $clearing) {
             Button("Delete all", role: .destructive) { model.rearrange(); model.recordings.deleteAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("What is being recorded or planned stays.")
         }
+    }
+
+    /// The guided tour points at rows on this page.
+    private func toured(_ step: TourStep?) {
+        guard step == .phone || step == .again else { return }
+        found = nil
+        query = ""
+        section = .help
     }
 
     private var screen: some View {
@@ -889,8 +898,11 @@ struct SettingsView: View {
     @ViewBuilder private var helping: some View {
         PanelHeading(text: "Profiles")
         link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
+            .tourSpot("phone")
         if Sync.isOffered { link(model.sync.code == nil ? "Create a Thor account" : "Thor account", .sync, note: "The same favorites and styles on every Apple TV.", value: model.sync.code == nil ? nil : "On") }
         PanelHeading(text: "Help")
+        PanelRow(title: "Tutorial", note: "The tour from the first start, once more.", icon: "questionmark.circle") { model.tutorial = true }
+            .tourSpot("again")
         link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
         if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }
         PanelHeading(text: "About")

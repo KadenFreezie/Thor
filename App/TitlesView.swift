@@ -152,8 +152,9 @@ struct TitlesView: View {
             .fieldBase(prompt, text, icon: "magnifyingglass")
             .focused($searching)
             .frame(width: 760)
+            .tourSpot("search")
             // Not quite 0: what can't be seen at all can't be highlighted either.
-            .opacity(searching || !text.isEmpty ? 1 : 0.02)
+            .opacity(searching || !text.isEmpty || Tour.shared.step == .search ? 1 : 0.02)
             .animation(.easeOut(duration: 0.18), value: searching)
             .frame(maxWidth: .infinity)
             .frame(height: 74)

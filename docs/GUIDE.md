@@ -62,6 +62,8 @@ After the launch animation Thor asks what to add: a TV provider, your own [Jelly
 
 Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Playlists**.
 
+After a first start, a guided tour greys the screen and lights up what is easy to miss, with **Next** and **Back**. The Back button leaves it, and **Settings > Profiles and Help > Tutorial** runs it again.
+
 ## Playlists
 
 Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.

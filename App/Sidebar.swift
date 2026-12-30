@@ -356,6 +356,7 @@ private struct InTurn: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .tourSpot("menu:\(place)")
             .offset(x: on && !here && moves ? -60 : 0)
             .opacity(on && !here ? 0 : 1)
             .animation(here ? .easeOut(duration: 0.16).delay(moves ? Double(place) * 0.017 : 0) : .easeOut(duration: 0.1), value: here)

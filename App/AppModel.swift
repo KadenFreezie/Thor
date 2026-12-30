@@ -192,6 +192,8 @@ final class AppModel {
     var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
+    /// The guided tour of what nobody would guess is on.
+    var tutorial = false
     var pinAsk: PinAsk?
     /// The PIN was given, so going between the grown-ups' profiles doesn't ask again.
     @ObservationIgnored private var unlocked = false
@@ -511,6 +513,7 @@ final class AppModel {
         enteringBare = true
         entering = preferences.animations && !still
         welcoming = false
+        tutorial = !Demo.isOn
         testLog("Set up with \(account == nil ? "Jellyfin alone" : jellyfin == nil ? "a TV provider alone" : "a TV provider and Jellyfin")")
     }
 

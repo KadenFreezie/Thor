@@ -129,6 +129,8 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
+        // After the way in: the launch animation lies beneath a screen like this.
+        .fullScreenCover(isPresented: Binding(get: { model.tutorial && !model.entering }, set: { model.tutorial = $0 })) { TourScreen() }
     }
 
     @ViewBuilder private var introduction: some View {
@@ -254,7 +256,7 @@ struct MainView: View {
     @FocusState private var side: Sidebar.Item?
 
     /// The sidebar is open only while it is in use, on every page.
-    private var open: Bool { side != nil && side != .exit }
+    private var open: Bool { side != nil && side != .exit || Tour.shared.step == .menu }
     private var style: MenuStyle { model.preferences.menuStyle }
     /// The page as a whole slides over, rather than what is on it. It keeps its size, and its right side leaves the screen.
     private var slid: Bool { style == .step && open && path.isEmpty }

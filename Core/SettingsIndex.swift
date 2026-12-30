@@ -151,6 +151,7 @@ enum SettingsIndex {
         Entry("Phone setup", "people", "Profiles and Help", "qr code scan iphone web"),
         Entry("Backup and restore", "people", "Profiles and Help", "save export import copy"),
         Entry("Thor account", "sync", "Profiles and Help", "create sync across devices syncing account username password log in sign in out delete cloud icloud code share several second apple tv same", row: "Make a sync code"),
+        Entry("Tutorial", "help", "Profiles and Help", "walkthrough tour tips how to guide intro first start explain"),
         Entry("Report a problem", "log", "Profiles and Help", "bug crash issue support broken", row: "Refresh"),
         Entry("Test log", "log", "Profiles and Help", "logs debug clear delete", row: "Clear the log"),
         Entry("Community", "community", "Profiles and Help", "discord chat support join"),
