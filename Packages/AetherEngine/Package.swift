@@ -5,7 +5,7 @@ import PackageDescription
 // AetherEngine 7.87.0, with the parts Thor doesn't use left out. See CHANGES.md.
 let package = Package(
     name: "AetherEngine",
-    platforms: [.tvOS("17.4")],
+    platforms: [.tvOS("17.4"), .iOS("17.4")],
     products: [.library(name: "AetherEngine", targets: ["AetherEngine"])],
     // The second layer of Profile 7 FEL movies, and the height speakers of TrueHD Atmos and DTS:X.
     // All off unless Thor asks for them, with LoadOptions.

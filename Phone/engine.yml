@@ -1,0 +1,37 @@
+# ThorEngine for iPhone and iPad, the same code as Engine/project.yml. `tools/engine.sh 'generic/platform=iOS'` compiles it
+# into build/engine-phone.
+name: ThorEnginePhone
+options:
+  deploymentTarget:
+    iOS: '26.0'
+packages:
+  AetherEngine:
+    path: ../Packages/AetherEngine
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: 7.87.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  ThorEngine:
+    type: framework
+    platform: iOS
+    sources: [../Engine/EnginePlayer.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.thor.engine
+        TARGETED_DEVICE_FAMILY: '1,2'
+        BUILD_LIBRARY_FOR_DISTRIBUTION: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: AetherEngine
+      - sdk: AVKit.framework
+    info:
+      path: ../build/EnginePhone-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+schemes:
+  ThorEngine:
+    build:
+      targets: { ThorEngine: all }

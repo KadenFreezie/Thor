@@ -1,0 +1,63 @@
+# Thor for iPhone and iPad, a project of its own beside the Apple TV's. It shares Core/ and the engine.
+# Before `xcodegen generate --spec Phone/project.yml`: tools/engine.sh 'generic/platform=iOS'
+name: ThorPhone
+options:
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+targets:
+  Thor:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - ../Core
+      - Assets.xcassets
+      - { path: ../Licenses, type: folder, buildPhase: resources }
+      - path: ../build/engine-phone/AetherEngine_AetherEngine.bundle
+        type: file
+        buildPhase: resources
+    dependencies:
+      - { framework: ../build/engine-phone/ThorEngine.framework, embed: true }
+      - { framework: ../build/engine-phone/AetherLibavcodec.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavfilter.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavformat.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavutil.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibdav1d.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibswresample.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibswscale.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibzimg.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibzvbi.framework, embed: true, link: false }
+      - sdk: AVKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: Thor
+        # The same as on the Apple TV, so that it signs the same way.
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv
+        TARGETED_DEVICE_FAMILY: '1,2'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: ../build/Phone-Info.plist
+      properties:
+        CFBundleDisplayName: Thor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: © 2026 Kaden Ward
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: To reach a TV server on your home network.
+        # Most Xtream servers answer over plain HTTP.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+schemes:
+  Thor:
+    build:
+      targets: { Thor: all }
