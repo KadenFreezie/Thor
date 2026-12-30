@@ -26,7 +26,7 @@ struct PhoneLive: View {
                     // Someone without favorites starts in the first group.
                     guard loaded, !chosen else { return }
                     chosen = true
-                    if model.channels(in: nil).isEmpty { group = model.groups.first?.id }
+                    if model.channels(in: nil).isEmpty { group = model.shownGroups.first?.id }
                 }
         }
     }
@@ -36,12 +36,19 @@ struct PhoneLive: View {
             chip("Favorites", nil)
             Menu {
                 Picker("Group", selection: $group) {
-                    ForEach(model.groups) { Text($0.name).tag(String?.some($0.id)) }
+                    ForEach(model.shownGroups) { Text($0.name).tag(String?.some($0.id)) }
                 }
             } label: {
-                Label(model.groups.first { $0.id == group }?.name ?? "All groups", systemImage: "chevron.down").lineLimit(1)
+                Label(model.shownGroups.first { $0.id == group }?.name ?? "All groups", systemImage: "chevron.down").lineLimit(1)
             }
             .buttonStyle(.glass)
+            if let group {
+                Button("Hide Group", systemImage: "eye.slash") {
+                    model.library.setHidden(true, .live, groups: [group])
+                    self.group = nil
+                }
+                .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+            }
             Spacer()
         }
         .padding(.horizontal)
@@ -61,6 +68,8 @@ struct PhoneChannelRow: View {
     let list: [Playable]
     @Environment(PhoneModel.self) private var model
     @State private var schedule = false
+    @State private var renaming = false
+    @State private var name = ""
 
     var body: some View {
         let on = model.guide(channel)
@@ -98,21 +107,14 @@ struct PhoneChannelRow: View {
         .task { await model.askGuide(channel) }
         .contextMenu {
             Button("Schedule", systemImage: "calendar") { schedule = true }
+            Button("Rename", systemImage: "pencil") { name = channel.title; renaming = true }
+            Button("Hide Channel", systemImage: "eye.slash", role: .destructive) { model.library.setHidden(true, channel: channel) }
         }
-        .sheet(isPresented: $schedule) {
-            NavigationStack {
-                List(model.guide(channel, count: 30)) { programme in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(programme.start.formatted(.dateTime.weekday().hour().minute())).font(.caption).foregroundStyle(.secondary)
-                        Text(programme.title).font(.headline)
-                        if let summary = programme.summary { Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
-                    }
-                }
-                .overlay { if model.guide(channel).isEmpty { ContentUnavailableView("No guide for this channel", systemImage: "calendar") } }
-                .navigationTitle(channel.title)
-                .navigationBarTitleDisplayMode(.inline)
-            }
-            .presentationDetents([.medium, .large])
+        .alert("Rename channel", isPresented: $renaming) {
+            TextField("Name", text: $name)
+            Button("Save") { model.library.rename(channel: channel, to: name) }
+            Button("Cancel", role: .cancel) {}
         }
+        .sheet(isPresented: $schedule) { PhoneSchedule(channel: channel).environment(model).presentationDetents([.medium, .large]) }
     }
 }

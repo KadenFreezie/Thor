@@ -5,6 +5,7 @@ struct PhoneHome: View {
     let signOut: () -> Void
     @Environment(PhoneModel.self) private var model
     @State private var page = ""
+    @Environment(\.horizontalSizeClass) private var width
     @State private var settings = false
     @Namespace private var zoom
 
@@ -27,7 +28,7 @@ struct PhoneHome: View {
                     if !starred.isEmpty { channels("Favorite channels", starred) }
                     let recent = model.library.recentChannels.filter { !model.library.isFavourite($0) }
                     if !recent.isEmpty { channels("Recent channels", recent) }
-                    if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.channels.prefix(20))) }
+                    if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.shown(model.channels).prefix(20))) }
                     PhoneGamesRow()
                     let saved = model.favourites.compactMap(Title.init)
                     if !saved.isEmpty { titles("My list", saved) }
@@ -55,6 +56,13 @@ struct PhoneHome: View {
             }
             .navigationDestination(for: Game.self) { PhoneGame(game: $0) }
             .toolbar {
+                if model.household.profiles.count > 1 {
+                    Menu {
+                        ForEach(model.household.profiles) { one in
+                            Button(one.name, systemImage: one.id == model.household.activeID ? "checkmark" : "person") { model.choose(one) }
+                        }
+                    } label: { Label(model.profile.name, systemImage: "person.crop.circle") }
+                }
                 Button("Settings", systemImage: "gearshape") { settings = true }
             }
             .sheet(isPresented: $settings) { PhoneSettings(signOut: signOut).environment(model) }
@@ -88,7 +96,7 @@ struct PhoneHome: View {
             }
         }
         .tabViewStyle(.page)
-        .frame(height: 430)
+        .frame(height: width == .regular ? 560 : 430)
         .task(id: page) {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, shown.count > 1 else { return }

@@ -26,6 +26,13 @@ struct PhonePlayer: View {
     @State private var stream: JellyfinHome.Stream?
     @State private var asking: Task<Void, Never>?
     private let fromStart: Bool
+    /// Intro, recap and credits of the episode that plays: from the file, or else looked up.
+    @State private var marks = EpisodeMarks()
+    @State private var found = EpisodeMarks()
+    @State private var looked = false
+    @State private var offer: EpisodeMarks.Offer?
+    @State private var skipped: [EpisodeMarks.Offer] = []
+    @State private var scores = false
 
     init(watching: PhoneWatching) {
         list = watching.list
@@ -52,6 +59,8 @@ struct PhonePlayer: View {
             }
             if controls { buttons }
             if info { panel }
+            if scores { strip }
+            skip
         }
         .animation(.snappy, value: info)
         .animation(.easeOut(duration: 0.2), value: controls)
@@ -110,6 +119,17 @@ struct PhonePlayer: View {
             timeBar
             HStack(spacing: 10) {
                 Button("Info", systemImage: "info.circle") { controls = false; info = true }.buttonStyle(.glass)
+                if !live.isEmpty, !model.sports.hidesScores { round("trophy.fill", "Scores") { scores.toggle() } }
+                // From the start of what is on now, where the provider keeps it.
+                if item.isLive, let now = model.guide(item).first, CatchUp.reaches(item, now.start) {
+                    round("arrow.counterclockwise", "Start Over") {
+                        report(.stopped)
+                        player?.stop()
+                        item = CatchUp.show(now, on: item)
+                        attempt = 0
+                        open()
+                    }
+                }
                 Spacer()
                 if list.count > 1 { round("chevron.up", item.isLive ? "Previous channel" : "Previous episode") { step(-1) } }
                 tracks
@@ -189,6 +209,74 @@ struct PhonePlayer: View {
         .transition(.move(edge: .trailing))
     }
 
+    private var live: [Game] { model.sports.ahead.filter { $0.state == .live } }
+
+    /// The scores of what you follow, over the picture.
+    private var strip: some View {
+        VStack {
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(live) { PhoneGameCard(game: $0).frame(width: 240) }
+                }
+                .padding(.horizontal)
+            }
+            .scrollIndicators(.hidden)
+            Spacer()
+        }
+        .padding(.top, 70)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .task {
+            while !Task.isCancelled {
+                await model.sports.loadAhead()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    @ViewBuilder private var skip: some View {
+        if let offer, model.preferences.skipIntros != .off, !skipped.contains(offer), case .skip(let kind, let to) = offer {
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button(kind == .intro ? "Skip Intro" : kind == .recap ? "Skip Recap" : "Skip Credits", systemImage: "forward.end.fill") {
+                        jumpPast(offer, to: to)
+                    }
+                    .buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint).controlSize(.large)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, controls ? 130 : 30)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+    }
+
+    private func jumpPast(_ offer: EpisodeMarks.Offer, to: Int) {
+        skipped.append(offer)
+        self.offer = nil
+        player?.seek(to: Double(to))
+    }
+
+    /// Looks for the intro once the length is known: it tells one cut of an episode from another.
+    private func findMarks(duration: Int) {
+        guard !looked, duration > 0, item.kind == .episode else { return }
+        looked = true
+        var address: URL?
+        if let thing = Watched(item), let show = thing.tmdb, case .episode(let season, let number) = thing.kind {
+            address = EpisodeMarks.address(tmdb: show, season: season, number: number, seconds: duration)
+        }
+        let client = model.jelly.client, remote = item.remote, url = address, wanted = item.id
+        Task {
+            if let remote, let client {
+                let own = await client.marks(of: remote)
+                if !own.parts.isEmpty { if item.id == wanted { found = own }; return }
+            }
+            guard let url, let answer = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+                  (answer.1 as? HTTPURLResponse)?.statusCode == 200, item.id == wanted else { return }
+            found = EpisodeMarks.read(answer.0)
+        }
+    }
+
     private var captionLines: some View {
         VStack {
             Spacer()
@@ -254,7 +342,7 @@ struct PhonePlayer: View {
 
     /// Remembers where a film was left.
     private func keep() {
-        guard let status, !item.isLive else { return }
+        guard let status, !item.isLive, item.past == nil else { return }
         model.progress(item, seconds: Int(status.position), duration: Int(status.duration))
     }
 
@@ -264,6 +352,11 @@ struct PhonePlayer: View {
         status = nil
         captions = []
         stream = nil
+        marks = EpisodeMarks()
+        found = EpisodeMarks()
+        looked = false
+        offer = nil
+        skipped = []
         touched = Date()
         guard player != nil else { problem = "The player can't be set up on this device."; return }
         guard item.remote != nil else {
@@ -298,8 +391,10 @@ struct PhonePlayer: View {
     }
 
     private func report(_ state: TrackSession.State) {
-        guard item.remote != nil, let status else { return }
-        model.jelly.report(item, state, seconds: Int(status.position), duration: Int(status.duration), stream)
+        guard !item.isLive, item.past == nil, let status else { return }
+        let seconds = Int(status.position), duration = Int(status.duration)
+        model.tracker.report(item, state, seconds: seconds, duration: duration, model)
+        if item.remote != nil { model.jelly.report(item, state, seconds: seconds, duration: duration, stream) }
     }
 
     private func watch() async {
@@ -318,12 +413,19 @@ struct PhonePlayer: View {
             if case .playing = now.state { report(.playing) } else if case .paused = now.state { report(.paused) }
             // Where a film is, is noted now and then, in case the app is closed from outside.
             if beat % 30 == 0 { keep() }
+            if !item.isLive {
+                findMarks(duration: Int(now.duration))
+                if marks.parts.isEmpty, !now.chapters.isEmpty { marks = EpisodeMarks.chapters(now.chapters.map { (name: $0.name, start: Int($0.start)) }) }
+                let at = marks.adding(found).offer(at: Int(now.position), duration: Int(now.duration), hasNext: false)
+                if at != offer { withAnimation(.snappy) { offer = at } }
+                if model.preferences.skipIntros == .automatic, let at, !skipped.contains(at), case .skip(_, let to) = at { jumpPast(at, to: to) }
+            }
             // The buttons leave on their own while something is playing.
             if controls, case .playing = now.state, scrub == nil, Date().timeIntervalSince(touched) > 6 { controls = false }
             if case .ended = now.state, !item.isLive {
                 model.progress(item, seconds: Int(now.duration), duration: Int(now.duration))
                 // The next episode follows on its own.
-                if let at = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(at + 1) {
+                if model.preferences.autoplayNext, let at = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(at + 1) {
                     report(.stopped)
                     player.stop()
                     item = list[at + 1]

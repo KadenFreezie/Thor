@@ -29,24 +29,6 @@ enum Theme {
     static let glowCool = Color(red: 46 / 255, green: 52 / 255, blue: 48 / 255)
 }
 
-/// Lets a last report to the server go out while Thor is leaving the screen.
-@MainActor
-final class Stay {
-    private var id = UIBackgroundTaskIdentifier.invalid
-
-    init() {
-        id = UIApplication.shared.beginBackgroundTask(withName: "Jellyfin") { [weak self] in
-            Task { @MainActor in self?.end() }
-        }
-    }
-
-    func end() {
-        guard id != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(id)
-        id = .invalid
-    }
-}
-
 extension EnvironmentValues {
     /// How the shield and the icons move.
     @Entry var motion = Motion()

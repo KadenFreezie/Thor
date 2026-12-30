@@ -45,13 +45,24 @@ struct PhoneSettings: View {
                         LabeledContent("Jellyfin", value: login.catalogs ? "Signed in, catalogs" : "Signed in")
                         Button("Sign Out of Jellyfin", role: .destructive) {
                             let client = model.jelly.client
-                            model.jelly.keep(nil, for: Household.first)
+                            model.jelly.keep(nil, for: model.household.activeID)
                             model.jelly.attach(nil)
                             Task { await model.loadJelly(); await client?.signOut() }
                         }
                     } else {
                         NavigationLink("Sign in to Jellyfin") { PhoneJellyfin() }
                     }
+                }
+                Section("Playing") {
+                    Picker("Skip Intro", selection: $model.preferences.skipIntros) {
+                        ForEach(SkipIntros.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    Toggle("Next episode by itself", isOn: $model.preferences.autoplayNext)
+                    Toggle("Catch-up", isOn: $model.preferences.catchUp)
+                    if !TrackService.offered.isEmpty {
+                        NavigationLink("Trakt and Simkl") { PhoneTracking(model: model) }
+                    }
+                    NavigationLink("Hidden channels and groups") { PhoneHidden(model: model) }
                 }
                 Section("Sports") {
                     NavigationLink("Leagues and teams") { PhoneLeagues() }
@@ -157,7 +168,7 @@ struct PhoneJellyfin: View {
     }
 
     private func enter(_ login: JellyfinLogin) async {
-        model.jelly.keep(login, for: Household.first)
+        model.jelly.keep(login, for: model.household.activeID)
         model.jelly.attach(login)
         dismiss()
         await model.loadJelly()

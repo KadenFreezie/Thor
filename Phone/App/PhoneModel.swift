@@ -25,8 +25,19 @@ final class PhoneModel {
     var problem: String?
     var loaded = false
     var watching: PhoneWatching?
+    /// Everyone who watches, as the Apple TV has them: they arrive with sync. Who holds the phone is the active one.
+    var household: Household { didSet { Self.save(household, "household") } }
+    var profile: Profile { household.active }
+    let tracker = Tracker()
+    private var info: AccountInfo?
     /// Favorites, recent channels and where films were left, kept the way the Apple TV keeps them.
-    var library: Library { didSet { Self.save(library, key); changed() } }
+    var library: Library {
+        didSet {
+            Self.save(library, key)
+            changed()
+            if library.reminders != oldValue.reminders { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
+        }
+    }
     var preferences: Preferences { didSet { Self.save(preferences, "preferences"); changed() } }
     /// The same account as on the Apple TV: see the sync part below.
     let sync = Sync()
@@ -41,16 +52,37 @@ final class PhoneModel {
     private var file: GuideFile?
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
-    private var key: String { "library|\(account.id)" }
+    private var key: String { Self.libraryKey(account, household.activeID) }
+
+    private static func libraryKey(_ account: Account, _ profile: String) -> String {
+        "library|\(account.id)" + (profile == Household.first ? "" : "|\(profile)")
+    }
 
     init(account: Account) {
         self.account = account
         provider = account.provider
-        library = Self.read("library|\(account.id)") ?? Library()
+        let household: Household = Self.read("household") ?? Household()
+        self.household = household
+        library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
-        sports.use(profile: Household.first, samples: account.server == Account.demo)
+        sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
-        jelly.attach(jelly.links[Household.first])
+        jelly.attach(household.active.kids ? nil : jelly.links[household.activeID])
+    }
+
+    /// Another profile takes the phone: its own favorites, places, teams and server.
+    func choose(_ next: Profile) {
+        household.activate(next.id)
+        reload()
+    }
+
+    private func reload() {
+        taking = true
+        library = Self.read(key) ?? Library()
+        taking = false
+        sports.use(profile: household.activeID, samples: account.server == Account.demo)
+        jelly.attach(profile.kids ? nil : jelly.links[household.activeID])
+        Task { await loadJelly() }
     }
 
     private static func read<T: Decodable>(_ key: String) -> T? {
@@ -73,6 +105,8 @@ final class PhoneModel {
     func load() async {
         do {
             problem = nil
+            // For the clock the provider's archive goes by.
+            info = try? await provider.login()
             groups = try await provider.categories(.live)
             every = try await provider.channels(category: nil)
             channels = ChannelFold.fold(every).map(\.shown)
@@ -103,9 +137,19 @@ final class PhoneModel {
 
     // MARK: Channels
 
+    /// The categories in the viewer's order and under their names, without the hidden ones.
+    var shownGroups: [Category] {
+        library.arranged(.live, groups).filter { !library.isHidden(.live, group: $0.id) }.map { library.name(.live, $0) }
+    }
+
+    /// A list without what is hidden, under the viewer's own names.
+    func shown(_ list: [Playable]) -> [Playable] {
+        library.renamed(list.filter { !library.isHidden(channel: $0) && !library.isHidden(.live, group: $0.group) })
+    }
+
     func channels(in group: String?) -> [Playable] {
         guard let group else { return library.favourites.filter(\.isLive) }
-        return channels.filter { $0.group == group || $0.also?.contains(group) == true }
+        return shown(library.arranged(channels: channels.filter { $0.group == group || $0.also?.contains(group) == true }, in: group))
     }
 
     /// What is on and what comes after.
@@ -150,7 +194,8 @@ final class PhoneModel {
 
     func titles(_ section: Catalogue) -> [Title] {
         if jelly.login != nil { return shelf?.titles[section] ?? [] }
-        return section == .movies ? movies.map(Title.movie) : series.map(Title.series)
+        let all = section == .movies ? movies.map(Title.movie) : series.map(Title.series)
+        return library.hidesGroups ? all.filter { !library.isHidden(section, group: $0.group) } : all
     }
 
     /// The categories with what is in them, in the provider's or the server's order.
@@ -166,7 +211,8 @@ final class PhoneModel {
             byGroup = Dictionary(grouping: all, by: { $0.group ?? "" })
             order = section == .movies ? movieGroups : seriesGroups
         }
-        return order.compactMap { group -> (group: Category, titles: [Title])? in
+        let arranged = jelly.login == nil ? library.arranged(section, order).filter { !library.isHidden(section, group: $0.id) }.map { library.name(section, $0) } : order
+        return arranged.compactMap { group -> (group: Category, titles: [Title])? in
             guard let list = byGroup[group.id], !list.isEmpty else { return nil }
             return (group: group, titles: list)
         }
@@ -175,7 +221,7 @@ final class PhoneModel {
     /// The newest with a picture, for Home's big picture.
     var newest: [Title] {
         if jelly.login != nil { return Array(titles(.movies).prefix(4) + titles(.series).prefix(4)) }
-        return Array(movies.filter { $0.art != nil }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(8)).map(Title.movie)
+        return Array(movies.filter { $0.art != nil && !library.isHidden(.movies, group: $0.group) }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(8)).map(Title.movie)
     }
 
     func glance(_ title: Title) -> TitleGlance? { jelly.login == nil ? nil : jelly.glance(title) }
@@ -186,11 +232,11 @@ final class PhoneModel {
         case .movie(let movie):
             let d = try await provider.movieDetail(movie.streamID)
             return TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration, year: d.released.map { String($0.prefix(4)) },
-                               backdrop: d.backdrop, director: d.director, age: d.age, badges: d.badges)
+                               backdrop: d.backdrop, tmdb: d.tmdb, director: d.director, age: d.age, badges: d.badges)
         case .series(let show):
             let d = try await provider.seriesDetail(show.id)
             return TitleDetail(plot: d.plot ?? show.plot, genre: d.genre, cast: d.cast, year: d.released.map { String($0.prefix(4)) },
-                               backdrop: d.backdrop, seasons: d.seasons, director: d.director)
+                               backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director)
         }
     }
 
@@ -224,10 +270,36 @@ final class PhoneModel {
     }
 
     func address(_ item: Playable, attempt: Int) -> URL? {
+        if let past = item.past { return archiveURL(item, past, attempt: attempt) }
         var item = item
         // A favorite that came from another device has no address of its own: a list's channel is found again by its number.
         if account.isList, item.link == nil, let own = (every + movies).first(where: { $0.id == item.id }) { item = own }
         return provider.streamURL(item, attempt: attempt, format: .automatic)
+    }
+
+    private func archiveURL(_ item: Playable, _ past: Past, attempt: Int) -> URL? {
+        let shift = Double(preferences.archiveShift) * 3600
+        let start = past.start.addingTimeInterval(shift), end = past.end.addingTimeInterval(shift)
+        if account.isList { return CatchUp.link(item, from: start, until: min(end, Date())) }
+        // Most panels send it as one piece, some only as a list of parts.
+        return CatchUp.xtream(account, id: item.streamID, from: start, minutes: Int((min(end, Date()).timeIntervalSince(start) / 60).rounded(.up)),
+                              zone: info?.zone ?? .current, ending: attempt % 2 == 1 ? "m3u8" : "ts")
+    }
+
+    /// What was on a channel and can still be had, the latest first.
+    func pastShows(_ channel: Playable) async -> [Programme] {
+        guard preferences.catchUp, channel.archive != nil else { return [] }
+        var known = (try? await provider.past(channel)) ?? []
+        if known.isEmpty { known = file?.programmes(id: channel.guideID, name: channel.title) ?? [] }
+        let now = Date()
+        return known.filter { $0.end <= now && CatchUp.reaches(channel, $0.start, now: now) }.sorted { $0.start > $1.start }
+    }
+
+    /// Trakt and Simkl ask what is playing. A film is looked up, unless its number came with it.
+    func watched(as item: Playable) async -> Watched? {
+        guard item.kind == .movie, item.tmdb == nil else { return Watched(item) }
+        let more = try? await detail(.movie(item))
+        return Watched(item, tmdb: more?.tmdb, year: more?.year.flatMap { Int($0) })
     }
 
     // MARK: Sync
@@ -243,49 +315,65 @@ final class PhoneModel {
     /// The demo playlist's things are never synced, and neither is a phone that isn't signed in yet.
     private var synced: Account? { account.server == Account.demo ? nil : account }
 
-    private func shelfKey(_ state: Json?, _ account: Account) -> String {
-        let usual = SyncState.key(Backup.fingerprint(account.id), Household.first)
+    private func shelfKey(_ state: Json?, _ account: Account, _ profile: String) -> String {
+        let usual = SyncState.key(Backup.fingerprint(account.id), profile)
         let shelves = state?["shelves"]
         guard shelves?[usual] == nil, !account.isList else { return usual }
         let user = Json.text(Backup.fingerprint(account.username))
-        return shelves?.keys.first { $0.hasSuffix("|" + Household.first) && shelves?[$0]?["user"] == user } ?? usual
+        return shelves?.keys.first { $0.hasSuffix("|" + profile) && shelves?[$0]?["user"] == user } ?? usual
+    }
+
+    private func saved(_ account: Account, _ profile: String) -> Library? {
+        profile == household.activeID ? library : Self.read(Self.libraryKey(account, profile))
     }
 
     func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
         var state = old ?? .object([:]), own = Set<String>()
         state["style"] = SyncState.style(preferences)
-        var sports = state["sports"] ?? .object([:])
-        let choices: SportsChoices? = Self.read(SportsModel.key(Household.first))
-        if let choices { sports[Household.first] = SyncState.sports(choices) }
-        state["sports"] = sports
-        var shelves = state["shelves"] ?? .object([:])
-        if let account = synced, var shelf = SyncState.shelf(library) {
-            let key = shelfKey(old, account)
-            shelf["user"] = .text(Backup.fingerprint(account.isList ? account.id : account.username))
-            shelves[key] = shelf
-            own.insert(key)
+        var sports = state["sports"] ?? .object([:]), shelves = state["shelves"] ?? .object([:])
+        for id in household.profiles.map(\.id) {
+            let choices: SportsChoices? = Self.read(SportsModel.key(id))
+            if let choices { sports[id] = SyncState.sports(choices) }
+            if let account = synced, let library = saved(account, id), var shelf = SyncState.shelf(library) {
+                let key = shelfKey(old, account, id)
+                shelf["user"] = .text(Backup.fingerprint(account.isList ? account.id : account.username))
+                shelves[key] = shelf
+                own.insert(key)
+            }
         }
+        state["sports"] = sports
         state["shelves"] = shelves
-        // The logins stay as the Apple TVs left them: the phone only takes one over, so that a differently typed address can't
-        // turn up on the TV as a second playlist.
+        // The people and the logins stay as the Apple TVs left them: the phone only takes them over, so that a differently
+        // typed address can't turn up on the TV as a second playlist.
         return (state, own)
     }
 
     func take(_ state: Json, logins: Bool) {
         taking = true
         defer { taking = false }
+        let watching = household.activeID
+        if let people: [Profile] = state["people"]?.read() {
+            var home = household
+            home.take(people)
+            if home != household { household = home }
+        }
         if let style = state["style"] {
             let next = SyncState.apply(style, to: preferences)
             if next != preferences { preferences = next }
         }
-        if let account = synced, var next: Library = state["shelves"]?[shelfKey(state, account)]?.read() {
-            next.keepOwn(from: library)
-            if next != library { library = next }
+        for id in household.profiles.map(\.id) {
+            if let account = synced, var next: Library = state["shelves"]?[shelfKey(state, account, id)]?.read() {
+                let was = saved(account, id) ?? Library()
+                next.keepOwn(from: was)
+                if next != was {
+                    if id == household.activeID { library = next } else { Self.save(next, Self.libraryKey(account, id)) }
+                }
+            }
+            if let choices: SportsChoices = state["sports"]?[id]?.read() { Self.save(choices, SportsModel.key(id)) }
         }
-        if let choices: SportsChoices = state["sports"]?[Household.first]?.read() {
-            Self.save(choices, SportsModel.key(Household.first))
-            sports.use(profile: Household.first, samples: account.server == Account.demo)
-        }
+        sports.use(profile: household.activeID, samples: account.server == Account.demo)
+        // The profile that was watching can be gone.
+        if watching != household.activeID { Task { reload() } }
         // After the code has been saved, which follows right after this.
         if synced == nil, let sent: [Account] = state["logins"]?.read(), let first = sent.first { Task { brought(first) } }
     }

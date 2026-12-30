@@ -48,6 +48,6 @@ struct PhoneSearch: View {
 
     private var found: [Playable] {
         guard words.count > 1 else { return [] }
-        return Array(model.channels.lazy.filter { $0.title.localizedStandardContains(words) }.prefix(50))
+        return Array(model.shown(model.channels).lazy.filter { $0.title.localizedStandardContains(words) }.prefix(50))
     }
 }

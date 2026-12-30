@@ -82,6 +82,8 @@ struct PhoneTabs: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        // A sidebar on an iPad.
+        .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .environment(model)
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }

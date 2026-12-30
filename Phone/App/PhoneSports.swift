@@ -199,6 +199,13 @@ struct PhoneGame: View {
                     if !now.networks.isEmpty { Text(now.networks.joined(separator: ", ")) }
                 }
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if now.state == .upcoming {
+                    let reminder = Reminder(now), on = model.library.reminds(now.id)
+                    Button(on ? "Reminder Set" : "Remind Me", systemImage: on ? "bell.fill" : "bell") { model.library.toggle(reminder) }
+                        .buttonStyle(.glass)
+                        .contentTransition(.symbolEffect(.replace))
+                        .sensoryFeedback(.selection, trigger: on)
+                }
                 channels
                 ForEach(now.sides, id: \.team.id) { side in
                     let on = model.sports.choices.follows(side.team)
