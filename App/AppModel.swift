@@ -468,6 +468,13 @@ final class AppModel {
     /// How many streams at once the playlist of a channel allows.
     func streamLimit(_ item: Playable) -> Int? { owner(item.source).flatMap { infos[$0.id]?.maxConnections } }
 
+    /// A provider's movies and shows are switched on where it has some.
+    private func showProvidersTitles() async {
+        let movies = (try? await categories(.movies)) ?? [], series = (try? await categories(.series)) ?? []
+        guard jellyfin == nil, !movies.isEmpty || !series.isEmpty else { return }
+        setPreferences { $0.movies = $0.movies || !movies.isEmpty; $0.series = $0.series || !series.isEmpty }
+    }
+
     func setTogether(_ on: Bool) {
         setPreferences { $0.together = on }
         fence()
@@ -477,7 +484,8 @@ final class AppModel {
 
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
-        if account == nil, !fromPhone, !welcoming { comeIn() }
+        let first = account == nil && !welcoming
+        if first, !fromPhone { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -487,6 +495,8 @@ final class AppModel {
             clearCaches()
         } else { use(candidate) }
         addingPlaylist = false
+        // The first start does this for itself.
+        if first { Task { await showProvidersTitles() } }
         guard fromPhone, !settingUp, !welcoming else { return }
         // On to the profiles, once the login screen has gone.
         try? await Task.sleep(for: .seconds(0.8))

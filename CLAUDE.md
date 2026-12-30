@@ -73,8 +73,8 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 
 ## Design
 - Like Odin, in tvOS Liquid Glass: black, graphite, white. No clutter, no duplicates.
-- Live TV and sports first. Movies and TV shows are off by default, and share one page.
-  The first start switches them on with Jellyfin, or without it where the provider has some.
+- Live TV and sports first. Movies and TV shows share one page. They are switched on with Jellyfin, or without it
+  where the provider has some, at the first start or when the first provider is added later.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert

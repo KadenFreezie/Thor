@@ -84,7 +84,7 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 ## Movies and series
 
-Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
+Thor switches them on when you connect [Jellyfin](#jellyfin), or when your provider has some. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
 To search in Movies and TV, press up from the first row. The search keeps looking while you type or speak, and the results are there when you close the keyboard.
 
