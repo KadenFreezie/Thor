@@ -70,7 +70,7 @@ With more than one playlist, **Settings > Playlists > Use all playlists as one**
 
 Used as one, the guide's list of groups has a square for each playlist at the top. Move onto a square to see that playlist's groups. Favorites, search and games still use all of them.
 
-**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. Each playlist there also shows how many live categories and channels it has, while it is in use.
+**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
 
 Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
@@ -120,7 +120,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 - Favorites, **Continue watching** and what you've watched are the server's own, the same as in your other Jellyfin apps. Thor brings them in every time it opens, along with what the server knows from Trakt, Simkl and the like. **Not watched** on the Movies and TV page then leaves out what you've seen.
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
 - Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. To always start with the server's first choice, switch on **Settings > Movies and TV > Auto play first source**. **Auto play previous source** plays a movie or show you have watched with the source you had before. A source that Thor took by itself and that shows no picture within 15 seconds makes way for the next one; one you pick from the list is left alone. An episode that the server has no picture of gets one from [TVmaze](https://www.tvmaze.com), where it has one.
-- Where it has files, Play starts at once, and **Sources** on a title's page lists them if there are several.
+- Where it has files, Play starts at once. To pick a different source, hold the click on **Play** and choose **Choose a source**.
 - To change the source while you watch, open the player's options and choose **Source**. It goes on from the same place.
 - If a source doesn't start, Thor tries the next one.
 - Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.

@@ -182,6 +182,9 @@ struct Library: Codable, Equatable {
     /// Forgets everything from a playlist that was removed.
     mutating func drop(_ mark: String) { keep { $0 == mark ? nil : .some($0) } }
 
+    /// A playlist's login was changed, and with it its mark.
+    mutating func remark(_ old: String, to new: String) { keep { $0 == old ? .some(new) : .some($0) } }
+
     /// The main playlist was removed and the one with this mark takes its place.
     mutating func promote(_ mark: String) { keep { $0 == nil ? nil : $0 == mark ? .some(nil) : .some($0) } }
 

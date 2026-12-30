@@ -494,15 +494,74 @@ final class AppModel {
         testLog("Set up with \(account == nil ? "Jellyfin alone" : jellyfin == nil ? "a TV provider alone" : "a TV provider and Jellyfin")")
     }
 
-    func use(_ next: Account?) {
+    /// `stay` keeps the page on screen, for a change made in Settings.
+    func use(_ next: Account?, stay: Bool = false) {
         account = next
         library = Self.stored(Self.libraryKey(next, household.activeID)) ?? Library()
         fence()
         category = [:]
         guideFiles = []
         extraFile = nil
-        page = startPage
+        if !stay { page = startPage }
         UserDefaults.standard.set(next?.id, forKey: "activePlaylist")
+        clearCaches()
+    }
+
+    /// The default, and straight away the one in use when they are used one at a time.
+    func makePrimary(_ one: Account) {
+        setDefault(one)
+        if !preferences.together, one.id != account?.id { use(one, stay: true) }
+    }
+
+    /// One place up or down, in the menu, the guide and Settings.
+    func move(_ one: Account, by step: Int) {
+        guard let at = accounts.firstIndex(where: { $0.id == one.id }), accounts.indices.contains(at + step) else { return }
+        accounts.swapAt(at, at + step)
+        Keychain.save(accounts)
+        // Playlists without a name of their own are numbered by their place.
+        categoryCache = [:]
+        guideMemory = nil
+        listRound += 1
+    }
+
+    /// Signs a playlist in again with a changed login. What was saved with it stays with it.
+    func replace(_ old: Account, with new: Account) async throws {
+        let fresh = try await provider(new).login()
+        // Already there as another playlist: that one is left as it is.
+        guard new.id == old.id || !accounts.contains(where: { $0.id == new.id }) else { throw PlaylistThere() }
+        guard let at = accounts.firstIndex(where: { $0.id == old.id }) else { return }
+        let changed = accounts[at] != new, from = Playlist.mark(old), to = Playlist.mark(new)
+        if new.id != old.id {
+            for profile in household.profiles {
+                if let shelf: Library = Self.stored(Self.libraryKey(old, profile.id)) {
+                    Self.store(shelf, Self.libraryKey(new, profile.id))
+                    UserDefaults.standard.removeObject(forKey: Self.libraryKey(old, profile.id))
+                }
+                for one in accounts {
+                    let key = Self.libraryKey(one.id == old.id ? new : one, profile.id)
+                    guard var saved: Library = Self.stored(key), saved.joined.contains(from) else { continue }
+                    saved.remark(from, to: to)
+                    Self.store(saved, key)
+                }
+            }
+            setPreferences {
+                if $0.defaultPlaylist == from { $0.defaultPlaylist = to }
+                if let name = $0.playlistNames.removeValue(forKey: from) { $0.playlistNames[to] = name }
+            }
+        }
+        accounts[at] = new
+        Keychain.save(accounts)
+        infos[old.id] = nil
+        infos[new.id] = fresh
+        guard changed else { return }
+        // What was kept came from the login as it was.
+        Kept.lists.delete()
+        Kept.guide.delete()
+        if account?.id == old.id { use(new, stay: true); return }
+        library = Self.stored(Self.libraryKey(account, household.activeID)) ?? Library()
+        guideFiles.removeAll { $0.mark == from }
+        fence()
+        category = [:]
         clearCaches()
     }
 
@@ -2075,4 +2134,8 @@ enum Keychain {
         }
         if saved { UserDefaults.standard.removeObject(forKey: standby) } else { UserDefaults.standard.set(data, forKey: standby) }
     }
+}
+
+struct PlaylistThere: LocalizedError {
+    var errorDescription: String? { "That login is already one of your playlists." }
 }

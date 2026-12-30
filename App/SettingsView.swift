@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State private var removing = false
     /// Which playlist the question is about. Nil for the only one.
     @State private var removed: Account?
+    @State private var editing: Account?
     @State private var link = ""
     @State private var agent = ""
     /// The failovers were just cleared.
@@ -195,6 +196,7 @@ struct SettingsView: View {
             if model.stepPage == .settings { model.stepPage = nil }
             apply()
         }
+        .fullScreenCover(item: $editing) { LoginView(editing: $0) }
         .alert("Remove this playlist?", isPresented: $removing) {
             Button("Remove", role: .destructive) { if let gone = removed ?? model.account { model.removePlaylist(gone) } }
             Button("Cancel", role: .cancel) {}
@@ -781,7 +783,7 @@ struct SettingsView: View {
     @ViewBuilder private var lists: some View {
         let preferences = model.preferences
         PanelHeading(text: "Your playlists")
-        link("Playlist details", .playlist, note: "Login, end date, streams at once, and removing it.", value: model.info?.status ?? model.account.map { model.title(of: $0) })
+        link("Playlist details", .playlist, note: "Login, end date, order, editing and removing.", value: model.info?.status ?? model.account.map { model.title(of: $0) })
         PanelRow(title: "Add another playlist", note: "An Xtream login or an M3U link.", icon: "plus") { model.addingPlaylist = true }
         if model.accounts.count > 1 {
             PanelRow(title: "Use all playlists as one", note: "One guide, one search and one set of favorites.", value: preferences.together ? "On" : "Off") {
@@ -818,14 +820,35 @@ struct SettingsView: View {
         let several = model.accounts.count > 1
         PanelHeading(text: several ? "Your playlists" : "Your playlist")
         ForEach(model.accounts) { account in
+            let primary = several && account.id == model.defaultAccount?.id
             PlaylistCard(account: account, name: model.title(of: account), info: model.infos[account.id],
-                         first: account.id == model.accounts.first?.id) {
-                removed = account
-                removing = true
+                         first: account.id == model.accounts.first?.id, primary: primary) { editing = account }
+            HStack(spacing: 24) {
+                if several {
+                    // Not disabled when there is nothing to do: the highlight would jump away.
+                    Button(primary ? "Primary" : "Make primary") { model.makePrimary(account) }.opacity(primary ? 0.5 : 1)
+                }
+                Button("Edit") { editing = account }
+                if several {
+                    Button { model.move(account, by: -1) } label: { Image(systemName: "arrow.up") }
+                        .opacity(account.id == model.accounts.first?.id ? 0.5 : 1)
+                        .accessibilityLabel("Move up")
+                    Button { model.move(account, by: 1) } label: { Image(systemName: "arrow.down") }
+                        .opacity(account.id == model.accounts.last?.id ? 0.5 : 1)
+                        .accessibilityLabel("Move down")
+                }
+                Button("Remove") {
+                    removed = account
+                    removing = true
+                }
+                Spacer(minLength: 0)
             }
+            .buttonStyle(PillStyle())
+            .padding(.vertical, 8)
+            .focusSection()
             PlaylistName(account: account)
         }
-        hint("Click a playlist to remove it. Thor asks first.")
+        hint(several ? "The primary playlist comes first in the guide. The arrows change the order." : "Edit changes its login. Favorites stay.")
     }
 
     // MARK: Movies and series
@@ -990,26 +1013,28 @@ struct SettingsView: View {
     }
 }
 
-/// A playlist and everything known about its subscription. A click removes it.
+/// A playlist and everything known about its subscription. A click changes its login.
 private struct PlaylistCard: View {
     let account: Account
     let name: String
     let info: AccountInfo?
     /// The one a search result lands on.
     let first: Bool
-    let remove: () -> Void
+    let primary: Bool
+    let edit: () -> Void
     @Environment(\.sought) private var sought
     @Environment(AppModel.self) private var model
     @FocusState private var here: Bool
     @State private var size: (groups: Int, channels: Int)? = nil
 
     var body: some View {
-        Button(action: remove) {
+        Button(action: edit) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 20) {
                     Text(name).font(.system(size: 34, weight: .bold)).lineLimit(1)
                     Spacer()
-                    Image(systemName: "trash").font(.system(size: 28))
+                    if primary { Image(systemName: "star.fill").font(.system(size: 28)) }
+                    Image(systemName: "pencil").font(.system(size: 28))
                 }
                 Divider()
                 HStack(alignment: .top, spacing: 20) {
