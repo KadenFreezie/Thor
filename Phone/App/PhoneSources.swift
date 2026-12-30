@@ -23,7 +23,7 @@ struct PhoneSources: View {
     private var filters: [String] {
         var seen = Set<String>()
         let sharp = ["4K", "1080p", "720p"].filter { one in sources.contains { $0.sharpness == one } }
-        let finders = sources.compactMap(\.finder).filter { seen.insert($0).inserted }
+        let finders: [String] = sources.compactMap { $0.finder }.filter { seen.insert($0).inserted }
         return (sharp.count > 1 ? sharp : []) + (finders.count > 1 ? finders : [])
     }
 
