@@ -97,8 +97,14 @@ struct PlaylistSide: Identifiable, Equatable {
     let mark: String?
     let name: String
     let number: Int
-    /// One for each group, made once. A list whose every element is one view only builds what is on screen.
+    /// One for each group, made once.
     let lines: [Line]
+    /// Where each group stands in the list.
+    let place: [String: Int]
+    /// How far down each line begins, and at the end how high they are together. Rows that aren't built leave exactly this much room.
+    let tops: [CGFloat]
+    /// The heights are fixed, so that the room is right.
+    static let row: CGFloat = 72, gap: CGFloat = 5, head: CGFloat = 45
     struct Line: Identifiable, Equatable {
         let id: String
         let name: String
@@ -118,6 +124,13 @@ struct PlaylistSide: Identifiable, Equatable {
             }
         }
         self.lines = lines
+        var place: [String: Int] = [:], tops: [CGFloat] = [0]
+        for (i, line) in lines.enumerated() {
+            place[line.id] = i
+            tops.append(tops[i] + (line.heading == nil ? 0 : Self.head) + Self.row + Self.gap)
+        }
+        self.place = place
+        self.tops = tops
     }
     var id: String { Self.id(mark) }
     /// Also what the highlight knows the square by.
@@ -148,7 +161,7 @@ struct SectionList: View {
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
 
-    private var lines: [PlaylistSide.Line] { (sides.first { $0.id == side } ?? sides.first)?.lines ?? [] }
+    private var shown: PlaylistSide? { sides.first { $0.id == side } ?? sides.first }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -187,18 +200,20 @@ struct SectionList: View {
         .focusSection()
     }
 
-    private var list: some View {
-        SectionLines(lines: lines, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
-            .equatable()
-            // Another playlist's list starts where it should, not where the last one was.
-            .id(side)
+    @ViewBuilder private var list: some View {
+        if let shown {
+            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
+                .equatable()
+                // Another playlist's list starts where it should, not where the last one was.
+                .id(side)
+        }
     }
 
 }
 
 /// The rows of the list, apart from what has the highlight: a step through hundreds of groups then draws none of this again.
 private struct SectionLines: View, Equatable {
-    let lines: [PlaylistSide.Line]
+    let side: PlaylistSide
     let groups: [Category]
     let counts: [String: Int]
     let current: String?
@@ -208,42 +223,74 @@ private struct SectionLines: View, Equatable {
     let pick: (String) -> Void
     let open: (Drawer) -> Void
     let hide: (Category) -> Void
+    /// The row that the built ones lie around.
+    @State private var near: String?
+
+    /// Only the rows around the highlight exist, so that hundreds of groups cost no more than a few. They change every `turn` rows.
+    private static let turn = 4, reach = 16
+
+    private var at: Int { (near.flatMap { side.place[$0] } ?? current.flatMap { side.place[$0] } ?? 0) / Self.turn * Self.turn }
+
+    private func follow(_ id: String?) {
+        guard let id, let i = side.place[id], i / Self.turn * Self.turn != at else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { near = id }
+    }
 
     nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
-        a.lines == b.lines && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
+        a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
     }
 
     var body: some View {
         let found = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ScrollViewReader { scroll in
             ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 5) {
-                    ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: 5) {
+                let from = max(0, at - Self.reach), to = min(side.lines.count, at + Self.turn + Self.reach)
+                let ends = to == side.lines.count
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: side.tops[from])
+                    ForEach(side.lines[from..<to]) { line in
+                        VStack(alignment: .leading, spacing: 0) {
                             if let heading = line.heading {
                                 SectionName.text(heading, size: 21, weight: .bold).foregroundStyle(Theme.secondary)
-                                    .lineLimit(1).padding(.leading, 22).padding(.top, 14)
+                                    .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
                             }
                             SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
                                            group: found[line.id], pick: pick, open: open, hide: hide)
                                 .equatable()
                                 .focused(focus, equals: line.id)
+                                .frame(height: PlaylistSide.row)
+                                .padding(.bottom, PlaylistSide.gap)
                         }
                     }
-                    if !kids {
+                    // The room of the rows below, and of the button under the last one.
+                    Color.clear.frame(height: side.tops[side.lines.count] - side.tops[to] + (ends || kids ? 0 : PlaylistSide.row + 14))
+                    // Only with the last rows, or a fast way down would jump to it.
+                    if !kids, ends {
                         Button { open(.categories(.live)) } label: { SectionLabel(name: "Edit this list", icon: "slider.horizontal.3") }
                             .buttonStyle(RowStyle())
                             .focused(focus, equals: SectionList.edit)
+                            .frame(height: PlaylistSide.row)
                             .padding(.top, 14)
                     }
                 }
                 .padding(15)
             }
+            .background { SectionWatch(focus: focus, moved: follow) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            // Only to a row that is in this list: looking for one that isn't builds every row there is.
-            .task { if let current, lines.contains(where: { $0.id == current }) { scroll.scrollTo(current, anchor: .center) } }
+            // The row is among the first ones built, with exactly its room above.
+            .task { if let current, side.place[current] != nil { scroll.scrollTo(current, anchor: .center) } }
         }
     }
+}
+
+/// Watches the highlight apart from the rows, so that a step doesn't go through them.
+private struct SectionWatch: View {
+    var focus: FocusState<String?>.Binding
+    let moved: (String?) -> Void
+
+    var body: some View { Color.clear.onChange(of: focus.wrappedValue) { _, now in moved(now) } }
 }
 
 /// A group's row. It is only drawn again when something it shows has changed, not at every step through the list.
