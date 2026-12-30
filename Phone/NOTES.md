@@ -42,12 +42,12 @@ Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, tracker
 ## Plan from 2026-12-30: bring over the rest (Kaden: "all of the stuff that appletv has", save usage, note as you go)
 Do in this order, one commit each, tick when pushed. A new chat carries on at the first unticked line.
 - [x] About Thor in Settings (PhoneAbout.swift). No What's New yet: the phone build has no release notes of its own.
-- [ ] Playback engines: share App/PlayerModel.swift with the phone, so it gets the VLC fallback, retries and the rest.
-      Needs: MobileVLCKit 3.7.4 for the phone (Phone/ has no Podfile yet; same version as TVVLCKit, LGPL, see thor-release),
-      `#if os(tvOS)` around TVVLCKit and AVDisplayManager, also EngineMemory, MediaOptions, StereoSound, CaptionView,
-      BroadcastPlayer, VLCDisposal, Trail; PhoneModel answers the `app.` members PlayerModel uses (~30); PhonePlayer redrawn on PlayerModel.
-      TV code changes are wrappers only: check the TV build stays green.
-- [ ] Playback controls: audio and subtitle tracks, online subtitles, sleep timer, picture shape, up next
+- [x] Playback engines (pushed, watch the Phone build): the phone runs App/PlayerModel.swift with VLC (Phone/Podfile, MobileVLCKit 3.7.4).
+      Phone/App/PhonePlayback.swift answers what it asks of the app; PhonePlayer.swift is only the screen. Screen-mode switching is `#if os(tvOS)`.
+      A change to PlayerModel that asks the app for something new needs it in PhonePlayback too. Not yet on a device.
+      Stubbed for now: recordings, other copies of a channel (versions(of:)), TMDB extras, the moving of a picture between guide and player.
+- [ ] Playback controls: tracks, sleep timer, speed, skip and up next are in. Left: online subtitles (App/OnlineSubtitles.swift), sync of sound and text,
+      picture shape, the Playback settings the TV has (engine, rewind, language, subtitles).
 - [ ] Picture-in-picture and background sound
 - [ ] Recordings, several channels at once (iPad)
 - [ ] Lists and Discover, search like the TV's, profile PIN and editing

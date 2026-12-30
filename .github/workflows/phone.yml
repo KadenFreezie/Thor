@@ -6,7 +6,8 @@ on:
   push:
     branches: [dev]
     paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml, App/Artwork.swift, App/TitleTypes.swift,
-            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift, App/Tracker.swift, App/ProfilePhoto.swift, Resources/about.jpg, docs/PRIVACY.md]
+            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift, App/Tracker.swift, App/ProfilePhoto.swift, Resources/about.jpg, docs/PRIVACY.md, App/PlayerModel.swift, App/Carried.swift, App/CaptionView.swift, App/Narrator.swift,
+            App/BroadcastPlayer.swift, App/EngineMemory.swift, App/MediaOptions.swift, App/StereoSound.swift, App/VLCDisposal.swift, App/Trail.swift]
   workflow_dispatch:
 
 permissions:
@@ -53,9 +54,10 @@ jobs:
       - name: Build for iPhone and iPad
         run: |
           xcodegen generate --spec Phone/project.yml
+          pod install --project-directory=Phone
           mkdir -p build
           set -o pipefail
-          xcodebuild build -project Phone/ThorPhone.xcodeproj -scheme Thor -configuration Release \
+          xcodebuild build -workspace Phone/ThorPhone.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/phone \
             MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" CODE_SIGNING_ALLOWED=NO | tee build/phone.log | grep -E 'error:|warning: .*Phone/|BUILD'

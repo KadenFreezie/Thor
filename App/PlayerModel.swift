@@ -3,7 +3,11 @@ import AVFoundation
 import AVKit
 import Network
 import ThorEngine
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 struct Track: Identifiable, Hashable {
     let id: Int32
@@ -231,7 +235,9 @@ final class PlayerModel {
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var nudged = Date.distantPast
     /// The TV's own picture mode, and what was asked of it.
+#if os(tvOS)
     @ObservationIgnored private var screen: AVDisplayManager?
+#endif
     @ObservationIgnored private var screenRate: Float?
     @ObservationIgnored private var rateKnown = false
     @ObservationIgnored private var count: (at: Date, shown: Int32, lost: Int32)?
@@ -748,7 +754,9 @@ final class PlayerModel {
         StereoSound.use(false)
         endAether()
         // Another player takes over the screen with its own rate; several pictures at once have none.
+#if os(tvOS)
         if app.playing == nil || app.playing?.multi == true || app.playing?.choosing == true { screen?.preferredDisplayCriteria = nil }
+#endif
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy
@@ -1041,7 +1049,9 @@ final class PlayerModel {
         if castShown {
             // Back from HDR to what the TV does by itself.
             castShown = false
+#if os(tvOS)
             screen?.preferredDisplayCriteria = nil
+#endif
             screenRate = nil
         }
         let media = VLCMedia(url: url)
@@ -1159,9 +1169,13 @@ final class PlayerModel {
 
     /// Whether the Apple TV may switch the TV to what a channel is made in.
     private var canMatch: Bool {
+#if os(tvOS)
         let window = surface.window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let window, window.responds(to: Selector(("avDisplayManager"))) else { return false }
         return window.avDisplayManager.isDisplayCriteriaMatchingEnabled
+#else
+        return false
+#endif
     }
 
     private func endAether() {
@@ -1512,6 +1526,7 @@ final class PlayerModel {
 
     /// Tells the TV what is coming, which is when it says "HDR" or "Dolby Vision".
     private func show(_ format: CMFormatDescription, _ frames: Double) {
+#if os(tvOS)
         guard let window = surface.window, window.responds(to: Selector(("avDisplayManager"))) else { return }
         let screen = window.avDisplayManager
         guard screen.isDisplayCriteriaMatchingEnabled else { return }
@@ -1519,6 +1534,7 @@ final class PlayerModel {
         screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         self.screen = screen
         screenRate = rate
+#endif
     }
 
     /// Some channels are HDR without saying so in their name: ten bits per colour give it away.
@@ -1556,6 +1572,7 @@ final class PlayerModel {
 
     /// Asks the TV for the stream's own rate, so movement stays even. Does nothing unless Match Content is on for the Apple TV.
     private func matchScreen() {
+#if os(tvOS)
         guard !rateKnown, app.preferences.matchRate, vlc.hasVideoOut, let media = vlc.media else { return }
         let video = media.tracksInformation.compactMap { $0 as? [String: Any] }
             .first { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }
@@ -1576,9 +1593,11 @@ final class PlayerModel {
         // A guess isn't worth a black moment when the TV is already there.
         if screenRate == nil, let window = surface.window, window.screen.maximumFramesPerSecond == Int(rate.rounded()) { return }
         show(at: rate)
+#endif
     }
 
     private func show(at rate: Float) {
+#if os(tvOS)
         guard rate != screenRate, let window = surface.window else { return }
         // Noted before anything is asked of the TV, so a crash here is blamed on the right thing.
         Trail.risk(.frameRate, for: 10)
@@ -1602,8 +1621,10 @@ final class PlayerModel {
         self.screen = screen
         screenRate = rate
         if !item.isLive { hold(for: screen) }
+#endif
     }
 
+#if os(tvOS)
     /// The TV is black and silent while it changes its mode. A film waits for that, rather than starting unseen and unheard.
     private func hold(for screen: AVDisplayManager) {
         holding?.cancel()
@@ -1623,6 +1644,7 @@ final class PlayerModel {
             self.vlc.play()
         }
     }
+#endif
 
     // MARK: Picture and sound
 

@@ -1,4 +1,8 @@
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 extension VLCMedia {
     /// What Settings says about languages and the connection. VLC takes these only before a channel starts.

@@ -29,7 +29,12 @@ final class PhoneModel {
     var household: Household { didSet { Self.save(household, "household") } }
     var profile: Profile { household.active }
     let tracker = Tracker()
-    private var info: AccountInfo?
+    private(set) var info: AccountInfo?
+    /// For the player, which is the Apple TV's.
+    @ObservationIgnored weak var player: PlayerModel?
+    @ObservationIgnored var carried: Carried?
+    @ObservationIgnored var unkept: Set<String> = []
+    let recordings = Recordings()
     /// Favorites, recent channels and where films were left, kept the way the Apple TV keeps them.
     var library: Library {
         didSet {
@@ -326,17 +331,17 @@ final class PhoneModel {
         watching = PhoneWatching(item: item, list: list, fromStart: fromStart)
     }
 
-    func address(_ item: Playable, attempt: Int) -> URL? {
-        if let past = item.past { return archiveURL(item, past, attempt: attempt) }
+    func address(_ item: Playable, attempt: Int, from: Int = 0) -> URL? {
+        if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
         var item = item
         // A favorite that came from another device has no address of its own: a list's channel is found again by its number.
         if account.isList, item.link == nil, let own = (every + movies).first(where: { $0.id == item.id }) { item = own }
         return provider.streamURL(item, attempt: attempt, format: .automatic)
     }
 
-    private func archiveURL(_ item: Playable, _ past: Past, attempt: Int) -> URL? {
+    private func archiveURL(_ item: Playable, _ past: Past, from: Int, attempt: Int) -> URL? {
         let shift = Double(preferences.archiveShift) * 3600
-        let start = past.start.addingTimeInterval(shift), end = past.end.addingTimeInterval(shift)
+        let start = past.start.addingTimeInterval(shift + Double(from / 60 * 60)), end = past.end.addingTimeInterval(shift)
         if account.isList { return CatchUp.link(item, from: start, until: min(end, Date())) }
         // Most panels send it as one piece, some only as a list of parts.
         return CatchUp.xtream(account, id: item.streamID, from: start, minutes: Int((min(end, Date()).timeIntervalSince(start) / 60).rounded(.up)),

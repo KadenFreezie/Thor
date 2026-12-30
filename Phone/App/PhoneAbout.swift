@@ -23,6 +23,7 @@ struct PhoneAbout: View {
             }
             .listRowBackground(Color.clear)
             Section("Built with") {
+                row("VLCKit", "Playback. © VideoLAN, LGPL 2.1")
                 row("AetherEngine \(EnginePlayer.version)", "Playback. © Vincent Herbst, LGPL 3. Uses FFmpeg")
                 row("TheSportsDB", "Scores and schedules")
                 row("TheIntroDB", "When intros and credits are")
