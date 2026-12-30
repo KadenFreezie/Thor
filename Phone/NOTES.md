@@ -37,7 +37,7 @@ Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, tracker
 ## 2026-12-30, after the first try of phone-5
 - Kaden reported: Movies spinner never ended, only one TV row, no grid guide, no profile picture. Added: PhoneGuide.swift (grid; default on iPad),
   All/Movies/TV Shows (All by default), an empty state with Try Again, category-by-category fallback, and App/ProfilePhoto.swift shared for Face.
-  Sync carries only the still picture: a moving one is picked again on the phone. Why Movies came back empty is not known yet.
+  Moving pictures sync as a small copy in state["faces"] (SyncState.faces); the TV must be on a version that sends it. Why Movies came back empty is not known yet.
 
 ## Plan from 2026-12-30: bring over the rest (Kaden: "all of the stuff that appletv has", save usage, note as you go)
 Do in this order, one commit each, tick when pushed. A new chat carries on at the first unticked line.

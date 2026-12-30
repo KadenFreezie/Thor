@@ -1611,6 +1611,7 @@ final class AppModel {
     func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
         var state = old ?? .object([:]), own = Set<String>()
         state["people"] = SyncState.people(household)
+        state["faces"] = SyncState.faces(old?["faces"], household) { ProfilePhoto.small(of: $0) }
         state["style"] = SyncState.style(preferences)
         var sports = Json.object([:]), shelves = Json.object([:])
         let profiles = household.profiles.map(\.id)

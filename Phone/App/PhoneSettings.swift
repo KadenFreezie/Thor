@@ -26,7 +26,7 @@ struct PhoneSettings: View {
                     }
                     PhotosPicker("Choose a moving picture", selection: $picked, matching: .images)
                 } header: { Text("Profile") } footer: {
-                    Text(still ? "That picture doesn't move. Pick a GIF." : "Your picture from the Apple TV shows here once synced. A moving one has to be picked again on this device.")
+                    Text(still ? "That picture doesn't move. Pick a GIF." : "Your picture from the Apple TV shows here once synced. You can also pick a moving one for this device.")
                 }
                 .onChange(of: picked) { _, item in
                     guard let item else { return }

@@ -170,6 +170,27 @@ enum SyncState {
         })
     }
 
+    /// Moving profile pictures, small. Apart from `people`, which an older Thor writes as a whole and would drop them from.
+    /// What is there for the same still picture stays as it is, so that two devices don't take turns replacing it.
+    static func faces(_ old: Json?, _ household: Household, moving: (Profile) -> (strip: Data, step: Double)?) -> Json? {
+        var out: [String: Json] = [:], room = 400_000
+        for one in household.profiles {
+            guard let photo = one.photo else { continue }
+            let still = Json.text(stillMark(photo))
+            var face = old?[one.id]
+            if face?["still"] != still {
+                face = moving(one).map { .object(["still": still, "step": .number($0.step), "strip": .text($0.strip.base64EncodedString())]) }
+            }
+            guard let face, case .text(let strip)? = face["strip"], strip.count <= room else { continue }
+            room -= strip.count
+            out[one.id] = face
+        }
+        return out.isEmpty ? nil : .object(out)
+    }
+
+    /// Which picture a moving one belongs to.
+    static func stillMark(_ photo: Data) -> String { Backup.fingerprint(photo.base64EncodedString()) }
+
     // MARK: Favorites and the like
 
     static func shelf(_ library: Library) -> Json? { Json(library.forSync)?.sorted(sets) }

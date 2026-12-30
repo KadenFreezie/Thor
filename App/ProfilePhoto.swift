@@ -143,6 +143,24 @@ enum ProfilePhoto {
         return cache
     }()
 
+    @MainActor private static var smalls: [String: (strip: Data, step: Double)] = [:]
+
+    /// A copy small enough to sync: half the size, and every other picture of a long one.
+    @MainActor static func small(of profile: Profile) -> (strip: Data, step: Double)? {
+        guard let step = profile.step else { return nil }
+        let name = "\(profile.id)-\(profile.stamp)"
+        if let known = smalls[name] { return known }
+        guard let all = frames(of: profile), !all.isEmpty else { return nil }
+        let every = (all.count + 47) / 48, width = side / 2
+        let some = stride(from: 0, to: all.count, by: every).map { all[$0] }
+        guard let data = jpeg(CGSize(width: width, height: width * some.count), 0.6, { whole in
+            for (place, image) in some.enumerated() { image.draw(in: CGRect(x: 0, y: CGFloat(place * width), width: whole.width, height: whole.width)) }
+        }), data.count < 200_000 else { return nil }
+        let new = (strip: data, step: step * Double(every))
+        smalls[name] = new
+        return new
+    }
+
     /// The file of a moving photo, for a backup.
     static func strip(of profile: Profile) -> Data? { profile.step == nil ? nil : file(profile).flatMap(stored) }
 

@@ -57,7 +57,7 @@ final class PhoneModel {
     /// The provider's films and shows: whether they were asked for, and what went wrong.
     var titlesReady = false
     var titlesProblem: String?
-    /// A moving picture picked on this phone. The Apple TV's stays there: sync takes only its first still.
+    /// Moving pictures: picked on this device, or the small copy that came with sync.
     private var faces: [String: LocalFace] = PhoneModel.read("faces") ?? [:] { didSet { Self.save(faces, "faces") } }
     private var file: GuideFile?
     private var guideRead = false
@@ -172,6 +172,25 @@ final class PhoneModel {
         shown.step = own.step
         shown.stamp = own.stamp
         return shown
+    }
+
+    /// The Apple TV's moving pictures. One picked on this device stays.
+    private func takeFaces(_ synced: Json?) {
+        for one in household.profiles {
+            // Stamps of picked ones are below this, those that came with sync above it.
+            if let own = faces[one.id], own.stamp < -(1 << 24) { continue }
+            guard let photo = one.photo, let face = synced?[one.id], face["still"] == .text(SyncState.stillMark(photo)),
+                  let strip: Data = face["strip"]?.read(), let step: Double = face["step"]?.read() else {
+                faces[one.id] = nil
+                continue
+            }
+            let stamp = -Int((UInt64(Backup.fingerprint(strip.base64EncodedString()), radix: 16) ?? 1) & 0xFF_FFFF) - 1
+            guard faces[one.id]?.stamp != stamp else { continue }
+            var next = one
+            next.stamp = stamp
+            ProfilePhoto.keep(strip, for: next, replacing: self.face(one))
+            faces[one.id] = LocalFace(still: photo, step: step, stamp: stamp)
+        }
     }
 
     /// False if the picture doesn't move.
@@ -424,6 +443,7 @@ final class PhoneModel {
             var home = household
             home.take(people)
             if home != household { household = home }
+            takeFaces(state["faces"])
         }
         if let style = state["style"] {
             let next = SyncState.apply(style, to: preferences)
