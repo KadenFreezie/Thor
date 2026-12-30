@@ -25,6 +25,8 @@ final class PhoneModel {
     var problem: String?
     var loaded = false
     var watching: PhoneWatching?
+    /// "Who's watching?" is up.
+    var choosingProfile = false
     /// Everyone who watches, as the Apple TV has them: they arrive with sync. Who holds the phone is the active one.
     var household: Household { didSet { Self.save(household, "household") } }
     var profile: Profile { household.active }
@@ -74,6 +76,7 @@ final class PhoneModel {
         provider = account.provider
         let household: Household = Self.read("household") ?? Household()
         self.household = household
+        choosingProfile = household.profiles.count > 1
         library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)

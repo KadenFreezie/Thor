@@ -64,13 +64,12 @@ struct PhoneHome: View {
             }
             .navigationDestination(for: Game.self) { PhoneGame(game: $0) }
             .toolbar {
-                Menu {
-                    ForEach(model.household.profiles) { one in
-                        Button(one.name, systemImage: one.id == model.household.activeID ? "checkmark" : "person") { model.choose(one) }
-                    }
-                } label: { Face(profile: model.face(model.profile), size: 30) }
+                Button { withAnimation(.snappy) { model.choosingProfile = true } } label: { Face(profile: model.face(model.profile), size: 30) }
                 .accessibilityLabel(model.profile.name)
-                Button("Settings", systemImage: "gearshape") { settings = true }
+                // Not for a kids profile once there is a PIN.
+                if model.household.pin == nil || !model.profile.kids {
+                    Button("Settings", systemImage: "gearshape") { settings = true }
+                }
             }
             .sheet(isPresented: $settings) { PhoneSettings(signOut: signOut).environment(model) }
         }

@@ -25,6 +25,7 @@ struct PhoneSettings: View {
                         Text(model.profile.name).font(.headline)
                     }
                     PhotosPicker("Choose a moving picture", selection: $picked, matching: .images)
+                    PinRow()
                 } header: { Text("Profile") } footer: {
                     Text(still ? "That picture doesn't move. Pick a GIF." : "Your picture from the Apple TV shows here once synced. You can also pick a moving one for this device.")
                 }

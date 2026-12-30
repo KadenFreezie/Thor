@@ -73,6 +73,9 @@ struct PhoneTabs: View {
             Tab("Live TV", systemImage: "tv") { PhoneLive() }
             Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
             if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
+            // In the iPad's sidebar, where there is room for the Apple TV's whole menu.
+            Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+            Tab("Recordings", systemImage: "record.circle") { NavigationStack { PhoneRecordings() } }.defaultVisibility(.hidden, for: .tabBar)
             Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
         }
         .task {
@@ -86,6 +89,11 @@ struct PhoneTabs: View {
         // A sidebar on an iPad.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .overlay {
+            if model.choosingProfile {
+                PhoneProfilePicker { withAnimation(.snappy) { model.choosingProfile = false } }.transition(.opacity)
+            }
+        }
         .modifier(RecordingAlerts(active: model.watching == nil))
         .environment(model)
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }

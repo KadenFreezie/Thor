@@ -50,7 +50,9 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - [ ] Picture-in-picture and background sound
 - [x] Recordings (App/Recordings.swift shared, PhoneRecordings.swift). Not on a device yet.
 - [ ] Several channels at once (iPad)
-- [ ] Lists and Discover, search like the TV's, profile PIN and editing
+- [x] "Who's watching?" and a PIN (PhoneProfiles.swift); Favorites and Recordings in the iPad sidebar.
+- [ ] Lists and Discover, search like the TV's
+- Not possible yet: adding or editing profiles on the phone. It never writes the household in sync, so the TV's copy would undo it.
 
 ## 2026-12-30, from Kaden's screen recording
 - Fixed: shield over Home's rows while loading, Home jumping when the big picture arrived, big picture filling a sideways phone,
