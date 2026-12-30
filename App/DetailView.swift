@@ -180,25 +180,19 @@ struct DetailView: View {
             switch title {
             case .movie(let movie):
                 let resume = model.resumeSeconds(movie)
-                Button { model.play(movie) } label: {
-                    Label(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", systemImage: "play.fill").frame(width: 440)
-                }
-                .buttonStyle(PillStyle(primary: true))
                 HStack(spacing: 18) {
-                    if resume != nil {
-                        Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
-                            .buttonStyle(PillStyle())
-                            .accessibilityLabel("Start over")
-                    }
-                    sources([movie], 0)
+                    play(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", [movie], 0) { model.play(movie) }
                     heart
+                }
+                if resume != nil {
+                    Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(PillStyle())
+                        .accessibilityLabel("Start over")
                 }
             case .series(let series):
                 if let next = nextUp(series) {
-                    Button { model.play(next.queue, at: next.index) } label: { Label(next.label, systemImage: "play.fill").frame(width: 440) }
-                        .buttonStyle(PillStyle(primary: true))
                     HStack(spacing: 18) {
-                        sources(next.queue, next.index)
+                        play(next.label, next.queue, next.index) { model.play(next.queue, at: next.index) }
                         heart
                     }
                 } else {
@@ -219,11 +213,15 @@ struct DetailView: View {
             .accessibilityLabel(saved ? "Remove from favorites" : "Add to favorites")
     }
 
-    /// A Jellyfin server can have the same thing several times over. Where Play already asks, it needs no button of its own.
-    @ViewBuilder private func sources(_ queue: [Playable], _ index: Int) -> some View {
-        if queue[index].remote != nil, !model.asksSource(queue[index]) {
-            Button { model.chooseSource(queue, at: index) } label: { Label("Sources", systemImage: "square.stack.3d.up") }.buttonStyle(PillStyle())
-        }
+    /// A Jellyfin server can have the same thing several times over. Where Play takes one by itself, holding the click lets the viewer pick.
+    private func play(_ label: String, _ queue: [Playable], _ index: Int, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(label, systemImage: "play.fill").lineLimit(1).frame(width: 330) }
+            .buttonStyle(PillStyle(primary: true))
+            .contextMenu {
+                if queue[index].remote != nil, !model.asksSource(queue[index]) {
+                    Button { model.chooseSource(queue, at: index) } label: { Label("Choose a source", systemImage: "square.stack.3d.up") }
+                }
+            }
     }
 
     // MARK: Episodes
