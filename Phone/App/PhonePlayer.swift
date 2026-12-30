@@ -28,6 +28,8 @@ struct PhonePlayer: View {
             Color.black.ignoresSafeArea()
             if let player { screen(player) }
         }
+        // White over the picture: the accent would be a lot of color there.
+        .tint(.white)
         .statusBarHidden()
         .onAppear {
             turn(.landscape)
@@ -68,7 +70,7 @@ struct PhonePlayer: View {
 
     @ViewBuilder private func screen(_ player: PlayerModel) -> some View {
         VideoSurface(view: player.surface).ignoresSafeArea().allowsHitTesting(false)
-        Color.black.opacity(controls ? 0.35 : 0.001).ignoresSafeArea()
+        Color.black.opacity(0.001).ignoresSafeArea()
             // Twice on either side goes 15 seconds, where there is a way back and forth.
             .gesture(SpatialTapGesture(count: 2).onEnded { tap in
                 guard !player.item.isLive || player.rewindable else { return }
@@ -81,6 +83,13 @@ struct PhonePlayer: View {
             }))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .sensoryFeedback(.impact, trigger: skips)
+        // Darker only where the words and buttons are.
+        if controls {
+            LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0), .init(color: .clear, location: 0.3),
+                                   .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.88), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea().allowsHitTesting(false)
+        }
         if skipped != 0 {
             Label("15 seconds", systemImage: skipped < 0 ? "gobackward.15" : "goforward.15")
                 .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: PhoneShape.card)
@@ -114,13 +123,15 @@ struct PhonePlayer: View {
 
     private func buttons(_ player: PlayerModel) -> some View {
         let item = player.item
+        let name = model.guide(item).first?.title ?? item.title
+        // The channel is not said twice where there is no guide.
+        let under = [name == item.title ? nil : item.title, player.range, player.sourceName].compactMap { $0 }.joined(separator: " · ")
         return VStack {
             HStack(spacing: 10) {
                 round("xmark", "Close") { dismiss() }
                 VStack(alignment: .leading) {
-                    Text(model.guide(item).first?.title ?? item.title).font(.headline).lineLimit(1)
-                    Text([item.title, player.range, player.sourceName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(name).font(.headline).lineLimit(1)
+                    if !under.isEmpty { Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer()
                 if player.onAether { round("pip.enter", "Picture in picture") { player.togglePip() } }
@@ -165,22 +176,38 @@ struct PhonePlayer: View {
         .simultaneousGesture(TapGesture().onEnded { touched = Date().addingTimeInterval(10) })
     }
 
-    @ViewBuilder private func timeBar(_ player: PlayerModel) -> some View {
+    /// Always there. Where nothing can be gone back to, it shows how far into the show on now this is.
+    private func timeBar(_ player: PlayerModel) -> some View {
         let isLive = player.item.isLive
         let low = isLive ? player.oldest : 0, high = isLive ? player.edge : Double(player.duration)
         let at = isLive ? player.position : Double(player.seconds)
-        HStack(spacing: 12) {
-            if !isLive { Text(clock(scrub ?? at)).font(.caption.monospacedDigit()) }
-            if high - low > 5, !isLive || player.rewindable {
+        let seeks = high - low > 5 && (!isLive || player.rewindable)
+        let now = isLive ? model.guide(player.item).first : nil
+        return HStack(spacing: 12) {
+            if !isLive {
+                Text(clock(scrub ?? at))
+            } else if seeks {
+                // The time of day the marker stands at.
+                Text(time(Date().addingTimeInterval((scrub ?? at) - high)))
+            } else if let now {
+                Text(time(now.start))
+            }
+            if seeks {
                 Slider(value: Binding(get: { min(high, max(low, scrub ?? at)) }, set: { scrub = $0; touched = Date() }), in: low...high, onEditingChanged: { dragging in
                     guard !dragging, let to = scrub else { return }
                     player.seek(Int(to - at), after: 0)
                     scrub = nil
                 })
             } else {
-                Spacer()
+                let part = isLive ? min(1, max(0, now?.part ?? 1)) : 0
+                GeometryReader { space in
+                    Capsule().fill(.white.opacity(0.25))
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: space.size.width * part) }
+                }
+                .frame(height: 8)
             }
             if isLive {
+                if !seeks, let now { Text(time(now.end)) }
                 Button { player.goLive() } label: {
                     HStack(spacing: 5) {
                         Circle().fill((player.behind ?? 0) < 5 ? Color.red : .gray).frame(width: 8, height: 8)
@@ -189,9 +216,10 @@ struct PhonePlayer: View {
                 }
                 .buttonStyle(.glass)
             } else if player.duration > 0 {
-                Text(clock(high)).font(.caption.monospacedDigit())
+                Text(clock(high))
             }
         }
+        .font(.caption.weight(.semibold).monospacedDigit())
     }
 
     @ViewBuilder private func tracks(_ player: PlayerModel) -> some View {
@@ -369,7 +397,7 @@ struct PhonePlayer: View {
                     Spacer()
                     Button("Hide", systemImage: "xmark") { player.decline() }.labelStyle(.iconOnly).buttonStyle(.glass)
                     Button(label(offer, player.countdown), systemImage: "forward.end.fill") { player.take(offer) }
-                        .buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint).controlSize(.large)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black).controlSize(.large)
                 }
             }
             .padding(.horizontal, 24)
