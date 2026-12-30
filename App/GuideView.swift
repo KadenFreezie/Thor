@@ -500,6 +500,7 @@ struct GuideView: View {
     }
 
     private func timeline(from: Date, now: Date) -> some View {
+        SectionTally.guide += 1
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
             ScrollViewReader { scroll in
@@ -892,24 +893,34 @@ private struct SectionColumn: View {
             // For the Test Log: how often the whole app stood still while the list was open, for how long at most, and on which playlist.
             .task {
                 var stalls: [Int: (short: Int, times: Int, longest: Double)] = [:]
+                // What was done during each long one, to tell what it was busy with.
+                var worst: [(ms: Int, work: String)] = []
                 while !Task.isCancelled {
+                    SectionTally.reset()
                     let before = Date()
                     try? await Task.sleep(for: .milliseconds(50))
                     let late = Date().timeIntervalSince(before) - 0.05
                     guard late > 0.035, !Task.isCancelled else { continue }
                     let number = sides.first { $0.id == side }?.number ?? 0
                     var one = stalls[number] ?? (short: 0, times: 0, longest: 0)
-                    if late > 0.1 { one.times += 1 } else { one.short += 1 }
+                    if late > 0.1 {
+                        one.times += 1
+                        worst.append((ms: Int(late * 1000), work: SectionTally.work))
+                        worst = Array(worst.sorted { $0.ms > $1.ms }.prefix(8))
+                    } else { one.short += 1 }
                     one.longest = max(one.longest, late)
                     stalls[number] = one
                 }
                 for (number, one) in stalls.sorted(by: { $0.key < $1.key }) {
                     testLog("Sections: playlist \(number) stood still \(one.times) times and stuttered \(one.short) times, \(Int(one.longest * 1000)) ms at most")
                 }
+                if !worst.isEmpty { testLog("Sections: longest, " + worst.map { "\($0.ms) ms (\($0.work))" }.joined(separator: "; ")) }
             }
             .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
             .onChange(of: section) { _, now in
-                held = now != nil
+                if now == nil { SectionTally.gaps += 1 } else { SectionTally.steps += 1 }
+                // Only ever switched on here: a moment between two rows mustn't switch the whole timeline on and off.
+                if now != nil, !held { held = true }
                 guard let now else { return }
                 model.stir()
                 if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
