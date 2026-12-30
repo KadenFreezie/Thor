@@ -83,19 +83,21 @@ final class TitleStore {
             return found
         }
         for title in raw where seen.insert(title.id).inserted {
-            var one: TitleFacts
+            var one: TitleFacts, said: String?
             switch title {
             case .movie(let m):
+                said = m.genre
                 one = TitleFacts(id: title.id, title: m.title, year: m.year, genre: m.genre, rating: m.rating, added: m.added, isSeries: false, group: m.group.map { TitleFilter.mark($0, series: false) },
                                  groupName: m.group.flatMap { names[TitleFilter.mark($0, series: false)] }, now: now, genres: genres)
             case .series(let s):
+                said = s.genre
                 one = TitleFacts(id: title.id, title: s.title, year: s.year, genre: s.genre, rating: s.rating, added: s.added, isSeries: true, group: s.group.map { TitleFilter.mark($0, series: true) },
                                  groupName: s.group.flatMap { names[TitleFilter.mark($0, series: true)] }, now: now, genres: genres)
             }
             if let found = spots[title.id] {
                 for spot in found { one.spots[TitleFilter.mark(spot.group, series: one.isSeries)] = spot.place }
             }
-            if one.group.map({ Anime.names(names[$0]) }) == true { anime.insert(title.id) }
+            if one.group.map({ Anime.names(names[$0]) }) == true || Anime.names(said) { anime.insert(title.id) }
             titles.append(title)
             facts.append(one)
         }
@@ -141,13 +143,14 @@ struct TitleAnswer: Sendable {
     var tiles: [Tile] = [], years: [Tile] = [], groups: [Tile] = []
 
     /// The posters of each genre tile: the best rated that fit, movies before shows, and no title on two tiles.
-    private static func posters(_ kind: TitleKind, _ titles: [Title], _ facts: [TitleFacts]) -> [Genre: [String]] {
+    /// Anime is only for the tiles that nothing else fits.
+    private static func posters(_ kind: TitleKind, _ titles: [Title], _ facts: [TitleFacts], _ anime: Set<String>) -> [Genre: [String]] {
         let rated = TitleFilter(kind: kind, sort: .rated).pick(facts)
         var found: [Genre: [String]] = [:], names = Set<String>(), used = Set<String>()
         // Shows only fill the tiles that no movie fits.
-        for series in [false, true] {
+        for (series, drawn) in [(false, false), (true, false), (false, true), (true, true)] {
             let empty = Set(Genre.allCases.filter { found[$0] == nil })
-            for i in rated where facts[i].isSeries == series {
+            for i in rated where facts[i].isSeries == series && anime.contains(facts[i].id) == drawn {
                 guard let art = titles[i].art, !art.isEmpty, !used.contains(art), !names.contains(facts[i].plain),
                       let genre = facts[i].genres.filter({ empty.contains($0) && found[$0, default: []].count < 6 })
                           .min(by: { found[$0, default: []].count < found[$1, default: []].count }) else { continue }
@@ -159,7 +162,7 @@ struct TitleAnswer: Sendable {
         return found
     }
 
-    static func find(_ query: TitleQuery, _ titles: [Title], _ facts: [TitleFacts], _ groups: [TitleStore.Group], _ seen: Set<String>, now: Int) -> TitleAnswer {
+    static func find(_ query: TitleQuery, _ titles: [Title], _ facts: [TitleFacts], _ groups: [TitleStore.Group], _ seen: Set<String>, anime: Set<String>, now: Int) -> TitleAnswer {
         var out = TitleAnswer(query: query)
         let filter = query.filter, fitting = groups.filter { filter.kind == .all || $0.series == (filter.kind == .series) }
         if !query.words.isEmpty {
@@ -181,7 +184,7 @@ struct TitleAnswer: Sendable {
                 if let i = best.first(where: { one.takes(facts[$0]) }) { return Tile(name: name, arts: titles[i].art.map { [$0] } ?? [], filter: one) }
                 return facts.contains { one.takes($0) } ? Tile(name: name, arts: [], filter: one) : nil
             }
-            let found = posters(filter.kind, titles, facts)
+            let found = posters(filter.kind, titles, facts, anime)
             out.tiles = Genre.allCases.compactMap { genre in
                 let one = TitleFilter(kind: filter.kind, sort: .newest, genre: genre)
                 return facts.contains { one.takes($0) } ? Tile(name: genre.name, arts: found[genre] ?? [], filter: one) : nil
@@ -194,13 +197,15 @@ struct TitleAnswer: Sendable {
         }
         switch query.look {
         case .shelves:
-            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) }, byGroup: query.byGroup)
+            out.shelves = TitleShelf.plan(facts, kind: filter.kind, groups: fitting.map { ($0.id, $0.name) }, byGroup: query.byGroup, anime: anime)
                 .map { Shelf(name: $0.name, filter: $0.filter, titles: $0.places.map { titles[$0] }) }
         case .bar, .side:
-            out.titles = filter.pick(facts, seen: seen).map { titles[$0] }
+            out.titles = filter.pick(facts, seen: seen).filter { filter.keeps(facts[$0], anime) }.map { titles[$0] }
             var wide = filter
             wide.genre = nil
-            for one in facts where wide.takes(one, seen: seen) { for genre in one.genres { out.genres[genre, default: 0] += 1 } }
+            for one in facts where wide.takes(one, seen: seen) {
+                for genre in one.genres where genre == .animation || !anime.contains(one.id) { out.genres[genre, default: 0] += 1 }
+            }
         case .tiles: break
         }
         return out

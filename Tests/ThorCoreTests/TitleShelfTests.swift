@@ -91,6 +91,14 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertEqual(TraktList.titles(Data(#"[{"title":"Kite","year":2020,"ids":{"trakt":8}}]"#.utf8), series: true).map(\.name), ["Kite"])
     }
 
+    func testGenreRows() {
+        XCTAssertEqual(GenreRow.allCases.map { $0.path(series: true) }, ["shows/popular", "shows/trending", "shows/popular"])
+        let fresh = GenreRow.fresh.query(.science, now: 2026)
+        XCTAssertEqual(fresh.first { $0.0 == "genres" }?.1, "science-fiction")
+        XCTAssertEqual(fresh.first { $0.0 == "years" }?.1, "2025-2026")
+        XCTAssertNil(GenreRow.popular.query(.drama, now: 2026).first { $0.0 == "years" })
+    }
+
     func testAnime() {
         XCTAssertTrue(Anime.names("Anime most watched this week"))
         XCTAssertTrue(Anime.names("EN | ANIME"))

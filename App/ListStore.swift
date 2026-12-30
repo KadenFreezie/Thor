@@ -29,6 +29,10 @@ final class ListStore {
     private struct Kept: Codable { let stamp: String; let titles: [ListedTitle] }
 
     private(set) var rows: [Row] = []
+    /// A genre page's rows, by what it shows. Empty when nothing could be had.
+    private(set) var shelved: [String: [Row]] = [:]
+    /// Kept from one genre to the next: indexing a large library takes seconds.
+    @ObservationIgnored private var index: (stamp: String, index: ListIndex)?
     /// Those in the rows that a list says are anime.
     private(set) var anime: Set<String> = []
     /// The lists each profile made at Trakt.
@@ -154,7 +158,7 @@ final class ListStore {
             let rows = lists.compactMap { list -> Row? in
                 var out: [Entry] = [], seen = Set<String>()
                 for one in list.titles where out.count < most && (one.isSeries ? series : movies) {
-                    let entry: Entry? = index.place(of: one).map { Entry.title(titles[$0]) } ?? (looks ? Entry.listed(one) : nil)
+                    let entry = Self.entry(one, index, titles, looks)
                     if one.isAnime, case .title(let title)? = entry { anime.insert(title.id) }
                     if let entry, seen.insert(entry.id).inserted { out.append(entry) }
                 }
@@ -165,6 +169,65 @@ final class ListStore {
         guard !Task.isCancelled, wanted == stamp(model) else { return }
         if anime != made.anime { anime = made.anime }
         if rows != made.rows { rows = made.rows }
+    }
+
+    private nonisolated static func entry(_ one: ListedTitle, _ index: ListIndex, _ titles: [Title], _ looks: Bool) -> Entry? {
+        index.place(of: one).map { Entry.title(titles[$0]) } ?? (looks ? Entry.listed(one) : nil)
+    }
+
+    // MARK: A genre's page
+
+    /// New releases, trending and popular of one genre. `key` says which page asks, and for what.
+    func load(_ genre: Genre, _ kind: TitleKind, _ key: String, _ model: AppModel) async {
+        guard let client = TrackService.trakt.client, !Demo.isOn else { shelved[key] = []; return }
+        let now = Calendar.current.component(.year, from: Date())
+        let kinds = [false, true].filter { series in (kind == .all || series == (kind == .series)) && model.shows(series ? .series : .movie) }
+        let wanted = GenreRow.allCases.flatMap { row in
+            kinds.map { series in (row: row, series: series, key: "genre|\(genre.rawValue)|\(row.rawValue)|\(series)") }
+        }
+        // All at once: one after the other is a long wait in front of an empty page.
+        let web = web
+        let answers = await withTaskGroup(of: (String, [ListedTitle]?).self) { group -> [String: [ListedTitle]] in
+            for one in wanted where stale(one.key) {
+                let request = TrackService.look(one.row.path(series: one.series), one.row.query(genre, now: now), client: client, version: AppModel.version)
+                group.addTask { (one.key, await Self.get(request, web).map { TraktList.titles($0, series: one.series) }) }
+            }
+            var found: [String: [ListedTitle]] = [:]
+            for await (key, titles) in group { found[key] = titles }
+            return found
+        }
+        guard !Task.isCancelled else { return }
+        for (key, titles) in answers { raw[key] = Raw(name: "", titles: titles, at: Date()) }
+        // Movies and shows take turns in a row.
+        let lists = GenreRow.allCases.map { row -> (id: String, name: String, titles: [ListedTitle]) in
+            let both = wanted.filter { $0.row == row }.map { raw[$0.key]?.titles ?? [] }
+            let turns: [ListedTitle] = (0..<(both.map(\.count).max() ?? 0)).flatMap { i in both.compactMap { i < $0.count ? $0[i] : nil } }
+            // Anime has rows of its own, and counts as animation only.
+            return (id: "\(key)|\(row.rawValue)", name: row.name, titles: genre == .animation ? turns : turns.filter { !$0.isAnime })
+        }
+        let titles = model.titleStore.titles, stamp = model.titleStore.stamp, looks = model.titlesByGroup, most = Self.most
+        let kept = index?.stamp == stamp ? index?.index : nil
+        let made = await Task.detached(priority: .userInitiated) { () -> (rows: [Row], index: ListIndex) in
+            let index = kept ?? ListIndex(titles.map { title -> (name: String, year: Int?, isSeries: Bool) in
+                switch title {
+                case .movie(let m): return (name: m.title, year: m.year, isSeries: false)
+                case .series(let s): return (name: s.title, year: s.year, isSeries: true)
+                }
+            })
+            // No title in two of the rows.
+            var seen = Set<String>()
+            let rows = lists.compactMap { list -> Row? in
+                var out: [Entry] = []
+                for one in list.titles where out.count < most {
+                    if let entry = Self.entry(one, index, titles, looks), seen.insert(entry.id).inserted { out.append(entry) }
+                }
+                return out.isEmpty ? nil : Row(id: list.id, name: list.name, entries: out)
+            }
+            return (rows: rows, index: index)
+        }.value
+        guard !Task.isCancelled else { return }
+        index = (stamp, made.index)
+        shelved[key] = made.rows
     }
 
     private func own(_ model: AppModel, _ profile: String, _ off: Set<String>, _ order: inout [String]) async {
@@ -259,21 +322,28 @@ final class ListStore {
 /// One of those rows.
 struct ListRail: View {
     let row: ListStore.Row
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         Rail(title: row.name) {
-            ForEach(row.entries) { entry in
-                switch entry {
-                case .title(let title): PosterLink(title: title)
-                case .listed(let one):
-                    Button { Task { await model.lists.open(one, model) } } label: {
-                        PosterCard(title: name(one), art: one.art, width: 232)
-                    }
-                    .buttonStyle(CardStyle())
-                    .passing()
-                }
+            ForEach(row.entries) { ListCard(entry: $0) }
+        }
+    }
+}
+
+/// One poster in such a row.
+struct ListCard: View {
+    let entry: ListStore.Entry
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch entry {
+        case .title(let title): PosterLink(title: title)
+        case .listed(let one):
+            Button { Task { await model.lists.open(one, model) } } label: {
+                PosterCard(title: name(one), art: one.art, width: 232)
             }
+            .buttonStyle(CardStyle())
+            .passing()
         }
     }
 

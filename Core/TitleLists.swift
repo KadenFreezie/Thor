@@ -217,6 +217,41 @@ enum TraktList: String, CaseIterable, Sendable {
     }
 }
 
+/// The rows on a genre's own page, from Trakt's public lists. They move on with what comes out and what people watch.
+enum GenreRow: String, CaseIterable, Sendable {
+    case fresh, trending, popular
+
+    var name: String {
+        switch self {
+        case .fresh: return "New releases"
+        case .trending: return "Trending now"
+        case .popular: return "Popular"
+        }
+    }
+
+    func path(series: Bool) -> String { (series ? "shows/" : "movies/") + (self == .trending ? "trending" : "popular") }
+
+    /// New releases are what is popular from this year and the last.
+    func query(_ genre: Genre, now: Int) -> [(String, String)] {
+        let most = [("limit", "100"), ("extended", "full,images"), ("genres", genre.trakt)]
+        return self == .fresh ? most + [("years", "\(now - 1)-\(now)")] : most
+    }
+}
+
+extension Genre {
+    /// As Trakt writes it. Several of its names can stand for one here.
+    var trakt: String {
+        switch self {
+        case .science: return "science-fiction"
+        case .sport: return "sports,sporting-event"
+        case .music: return "music,musical"
+        case .family: return "family,children"
+        case .thriller: return "thriller,suspense"
+        default: return rawValue
+        }
+    }
+}
+
 /// What a viewer noted at Simkl as planned to watch.
 enum SimklList {
     /// When anything on the account last changed. Simkl wants this asked first, and the list only after a change.

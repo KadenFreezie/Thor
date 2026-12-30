@@ -97,6 +97,7 @@ struct TitlesView: View {
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
+        .task(id: genreKey) { await loadGenre() }
         .task(id: discover ? model.lists.stamp(model) : "") { if discover { await model.lists.keepFresh(model) } }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .task(id: onShelves ? lit?.id : nil) { await learn() }
@@ -124,7 +125,7 @@ struct TitlesView: View {
             } else {
                 switch look {
                 case .shelves: shelves
-                case .bar: scrolling { continuing; bar; grid(6, spacing: 45).padding(.leading, inset) }
+                case .bar: scrolling { continuing; genreRows; bar; grid(6, spacing: 45).padding(.leading, inset) }
                 case .side: side
                 case .tiles: scrolling { continuing; tiles }
                 }
@@ -166,6 +167,37 @@ struct TitlesView: View {
         case .movies: return "Search movies"
         case .series: return "Search TV shows"
         }
+    }
+
+    /// Which genre page is open, for its rows. Nil anywhere else, and with filters that the rows don't know.
+    private var genreKey: String? {
+        guard !steps.isEmpty, look == .bar, words.isEmpty, filter.years == nil, filter.group == nil, !filter.unseen, !store.stamp.isEmpty,
+              let genre = filter.genre else { return nil }
+        return "\(store.stamp)|\(genre.rawValue)|\(filter.kind.rawValue)"
+    }
+
+    /// New releases, trending and popular, above everything there is of the genre.
+    @ViewBuilder private var genreRows: some View {
+        if let key = genreKey {
+            if let rows = model.lists.shelved[key] {
+                ForEach(rows) { row in
+                    Rail(title: row.name) {
+                        ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
+                    }
+                }
+            } else {
+                ShieldWait().frame(maxWidth: .infinity, minHeight: 200)
+            }
+        }
+    }
+
+    private func loadGenre() async {
+        guard let key = genreKey, let genre = filter.genre else { return }
+        let early = model.lists.shelved[key] == nil
+        await model.lists.load(genre, filter.kind, key, model)
+        // The rows come in above where the highlight is, so it goes up to them unless it has been moved.
+        guard early, !Task.isCancelled, model.lists.shelved[key]?.isEmpty == false, !model.menuOpen else { return }
+        if spot == nil || spot == answer.titles.first.map({ Spot.title(shelf: "", id: $0.id) }) || searching && text.isEmpty { enter(nil) }
     }
 
     /// First on every layout: going on is what most visits are for.
@@ -351,7 +383,8 @@ struct TitlesView: View {
                 }
             }
             .focusSection()
-            waiting(answer.titles.isEmpty)
+            // A genre page whose rows have titles isn't empty, whatever the grid has.
+            waiting(answer.titles.isEmpty && (genreKey.map { model.lists.shelved[$0]?.isEmpty == true } ?? true))
         }
     }
 
@@ -416,7 +449,8 @@ struct TitlesView: View {
         guard !Task.isCancelled else { return }
         let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.seenTitles : []
         let year = Calendar.current.component(.year, from: Date())
-        let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, now: year) }.value
+        let anime = store.anime.union(model.jelly.anime)
+        let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, anime: anime, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
         let early = answer.query == nil
@@ -498,7 +532,9 @@ struct TitlesView: View {
         case .shelves:
             if !discover, let one = saved.first { return .title(shelf: "saved", id: one.id) }
             return answer.shelves.first.flatMap { shelf in shelf.titles.first.map { Spot.title(shelf: shelf.id, id: $0.id) } }
-        case .bar, .side: return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
+        case .bar, .side:
+            if let row = genreKey.flatMap({ model.lists.shelved[$0]?.first }), let one = row.entries.first { return .title(shelf: row.id, id: one.id) }
+            return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
         case .tiles: return (tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups).first.map { Spot.tile($0.id) }
         }
     }
