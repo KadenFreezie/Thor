@@ -40,6 +40,8 @@ TheIntroDB, while you play an episode, to find out when its intro and credits ar
 
 TVmaze, when you open the page of a show from your Jellyfin server, for pictures of episodes that the server has none of. Thor sends the show's number at IMDb and nothing about you, and loads the pictures from there.
 
+Trakt and TVmaze, when you open the page of a movie or show and some of its cast have no picture. Thor sends Trakt the title, or its number at IMDb or The Movie Database, and sends TVmaze the names of the actors still without a picture. It sends nothing about you, needs no account, and loads the pictures from there.
+
 The Movie Database (TMDB), only in versions of Thor that show its information. When you open the page of a movie or show, or rest on it in the list, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent. Titles from a Jellyfin server aren't looked up there.
 
 GitHub, to show what is new in your version. If you type "demo" as the server, the demo playlist comes from there too, and its films from the sites that host them.

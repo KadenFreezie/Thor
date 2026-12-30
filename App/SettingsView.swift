@@ -999,7 +999,8 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
         PanelRow(title: "When intros and credits are", value: "TheIntroDB") {}
-        PanelRow(title: "Missing episode pictures", note: "tvmaze.com, CC BY-SA", value: "TVmaze") {}
+        PanelRow(title: "Missing episode and cast pictures", note: "tvmaze.com, CC BY-SA", value: "TVmaze") {}
+        PanelRow(title: "Cast pictures", value: "Trakt") {}
         if MovieDatabase.isOn { PanelRow(title: "About movies and TV shows", note: MovieDatabase.notice, value: "TMDB") {} }
         link("Privacy", .privacy)
         link("Licenses", .licenses)
