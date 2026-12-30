@@ -54,7 +54,7 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - [x] Lists and Discover (PhoneDiscover.swift on the shared App/ListStore.swift; its TV views are now App/ListViews.swift).
 ## "Port the rest" (2026-12-31), in this order
 - [x] Calendar of new episodes (PhoneCalendar.swift). Standings were already on each league's page.
-- [ ] Several channels at once (iPad, App/MultiScreen.swift)
+- [x] Several channels at once (PhoneMulti.swift on App/MultiTile.swift, split out of MultiScreen.swift). Not on a device yet.
 - [ ] Search like the TV's, backup and restore
 - [ ] Picture-in-picture and background sound (need engine work, untestable without a device: last)
 - Not possible yet: adding or editing profiles on the phone. It never writes the household in sync, so the TV's copy would undo it.

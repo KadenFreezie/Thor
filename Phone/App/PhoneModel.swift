@@ -27,6 +27,8 @@ final class PhoneModel {
     var watching: PhoneWatching?
     /// "Who's watching?" is up.
     var choosingProfile = false
+    /// Several channels side by side, starting with this one.
+    var multi: PhoneWatching?
     /// Rows from Trakt, Simkl and your own links, as on the Apple TV.
     let lists = ListStore()
     let titleStore = TitleStore()

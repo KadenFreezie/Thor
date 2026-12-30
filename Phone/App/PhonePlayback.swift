@@ -25,7 +25,10 @@ struct NoPreview {
 }
 
 extension PhoneModel {
-    var playing: PlayRequest? { watching.map { request($0) } }
+    var playing: PlayRequest? {
+        if let multi { return PlayRequest(queue: [multi.item], index: 0, multi: true) }
+        return watching.map { request($0) }
+    }
 
     func request(_ watching: PhoneWatching) -> PlayRequest {
         let list = watching.list.contains { $0.id == watching.item.id } ? watching.list : [watching.item]

@@ -97,6 +97,7 @@ struct PhoneTabs: View {
         }
         .modifier(RecordingAlerts(active: model.watching == nil))
         .environment(model)
+        .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
         .task { await model.load() }
         .onChange(of: phase) { _, now in

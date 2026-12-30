@@ -122,6 +122,7 @@ struct PhoneChannelRow: View {
         .contextMenu {
             Button("Schedule", systemImage: "calendar") { schedule = true }
             RecordButton(channel: channel)
+            Button("Watch Several", systemImage: "rectangle.split.2x2") { model.multi = PhoneWatching(item: channel, list: list) }
             Button("Rename", systemImage: "pencil") { name = channel.title; renaming = true }
             Button("Hide Channel", systemImage: "eye.slash", role: .destructive) { model.library.setHidden(true, channel: channel) }
         }
