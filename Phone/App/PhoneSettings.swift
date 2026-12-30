@@ -9,6 +9,13 @@ struct PhoneSettings: View {
         @Bindable var model = model
         NavigationStack {
             Form {
+                if Sync.isOffered {
+                    Section("Thor account") {
+                        NavigationLink(model.sync.code == nil ? "Sign in, to sync with your Apple TV" : model.sync.name.map { "Signed in as \($0)" } ?? "Syncing") {
+                            PhoneAccount(model: model)
+                        }
+                    }
+                }
                 Section("Accent color") {
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
@@ -51,7 +58,8 @@ struct PhoneSettings: View {
                 }
                 Section("Playlist") {
                     LabeledContent("Signed in to", value: model.account.name)
-                    Button("Sign Out", role: .destructive) { dismiss(); signOut() }
+                    // Sync goes with it, so that signing in to it again brings everything back.
+                    Button("Sign Out", role: .destructive) { dismiss(); model.sync.leave(); signOut() }
                 }
                 Section("About") {
                     LabeledContent("Thor", value: PhoneModel.version)

@@ -35,6 +35,8 @@ struct PhoneSignIn: View {
     @State private var password = ""
     @State private var busy = false
     @State private var problem: String?
+    /// Stands in while there is no login yet, so that a Thor account can bring one.
+    @State private var guest = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
 
     var body: some View {
         NavigationStack {
@@ -50,8 +52,16 @@ struct PhoneSignIn: View {
                 .autocorrectionDisabled()
                 Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
                     .disabled(busy || server.isEmpty)
+                if Sync.isOffered {
+                    Section {
+                        NavigationLink("Sign in with your Thor account") { PhoneAccount(model: guest) }
+                    } footer: {
+                        Text("The one your Apple TV uses.")
+                    }
+                }
             }
             .navigationTitle("Thor")
+            .onAppear { guest.brought = { done($0) } }
         }
     }
 

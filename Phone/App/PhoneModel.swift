@@ -26,8 +26,13 @@ final class PhoneModel {
     var loaded = false
     var watching: PhoneWatching?
     /// Favorites, recent channels and where films were left, kept the way the Apple TV keeps them.
-    var library: Library { didSet { Self.save(library, key) } }
-    var preferences: Preferences { didSet { Self.save(preferences, "preferences") } }
+    var library: Library { didSet { Self.save(library, key); changed() } }
+    var preferences: Preferences { didSet { Self.save(preferences, "preferences"); changed() } }
+    /// The same account as on the Apple TV: see the sync part below.
+    let sync = Sync()
+    /// The TV provider's login, when sync brings one to a phone that isn't signed in yet.
+    @ObservationIgnored var brought: (Account) -> Void = { _ in }
+    @ObservationIgnored private var taking = false
     let sports = SportsModel()
     /// The viewer's own Jellyfin server, whose movies and shows then stand in place of the provider's.
     let jelly = JellyfinHome()
@@ -218,5 +223,70 @@ final class PhoneModel {
         watching = PhoneWatching(item: item, list: list, fromStart: fromStart)
     }
 
-    func address(_ item: Playable, attempt: Int) -> URL? { provider.streamURL(item, attempt: attempt, format: .automatic) }
+    func address(_ item: Playable, attempt: Int) -> URL? {
+        var item = item
+        // A favorite that came from another device has no address of its own: a list's channel is found again by its number.
+        if account.isList, item.link == nil, let own = (every + movies).first(where: { $0.id == item.id }) { item = own }
+        return provider.streamURL(item, attempt: attempt, format: .automatic)
+    }
+
+    // MARK: Sync
+
+    // What the shared Sync asks of the app, as AppModel does on the Apple TV. The phone has one profile, the first one,
+    // and never writes the household: what the box holds of the others stays as it is.
+
+    var opening: Bool { false }
+    func rearrange() {}
+
+    private func changed() { if !taking { Sync.touched = Date() } }
+
+    /// The demo playlist's things are never synced, and neither is a phone that isn't signed in yet.
+    private var synced: Account? { account.server == Account.demo ? nil : account }
+
+    private func shelfKey(_ state: Json?, _ account: Account) -> String {
+        let usual = SyncState.key(Backup.fingerprint(account.id), Household.first)
+        let shelves = state?["shelves"]
+        guard shelves?[usual] == nil, !account.isList else { return usual }
+        let user = Json.text(Backup.fingerprint(account.username))
+        return shelves?.keys.first { $0.hasSuffix("|" + Household.first) && shelves?[$0]?["user"] == user } ?? usual
+    }
+
+    func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
+        var state = old ?? .object([:]), own = Set<String>()
+        state["style"] = SyncState.style(preferences)
+        var sports = state["sports"] ?? .object([:])
+        let choices: SportsChoices? = Self.read(SportsModel.key(Household.first))
+        if let choices { sports[Household.first] = SyncState.sports(choices) }
+        state["sports"] = sports
+        var shelves = state["shelves"] ?? .object([:])
+        if let account = synced, var shelf = SyncState.shelf(library) {
+            let key = shelfKey(old, account)
+            shelf["user"] = .text(Backup.fingerprint(account.isList ? account.id : account.username))
+            shelves[key] = shelf
+            own.insert(key)
+        }
+        state["shelves"] = shelves
+        // The logins stay as the Apple TVs left them: the phone only takes one over, so that a differently typed address can't
+        // turn up on the TV as a second playlist.
+        return (state, own)
+    }
+
+    func take(_ state: Json, logins: Bool) {
+        taking = true
+        defer { taking = false }
+        if let style = state["style"] {
+            let next = SyncState.apply(style, to: preferences)
+            if next != preferences { preferences = next }
+        }
+        if let account = synced, var next: Library = state["shelves"]?[shelfKey(state, account)]?.read() {
+            next.keepOwn(from: library)
+            if next != library { library = next }
+        }
+        if let choices: SportsChoices = state["sports"]?[Household.first]?.read() {
+            Self.save(choices, SportsModel.key(Household.first))
+            sports.use(profile: Household.first, samples: account.server == Account.demo)
+        }
+        // After the code has been saved, which follows right after this.
+        if synced == nil, let sent: [Account] = state["logins"]?.read(), let first = sent.first { Task { brought(first) } }
+    }
 }

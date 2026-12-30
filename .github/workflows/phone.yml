@@ -6,7 +6,7 @@ on:
   push:
     branches: [dev]
     paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml, App/Artwork.swift, App/TitleTypes.swift,
-            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift]
+            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
+      SYNC_URL: ${{ vars.SYNC_URL }}
     steps:
       - uses: actions/checkout@v7
       - name: Get ready
@@ -57,7 +58,7 @@ jobs:
           xcodebuild build -project Phone/ThorPhone.xcodeproj -scheme Thor -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/phone \
             MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            SCORES_URL="$SCORES_URL" CODE_SIGNING_ALLOWED=NO | tee build/phone.log | grep -E 'error:|warning: .*Phone/|BUILD'
+            SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" CODE_SIGNING_ALLOWED=NO | tee build/phone.log | grep -E 'error:|warning: .*Phone/|BUILD'
       - name: Package
         run: |
           app=build/phone/Build/Products/Release-iphoneos/Thor.app

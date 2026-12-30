@@ -29,11 +29,6 @@ enum Theme {
     static let glowCool = Color(red: 46 / 255, green: 52 / 255, blue: 48 / 255)
 }
 
-/// Nothing is synced from the iPhone yet.
-enum Sync {
-    static var touched = Date()
-}
-
 /// Lets a last report to the server go out while Thor is leaving the screen.
 @MainActor
 final class Stay {

@@ -75,10 +75,25 @@ struct PhoneTabs: View {
             if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
             Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
         }
+        .task {
+            // Asked every few seconds, and only now and then is there anything to do.
+            while !Task.isCancelled {
+                model.sync.tick(model)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         .tabBarMinimizeBehavior(.onScrollDown)
         .environment(model)
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
         .task { await model.load() }
-        .onChange(of: phase) { _, now in if now == .active { model.jelly.wake() } }
+        .onChange(of: phase) { _, now in
+            if now == .active {
+                model.jelly.wake()
+                model.sync.wake()
+            } else if now == .background, model.sync.isWaiting {
+                let stay = Stay()
+                Task { await model.sync.now(model); stay.end() }
+            }
+        }
     }
 }
