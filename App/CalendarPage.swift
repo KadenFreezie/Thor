@@ -27,33 +27,21 @@ struct CalendarPage: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 30) {
                 Text("Calendar").font(.system(size: 57, weight: .bold))
                 if let found {
                     if found.isEmpty {
                         // Something has to hold the highlight.
                         Button("No new episodes are announced for your shows") {}.buttonStyle(RowStyle())
-                    }
-                    ForEach(found.indices, id: \.self) { i in
-                        let one = found[i]
-                        if i == 0 || !Calendar.current.isDate(one.next.date, inSameDayAs: found[i - 1].next.date) {
-                            Text(day(one.next.date)).font(.system(size: 25, weight: .heavy)).foregroundStyle(Theme.faint).padding(.top, 20)
-                        }
-                        NavigationLink(value: Title.series(one.show)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(Watched.name(one.show.title).title).font(.system(size: 29, weight: .semibold))
-                                Text("Season \(one.next.season), episode \(one.next.number) · \(one.next.name) · \(one.next.date.timeOfDay)")
-                                    .font(.system(size: 22)).opacity(0.65)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(RowStyle())
+                    } else if model.preferences.calendarLook == .week {
+                        week(found)
+                    } else {
+                        days(found)
                     }
                 } else {
                     Button("Looking…") {}.buttonStyle(RowStyle())
                 }
             }
-            .frame(width: 1100, alignment: .leading)
             .padding(.vertical, 90)
             .padding(.horizontal, Theme.edge)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,6 +49,95 @@ struct CalendarPage: View {
         .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .task { await look() }
+    }
+
+    /// Seven days side by side, and what comes after them in a row underneath.
+    @ViewBuilder private func week(_ all: [Coming]) -> some View {
+        let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
+        let starts = (0...7).map { calendar.date(byAdding: .day, value: $0, to: today) ?? today }
+        HStack(alignment: .top, spacing: 24) {
+            ForEach(0..<7, id: \.self) { i in
+                // What is dated before today stands with today.
+                let shows = all.filter { (i == 0 || $0.next.date >= starts[i]) && $0.next.date < starts[i + 1] }
+                VStack(alignment: .leading, spacing: 26) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(i == 0 ? "TODAY" : starts[i].formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                            .font(.system(size: 23, weight: .heavy)).foregroundStyle(Theme.faint)
+                        Text(starts[i].formatted(.dateTime.day())).font(.system(size: 50, weight: .heavy))
+                        Rectangle().fill(Color.white.opacity(i == 0 ? 1 : 0.15)).frame(height: i == 0 ? 6 : 2)
+                    }
+                    if shows.isEmpty { Text("Nothing new").font(.system(size: 21)).foregroundStyle(Theme.faint) }
+                    ForEach(shows) { tile($0, note: $0.next.date.timeOfDay) }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .focusSection()
+            }
+        }
+        let later = all.filter { $0.next.date >= starts[7] }
+        if !later.isEmpty {
+            Text("Later").font(.system(size: 31, weight: .bold)).padding(.top, 20)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 24) {
+                    ForEach(later) { tile($0, note: day($0.next.date)).frame(width: 228) }
+                }
+            }
+            .scrollClipDisabled()
+            .focusSection()
+        }
+    }
+
+    private func tile(_ one: Coming, note: String) -> some View {
+        NavigationLink(value: Title.series(one.show)) {
+            VStack(alignment: .leading, spacing: 6) {
+                art(one).frame(height: 170)
+                Text(Watched.name(one.show.title).title).font(.system(size: 23, weight: .bold)).lineLimit(1)
+                Text("S\(one.next.season) E\(one.next.number) · \(note)").font(.system(size: 19, weight: .medium)).opacity(0.65).lineLimit(1)
+            }
+        }
+        .buttonStyle(CardStyle())
+    }
+
+    private func art(_ one: Coming) -> some View {
+        Art(url: one.show.art, maxPixel: 500) { Color.white.opacity(0.08) }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// The day large on the left, and its shows in a row beside it.
+    private func days(_ all: [Coming]) -> some View {
+        let calendar = Calendar.current
+        let dates = Set(all.map { calendar.startOfDay(for: $0.next.date) }).sorted()
+        return LazyVStack(alignment: .leading, spacing: 34) {
+            ForEach(dates, id: \.self) { date in
+                HStack(alignment: .center, spacing: 30) {
+                    Text(day(date)).font(.system(size: 34, weight: .heavy)).frame(width: 260, alignment: .leading)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 24) {
+                            ForEach(all.filter { calendar.isDate($0.next.date, inSameDayAs: date) }) { one in
+                                poster(one)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                    .scrollClipDisabled()
+                }
+                .focusSection()
+            }
+        }
+    }
+
+    private func poster(_ one: Coming) -> some View {
+        NavigationLink(value: Title.series(one.show)) {
+            HStack(spacing: 22) {
+                art(one).frame(width: 140, height: 208)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Watched.name(one.show.title).title).font(.system(size: 29, weight: .semibold)).lineLimit(2)
+                    Text("S\(one.next.season) E\(one.next.number) · \(one.next.name)").font(.system(size: 21)).opacity(0.65).lineLimit(2)
+                    Text(one.next.date.timeOfDay).font(.system(size: 25, weight: .bold)).padding(.top, 8)
+                }
+                .frame(width: 250, alignment: .leading)
+            }
+        }
+        .buttonStyle(RowStyle())
     }
 
     private func day(_ date: Date) -> String {

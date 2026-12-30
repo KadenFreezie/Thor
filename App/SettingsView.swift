@@ -656,6 +656,7 @@ struct SettingsView: View {
         PanelHeading(text: "Layouts")
         if model.showsTitles { link("Movies & TV layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: preferences.titleLook.name) }
         pick("Player menu", note: "In a movie or episode, press down. Buttons open a small card over the picture, Side panel shows everything on the right.", named: { $0.name }, \.playerMenu)
+        if model.showsTitles { pick("Calendar layout", note: "The next seven days side by side, or a row of posters for each day.", named: { $0.name }, \.calendarLook) }
         pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
         toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
     }

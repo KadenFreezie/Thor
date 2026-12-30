@@ -147,6 +147,7 @@ struct SettingsTiles: View {
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
         case "Player menu": return p.playerMenu.name
+        case "Calendar layout": return p.calendarLook.name
         case "Sections in the guide": return p.guideSections.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name

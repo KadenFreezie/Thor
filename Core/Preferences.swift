@@ -183,6 +183,11 @@ enum LeagueLook: String, Codable, CaseIterable {
     var name: String { self == .columns ? "Two columns" : "Sport tiles" }
 }
 
+enum CalendarLook: String, Codable, CaseIterable {
+    case week, days
+    var name: String { self == .week ? "Week" : "Day rows" }
+}
+
 enum PlayerMenuStyle: String, Codable, CaseIterable {
     case buttons, side
     var name: String { self == .buttons ? "Buttons" : "Side panel" }
@@ -368,6 +373,7 @@ struct Preferences: Codable, Equatable {
     var leagueLook = LeagueLook.columns
     /// How the menu of a movie or an episode looks.
     var playerMenu = PlayerMenuStyle.buttons
+    var calendarLook = CalendarLook.week
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
     /// A reminder goes to its channel instead of asking.
@@ -481,6 +487,7 @@ struct Preferences: Codable, Equatable {
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
         playerMenu = (try? c.decode(PlayerMenuStyle.self, forKey: .playerMenu)) ?? .buttons
+        calendarLook = (try? c.decode(CalendarLook.self, forKey: .calendarLook)) ?? .week
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()

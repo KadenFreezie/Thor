@@ -94,6 +94,7 @@ enum SettingsIndex {
         Entry("Hide all scores", "sports", "Sports", "spoilers eye results games off"),
         Entry("Live scores in the player", "sports", "Sports", "game overlay show hide"),
         Entry("Big plays on the timeline", "sports", "Sports", "scores goals touchdowns marks highlights"),
+        Entry("Calendar layout", "look", "Appearance", "week days upcoming new episodes schedule"),
         Entry("Player menu", "look", "Appearance", "movie episode buttons side panel audio subtitles chapters episodes sources drawer tabs"),
         Entry("Leagues in Sports", "look", "Appearance", "columns tiles layout"),
 
