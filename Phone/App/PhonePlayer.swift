@@ -14,6 +14,7 @@ struct PhonePlayer: View {
     @State private var controls = true
     @State private var info = false
     @State private var scores = false
+    @State private var finding = false
     /// Where the finger has the time bar.
     @State private var scrub: Double?
     @State private var touched = Date()
@@ -69,6 +70,7 @@ struct PhonePlayer: View {
         if info { panel(player) }
         if scores { strip }
         offer(player)
+        Color.clear.frame(width: 0, height: 0).sheet(isPresented: $finding) { PhoneSubtitleSearch(player: player).environment(model) }
     }
 
     private func buttons(_ player: PlayerModel) -> some View {
@@ -82,6 +84,7 @@ struct PhonePlayer: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                fit(player)
                 sleep(player)
                 if item.isLive {
                     round(model.isFavourite(item) ? "heart.fill" : "heart", "Favorite") { model.toggleFavourite(item) }
@@ -148,9 +151,10 @@ struct PhonePlayer: View {
     }
 
     @ViewBuilder private func tracks(_ player: PlayerModel) -> some View {
-        if !player.subtitleTracks.isEmpty {
+        if !player.subtitleTracks.isEmpty || player.canFindText {
             Menu {
                 ForEach(player.subtitleTracks) { one in Button(mark(one, player.subtitleTrack)) { player.choose(subtitle: one) } }
+                if player.canFindText { Button("Find Subtitles", systemImage: "magnifyingglass") { finding = true } }
             } label: { Image(systemName: "captions.bubble").frame(width: 24, height: 24) }.buttonStyle(.glass)
         }
         if player.audioTracks.count > 1 {
@@ -158,6 +162,29 @@ struct PhonePlayer: View {
                 ForEach(player.audioTracks) { one in Button(mark(one, player.audioTrack)) { player.choose(audio: one) } }
             } label: { Image(systemName: "waveform").frame(width: 24, height: 24) }.buttonStyle(.glass)
         }
+    }
+
+    /// The picture's shape, and sound or subtitles that run early or late.
+    private func fit(_ player: PlayerModel) -> some View {
+        Menu {
+            Picker("Shape", selection: Binding(get: { model.preferences.player.shape }, set: { model.preferences.player.shape = $0; player.dress() })) {
+                ForEach(PlayerSettings.Shape.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.menu)
+            Menu("Sound timing: \(player.soundDelay) ms") {
+                Button("Earlier") { player.shiftSound(-100) }
+                Button("Later") { player.shiftSound(100) }
+            }
+            if !player.item.isLive {
+                Menu("Subtitle timing: \(player.textDelay) ms") {
+                    Button("Earlier") { player.shiftText(-250) }
+                    Button("Later") { player.shiftText(250) }
+                    if player.canSync { Button("Line Up by Listening") { player.lineUp() } }
+                }
+            }
+        } label: { Image(systemName: "slider.horizontal.3").frame(width: 24, height: 24) }
+        .buttonStyle(.glass)
+        .accessibilityLabel("Picture and sound")
     }
 
     private func sleep(_ player: PlayerModel) -> some View {

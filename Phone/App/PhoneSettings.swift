@@ -81,6 +81,7 @@ struct PhoneSettings: View {
                     if !TrackService.offered.isEmpty {
                         NavigationLink("Trakt and Simkl") { PhoneTracking(model: model) }
                     }
+                    NavigationLink("Picture and Sound") { PhonePlaybackSettings() }
                     NavigationLink("Hidden channels and groups") { PhoneHidden(model: model) }
                 }
                 Section("Sports") {

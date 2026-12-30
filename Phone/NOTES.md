@@ -46,8 +46,7 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
       Phone/App/PhonePlayback.swift answers what it asks of the app; PhonePlayer.swift is only the screen. Screen-mode switching is `#if os(tvOS)`.
       A change to PlayerModel that asks the app for something new needs it in PhonePlayback too. Not yet on a device.
       Stubbed for now: recordings, other copies of a channel (versions(of:)), TMDB extras, the moving of a picture between guide and player.
-- [ ] Playback controls: tracks, sleep timer, speed, skip and up next are in. Left: online subtitles (App/OnlineSubtitles.swift), sync of sound and text,
-      picture shape, the Playback settings the TV has (engine, rewind, language, subtitles).
+- [x] Playback controls and settings (PhonePlayerExtras.swift): tracks, online subtitles, timing, shape, sleep, speed, skip and up next. Not on a device yet.
 - [ ] Picture-in-picture and background sound
 - [ ] Recordings, several channels at once (iPad)
 - [ ] Lists and Discover, search like the TV's, profile PIN and editing

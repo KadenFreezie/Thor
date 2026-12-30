@@ -45,6 +45,7 @@ targets:
       - ../App/StereoSound.swift
       - ../App/VLCDisposal.swift
       - ../App/Trail.swift
+      - ../App/OnlineSubtitles.swift
       - { path: ../Resources/about.jpg, buildPhase: resources }
       - { path: ../docs/PRIVACY.md, buildPhase: resources }
       - { path: ../Resources/launch.m4a, buildPhase: resources }
