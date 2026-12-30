@@ -51,7 +51,12 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - [x] Recordings (App/Recordings.swift shared, PhoneRecordings.swift). Not on a device yet.
 - [ ] Several channels at once (iPad)
 - [x] "Who's watching?" and a PIN (PhoneProfiles.swift); Favorites and Recordings in the iPad sidebar.
-- [ ] Lists and Discover, search like the TV's
+- [x] Lists and Discover (PhoneDiscover.swift on the shared App/ListStore.swift; its TV views are now App/ListViews.swift).
+## "Port the rest" (2026-12-31), in this order
+- [ ] Standings and a calendar in Sports
+- [ ] Several channels at once (iPad, App/MultiScreen.swift)
+- [ ] Search like the TV's, backup and restore
+- [ ] Picture-in-picture and background sound (need engine work, untestable without a device: last)
 - Not possible yet: adding or editing profiles on the phone. It never writes the household in sync, so the TV's copy would undo it.
 
 ## 2026-12-30, from Kaden's screen recording

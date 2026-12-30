@@ -59,6 +59,7 @@ struct PhoneTitles: View {
             }
             .refreshable { await model.reloadTitles() }
             .navigationTitle("Movies & TV")
+            .toolbar { NavigationLink { PhoneDiscover() } label: { Label("Discover", systemImage: "safari") } }
             .navigationDestination(for: Title.self) { title in
                 PhoneDetail(title: title).navigationTransition(.zoom(sourceID: title.id, in: zoom))
             }

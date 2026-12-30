@@ -7,7 +7,7 @@ on:
     branches: [dev]
     paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml, App/Artwork.swift, App/TitleTypes.swift,
             App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift, App/Sync.swift, App/Tracker.swift, App/ProfilePhoto.swift, Resources/about.jpg, docs/PRIVACY.md, App/PlayerModel.swift, App/Carried.swift, App/CaptionView.swift, App/Narrator.swift,
-            App/BroadcastPlayer.swift, App/EngineMemory.swift, App/MediaOptions.swift, App/StereoSound.swift, App/VLCDisposal.swift, App/Trail.swift, App/OnlineSubtitles.swift, App/Recordings.swift]
+            App/BroadcastPlayer.swift, App/EngineMemory.swift, App/MediaOptions.swift, App/StereoSound.swift, App/VLCDisposal.swift, App/Trail.swift, App/OnlineSubtitles.swift, App/Recordings.swift, App/ListStore.swift]
   workflow_dispatch:
 
 permissions:

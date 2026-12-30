@@ -74,6 +74,7 @@ struct PhoneTabs: View {
             Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
             if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
             // In the iPad's sidebar, where there is room for the Apple TV's whole menu.
+            if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
             Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
             Tab("Recordings", systemImage: "record.circle") { NavigationStack { PhoneRecordings() } }.defaultVisibility(.hidden, for: .tabBar)
             Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }

@@ -27,6 +27,11 @@ final class PhoneModel {
     var watching: PhoneWatching?
     /// "Who's watching?" is up.
     var choosingProfile = false
+    /// Rows from Trakt, Simkl and your own links, as on the Apple TV.
+    let lists = ListStore()
+    let titleStore = TitleStore()
+    /// A listed title that was found on the server, whose page is to open.
+    var going: Going?
     /// Everyone who watches, as the Apple TV has them: they arrive with sync. Who holds the phone is the active one.
     var household: Household { didSet { Self.save(household, "household") } }
     var profile: Profile { household.active }

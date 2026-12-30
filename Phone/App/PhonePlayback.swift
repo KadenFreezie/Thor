@@ -64,3 +64,29 @@ extension PhoneModel {
         if item.remote != nil { jelly.finish(item, next: next) } else { library.finish(item, next: next) }
     }
 }
+
+// What the Apple TV's lists, App/ListStore.swift, ask of the app.
+
+enum Going: Equatable { case title(Title) }
+
+/// Everything there is to watch, for finding what a list names.
+@MainActor final class TitleStore {
+    private(set) var titles: [Title] = []
+    private(set) var anime: Set<String> = []
+    private(set) var stamp = ""
+
+    func load(_ model: PhoneModel) async {
+        titles = model.titles(.movies) + model.titles(.series)
+        stamp = "\(model.titleSource)|\(titles.count)"
+    }
+}
+
+extension PhoneModel {
+    var titleSource: String { jelly.login?.mark ?? account.id }
+    var generation: Int { titlesReady ? 1 : 0 }
+    var listRound: Int { 0 }
+    func shows(_ kind: Playable.Kind) -> Bool { true }
+    var showsTitles: Bool { hasTitles }
+    var titlesByGroup: Bool { jelly.login?.catalogs == true }
+    func searchTitles(_ words: String) async -> [Title] { await search(words) }
+}
