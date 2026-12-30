@@ -90,7 +90,7 @@ struct PhoneMulti: View {
     }
 
     private var picker: some View {
-        let list = words.isEmpty ? watching.list : model.shown(model.channels.filter { $0.title.localizedStandardContains(words) })
+        let list = words.isEmpty ? watching.list : model.allShown.filter { $0.title.localizedStandardContains(words) }
         return NavigationStack {
             List(list.filter(\.isLive).prefix(200)) { channel in
                 Button(channel.title) {

@@ -35,7 +35,7 @@ struct PhoneHome: View {
                     if !starred.isEmpty { channels("Favorite channels", starred) }
                     let recent = model.library.recentChannels.filter { !model.library.isFavourite($0) }
                     if !recent.isEmpty { channels("Recent channels", recent) }
-                    if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.shown(model.channels).prefix(20))) }
+                    if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.allShown.prefix(20))) }
                     PhoneGamesRow()
                     ForEach(model.lists.rows) { PhoneListRail(row: $0) }
                     let saved = model.favourites.compactMap(Title.init)

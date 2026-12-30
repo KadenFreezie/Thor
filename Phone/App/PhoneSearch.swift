@@ -167,7 +167,7 @@ struct PhoneSearch: View {
 
     private var channels: [Playable] {
         guard searching else { return [] }
-        return Array(model.shown(model.channels).lazy.filter { $0.title.localizedStandardContains(words) }.prefix(50))
+        return Array(model.allShown.lazy.filter { $0.title.localizedStandardContains(words) }.prefix(50))
     }
 
     /// Among the games Thor has read lately.

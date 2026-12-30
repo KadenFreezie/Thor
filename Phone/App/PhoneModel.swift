@@ -14,14 +14,18 @@ final class PhoneModel {
 
     let account: Account
     let provider: TVProvider
-    var groups: [Category] = []
+    var groups: [Category] = [] { didSet { remake() } }
     /// Copies of a channel as one entry, as on the Apple TV.
-    var channels: [Playable] = []
+    var channels: [Playable] = [] { didSet { remake(); guideIndex = nil } }
     private var every: [Playable] = []
-    var movies: [Playable] = []
-    var series: [Series] = []
-    private var movieGroups: [Category] = []
-    private var seriesGroups: [Category] = []
+    var movies: [Playable] = [] { didSet { remake() } }
+    var series: [Series] = [] { didSet { remake() } }
+    private var movieGroups: [Category] = [] { didSet { remake() } }
+    private var seriesGroups: [Category] = [] { didSet { remake() } }
+    /// Lists that are worked out once until something they are made from changes: a provider can have 100,000 films,
+    /// and a page asks every time it draws.
+    private var stock = 0
+    @ObservationIgnored private var memo: [String: Any] = [:]
     var problem: String?
     var loaded = false
     var watching: PhoneWatching?
@@ -49,6 +53,7 @@ final class PhoneModel {
         didSet {
             Self.save(library, key)
             changed()
+            remake()
             if library.reminders != oldValue.reminders { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
         }
     }
@@ -61,7 +66,7 @@ final class PhoneModel {
     let sports = SportsModel()
     /// The viewer's own Jellyfin server, whose movies and shows then stand in place of the provider's.
     let jelly = JellyfinHome()
-    private var shelf: JellyfinHome.Shelf?
+    private var shelf: JellyfinHome.Shelf? { didSet { remake() } }
     var jellyProblem: String?
     /// The provider's films and shows: whether they were asked for, and what went wrong.
     var titlesReady = false
@@ -70,6 +75,8 @@ final class PhoneModel {
     private var faces: [String: LocalFace] = PhoneModel.read("faces") ?? [:] { didSet { Self.save(faces, "faces") } }
     private var file: GuideFile?
     @ObservationIgnored private var guideIndex: GuideSearch?
+    @ObservationIgnored private var guideTask: Task<Void, Never>?
+    @ObservationIgnored private var guideAt = Date.distantPast
     private var guideRead = false
     private var short: [String: [Programme]] = [:]
     @ObservationIgnored private var finder: GameFinder?
@@ -104,6 +111,8 @@ final class PhoneModel {
     func removeProfile(_ id: String) {
         let was = household.activeID
         guard household.remove(id) else { return }
+        lists.forget(id)
+        jelly.keep(nil, for: id)
         Sync.touched = Date()
         if was != household.activeID { reload() }
     }
@@ -113,7 +122,7 @@ final class PhoneModel {
         await readGuide()
         guard let file else { return GuideSearch.Result() }
         if guideIndex == nil {
-            let all = shown(channels)
+            let all = allShown
             guideIndex = await Task.detached { GuideSearch(channels: all, guides: [file]) }.value
         }
         let liked = Set(library.favourites.map(\.id)), index = guideIndex
@@ -162,11 +171,13 @@ final class PhoneModel {
             channels = ChannelFold.fold(every).map(\.shown)
             loaded = true
         } catch {
-            problem = error.localizedDescription
+            // What is on the screen already stays there.
+            if !loaded { problem = error.localizedDescription }
             return
         }
+        // A list's guide is one file, which the channel rows wait for: fetched beside the films, not after them.
+        if account.isList { Task { await readGuide() } }
         await loadTitles()
-        if account.isList { await readGuide() }
     }
 
     func reloadTitles() async {
@@ -263,6 +274,23 @@ final class PhoneModel {
         library.arranged(.live, groups).filter { !library.isHidden(.live, group: $0.id) }.map { library.name(.live, $0) }
     }
 
+    private func made<T>(_ key: String, _ make: () -> T) -> T {
+        // Read, so that a page draws again when it changes.
+        let key = "\(stock)|\(jelly.login != nil)|\(key)"
+        if let kept = memo[key] as? T { return kept }
+        let new = make()
+        memo[key] = new
+        return new
+    }
+
+    private func remake() {
+        memo = [:]
+        stock &+= 1
+    }
+
+    /// Every channel that isn't hidden.
+    var allShown: [Playable] { made("all") { shown(channels) } }
+
     /// A list without what is hidden, under the viewer's own names.
     func shown(_ list: [Playable]) -> [Playable] {
         library.renamed(list.filter { !library.isHidden(channel: $0) && !library.isHidden(.live, group: $0.group) })
@@ -270,7 +298,9 @@ final class PhoneModel {
 
     func channels(in group: String?) -> [Playable] {
         guard let group else { return library.favourites.filter(\.isLive) }
-        return shown(library.arranged(channels: channels.filter { $0.group == group || $0.also?.contains(group) == true }, in: group))
+        return made("in|" + group) {
+            shown(library.arranged(channels: channels.filter { $0.group == group || $0.also?.contains(group) == true }, in: group))
+        }
     }
 
     /// What is on and what comes after.
@@ -289,16 +319,28 @@ final class PhoneModel {
     /// False while a channel's guide is still on its way.
     func guideAnswered(_ channel: Playable) -> Bool { account.isList ? guideRead : short[channel.id] != nil }
 
+    /// The whole guide, fetched once however many ask, and again when the hours it holds run short.
     private func readGuide() async {
-        defer { guideRead = true }
-        guard file == nil, let url = await provider.guideFiles().first else { return }
-        file = await Task.detached { () -> GuideFile? in
-            let new = FileManager.default.temporaryDirectory.appendingPathComponent("guide.xml")
-            guard (try? await XtreamClient.download(url, to: new, .shared)) != nil,
-                  var data = try? Data(contentsOf: new, options: .mappedIfSafe) else { return nil }
-            if let body = GuideFile.gzipBody(data), let open = try? (body as NSData).decompressed(using: .zlib) { data = open as Data }
-            return GuideFile(data: data, window: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(43200))
-        }.value
+        if let guideTask { return await guideTask.value }
+        guard file == nil || -guideAt.timeIntervalSinceNow > 4 * 3600 else { return }
+        let task = Task {
+            defer { guideRead = true; guideTask = nil }
+            guard let url = await provider.guideFiles().first else { return }
+            let new = await Task.detached { () -> GuideFile? in
+                let new = FileManager.default.temporaryDirectory.appendingPathComponent("guide.xml")
+                guard (try? await XtreamClient.download(url, to: new, .shared)) != nil,
+                      var data = try? Data(contentsOf: new, options: .mappedIfSafe) else { return nil }
+                if let body = GuideFile.gzipBody(data), let open = try? (body as NSData).decompressed(using: .zlib) { data = open as Data }
+                return GuideFile(data: data, window: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(43200))
+            }.value
+            guard let new else { return }
+            file = new
+            guideAt = Date()
+            guideIndex = nil
+            finder = nil
+        }
+        guideTask = task
+        await task.value
     }
 
     /// The user's channels that carry a game, best first.
@@ -318,14 +360,18 @@ final class PhoneModel {
 
     var hasTitles: Bool { jelly.login != nil || !movies.isEmpty || !series.isEmpty }
 
-    func titles(_ section: Catalogue) -> [Title] {
+    func titles(_ section: Catalogue) -> [Title] { made("titles|\(section.rawValue)") { everyTitle(section) } }
+
+    private func everyTitle(_ section: Catalogue) -> [Title] {
         if jelly.login != nil { return shelf?.titles[section] ?? [] }
         let all = section == .movies ? movies.map(Title.movie) : series.map(Title.series)
         return library.hidesGroups ? all.filter { !library.isHidden(section, group: $0.group) } : all
     }
 
     /// The categories with what is in them, in the provider's or the server's order.
-    func shelves(_ section: Catalogue) -> [(group: Category, titles: [Title])] {
+    func shelves(_ section: Catalogue) -> [(group: Category, titles: [Title])] { made("shelves|\(section.rawValue)") { sorted(section) } }
+
+    private func sorted(_ section: Catalogue) -> [(group: Category, titles: [Title])] {
         let all = titles(section)
         let byGroup: [String: [Title]]
         let order: [Category]
@@ -345,7 +391,9 @@ final class PhoneModel {
     }
 
     /// The newest with a picture, for Home's big picture.
-    var newest: [Title] {
+    var newest: [Title] { made("newest") { latest } }
+
+    private var latest: [Title] {
         if jelly.login != nil { return Array(titles(.movies).prefix(4) + titles(.series).prefix(4)) }
         return Array(movies.filter { $0.art != nil && !library.isHidden(.movies, group: $0.group) }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(8)).map(Title.movie)
     }
@@ -430,8 +478,8 @@ final class PhoneModel {
 
     // MARK: Sync
 
-    // What the shared Sync asks of the app, as AppModel does on the Apple TV. The phone has one profile, the first one,
-    // and never writes the household: what the box holds of the others stays as it is.
+    // What the shared Sync asks of the app, as AppModel does on the Apple TV. The phone never writes the logins:
+    // what the box holds of them stays as it is.
 
     var opening: Bool { false }
     func rearrange() {}
