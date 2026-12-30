@@ -634,7 +634,7 @@ final class PlayerModel {
 
     /// Its number in the list of subtitles.
     private static let foundText: Int32 = -2
-    @ObservationIgnored private var found: (name: String, file: URL)?
+    @ObservationIgnored private var found: (name: String, file: URL, language: String)?
 
     /// Not for live TV, and not where the HDR player can't take a file.
     var canFindText: Bool { !item.isLive && item.past == nil && !item.isRecording && cast == nil }
@@ -649,8 +649,9 @@ final class PlayerModel {
 
     var subtitleLanguage: String { SubtitleSearch.language(textLanguage.codes) }
 
-    func show(found one: SubtitleSearch.Found, at file: URL) {
-        found = (one.name, file)
+    func show(found one: SubtitleSearch.Found, at file: URL, language: String) {
+        found = (one.name, file, String(language.prefix(2)))
+        captions?.tongue = String(language.prefix(2))
         choseText = true
         chosenText = nil
         if aether == nil {
@@ -1095,6 +1096,7 @@ final class PlayerModel {
             captions = words
         }
         captions?.clear()
+        captions?.readable = !item.isLive
         note(\.onAether, true)
         // From here on the engine tells the TV what is coming.
         castShown = false
@@ -1117,7 +1119,8 @@ final class PlayerModel {
             plan.fullLayer = settings.fullLayer
             plan.lossless = settings.lossless
             plan.speakers = settings.speakers == .off ? nil : settings.speakers.rawValue
-            plan.passthrough = settings.passthrough
+            // A receiver that gets the sound as it is can't turn it down for a voice.
+            plan.passthrough = settings.passthrough && !settings.readAloud
             plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
             // How many streams there may be at once is about the provider's plan.
             if item.remote != nil { plan.alone = false }
@@ -1132,6 +1135,7 @@ final class PlayerModel {
 
     /// What is blamed for a crash in a movie. The extras come first: with them off, a crash that stays is AetherEngine's.
     private static func titleRisk(_ s: PlayerSettings) -> Trail.Risk {
+        if s.readAloud { return .readAloud }
         if s.passthrough { return .passthrough }
         if s.speakers != .off { return .speakers }
         return s.fullLayer ? .fullLayer : .aetherTitles
@@ -1156,6 +1160,8 @@ final class PlayerModel {
         onAether = false
         aether.stop()
         aether.view.removeFromSuperview()
+        // Whatever is being read aloud stops with it.
+        captions?.clear()
         captions?.removeFromSuperview()
         captions = nil
         if let risk { Trail.release(risk) }
@@ -1225,6 +1231,11 @@ final class PlayerModel {
                 return (id: Int32(one.id), name: TrackChoice.label(one.name, language: one.language, extras: extras, number: i + 1, locale: locale))
             }
         }
+        // Which language to read them in.
+        let heard = status.texts.first { $0.id == status.text }?.language
+        captions?.tongue = heard.flatMap { code in
+            PlayerSettings.Language.allCases.compactMap(\.codes).map { $0.split(separator: ",").map(String.init) }.first { $0.contains(code) }?.last
+        } ?? heard ?? (subtitleTrack == Self.foundText ? found?.language : nil)
         var list = names(.current).map { Track(id: $0.id, name: $0.name) }
         if let found { list.append(Track(id: Self.foundText, name: "Online: " + found.name)) }
         note(\.subtitleTracks, list.isEmpty ? [] : [Track(id: -1, name: "Off")] + list)

@@ -544,6 +544,7 @@ struct SettingsView: View {
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
         toggle("Softer subtitles in HDR", note: "With AetherEngine. White letters are very bright over an HDR picture.", \.player.softText)
+        toggle("Read subtitles aloud", note: "Movies and episodes with AetherEngine, in the Apple TV's own voice. Not picture subtitles, as most discs have.", \.player.readAloud)
         TextField("OpenSubtitles key", text: $subtitleKey)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

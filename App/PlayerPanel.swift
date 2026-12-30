@@ -137,6 +137,7 @@ struct PlayerPanel: View {
         row("later", "Show later", icon: "plus") { player.shiftText(250) }
         row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }
         if player.onAether { row("soft", "Softer in HDR", value: settings.softText ? "On" : "Off") { app.setPlayer { $0.softText.toggle() } } }
+        if player.onAether, !player.item.isLive { row("aloud", "Read aloud", value: settings.readAloud ? "On" : "Off") { app.setPlayer { $0.readAloud.toggle() } } }
         if player.canFindText { row("find", "Search online", icon: "chevron.right") { show(.find, from: "find") } }
     }
 
@@ -181,7 +182,7 @@ struct PlayerPanel: View {
             do {
                 let file = try await OnlineSubtitles.fetch(one.id)
                 guard player.item.id == item else { return }
-                player.show(found: one, at: file)
+                player.show(found: one, at: file, language: wanted)
                 close()
             } catch { trouble = error.localizedDescription }
         }

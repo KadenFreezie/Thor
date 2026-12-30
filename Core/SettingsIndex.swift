@@ -71,6 +71,7 @@ enum SettingsIndex {
         Entry("Subtitle size", "media", "Picture and Sound", "captions cc text larger smaller font"),
         Entry("Subtitle style", "media", "Picture and Sound", "captions cc text white yellow bold color font"),
         Entry("Softer subtitles in HDR", "media", "Picture and Sound", "captions dim brightness too bright"),
+        Entry("Read subtitles aloud", "media", "Picture and Sound", "voice over narrator lector speak captions"),
         Entry("OpenSubtitles key", "media", "Picture and Sound", "captions download search online find"),
 
         Entry("Order of the groups", "order", "TV Guide", "sort move rearrange reorder categories channels"),

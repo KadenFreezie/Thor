@@ -202,6 +202,12 @@ public final class EnginePlayer {
     /// Seconds. More is later. Belongs to what is playing, so opening something else ends it.
     public func add(text url: URL) { core.add(text: url) }
 
+    /// The film's own loudness, from 0 to 1: turned down while something speaks over it.
+    public var volume: Float {
+        get { core.volume }
+        set { core.volume = newValue }
+    }
+
     public func shift(text seconds: Double) { core.shift(text: seconds) }
     /// The subtitles for this very moment.
     public var captions: [Caption] { core.captions }
@@ -386,6 +392,11 @@ private final class Core {
     func setRate(_ wanted: Float) {
         rate = wanted
         engine.setRate(wanted)
+    }
+
+    var volume: Float {
+        get { engine.volume }
+        set { if engine.volume != newValue { engine.volume = newValue } }
     }
 
     /// A subtitle file found while the title plays.

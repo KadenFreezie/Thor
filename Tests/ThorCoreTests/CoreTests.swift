@@ -28,6 +28,14 @@ final class SubtitleSearchTests: XCTestCase {
     }
 }
 
+final class SpokenTests: XCTestCase {
+    func testLines() {
+        XCTAssertEqual(Spoken.line("<i>JOHN: Wait!</i>\n- [door slams] Who's there?"), "Wait! Who's there?")
+        XCTAssertNil(Spoken.line("♪ [music] ♪"))
+        XCTAssertEqual(Spoken.line("Note: this stays."), "Note: this stays.")
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")

@@ -333,6 +333,7 @@ final class AppModel {
         case .fullLayer?: preferences.player.fullLayer = false
         case .speakers?: preferences.player.speakers = .off
         case .passthrough?: preferences.player.passthrough = false
+        case .readAloud?: preferences.player.readAloud = false
         case .rewind?: preferences.rewind = false
         case nil: break
         }

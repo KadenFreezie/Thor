@@ -20,7 +20,7 @@ enum Trail {
 
     /// Things done without being asked, which would otherwise bring the app down again at every start.
     enum Risk: String, Codable {
-        case lastChannel, frameRate, hdr, rewind, aether, aetherTitles, fullLayer, speakers, passthrough
+        case lastChannel, frameRate, hdr, rewind, aether, aetherTitles, fullLayer, speakers, passthrough, readAloud
         var name: String {
             switch self {
             case .lastChannel: return "Open on the last channel"
@@ -32,6 +32,7 @@ enum Trail {
             case .fullLayer: return "Full Dolby Vision layer"
             case .speakers: return "Atmos speakers"
             case .passthrough: return "Pass-through"
+            case .readAloud: return "Read subtitles aloud"
             }
         }
     }
@@ -70,7 +71,7 @@ enum Trail {
         guard let last = store.string(forKey: "trail") else { return nil }
         let open = (store.stringArray(forKey: "trailRisks") ?? []).compactMap(Risk.init)
         // The latest of them is the likeliest cause. If it wasn't, the next time finds the other.
-        let blame = [Risk.passthrough, .speakers, .fullLayer, .aetherTitles, .aether, .hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
+        let blame = [Risk.readAloud, .passthrough, .speakers, .fullLayer, .aetherTitles, .aether, .hdr, .frameRate, .rewind, .lastChannel].first(where: open.contains)
         let report = Report(at: Date(), step: last, off: blame, error: store.string(forKey: "trailError"), version: version)
         store.set(try? JSONEncoder().encode(report), forKey: "lastCrash")
         testLog("Last time Thor closed by itself while: \(last)\(report.error.map { " (\($0))" } ?? "")")
