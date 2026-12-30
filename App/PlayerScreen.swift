@@ -520,14 +520,16 @@ private struct PlayerControls: View {
                     .transition(.opacity)
             }
             VStack(spacing: 14) {
-                // The time bubble takes their place.
-                if showing, !gliding {
+                // While a swipe aims, what it is stays above the line, as the viewer's place in it.
+                if showing || gliding {
                     VStack(alignment: .leading, spacing: 26) {
                         TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
                         if live { buttons }
                     }
                     // As wide as the time bar, so that going up from it always ends up on a button.
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Room for the time above where the swipe is heading.
+                    .padding(.bottom, gliding ? 34 : 0)
                     .focusSection()
                     .transition(arrival)
                 }
@@ -623,20 +625,25 @@ private struct PlayerControls: View {
                     }
                 }
                 .overlay {
-                    if let aim = player.glide { GlideBubble(fraction: aim / Double(total), target: Int(aim), delta: Int(aim) - player.seconds) }
+                    if let aim = player.glide {
+                        let chapter = player.chapters.lastIndex { $0 <= Int(aim) }
+                        GlideLabel(fraction: aim / Double(total), time: Clock.text(Int(aim)), chapter: chapter.map { player.chapterName($0) })
+                    }
                 }
-            times(left: Clock.text(player.seconds),
-                  right: player.duration > 0 ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
-                  remaining: player.duration > 0 ? rest : nil)
+            // While aiming: how far the jump is beside where it is now, and what would be left from there.
+            times(left: Clock.text(player.seconds), jump: player.glide.map { Scrub.delta(Int($0) - player.seconds) },
+                  right: player.duration > 0 && player.glide == nil ? "Ends at \(clock(now.addingTimeInterval(Double(rest) / Double(player.speed))))" : nil,
+                  remaining: player.duration > 0 ? max(0, player.duration - Int(player.glide ?? Double(player.seconds))) : nil)
         }
     }
 
     /// The moment in the broadcast that is on screen, or that a swipe is heading for.
     private func moment(_ now: Date) -> Date { now.addingTimeInterval(-Double(player.behind ?? 0)) }
 
-    private func times(left: String, right: String?, remaining: Int?) -> some View {
+    private func times(left: String, jump: String? = nil, right: String?, remaining: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 22) {
             Text(left)
+            if let jump { Text(jump).foregroundStyle(Theme.secondary) }
             Spacer()
             if let right { Text(right).foregroundStyle(Theme.faint).lineLimit(1) }
             if let remaining { Text("-" + Clock.text(remaining)) }
@@ -779,24 +786,24 @@ private struct PlayerControls: View {
     }
 }
 
-/// Floats over the timeline while a swipe goes through it: the time it is heading for, and how far that is.
-private struct GlideBubble: View {
+/// Where a swipe is heading: the time and the chapter, just above the line.
+private struct GlideLabel: View {
     let fraction: Double
-    let target: Int
-    let delta: Int
-    private let size = CGSize(width: 250, height: 118)
+    let time: String
+    let chapter: String?
+    private let width: CGFloat = 600
 
     var body: some View {
         GeometryReader { box in
-            VStack(spacing: 2) {
-                Text(Clock.text(target)).font(.system(size: 44, weight: .bold))
-                Text(Scrub.delta(delta)).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.secondary)
+            let at = box.size.width * min(1, max(0, fraction))
+            HStack(spacing: 16) {
+                Text(time).monospacedDigit()
+                if let chapter { Text(chapter).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
-            .monospacedDigit()
-            .frame(width: size.width, height: size.height)
-            .glassPanel(radius: 34)
+            .font(.system(size: 28, weight: .semibold))
             // Over its place on the line, but never past the ends.
-            .offset(x: min(box.size.width - size.width, max(0, box.size.width * fraction - size.width / 2)), y: -size.height - 34)
+            .frame(width: width, alignment: at < width / 2 ? .leading : at > box.size.width - width / 2 ? .trailing : .center)
+            .offset(x: min(box.size.width - width, max(0, at - width / 2)), y: -40)
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -1000,8 +1007,9 @@ private struct Scrubber: View {
         GeometryReader { box in
             let width = box.size.width
             let position = width * min(1, max(0, fraction))
-            let thick: CGFloat = lit ? 17 : 9
-            let knob = CGSize(width: lit ? 12 : 6, height: lit ? 36 : 15)
+            let grown = lit && aim == nil
+            let thick: CGFloat = grown ? 17 : 9
+            let knob = CGSize(width: grown ? 12 : 6, height: grown ? 36 : 15)
             let cuts = [0] + marks.filter { $0 > 0.004 && $0 < 0.996 } + [1]
             ZStack(alignment: .leading) {
                 ForEach(0..<(cuts.count - 1), id: \.self) { i in
@@ -1034,7 +1042,7 @@ private struct Scrubber: View {
                         .offset(x: start)
                 }
                 // Never in a rainbow, which would be a lot of color right over the picture. The line and its marker grow anyway.
-                Color.clear.frame(width: width, height: thick).rainbow(lit && !rainbow, Capsule())
+                Color.clear.frame(width: width, height: thick).rainbow(grown && !rainbow, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
                     RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(width: 11, height: 11)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black, lineWidth: 3).padding(-3))
@@ -1046,7 +1054,7 @@ private struct Scrubber: View {
                     .opacity(aim == nil ? 1 : 0.45)
                     .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
                 if let aim {
-                    Capsule().fill(Color.white).frame(width: 8, height: 48)
+                    Capsule().fill(Color.white).frame(width: 6, height: 26)
                         .shadow(color: .black.opacity(0.7), radius: 6)
                         .offset(x: min(width - 8, max(0, width * aim - 4)))
                 }
