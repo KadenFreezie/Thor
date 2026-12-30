@@ -22,12 +22,21 @@ enum SmallPrint {
         return all
     }()
 
+    /// Bold, italic and other "math" letters, and the wide ones of Asian keyboards, which are used as decoration. Nil for all else.
+    private static func ordinary(_ one: Character) -> Character? {
+        let scalars = one.unicodeScalars
+        guard scalars.count == 1, let value = scalars.first?.value else { return nil }
+        guard (0x1D400...0x1D7FF).contains(value) || (0xFF10...0xFF19).contains(value) || (0xFF21...0xFF3A).contains(value) || (0xFF41...0xFF5A).contains(value) else { return nil }
+        let plain = String(one).precomposedStringWithCompatibilityMapping
+        return plain.count == 1 && plain != String(one) ? plain.first : nil
+    }
+
     /// The name in pieces of one look each. A name without any such letters is one piece.
     static func parts(_ name: String) -> [Part] {
         if name.utf8.allSatisfy({ $0 < 128 }) { return [Part(text: name, look: .normal)] }
         var parts: [Part] = []
         for one in name {
-            let known = letters[one], plain = known?.plain ?? one, look = known?.look ?? .normal
+            let known = letters[one], plain = known?.plain ?? ordinary(one) ?? one, look = known?.look ?? .normal
             if parts.last?.look == look { parts[parts.count - 1].text.append(plain) } else { parts.append(Part(text: String(plain), look: look)) }
         }
         return parts
@@ -35,6 +44,6 @@ enum SmallPrint {
 
     /// Neither one of those nor what the system font has: Latin with its accents, Greek, Cyrillic, dashes and quotes.
     static func isRare(_ one: Character) -> Bool {
-        letters[one] == nil && one.unicodeScalars.contains { $0.value >= 0x250 && !(0x370...0x52F).contains($0.value) && !(0x2010...0x2026).contains($0.value) }
+        letters[one] == nil && ordinary(one) == nil && one.unicodeScalars.contains { $0.value >= 0x250 && !(0x370...0x52F).contains($0.value) && !(0x2010...0x2026).contains($0.value) }
     }
 }

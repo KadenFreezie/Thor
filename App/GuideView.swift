@@ -423,13 +423,15 @@ struct GuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let shown {
                 HStack(spacing: 14) {
-                    Text(shown.title).font(.system(size: 27, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    SectionName.text(shown.title, size: 27, weight: .semibold).foregroundStyle(Theme.secondary).lineLimit(1)
                     if let quality = preview.measured(for: shown) { chip(quality).transition(.opacity) }
                     if let badge = cell?.programme?.badge { chip(badge) }
                     if model.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
                 if let programme = cell?.programme {
-                    Text(programme.title).font(.system(size: 44, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    // Fitting a title with letters from other fonts means slow tries, so those have one size.
+                    let rare = programme.title.contains(where: SmallPrint.isRare)
+                    SectionName.text(programme.title, size: rare ? 36 : 44, weight: .bold).lineLimit(1).minimumScaleFactor(rare ? 1 : 0.7)
                     Text(programme.summary ?? "No description")
                         .font(.system(size: 25))
                         .foregroundStyle(programme.summary == nil ? Theme.faint : .white.opacity(0.78))
@@ -575,7 +577,7 @@ struct GuideView: View {
             HStack(spacing: 16) {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(channel.title).font(.system(size: 23, weight: .semibold)).lineLimit(model.preferences.compactGuide ? 1 : 2)
+                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
                     let quality = Quality.of(channel.title)
                     if quality != nil || copies > 1 {
                         HStack(spacing: 10) {
@@ -643,7 +645,12 @@ struct GuideView: View {
             // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
             try? await Task.sleep(for: .milliseconds(!choosing ? 180 : schedule[channel.id] == nil ? 300 : 700))
             guard !Task.isCancelled else { return }
+            // Each row written draws the whole guide again, so a filled one waits until the sections are closed.
+            while choosing, schedule[channel.id] != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !Task.isCancelled else { return }
             let found = await model.guide(channel)
+            let now = Date()
+            await SectionName.learn(found.filter { $0.end > now }.prefix(6).map(\.title), size: 26, weight: .semibold)
             guard !Task.isCancelled else { return }
             if schedule[channel.id] != found { schedule[channel.id] = found }
             if shown?.id == channel.id || shown == nil { showCurrent(channel) }
@@ -792,10 +799,17 @@ struct GuideView: View {
         }
         guard !Task.isCancelled else { return }
         // The first rows come filled, where the programmes are already here.
-        var filled = schedule
-        for one in list.prefix(12) where filled[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
-        schedule = filled
+        var filled: [String: [Programme]] = [:]
+        for one in list.prefix(12) where schedule[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
+        // Letters of other scripts are looked for before anything is drawn with them, away from the main thread.
+        await SectionName.learn(list.prefix(40).map(\.title), size: 23, weight: .semibold)
+        let now = Date()
+        await SectionName.learn(filled.values.flatMap { $0.filter { $0.end > now }.prefix(6).map(\.title) }, size: 26, weight: .semibold)
+        guard !Task.isCancelled else { return }
+        schedule.merge(filled) { own, _ in own }
         channels = list
+        // The rest of the names while the first rows are looked at.
+        Task.detached(priority: .utility) { await SectionName.learn(list.map(\.title), size: 23, weight: .semibold) }
         if choosing {
             // The picture and the details stay with the channel it was opened from until a section is picked.
             ahead = 0
@@ -868,17 +882,20 @@ private struct SectionColumn: View {
             }
             // For the Test Log: how often the whole app stood still while the list was open, for how long at most, and on which playlist.
             .task {
-                var stalls: [Int: (times: Int, longest: Double)] = [:]
+                var stalls: [Int: (short: Int, times: Int, longest: Double)] = [:]
                 while !Task.isCancelled {
                     let before = Date()
                     try? await Task.sleep(for: .milliseconds(50))
                     let late = Date().timeIntervalSince(before) - 0.05
-                    guard late > 0.1, !Task.isCancelled else { continue }
-                    let number = sides.first { $0.id == side }?.number ?? 0, known = stalls[number]
-                    stalls[number] = (times: (known?.times ?? 0) + 1, longest: max(known?.longest ?? 0, late))
+                    guard late > 0.035, !Task.isCancelled else { continue }
+                    let number = sides.first { $0.id == side }?.number ?? 0
+                    var one = stalls[number] ?? (short: 0, times: 0, longest: 0)
+                    if late > 0.1 { one.times += 1 } else { one.short += 1 }
+                    one.longest = max(one.longest, late)
+                    stalls[number] = one
                 }
                 for (number, one) in stalls.sorted(by: { $0.key < $1.key }) {
-                    testLog("Sections: playlist \(number) stood still \(one.times) times, \(Int(one.longest * 1000)) ms at most")
+                    testLog("Sections: playlist \(number) stood still \(one.times) times and stuttered \(one.short) times, \(Int(one.longest * 1000)) ms at most")
                 }
             }
             .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
@@ -909,7 +926,7 @@ private struct CellLabel: View {
                     Text(programme.start.formatted(date: .omitted, time: .shortened) + (programme.badge.map { " · \($0)" } ?? ""))
                 }
                 .font(.system(size: 19, weight: .medium)).opacity(0.6)
-                Text(programme.title).font(.system(size: 26, weight: .semibold))
+                SectionName.text(programme.title, size: 26, weight: .semibold)
             } else {
                 Text(known ? "No information" : " ").font(.system(size: 24, weight: .medium)).opacity(0.45)
             }

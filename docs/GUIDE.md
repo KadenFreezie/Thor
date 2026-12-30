@@ -70,7 +70,7 @@ With more than one playlist, **Settings > Playlists > Use all playlists as one**
 
 Used as one, the guide's list of groups has a square for each playlist at the top. Move onto a square to see that playlist's groups. Favorites, search and games still use all of them.
 
-**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address.
+**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. Each playlist there also shows how many live categories and channels it has, while it is in use.
 
 Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 

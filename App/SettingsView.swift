@@ -999,7 +999,9 @@ private struct PlaylistCard: View {
     let first: Bool
     let remove: () -> Void
     @Environment(\.sought) private var sought
+    @Environment(AppModel.self) private var model
     @FocusState private var here: Bool
+    @State private var size: (groups: Int, channels: Int)? = nil
 
     var body: some View {
         Button(action: remove) {
@@ -1016,11 +1018,18 @@ private struct PlaylistCard: View {
                     fact("Expires", info.map { $0.expires?.formatted(date: .abbreviated, time: .omitted) ?? "No end date" } ?? "–")
                     fact("Streams at once", info?.maxConnections.map(String.init) ?? "–")
                 }
+                HStack(alignment: .top, spacing: 20) {
+                    fact("Categories", size.map { $0.groups.formatted() } ?? "–")
+                    fact("Channels", size.map { $0.channels.formatted() } ?? "–")
+                    // Keeps the two under the first columns of the row above.
+                    ForEach(0..<2, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                }
             }
             .padding(.vertical, 14)
         }
         .buttonStyle(RowStyle(selected: true))
         .focused($here)
+        .task(id: model.lineup) { size = await model.size(of: account) }
         .task(id: sought) {
             guard first, sought == "Remove this playlist" else { return }
             // Once the list is on screen.

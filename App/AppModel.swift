@@ -640,9 +640,29 @@ final class AppModel {
         // Tens of thousands of channels are too many to compare on the main thread.
         let differs = await Task.detached(priority: .utility) { list != old }.value
         guard differs, round == generation else { return false }
+        letGo(old)
         channelCache[id] = list
-        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
+        await relink(from: list, round: round)
         return true
+    }
+
+    /// Going through tens of thousands of channels for the saved ones is done away from the main thread.
+    private func relink(from list: [Playable], round: Int) async {
+        let wanted = library.savedIDs
+        guard !wanted.isEmpty else { return }
+        let found = await Task.detached(priority: .userInitiated) {
+            list.contains(where: { $0.link != nil || $0.archive != nil }) ? list.filter { wanted.contains($0.id) } : []
+        }.value
+        guard round == generation, !found.isEmpty else { return }
+        change { $0.relink(from: found) }
+    }
+
+    /// Freeing a big guide or list takes long enough to be seen, so the last to hold it is not the main thread.
+    private func letGo<T: Sendable>(_ old: T) {
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(2))
+            withExtendedLifetime(old) {}
+        }
     }
 
     private func save<T: Codable & Sendable>(_ list: T, _ name: String, at date: Date = Date()) { Task.detached(priority: .utility) { Kept.shelf.write(list, name, at: date) } }
@@ -892,6 +912,18 @@ final class AppModel {
         return entries.map(\.shown)
     }
 
+    /// How many categories and channels a playlist in use has, for its card in Settings. Nil for one that isn't in use, or while there is no list.
+    func size(of one: Account) async -> (groups: Int, channels: Int)? {
+        let mark = one.id == account?.id ? nil : Playlist.mark(one)
+        guard one.id == account?.id || others.contains(where: { $0.id == one.id }) else { return nil }
+        guard let groups = try? await categories(.live) else { return nil }
+        var all = channelCache["all"]
+        if all == nil { all = try? await everyChannel() }
+        guard let all else { return nil }
+        let channels = await Task.detached(priority: .userInitiated) { all.reduce(0) { $0 + ($1.source == mark ? 1 : 0) } }.value
+        return (groups.filter { Playlist.split($0.id).mark == mark }.count, channels)
+    }
+
     private struct GroupCounts: Codable, Sendable {
         /// What the viewer hides, picks and folds, and when the channels were fetched.
         let choices: String, list: Int
@@ -945,11 +977,11 @@ final class AppModel {
     }
 
     private func fetchChannels(_ category: String?) async throws -> [Playable] {
-        let key = category ?? "all"
+        let key = category ?? "all", round = generation
         let list: [Playable] = try await kept("channels|\(key)", isEmpty: \.isEmpty) {
             try await self.askChannels(category)
         } remember: { self.channelCache[key] = $0 }
-        if list.contains(where: { $0.link != nil || $0.archive != nil }) { change { $0.relink(from: list) } }
+        await relink(from: list, round: round)
         return list
     }
 
@@ -1390,6 +1422,7 @@ final class AppModel {
             if finderTask?.version == version { finderTask = nil }
             guard let built else { return [] }
             if finder?.version != version {
+                letGo(finder?.finder)
                 finder = (version, built)
                 matchCache = [:]
             }
@@ -1819,6 +1852,9 @@ final class AppModel {
     }
 
     private func show(_ result: GuideLoader.Result) {
+        testLog("Guide: swapped")
+        letGo(guideFiles.map(\.file))
+        letGo(extraFile)
         guideFiles = result.providers
         extraFile = result.extra
         guideDate = result.date

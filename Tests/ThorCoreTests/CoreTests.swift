@@ -2218,6 +2218,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(SmallPrint.parts("SPORT ᴿᴬᵂ ⁶⁰ᶠᵖˢ"), [.init(text: "SPORT ", look: .normal), .init(text: "RAW", look: .raised), .init(text: " ", look: .normal), .init(text: "60fps", look: .raised)])
         XCTAssertEqual(SmallPrint.parts("ᴠɪᴘ ◉"), [.init(text: "VIP", look: .small), .init(text: " ◉", look: .normal)])
         XCTAssertTrue(SmallPrint.isRare("◉"))
-        for one in "Aéñ–Жⱽᴿ" { XCTAssertFalse(SmallPrint.isRare(one)) }
+        for one in "Aéñ–Жⱽᴿ𝗦Ｈ" { XCTAssertFalse(SmallPrint.isRare(one)) }
+        XCTAssertEqual(SmallPrint.parts("𝗦𝗣𝗢𝗥𝗧 ＨＤ"), [.init(text: "SPORT HD", look: .normal)])
+        XCTAssertEqual(SmallPrint.parts("AR| قنوات 🇦🇪"), [.init(text: "AR| قنوات 🇦🇪", look: .normal)])
     }
 }

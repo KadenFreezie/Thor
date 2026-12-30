@@ -299,16 +299,37 @@ enum SectionName {
     /// Has the system look for the letters it lacks before the list opens, away from the main thread.
     static func prepare(_ groups: [Category]) {
         Task.detached(priority: .userInitiated) {
-            var rare = Set<Character>()
-            for group in groups { for one in group.name where SmallPrint.isRare(one) { rare.insert(one) } }
-            guard !rare.isEmpty else { return }
-            let before = Date(), text = String(rare)
-            for font in [UIFont.systemFont(ofSize: SectionName.rare, weight: .semibold), UIFont.systemFont(ofSize: 21, weight: .bold)] {
-                let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-                _ = CTLineGetTypographicBounds(line, nil, nil, nil)
-            }
-            testLog("Sections: \(rare.count) unusual letters in \(groups.count) names, found in \(Int(Date().timeIntervalSince(before) * 1000)) ms")
+            let names = groups.map(\.name), before = Date()
+            let found = await learned.learn(names, size: SectionName.rare, weight: .semibold)
+            _ = await learned.learn(names, size: 21, weight: .bold)
+            guard found > 0 else { return }
+            testLog("Sections: \(found) unusual letters in \(names.count) names, found in \(Int(Date().timeIntervalSince(before) * 1000)) ms")
         }
+    }
+
+    /// The same for any other text that is about to be drawn, in the size it is drawn in.
+    static func learn(_ texts: [String], size: CGFloat, weight: UIFont.Weight) async {
+        _ = await learned.learn(texts, size: size, weight: weight)
+    }
+
+    private static let learned = Learned()
+}
+
+/// Which letters from other fonts the system has found already. Each is looked for once, away from the main thread.
+private actor Learned {
+    private var known: [String: Set<Character>] = [:]
+
+    /// Returns how many were new.
+    func learn(_ texts: [String], size: CGFloat, weight: UIFont.Weight) -> Int {
+        let key = "\(size)|\(weight.rawValue)", old = known[key] ?? []
+        var new = Set<Character>()
+        for text in texts { for one in text where SmallPrint.isRare(one) && !old.contains(one) { new.insert(one) } }
+        guard !new.isEmpty else { return 0 }
+        let font = UIFont.systemFont(ofSize: size, weight: weight)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(new), attributes: [.font: font]))
+        _ = CTLineGetTypographicBounds(line, nil, nil, nil)
+        known[key] = old.union(new)
+        return new.count
     }
 }
 

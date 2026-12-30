@@ -37,7 +37,7 @@ struct GuideFile {
                 }
             }
             // The programmes are most of the file, so it is cut where one begins and the pieces are read at once, one to a core.
-            let pieces = max(1, min(ProcessInfo.processInfo.activeProcessorCount, 6, all.count / Self.piece))
+            let pieces = max(1, min(ProcessInfo.processInfo.activeProcessorCount - 1, 6, all.count / Self.piece))
             var cuts = [0]
             for i in 1..<pieces {
                 if let cut = scan.find("<programme", all.count / pieces * i, all.count), cut > cuts[cuts.count - 1] { cuts.append(cut) }
