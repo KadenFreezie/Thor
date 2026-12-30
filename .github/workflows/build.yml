@@ -54,16 +54,37 @@ jobs:
           curl -sS -o /dev/null -D headers.txt --proto '=https' --max-time 20 "$SCORES_URL/v1/day/x.json"
           grep -qi '^cf-ray:' headers.txt || { echo "::error::SCORES_URL isn't behind Cloudflare, so it would give away where the server is."; exit 1; }
 
-  # An Apple Mac and an Intel Mac both wait in line. The first one that finishes is published, and an app from either is the same:
+  # Compiling the engine takes an Intel Mac most of an hour. A build that has to, because no saved copy fits, is left to
+  # the Apple one, however long the wait for it. Every other build asks for both.
+  which:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      macs: ${{ steps.pick.outputs.macs }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pick the Macs
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE: ${{ hashFiles('Engine/**', 'Packages/**', 'tools/engine.sh') }}
+        run: |
+          apple='{"kind":"Apple","runner":"macos-26"}'
+          intel='{"kind":"Intel","runner":"macos-26-intel"}'
+          # When GitHub can't say what is saved, both are asked.
+          saved=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=engine-&per_page=100" --jq '.actions_caches[].key') || saved="$ENGINE"
+          if grep -q -- "$ENGINE\$" <<< "$saved"; then macs="[$apple,$intel]"; else macs="[$apple]"; echo "The engine has to be compiled: Apple only"; fi
+          echo "macs=$macs" >> "$GITHUB_OUTPUT"
+
+  # The Macs wait in line. The first one that finishes is published, and an app from either is the same:
   # both compile for the Apple TV. One that gets its turn after that stops right away.
   mac:
     name: Mac (${{ matrix.kind }})
+    needs: which
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { kind: Apple, runner: macos-26 }
-          - { kind: Intel, runner: macos-26-intel }
+        include: ${{ fromJSON(needs.which.outputs.macs) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
