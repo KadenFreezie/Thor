@@ -666,7 +666,8 @@ final class AppModel {
         let round = generation, line = lineup, keeps = keepsLists
         // The addresses in an M3U list can change, and something that is playing may still need the old ones.
         guard keeps || playing == nil else { return }
-        for key in due { listTries[key] = Date() }
+        // A full list of movies or shows is fetched again when it is next asked for, which this mustn't count as having tried.
+        for key in due where !key.hasPrefix("titles|") { listTries[key] = Date() }
         if !keeps { await M3UShelf.shared.forget() }
         var changed = false
         for key in due {
@@ -1186,6 +1187,13 @@ final class AppModel {
             }
         }
         let list: [Title]
+        @Sendable func keeping(_ title: Title) -> KeptTitle {
+            switch title {
+            case .movie(let m): return KeptTitle(m)
+            case .series(let s): return KeptTitle(s)
+            }
+        }
+        @Sendable func restored(_ one: KeptTitle) -> Title? { one.movie.map(Title.movie) ?? one.series.map(Title.series) }
         if let category {
             let (mark, id) = Playlist.split(category)
             list = marked(try await some(try client(mark), id), mark)
@@ -1193,7 +1201,22 @@ final class AppModel {
             list = try await running.task.value
         } else {
             // The page and its rows ask at the same moment, and a full list is tens of megabytes: it is fetched once for all of them.
-            let task = Task<[Title], Error> { try await self.ask { try await some($0, nil) }.flatMap { marked($0.list, $0.mark) } }
+            // Kept on disk like the channels, so it is there at once the next time.
+            let task = Task<[Title], Error> {
+                let saved: [KeptTitle] = try await self.kept("titles|\(key)", isEmpty: \.isEmpty) {
+                    let parts = try await self.ask { try await some($0, nil) }
+                    var list = parts.flatMap { marked($0.list, $0.mark) }.map(keeping)
+                    let lost = self.unanswered(parts.map(\.mark))
+                    if !lost.isEmpty {
+                        // What a playlist that didn't answer had before stays.
+                        let name = "\(self.lineup)|titles|\(key)"
+                        let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: [KeptTitle].self)?.list }.value ?? []
+                        list += old.filter { ($0.movie?.source ?? $0.source).map(lost.contains) ?? false }
+                    }
+                    return (list, parts.contains { $0.mark == nil })
+                } remember: { self.titleCache[key] = $0.compactMap(restored) }
+                return saved.compactMap(restored)
+            }
             allTitles[key] = (round, task)
             defer { if allTitles[key]?.round == round { allTitles[key] = nil } }
             list = try await task.value

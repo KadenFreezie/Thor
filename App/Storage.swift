@@ -7,7 +7,7 @@ enum Kept: CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .lists: return "Channel lists"
+        case .lists: return "Channel and movie lists"
         case .guide: return "TV guide"
         case .art: return "Logos and pictures"
         }

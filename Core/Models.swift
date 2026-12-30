@@ -245,6 +245,30 @@ struct Series: Decodable, Identifiable, Hashable {
     }
 }
 
+/// A movie or show as it is kept on disk. Series reads what providers send, so it can't be saved as it is.
+struct KeptTitle: Codable, Equatable, Sendable {
+    var movie: Playable?
+    var id: Int?
+    var title: String?
+    var art, plot, rating, group, source, genre: String?
+    var year, added: Int?
+
+    init(_ movie: Playable) { self.movie = movie }
+
+    init(_ s: Series) {
+        id = s.id; title = s.title; art = s.art; plot = s.plot; rating = s.rating
+        group = s.group; source = s.source; genre = s.genre; year = s.year; added = s.added
+    }
+
+    /// Nil where this is a movie.
+    var series: Series? {
+        guard movie == nil, let id, let title else { return nil }
+        var s = Series(id: id, title: title, art: art, plot: plot, rating: rating, group: group, source: source)
+        s.genre = genre; s.year = year; s.added = added
+        return s
+    }
+}
+
 struct MovieDetail: Decodable {
     let plot: String?
     let genre: String?

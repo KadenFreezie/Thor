@@ -2241,3 +2241,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(SmallPrint.parts("AR| قنوات 🇦🇪"), [.init(text: "AR| قنوات 🇦🇪", look: .normal)])
     }
 }
+
+final class KeptTitleTests: XCTestCase {
+    func testMoviesAndShowsComeBackFromDisk() throws {
+        var show = Series(id: 4, title: "Fargo", art: "a.jpg", plot: "Snow", rating: "8.9", group: "2", source: "x")
+        show.genre = "Crime"
+        show.year = 2014
+        show.added = 99
+        let movie = Playable(kind: .movie, streamID: 7, title: "Heat", fileExtension: "mkv")
+        let back = try JSONDecoder().decode([KeptTitle].self, from: JSONEncoder().encode([KeptTitle(show), KeptTitle(movie)]))
+        XCTAssertEqual(back[0].series, show)
+        XCTAssertNil(back[0].movie)
+        XCTAssertEqual(back[1].movie, movie)
+        XCTAssertNil(back[1].series)
+    }
+}
