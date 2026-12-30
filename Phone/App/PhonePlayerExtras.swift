@@ -5,6 +5,7 @@ struct PhonePlaybackSettings: View {
     @Environment(PhoneModel.self) private var model
     @State private var key = OnlineSubtitles.key
     @AppStorage("phoneBackgroundSound") private var background = false
+    @AppStorage("phonePip") private var pip = true
 
     var body: some View {
         @Bindable var model = model
@@ -17,6 +18,7 @@ struct PhonePlaybackSettings: View {
                 Toggle("Pause and rewind", isOn: $model.preferences.rewind)
             }
             Section("Picture") {
+                Toggle("Picture in picture when you leave Thor", isOn: $pip)
                 Picker("Shape", selection: $model.preferences.player.shape) {
                     ForEach(PlayerSettings.Shape.allCases, id: \.self) { Text($0.name).tag($0) }
                 }

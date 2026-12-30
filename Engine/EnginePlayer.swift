@@ -191,6 +191,20 @@ public final class EnginePlayer {
     public func rest() { core.stop(keepingMode: true) }
     public func play() { core.play() }
     public func pause() { core.pause() }
+    #if os(iOS)
+    /// Picture in picture, on an iPhone and an iPad.
+    public var pipPossible: Bool { core.pip?.isPossible ?? false }
+    public var pipActive: Bool { core.pip?.isActive ?? false }
+    /// The window opens by itself when the viewer leaves the app.
+    public var pipAutomatic: Bool {
+        get { core.pip?.canStartAutomaticallyFromInline ?? false }
+        set { core.pip?.canStartAutomaticallyFromInline = newValue }
+    }
+    public func togglePip() {
+        guard let pip = core.pip else { return }
+        if pip.isActive { pip.stop() } else { pip.start() }
+    }
+    #endif
     public func go(to seconds: Double) { core.go(to: seconds) }
     public func goLive() { core.go(to: nil) }
     /// In a film. Unlike `go`, one that is paused stays paused.
@@ -285,6 +299,9 @@ private final class Notes: @unchecked Sendable {
 private final class Core {
     let engine: AetherEngine
     let view = AetherPlayerView(frame: .zero)
+    #if os(iOS)
+    private(set) var pip: PictureInPictureSession?
+    #endif
     private var listening: Set<AnyCancellable> = []
     private var loading: Task<Void, Never>?
     private var going: Task<Void, Never>?
@@ -310,6 +327,9 @@ private final class Core {
         // Without Apple's player screen nobody else does this, and only the engine knows when the TV is done switching.
         engine.nativeAudioSessionActivationEnabled = true
         engine.bind(view: view)
+        #if os(iOS)
+        if PictureInPictureSession.isSupported { pip = PictureInPictureSession(engine: engine) }
+        #endif
         // The engine gave up on the connection and asks for a new one.
         engine.liveSourceReset
             // Taken in at once: a moment later it could be held against the next channel.

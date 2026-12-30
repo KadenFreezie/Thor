@@ -40,7 +40,8 @@ struct PhonePlayer: View {
         }
         .onChange(of: phase) { _, now in
             guard let player else { return }
-            if now == .background, !UserDefaults.standard.bool(forKey: "phoneBackgroundSound") { resting = true; player.suspend() } else if now == .active, resting {
+            // With a picture in picture coming up it goes on: the loop below stops it if none did.
+            if now == .background, !UserDefaults.standard.bool(forKey: "phoneBackgroundSound"), !player.pipPossible { resting = true; player.suspend() } else if now == .active, resting {
                 resting = false
                 // A film stays paused where it was. A channel is opened anew: its connection is long gone.
                 if player.item.isLive { player.goOn() }
@@ -49,8 +50,17 @@ struct PhonePlayer: View {
         .onChange(of: player?.finished) { _, done in if done == true { dismiss() } }
         .task {
             // The buttons leave on their own while something is playing.
+            var away = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
+                // Left without a little window, or its window was closed: nothing plays on unseen.
+                if let player, !resting, UIApplication.shared.applicationState == .background, !player.pipActive,
+                   !UserDefaults.standard.bool(forKey: "phoneBackgroundSound") {
+                    away += 1
+                    if away > 1 { resting = true; player.suspend() }
+                } else {
+                    away = 0
+                }
                 if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > 6 { controls = false }
             }
         }
@@ -111,6 +121,7 @@ struct PhonePlayer: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if player.onAether { round("pip.enter", "Picture in picture") { player.togglePip() } }
                 fit(player)
                 sleep(player)
                 if item.isLive {

@@ -152,6 +152,9 @@ final class PlayerModel {
     @ObservationIgnored private var castShown = false
     /// Plays in place of VLC. Nil while it doesn't.
     @ObservationIgnored private var aether: EnginePlayer?
+    #if os(iOS)
+    @ObservationIgnored private var pipState: EnginePlayer.State?
+    #endif
     /// The same one, kept for the next channel.
     @ObservationIgnored private var engine: EnginePlayer?
     /// AetherEngine reads subtitles and leaves drawing them to Thor.
@@ -1108,6 +1111,9 @@ final class PlayerModel {
         engine = player
         if aether == nil {
             aether = player
+            #if os(iOS)
+            player.pipAutomatic = UserDefaults.standard.object(forKey: "phonePip") as? Bool ?? true
+            #endif
             player.view.frame = surface.bounds
             player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             surface.addSubview(player.view)
@@ -1177,6 +1183,22 @@ final class PlayerModel {
         return false
 #endif
     }
+
+    #if os(iOS)
+    var pipActive: Bool { aether?.pipActive ?? false }
+    var pipPossible: Bool { aether?.pipPossible ?? false }
+    func togglePip() { aether?.togglePip() }
+
+    /// The little window has a pause button of its own: what is pressed there counts as pressed here.
+    private func followPip() {
+        guard let aether, aether.pipActive else { pipState = nil; return }
+        let state = aether.status.state
+        defer { pipState = state }
+        guard let last = pipState, last != state else { return }
+        if state == .paused, !paused { togglePause() }
+        if state == .playing, paused { togglePause() }
+    }
+    #endif
 
     private func endAether() {
         guard let aether else { return }
@@ -1853,6 +1875,9 @@ final class PlayerModel {
         follow()
         // A pause that came before there was anything to pause.
         if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        #if os(iOS)
+        followPip()
+        #endif
         if paused, !item.isLive, asking == nil, let aether, aether.status.state == .playing { aether.pause() }
         guard !paused, retry == nil, asking == nil else { return }
         if tooSlow { nextSource(); return }
