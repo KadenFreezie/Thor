@@ -7,10 +7,10 @@ let package = Package(
     name: "AetherEngine",
     platforms: [.tvOS("17.4")],
     products: [.library(name: "AetherEngine", targets: ["AetherEngine"])],
-    // The second layer of Profile 7 FEL movies, and the height speakers of TrueHD Atmos and DTS:X.
+    // The second layer of Profile 7 FEL movies, and the height speakers of DTS:X.
     // All off unless Thor asks for them, with LoadOptions.
     traits: [
-        .default(enabledTraits: ["DualLayerDolbyVision", "TrueHDObjectAudio", "DTSXObjectAudio"]),
+        .default(enabledTraits: ["DualLayerDolbyVision", "DTSXObjectAudio"]),
         "DualLayerDolbyVision", "TrueHDObjectAudio", "DTSXObjectAudio",
     ],
     dependencies: [

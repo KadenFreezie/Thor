@@ -529,7 +529,7 @@ struct SettingsView: View {
         PanelHeading(text: "Sound")
         pick("Preferred audio language", note: "What channels, movies and episodes start with, when they have it.", named: { $0.name }, \.player.language)
         toggle("Lossless surround", note: "TrueHD, DTS-HD and DTS in movies, up to 7.1. Needs a receiver, or a soundbar on eARC. On older ARC it plays as stereo.", \.player.lossless)
-        pick("Atmos speakers", note: "Your speakers, for the height effects of TrueHD Atmos and DTS:X in movies. Needs a Dolby Atmos receiver or soundbar.", named: { $0.name }, \.player.speakers)
+        pick("Atmos speakers", note: "Your speakers, for the height effects of DTS:X in movies. Needs a Dolby Atmos receiver or soundbar.", named: { $0.name }, \.player.speakers)
         toggle("Pass-through", note: "Experimental: your receiver decodes Dolby and DTS itself. Turn the volume down first, wrong gear plays loud noise. Needs Continuous Audio Connection off on the Apple TV.", \.player.passthrough)
         toggle("Surround by default", note: "Starts with 5.1 when a channel has stereo too.", \.player.surround)
         pick("Clearer voices", note: "Makes speech louder than the rest. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.voices)
