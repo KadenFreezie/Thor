@@ -139,6 +139,8 @@ struct TitleDetail {
     var badges: [String] = []
     /// Only from a Jellyfin server: what finds episode pictures it lacks.
     var imdb: String?
+    /// The trailer's number at YouTube.
+    var trailer: String?
 
     /// All episodes in order, ready to play.
     func queue(of series: Series) -> [Playable] {
@@ -1267,11 +1269,11 @@ final class AppModel {
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
                                  year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb,
-                                 director: d.director, country: d.country, age: d.age, badges: d.badges)
+                                 director: d.director, country: d.country, age: d.age, badges: d.badges, trailer: d.trailer)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
             result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, duration: d.minutes.map { "\($0) min" }, year: Self.year(d.released),
-                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director)
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director, trailer: d.trailer)
         }
         if round == generation { detailCache[title.id] = result }
         return result

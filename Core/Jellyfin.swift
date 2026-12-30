@@ -134,6 +134,7 @@ struct JellyfinItem: Decodable, Equatable {
     let backdrop: String?
     let logo: String?
     let badges: [String]
+    let trailer: String?
     /// Not there: an episode that hasn't been shown yet, or is missing.
     let isMissing: Bool
     // Episodes.
@@ -198,6 +199,7 @@ struct JellyfinItem: Decodable, Equatable {
         needsGenre = c.object("aiostreams")?.flag("genreRequired") ?? false
         let streams = c.objects("MediaSources").first?.objects("MediaStreams") ?? c.objects("MediaStreams")
         badges = JellyfinSource.badges(streams)
+        trailer = c.objects("RemoteTrailers").lazy.compactMap { Trailer.youTube($0.string("Url")) }.first
     }
 
     /// Jellyfin counts in ten millionths of a second.
@@ -607,7 +609,7 @@ struct JellyfinClient {
 
     /// A catalog looks for streams when it is asked for sources, which takes long, so those are left out there.
     func item(_ id: String, sources: Bool) async throws -> JellyfinItem {
-        let fields = "Overview,Genres,DateCreated,ProviderIds,People,Studios,Taglines,ProductionLocations" + (sources ? ",MediaSources" : "")
+        let fields = "Overview,Genres,DateCreated,ProviderIds,People,Studios,Taglines,ProductionLocations,RemoteTrailers" + (sources ? ",MediaSources" : "")
         guard let one = try await page("/Items", [("Ids", id), ("Fields", fields)]).items.first else { throw JellyfinError.http(404) }
         return one
     }

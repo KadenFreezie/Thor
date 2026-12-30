@@ -45,6 +45,22 @@ enum FileBadges {
 }
 
 /// Someone in front of the camera.
+/// A title's trailer is a video at YouTube. Providers send its number or a link, Jellyfin a link.
+enum Trailer {
+    static func youTube(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        func number(_ s: String?) -> String? {
+            s.flatMap { $0.count == 11 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } ? $0 : nil }
+        }
+        if let bare = number(text) { return bare }
+        guard let parts = URLComponents(string: text), let host = parts.host?.lowercased() else { return nil }
+        let last = parts.path.split(separator: "/").last.map(String.init)
+        if host == "youtu.be" { return number(last) }
+        guard host == "youtube.com" || host.hasSuffix(".youtube.com") else { return nil }
+        return number(parts.queryItems?.first { $0.name == "v" }?.value) ?? number(last)
+    }
+}
+
 struct CastMember: Equatable, Hashable, Identifiable, Sendable {
     let name: String
     var role: String?

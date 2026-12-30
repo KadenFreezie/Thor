@@ -280,6 +280,7 @@ final class JellyfinHome {
         out.age = item.age
         out.badges = item.badges
         out.imdb = item.imdb
+        out.trailer = item.trailer
         if case .series = title {
             let list = try await client.episodes(of: id)
             guard self.login == login else { throw CancellationError() }

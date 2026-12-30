@@ -15,6 +15,7 @@ struct DetailView: View {
     @State private var kin: [Title] = []
     @State private var season: Int?
     @State private var failed = false
+    @State private var noYouTube = false
 
     var body: some View {
         ZStack {
@@ -237,10 +238,13 @@ struct DetailView: View {
                     play(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", [movie], 0) { model.play(movie) }
                     heart
                 }
-                if resume != nil {
-                    Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .buttonStyle(PillStyle())
-                        .accessibilityLabel("Start over")
+                HStack(spacing: 18) {
+                    if resume != nil {
+                        Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
+                            .buttonStyle(PillStyle())
+                            .accessibilityLabel("Start over")
+                    }
+                    trailer
                 }
             case .series(let series):
                 if let next = nextUp(series) {
@@ -254,9 +258,19 @@ struct DetailView: View {
                     }
                     heart
                 }
+                trailer
             }
         }
         .focusSection()
+        .alert("The trailer didn't open", isPresented: $noYouTube) {} message: { Text("Trailers play in the YouTube app. Install it from the App Store on this Apple TV.") }
+    }
+
+    /// Only where the provider or the server names one. tvOS can't show YouTube inside Thor.
+    @ViewBuilder private var trailer: some View {
+        if let video = detail?.trailer, let url = URL(string: "youtube://www.youtube.com/watch?v=\(video)") {
+            Button("Trailer") { UIApplication.shared.open(url) { opened in if !opened { noYouTube = true } } }
+                .buttonStyle(PillStyle())
+        }
     }
 
     private var heart: some View {

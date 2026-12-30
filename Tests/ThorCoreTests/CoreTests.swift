@@ -4,6 +4,16 @@ import FoundationNetworking
 #endif
 @testable import ThorCore
 
+final class TrailerTests: XCTestCase {
+    func testTrailerNumbers() {
+        for one in ["dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1", "https://youtu.be/dQw4w9WgXcQ", "http://youtube.com/embed/dQw4w9WgXcQ"] {
+            XCTAssertEqual(Trailer.youTube(one), "dQw4w9WgXcQ", one)
+        }
+        XCTAssertNil(Trailer.youTube("https://vimeo.com/12345678901"))
+        XCTAssertNil(Trailer.youTube(""))
+    }
+}
+
 final class EditTests: XCTestCase {
     func testRenames() {
         var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")
