@@ -557,6 +557,9 @@ final class PhoneModel {
 
     // MARK: Movies and shows
 
+    /// Whether their page is in the menu. Not only once they are in: a slow list would leave no way to it, or to why.
+    var offersTitles: Bool { !profile.kids && (showMovies || showSeries) }
+
     /// A kids profile has live channels only, as on the Apple TV.
     var hasTitles: Bool { !profile.kids && (showMovies || showSeries) && (jelly.login != nil || !movies.isEmpty || !series.isEmpty) }
 

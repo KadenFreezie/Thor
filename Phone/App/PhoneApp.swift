@@ -97,7 +97,7 @@ struct PhoneTabs: View {
             Tab("Home", systemImage: "house.fill", value: "home") { PhoneHome(signOut: signOut) }
             Tab("Live TV", systemImage: "tv", value: "live") { PhoneLive() }
             Tab("Sports", systemImage: "trophy.fill", value: "sports") { PhoneSports() }
-            if model.hasTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles() } }
+            if model.offersTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles() } }
             // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
             // in place of Search for them, so there they are on the Search page.
             if UIDevice.current.userInterfaceIdiom == .pad {
