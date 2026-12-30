@@ -98,15 +98,15 @@ extension Title {
     }
 
     /// The page a started movie or episode belongs to. Recordings and past shows have none.
-    init?(continuing item: Playable) {
+    /// Not an init: a second one with a label makes `compactMap(Title.init)` ambiguous.
+    static func continuing(_ item: Playable) -> Title? {
         guard !item.isRecording, item.past == nil else { return nil }
-        guard item.kind == .episode else { self.init(item); return }
-        guard let id = item.series else { return nil }
+        guard item.kind == .episode else { return Title(item) }
+        // A server's episode without its show's name on the server has no page to ask for.
+        guard let id = item.series, item.remote == nil || item.show != nil else { return nil }
         var series = Series(id: id, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
         series.remote = item.show
-        // A server's episode without its show's name on the server has no page to ask for.
-        if item.remote != nil, item.show == nil { return nil }
-        self = .series(series)
+        return .series(series)
     }
 
     init?(_ item: Playable) {

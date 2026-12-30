@@ -536,7 +536,7 @@ struct ResumeCard: View {
         let card = WideCard(item: point.item, progress: waits ? nil : point.fraction,
                             note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
         return Group {
-            if let title = Title(continuing: point.item) { NavigationLink(value: title) { card } } else {
+            if let title = Title.continuing(point.item) { NavigationLink(value: title) { card } } else {
                 Button { model.carryOn(point.item) } label: { card }
             }
         }
