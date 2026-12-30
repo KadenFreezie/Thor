@@ -25,7 +25,7 @@ struct PhoneCalendar: View {
 
     var body: some View {
         let days = Dictionary(grouping: found ?? []) { Calendar.current.startOfDay(for: max($0.next.date, Date())) }
-        List {
+        ThorList {
             ForEach(days.keys.sorted(), id: \.self) { day in
                 Section(name(day)) {
                     ForEach((days[day] ?? []).sorted { $0.next.date < $1.next.date }) { one in

@@ -60,7 +60,7 @@ struct PhoneLive: View {
                     model.library.setHidden(true, .live, groups: [group])
                     self.group = nil
                 }
-                .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                .labelStyle(.iconOnly).buttonStyle(.glass)
             }
             Spacer()
             Button(grid ? "List" : "Guide", systemImage: grid ? "list.bullet" : "calendar.day.timeline.left") { look = grid ? "list" : "guide" }

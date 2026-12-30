@@ -61,7 +61,7 @@ struct PhoneDetail: View {
                 play(resume ? "Resume" : "Play") { model.play(movie) }
                 if resume {
                     Button("From Beginning", systemImage: "arrow.counterclockwise") { model.play(movie, fromStart: true) }
-                        .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                        .labelStyle(.iconOnly).buttonStyle(.glass)
                 }
             case .series:
                 if let next = upNext {
@@ -70,7 +70,7 @@ struct PhoneDetail: View {
             }
             let kept = model.isFavourite(title.playable)
             Button(kept ? "Remove from My List" : "Add to My List", systemImage: kept ? "heart.fill" : "heart") { model.toggleFavourite(title.playable) }
-                .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                .labelStyle(.iconOnly).buttonStyle(.glass)
                 .contentTransition(.symbolEffect(.replace))
                 .sensoryFeedback(.selection, trigger: kept)
         }

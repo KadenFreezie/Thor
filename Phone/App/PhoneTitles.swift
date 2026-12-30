@@ -12,12 +12,11 @@ struct PhoneTitles: View {
             let rows = self.rows
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
-                    Picker("Show", selection: $section) {
-                        Text("All").tag(Catalogue?.none)
-                        Text("Movies").tag(Catalogue?.some(.movies))
-                        Text("TV Shows").tag(Catalogue?.some(.series))
+                    HStack {
+                        chip("All", nil)
+                        chip("Movies", .movies)
+                        chip("TV Shows", .series)
                     }
-                    .pickerStyle(.segmented)
                     .padding(.horizontal)
                     ForEach(rows, id: \.id) { shelf in
                         VStack(alignment: .leading, spacing: 10) {
@@ -67,6 +66,14 @@ struct PhoneTitles: View {
             .navigationDestination(for: Title.self) { title in
                 PhoneDetail(title: title).navigationTransition(.zoom(sourceID: title.id, in: zoom))
             }
+        }
+    }
+
+    @ViewBuilder private func chip(_ name: String, _ one: Catalogue?) -> some View {
+        if section == one {
+            Button(name) { section = one }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+        } else {
+            Button(name) { section = one }.buttonStyle(.glass)
         }
     }
 

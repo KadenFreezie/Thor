@@ -8,7 +8,7 @@ struct PhonePlaybackSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        ThorList {
             Section("Live TV") {
                 Picker("Player", selection: $model.preferences.engine) {
                     ForEach(PlayEngine.allCases, id: \.self) { Text($0.name).tag($0) }

@@ -10,7 +10,7 @@ struct PhoneSchedule: View {
     var body: some View {
         NavigationStack {
             let coming = model.guide(channel, count: 30)
-            List {
+            ThorList {
                 Section {
                     ForEach(coming) { programme in
                         HStack {

@@ -106,7 +106,7 @@ struct PhoneLists: View {
 
     var body: some View {
         let own = model.tracker.isOn(.trakt, model.profile.id)
-        Form {
+        ThorList {
             if TrackService.trakt.client != nil {
                 Section("From Trakt") {
                     ForEach(TraktList.allCases.filter { !$0.isOwn || own }, id: \.self) { row($0.name, $0.key) }

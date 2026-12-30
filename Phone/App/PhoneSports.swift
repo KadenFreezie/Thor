@@ -160,7 +160,7 @@ struct PhoneGameCard: View {
                     .font(.caption.bold()).foregroundStyle(game.state == .live ? .primary : .secondary)
                     .contentTransition(.numericText())
                 Spacer()
-                Text(game.networks.first ?? game.league.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(game.league.name).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
             }
             if game.sides.isEmpty {
                 Text(game.title).font(.headline).lineLimit(2)
@@ -177,9 +177,13 @@ struct PhoneGameCard: View {
                     .opacity(game.state == .final && !side.winner ? 0.6 : 1)
                 }
             }
+            if let network = game.networks.first {
+                Label(network, systemImage: "tv.fill").font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
         .padding(14)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color(white: 0.086))
+        .phoneCard()
         .animation(.snappy, value: game)
     }
 }
@@ -298,7 +302,7 @@ struct PhoneLeagues: View {
 
     var body: some View {
         let sports = model.sports
-        List {
+        ThorList {
             Section {
                 Toggle("Hide scores", isOn: Binding(get: { sports.hidesScores }, set: { on in sports.edit { $0.hideScores = on } }))
             }
@@ -331,7 +335,7 @@ struct PhoneLeague: View {
 
     var body: some View {
         let sports = model.sports
-        List {
+        ThorList {
             Section {
                 Toggle("On the Sports page", isOn: Binding(get: { sports.choices.shows(league) }, set: { on in sports.edit { $0.show(on, [league]) } }))
                 Toggle("In My Sports", isOn: Binding(get: { sports.choices.leagues.contains(league.path) }, set: { _ in sports.edit { $0.toggle(league: league.path) } }))

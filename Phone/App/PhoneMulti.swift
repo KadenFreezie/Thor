@@ -38,7 +38,7 @@ struct PhoneMulti: View {
                 .animation(.snappy, value: tiles.count)
             }
             HStack {
-                Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).buttonStyle(.glass)
                 Spacer()
                 if tiles.count > 1 {
                     Button("Layout", systemImage: big ? "square.grid.2x2" : "rectangle.inset.filled") { big.toggle() }.buttonStyle(.glass)
@@ -84,7 +84,7 @@ struct PhoneMulti: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Label(tile.item.title, systemImage: tile.sound ? "speaker.wave.2.fill" : "speaker.slash")
-                .font(.caption).lineLimit(1).padding(6).background(.black.opacity(0.6), in: Capsule()).padding(6)
+                .font(.caption).lineLimit(1).padding(6).background(.black.opacity(0.6), in: PhoneShape.card).padding(6)
         }
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(tile.sound ? 0.9 : 0.1), lineWidth: 2) }
         .contentShape(Rectangle())

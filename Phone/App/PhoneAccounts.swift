@@ -7,7 +7,7 @@ struct PhoneTracking: View {
 
     var body: some View {
         let tracker = model.tracker, profile = model.household.activeID
-        Form {
+        ThorList {
             ForEach(TrackService.offered, id: \.self) { service in
                 Section(service.name) {
                     if tracker.isOn(service, profile) {
@@ -38,7 +38,7 @@ struct PhoneHidden: View {
     let model: PhoneModel
 
     var body: some View {
-        List {
+        ThorList {
             Section("Channels") {
                 ForEach(model.library.hiddenChannels) { channel in
                     Button { model.library.setHidden(false, channel: channel) } label: { LabeledContent(channel.title, value: "Show") }

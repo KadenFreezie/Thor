@@ -25,6 +25,7 @@ struct PhoneApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
             .tint(.white)
         }
     }
@@ -99,8 +100,9 @@ struct PhoneTabs: View {
         .environment(model)
         .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
-        // Outermost, so that sheets and the player take the accent too.
+        // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
         .tint(model.tint)
+        .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
         .task { await model.load() }
         .onChange(of: phase) { _, now in
             if now == .active {

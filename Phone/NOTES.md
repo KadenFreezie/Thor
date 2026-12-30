@@ -71,3 +71,4 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - No recordings on iPhone or iPad. (App/Recordings.swift stays shared, as the player asks it things; nothing starts one.)
 - An iPhone has five tabs, the last Search: Favorites, Calendar and Discover are on its page. No "More" tab.
 - The accent has to show: tint everywhere, light from the top of each page, marks on row names, hearts.
+- The look is the Apple TV's: its card shapes (PhoneShape, phoneCard), settings as tiles and rows as tiles (ThorList). No pills, no circles for buttons.

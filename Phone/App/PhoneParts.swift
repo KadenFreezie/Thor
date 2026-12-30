@@ -70,23 +70,69 @@ struct PhoneRow<Content: View>: View {
     }
 }
 
-/// A channel, film or episode as a wide card.
+/// A channel, film or episode as a wide card, drawn as the Apple TV's.
 struct PhoneCard: View {
     let item: Playable
     var part: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PhoneArt(address: item.art, symbol: item.isLive ? "tv" : "film", fill: !item.isLive)
-                .padding(item.isLive ? 10 : 0)
-                .frame(width: 150, height: 86)
+        if item.isLive { PhoneChannelCard(item: item) } else { wide }
+    }
+
+    private var wide: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PhoneArt(address: item.art, symbol: "film", fill: true)
+                .frame(width: 180, height: 101)
+                // How far it got lies over the picture.
+                .overlay(alignment: .bottom) {
+                    if let part {
+                        LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+                            .overlay(alignment: .bottom) { PhoneBar(part: part).padding(10) }
+                    }
+                }
                 .background(.white.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            if let part { PhoneBar(part: part) }
-            Text(item.title).font(.caption).lineLimit(1)
-            if item.kind == .episode, let line = item.subtitle { Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                .phoneCard()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.caption.weight(.semibold))
+                if item.kind == .episode, let line = item.subtitle { Text(line).font(.caption2).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1)
         }
-        .frame(width: 150)
+        .frame(width: 180)
+    }
+}
+
+/// A channel: its logo on a matching color, with what is on now underneath.
+private struct PhoneChannelCard: View {
+    let item: Playable
+    @Environment(PhoneModel.self) private var model
+    @State private var tone = Color(white: 0.16)
+
+    var body: some View {
+        let now = model.guide(item).first
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                tone
+                PhoneArt(address: item.art)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 18)
+                if let now { PhoneBar(part: now.part).padding(.horizontal, 8).padding(.bottom, 6) }
+            }
+            .frame(height: 96)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(now?.title ?? item.title).font(.caption.weight(.semibold))
+                Text(now == nil ? "No guide" : item.title).font(.caption2).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(white: 0.12))
+        }
+        .frame(width: 170)
+        .phoneCard()
+        .task(id: item.art) { if let art = item.art { tone = await ArtLoader.shared.tone(art) } }
+        .task(id: item.id) { await model.askGuide(item) }
     }
 }
 
@@ -96,12 +142,25 @@ struct PhonePoster: View {
     var width: CGFloat? = 112
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Color.white.opacity(0.08)
                 .aspectRatio(2 / 3, contentMode: .fit)
                 .overlay { PhoneArt(address: title.art, symbol: "film", fill: true) }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Text(title.name).font(.caption).lineLimit(1)
+                .overlay(alignment: .topTrailing) {
+                    if let score = title.rating.flatMap({ Double($0) }), score > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                            Text(score.formatted(.number.precision(.fractionLength(1))))
+                        }
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.62), in: PhoneShape.badge)
+                            .padding(6)
+                    }
+                }
+                .phoneCard()
+            Text(title.name).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
         }
         .frame(width: width)
     }
@@ -141,5 +200,38 @@ struct PhoneHeading: View {
             if model.preferences.accent != "White" { Capsule().fill(model.tint).frame(width: 4, height: 18) }
             Text(name).font(.title3.bold()).lineLimit(1)
         }
+    }
+}
+
+/// The Apple TV's shapes at a phone's size (App/Theme.swift): soft corners of one kind, never the round ends of a pill.
+enum PhoneShape {
+    static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    static let tile = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    static let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+    static let button: CGFloat = 12
+}
+
+extension View {
+    /// A card as on the Apple TV: its corners, a hairline around it, and a shadow under it.
+    func phoneCard(_ shape: RoundedRectangle = PhoneShape.card) -> some View {
+        clipShape(shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.3), radius: 8, y: 5)
+    }
+
+    /// Rows as the Apple TV's settings have them: each a tile of its own.
+    func thorRows() -> some View {
+        listRowBackground(PhoneShape.card.fill(Color.white.opacity(0.1)).padding(.horizontal, 14).padding(.vertical, 3))
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 15, leading: 30, bottom: 15, trailing: 30))
+    }
+}
+
+/// A page of those rows.
+struct ThorList<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        List { content().thorRows() }.listStyle(.plain)
     }
 }

@@ -98,7 +98,7 @@ struct PhoneHome: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(title.name).font(.title2.bold()).lineLimit(2)
                             Label("Details", systemImage: "play.fill").font(.headline).foregroundStyle(model.onTint)
-                                .padding(.horizontal, 22).padding(.vertical, 10).background(model.tint, in: Capsule())
+                                .padding(.horizontal, 22).padding(.vertical, 10).background(model.tint, in: PhoneShape.card)
                         }
                         .padding(18).padding(.bottom, 22)
                     }

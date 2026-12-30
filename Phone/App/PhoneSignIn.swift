@@ -40,7 +40,7 @@ struct PhoneSignIn: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThorList {
                 Section {
                     TextField("Server or M3U link", text: $server).keyboardType(.URL)
                     TextField("Username", text: $username).textContentType(.username)

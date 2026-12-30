@@ -73,7 +73,7 @@ struct PhonePlayer: View {
             .sensoryFeedback(.impact, trigger: skips)
         if skipped != 0 {
             Label("15 seconds", systemImage: skipped < 0 ? "gobackward.15" : "goforward.15")
-                .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: Capsule())
+                .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: PhoneShape.card)
                 .frame(maxWidth: .infinity, alignment: skipped < 0 ? .leading : .trailing)
                 .padding(.horizontal, 40).offset(y: controls ? -90 : 0)
                 .allowsHitTesting(false)
@@ -292,7 +292,7 @@ struct PhonePlayer: View {
                 Spacer()
                 HStack {
                     Spacer()
-                    Button("Hide", systemImage: "xmark") { player.decline() }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                    Button("Hide", systemImage: "xmark") { player.decline() }.labelStyle(.iconOnly).buttonStyle(.glass)
                     Button(label(offer, player.countdown), systemImage: "forward.end.fill") { player.take(offer) }
                         .buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint).controlSize(.large)
                 }
@@ -316,7 +316,6 @@ struct PhonePlayer: View {
             Image(systemName: symbol).font(big ? .title : .body).frame(width: big ? 44 : 24, height: big ? 44 : 24)
         }
         .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
         .accessibilityLabel(label)
     }
 

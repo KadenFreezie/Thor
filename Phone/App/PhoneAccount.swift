@@ -12,7 +12,7 @@ struct PhoneAccount: View {
 
     var body: some View {
         let sync = model.sync
-        Form {
+        ThorList {
             if sync.code != nil {
                 Section(sync.name.map { "Signed in as \($0)" } ?? "Your account") {
                     Button(sync.busy ? "Syncing…" : "Sync Now") { Task { await sync.now(model) } }.disabled(sync.busy)

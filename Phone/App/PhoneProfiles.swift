@@ -133,7 +133,7 @@ struct PhoneProfileEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThorList {
                 TextField("Name", text: $draft.name)
                 HStack {
                     ForEach(0..<Face.colors.count, id: \.self) { i in
