@@ -1,10 +1,12 @@
 name: Build
 
-# Builds every push to dev, and publishes it as a dev version: a pre-release on GitHub.
+# Builds every push to dev that can change the Apple TV app, and publishes it as a dev version: a pre-release on GitHub.
 # Merging dev into stable makes the newest of those the version for everyone, see stable.yml.
 on:
   push:
     branches: [dev]
+    # The iPhone and iPad app has its own workflow. Core/, Engine/ and Packages/ are in both.
+    paths-ignore: [Phone/**, .github/workflows/phone.yml]
   workflow_dispatch:
     inputs:
       publish:

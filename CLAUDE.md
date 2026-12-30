@@ -47,6 +47,8 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - Commit to dev. Kaden leaves commits and merges to Claude: no need to ask.
   No credit to Claude in them: no Co-Authored-By, no "Generated with", not as author.
 - A push to dev builds, and publishes a pre-release, v4.0.<run number>, if the tests pass.
+  One that changes only Phone/ builds the iPhone and iPad app (one file for both) and not the Apple TV one.
+  Core/, Engine/, Packages/ and tools/engine.sh build both.
   It also cancels the build that is waiting or running, so fetch and look first: another chat may be working on dev.
 - Push once, when the whole task is done and checked, never to try an idea.
 - [skip ci] skips the build, for docs, notes and server/, never for a change to the app. It skips the Sync workflow too, which puts sync/ online:

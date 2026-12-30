@@ -4,7 +4,7 @@ name: Back in line
 # A build that really failed, was stopped by hand or was replaced by a newer one is left alone.
 on:
   workflow_run:
-    workflows: [Build, Pictures, Apple]
+    workflows: [Build, Phone, Pictures, Apple]
     types: [completed]
 
 permissions:
