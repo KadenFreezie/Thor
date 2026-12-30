@@ -305,23 +305,21 @@ private struct PersonCard: View {
         @Environment(\.cardFocused) private var focused
 
         var body: some View {
-            VStack(spacing: 12) {
-                Art(url: person.photo, maxPixel: 340) {
+            VStack(spacing: 14) {
+                Art(url: person.photo, maxPixel: 540) {
                     ZStack {
                         Color(white: 0.15)
                         Text(person.initials).font(.system(size: 46, weight: .bold)).foregroundStyle(Theme.secondary)
                     }
                 }
-                .frame(width: 160, height: 160)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-                .overlay { if focused { Circle().strokeBorder(Theme.accent, lineWidth: 4).briefly() } }
+                .frame(width: 180, height: 270)
+                .cardFrame()
                 VStack(spacing: 3) {
                     Text(person.name).font(.system(size: 23, weight: .semibold)).foregroundStyle(focused ? Color.white : Color.white.opacity(0.85))
                     if let role = person.role { Text(role).font(.system(size: 20)).foregroundStyle(Theme.faint) }
                 }
                 .lineLimit(1)
-                .frame(width: 210)
+                .frame(width: 180)
             }
         }
     }
