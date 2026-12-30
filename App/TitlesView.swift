@@ -232,9 +232,9 @@ struct TitlesView: View {
                 if !picks.isEmpty { Spotlight(picks: picks, scene: $scene, focus: $leading) }
                 if !answer.tiles.isEmpty {
                     Rail(title: "Browse by genre") {
-                        ForEach(answer.tiles) { tile in
+                        ForEach(Array(answer.tiles.enumerated()), id: \.element.id) { turn, tile in
                             Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                                .buttonStyle(TitleTileStyle(art: tile.art))
+                                .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: answer.tiles.count))
                                 .frame(width: 330)
                                 .focused($spot, equals: .tile(tile.id))
                         }
@@ -361,9 +361,9 @@ struct TitlesView: View {
             .focusSection()
         let list = tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: 4), spacing: 24) {
-            ForEach(list) { tile in
+            ForEach(Array(list.enumerated()), id: \.element.id) { turn, tile in
                 Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                    .buttonStyle(TitleTileStyle(art: tile.art))
+                    .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: list.count))
                     .focused($spot, equals: .tile(tile.id))
             }
         }
@@ -777,43 +777,69 @@ private struct TitleSwitch: View {
     }
 }
 
-/// A genre, a year or a category, with a poster from it leaning in the corner.
+/// A genre, a year or a category, filled by a poster from it.
 private struct TitleTileStyle: ButtonStyle {
-    let art: String?
+    let arts: [String]
+    /// Its place among the tiles and how many there are: they change their posters in turn.
+    let turn: Int
+    let count: Int
 
-    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration, art: art) }
+    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration, arts: arts, turn: turn, count: count) }
 
     private struct Tile: View {
         let configuration: Configuration
-        let art: String?
+        let arts: [String]
+        let turn: Int
+        let count: Int
         @Environment(\.isFocused) private var focused
+        @Environment(\.moves) private var moves
+        @State private var shown = 0
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 34, style: .continuous), filled = Theme.filled(focused)
+            let art = arts.isEmpty ? nil : arts[shown % arts.count]
             configuration.label
                 .font(.system(size: 30, weight: .bold))
                 .lineLimit(3)
-                .foregroundStyle(filled ? Theme.onAccent : Color.white)
-                .frame(width: 200, alignment: .leading)
+                .foregroundStyle(Color.white)
+                .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
                 .padding(26)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(height: 196, alignment: .topLeading)
-                .background(alignment: .topTrailing) {
-                    if let art {
-                        Art(url: art, maxPixel: 400) { Color(white: 0.16) }
-                            .frame(width: 132, height: 198)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .rotationEffect(.degrees(7))
-                            .offset(x: -20, y: 34)
+                .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                .frame(height: 196, alignment: .bottomLeading)
+                .background {
+                    ZStack {
+                        if let art {
+                            Art(url: art, maxPixel: 600) { Color(white: 0.16) }.id(art).transition(.opacity)
+                            LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+                        }
                     }
+                    .animation(moves ? .easeInOut(duration: 0.9) : nil, value: shown)
                 }
-                .background(filled ? Theme.accent : Color(white: focused ? 0.14 : 0.086))
+                .background(Color(white: focused ? 0.14 : 0.086))
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(filled ? 0 : 1))
+                // The poster covers the tile, so an accent that fills goes around it here.
+                .overlay(shape.strokeBorder(Theme.accent, lineWidth: 6).opacity(filled ? 1 : 0))
                 .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
                 .animation(Theme.lift, value: focused)
+                .task(id: arts) { await turnOver() }
+        }
+
+        /// One tile at a time, so that a row never changes all at once.
+        private func turnOver() async {
+            guard arts.count > 1 else { return }
+            let apart = 3.0, round = max(15, Double(count) * apart)
+            try? await Task.sleep(for: .seconds(8 + Double(turn) * apart))
+            var next = shown
+            while !Task.isCancelled {
+                next = (next + 1) % arts.count
+                // Fetched before it takes over, or the tile would be blank for a moment.
+                let ready = await ArtLoader.shared.load(arts[next], 600) != nil
+                if ready, !Task.isCancelled { shown = next }
+                try? await Task.sleep(for: .seconds(round))
+            }
         }
     }
 }

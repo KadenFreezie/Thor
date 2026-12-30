@@ -126,7 +126,8 @@ struct TitleAnswer: Sendable {
     }
     struct Tile: Identifiable, Sendable {
         let name: String
-        let art: String?
+        /// A genre tile goes through several posters, the others have one.
+        let arts: [String]
         let filter: TitleFilter
         var id: String { name + (filter.group ?? "") }
     }
@@ -138,6 +139,25 @@ struct TitleAnswer: Sendable {
     /// How many of each genre there are with the other filters as they are.
     var genres: [Genre: Int] = [:]
     var tiles: [Tile] = [], years: [Tile] = [], groups: [Tile] = []
+
+    /// The posters of each genre tile: the best rated that fit, movies before shows, and no title on two tiles.
+    private static func posters(_ kind: TitleKind, _ titles: [Title], _ facts: [TitleFacts]) -> [Genre: [String]] {
+        let rated = TitleFilter(kind: kind, sort: .rated).pick(facts)
+        var found: [Genre: [String]] = [:], names = Set<String>(), used = Set<String>()
+        // Shows only fill the tiles that no movie fits.
+        for series in [false, true] {
+            let empty = Set(Genre.allCases.filter { found[$0] == nil })
+            for i in rated where facts[i].isSeries == series {
+                guard let art = titles[i].art, !art.isEmpty, !used.contains(art), !names.contains(facts[i].plain),
+                      let genre = facts[i].genres.filter({ empty.contains($0) && found[$0, default: []].count < 6 })
+                          .min(by: { found[$0, default: []].count < found[$1, default: []].count }) else { continue }
+                found[genre, default: []].append(art)
+                used.insert(art)
+                names.insert(facts[i].plain)
+            }
+        }
+        return found
+    }
 
     static func find(_ query: TitleQuery, _ titles: [Title], _ facts: [TitleFacts], _ groups: [TitleStore.Group], _ seen: Set<String>, now: Int) -> TitleAnswer {
         var out = TitleAnswer(query: query)
@@ -158,10 +178,14 @@ struct TitleAnswer: Sendable {
             func tile(_ name: String, _ change: (inout TitleFilter) -> Void) -> Tile? {
                 var one = TitleFilter(kind: filter.kind, sort: .newest)
                 change(&one)
-                if let i = best.first(where: { one.takes(facts[$0]) }) { return Tile(name: name, art: titles[i].art, filter: one) }
-                return facts.contains { one.takes($0) } ? Tile(name: name, art: nil, filter: one) : nil
+                if let i = best.first(where: { one.takes(facts[$0]) }) { return Tile(name: name, arts: titles[i].art.map { [$0] } ?? [], filter: one) }
+                return facts.contains { one.takes($0) } ? Tile(name: name, arts: [], filter: one) : nil
             }
-            out.tiles = Genre.allCases.compactMap { genre in tile(genre.name) { $0.genre = genre } }
+            let found = posters(filter.kind, titles, facts)
+            out.tiles = Genre.allCases.compactMap { genre in
+                let one = TitleFilter(kind: filter.kind, sort: .newest, genre: genre)
+                return facts.contains { one.takes($0) } ? Tile(name: genre.name, arts: found[genre] ?? [], filter: one) : nil
+            }
             // Discover's first page has only the genres. The others go through the whole list once per tile.
             if query.look == .tiles {
                 out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
