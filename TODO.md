@@ -32,9 +32,7 @@ viewer adds (`Core/TitleLists.swift`, `App/ListStore.swift`). A Jellyfin server 
 Back in a movie or an episode asks before it leaves (`askExit` in `App/PlayerScreen.swift`). Not tried either: that Keep watching plays on, and that
 Continue watching has the right place after Exit.
 
-Next, in this order:
-1. Simkl's watchlist, and the lists people make themselves at Trakt.
-2. Adding a list link from the phone page, as for Jellyfin (`PhoneSetup.swift`, `Resources/setup.html`): typing one with the remote is tedious.
+Not tried either: the Simkl watchlist and your own Trakt lists as rows, and adding a list link from the phone.
 
 - TestFlight: `store/APP_STORE.md`, "Uploading" and "TestFlight". Everything on Thor's side is ready.
 - App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.

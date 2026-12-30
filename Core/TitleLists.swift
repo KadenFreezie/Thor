@@ -170,7 +170,19 @@ enum TraktList: String, CaseIterable, Sendable {
         return self == .anime ? most + [("genres", "anime")] : most
     }
 
-    /// Some lists have the titles themselves, others wrap them.
+    /// A list the viewer made at Trakt.
+    struct Own: Decodable, Equatable, Sendable {
+        struct IDs: Decodable, Equatable, Sendable { let trakt: Int }
+        let name: String
+        let ids: IDs
+        var key: String { "trakt|list|\(ids.trakt)" }
+        var path: String { "users/me/lists/\(ids.trakt)/items/movie,show" }
+    }
+
+    /// Nil when the answer isn't a list of lists.
+    static func own(_ data: Data) -> [Own]? { (try? JSONDecoder().decode(LossyList<Own>.self, from: data))?.items }
+
+    /// Some lists have the titles themselves, others wrap them. A wrapped one says itself what it is, which counts over `series`.
     static func titles(_ data: Data, series: Bool) -> [ListedTitle] {
         struct Thing: Decodable {
             struct IDs: Decodable { let trakt: Int? }
@@ -184,18 +196,52 @@ enum TraktList: String, CaseIterable, Sendable {
         }
         struct Row: Decodable {
             let thing: Thing?
+            let isSeries: Bool?
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: AnyKey.self)
-                thing = (try? c.decode(Thing.self, forKey: AnyKey("movie"))) ?? (try? c.decode(Thing.self, forKey: AnyKey("show"))) ?? (try? Thing(from: decoder))
+                if let movie = try? c.decode(Thing.self, forKey: AnyKey("movie")) { thing = movie; isSeries = false }
+                else if let show = try? c.decode(Thing.self, forKey: AnyKey("show")) { thing = show; isSeries = true }
+                else { thing = try? Thing(from: decoder); isSeries = nil }
             }
         }
-        var seen = Set<Int>()
+        var seen = Set<String>()
         return ((try? JSONDecoder().decode(LossyList<Row>.self, from: data))?.items ?? []).compactMap { row in
-            guard let thing = row.thing, let name = thing.title, let id = thing.ids?.trakt, seen.insert(id).inserted else { return nil }
+            let show = row.isSeries ?? series
+            // A movie and a show can have the same number.
+            guard let thing = row.thing, let name = thing.title, let id = thing.ids?.trakt, seen.insert("\(show) \(id)").inserted else { return nil }
             // The addresses come without a scheme.
             let art = thing.images?.poster?.items.first.map { $0.hasPrefix("http") ? $0 : "https://" + $0 }
-            return ListedTitle(name: name, year: thing.year, isSeries: series, mark: "trakt:\(id)", art: art,
+            return ListedTitle(name: name, year: thing.year, isSeries: show, mark: "trakt:\(id)", art: art,
                                isAnime: Anime.fits(genres: thing.genres?.items ?? [], countries: [thing.country].compactMap { $0 }))
+        }
+    }
+}
+
+/// What a viewer noted at Simkl as planned to watch.
+enum SimklList {
+    /// When anything on the account last changed. Simkl wants this asked first, and the list only after a change.
+    static func stamp(_ data: Data) -> String? {
+        struct Page: Decodable { let all: String? }
+        return (try? JSONDecoder().decode(Page.self, from: data)).map { $0.all ?? "" }
+    }
+
+    /// The newest first. Nil when the answer isn't such a list.
+    static func titles(_ data: Data) -> [ListedTitle]? {
+        struct Media: Decodable {
+            struct IDs: Decodable { let simkl: Int? }
+            let title: String?
+            let year: Int?
+            let poster: String?
+            let ids: IDs?
+        }
+        struct One: Decodable { let added_to_watchlist_at: String?; let anime_type: String?; let movie: Media?; let show: Media? }
+        struct Page: Decodable { let movies: LossyList<One>?; let shows: LossyList<One>?; let anime: LossyList<One>? }
+        guard let page = try? JSONDecoder().decode(Page.self, from: data) else { return nil }
+        let all = [(page.movies, false), (page.shows, false), (page.anime, true)].flatMap { list, anime in (list?.items ?? []).map { (one: $0, anime: anime) } }
+        return all.sorted { ($0.one.added_to_watchlist_at ?? "") > ($1.one.added_to_watchlist_at ?? "") }.compactMap { one, anime in
+            guard let media = one.movie ?? one.show, let name = media.title, let id = media.ids?.simkl else { return nil }
+            let art = media.poster.map { "https://wsrv.nl/?url=https://simkl.in/posters/\($0)_m.webp&q=90" }
+            return ListedTitle(name: name, year: media.year, isSeries: one.movie == nil && one.anime_type != "movie", mark: "simkl:\(id)", art: art, isAnime: anime)
         }
     }
 }

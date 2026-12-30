@@ -24,11 +24,16 @@ final class ListStore {
         var titles: [Title] { entries.compactMap { if case .title(let one) = $0 { return one } else { return nil } } }
     }
 
-    private struct Raw { let name: String; let titles: [ListedTitle]; let at: Date }
+    private struct Raw { let name: String; let titles: [ListedTitle]; let at: Date; var least = 4 }
+    /// A Simkl watchlist as it was last read, so that it is asked for again only after a change.
+    private struct Kept: Codable { let stamp: String; let titles: [ListedTitle] }
 
     private(set) var rows: [Row] = []
     /// Those in the rows that a list says are anime.
     private(set) var anime: Set<String> = []
+    /// The lists each profile made at Trakt.
+    private(set) var mine: [String: [TraktList.Own]] = [:]
+    @ObservationIgnored private var mineAt: [String: Date] = [:]
     /// By profile.
     private(set) var links: [String: [ListLink]] = Demo.isOn ? [:] : Vault.load([String: [ListLink]].self, "lists") ?? [:]
     /// The title being looked for on the server, and those it doesn't have.
@@ -41,8 +46,10 @@ final class ListStore {
     @ObservationIgnored private let web = URLSession(configuration: .ephemeral)
 
     private static let fresh: TimeInterval = 3 * 3600
-    /// In a row. Fewer than `least` look like a mistake.
-    private static let most = 30, least = 4
+    /// In a row. Fewer than `Raw.least` look like a mistake.
+    private static let most = 30
+    /// Of the viewer's own lists.
+    private static let mostOwn = 10
 
     func links(for profile: String) -> [ListLink] { links[profile] ?? [] }
 
@@ -73,7 +80,7 @@ final class ListStore {
 
     /// What the rows depend on, for a page's task.
     func stamp(_ model: AppModel) -> String {
-        "\(model.profile.id)|\(model.titleSource)|\(model.generation)|\(model.listRound)|\(model.shows(.movie))|\(model.shows(.series))|\(model.preferences.listsOff)|\(links(for: model.profile.id).map(\.id))|\(model.tracker.isOn(.trakt, model.profile.id))"
+        "\(model.profile.id)|\(model.titleSource)|\(model.generation)|\(model.listRound)|\(model.shows(.movie))|\(model.shows(.series))|\(model.preferences.listsOff)|\(links(for: model.profile.id).map(\.id))|\(model.tracker.isOn(.trakt, model.profile.id))|\(model.tracker.isOn(.simkl, model.profile.id))"
     }
 
     func load(_ model: AppModel) async {
@@ -95,7 +102,11 @@ final class ListStore {
                 guard let request = model.tracker.request(list, profile), let data = await Self.get(request, web) else { return nil }
                 return TraktList.titles(data, series: list.isSeries)
             }
+            // The viewer's own count however few they are.
+            if list.isOwn { raw[key]?.least = 1 }
         }
+        await own(model, profile, off, &order)
+        await simkl(model, profile, off, &order)
         for old in links(for: profile) {
             var link = old
             // Someone may have added a list there since.
@@ -135,8 +146,8 @@ final class ListStore {
         }
         // A server made of catalogs can look for anything. Everyone else sees only what they have.
         let looks = model.titlesByGroup, movies = model.shows(.movie), series = model.shows(.series)
-        let lists = order.compactMap { key in raw[key].map { (key: key, name: $0.name, titles: $0.titles) } }
-        let most = Self.most, least = Self.least
+        let lists = order.compactMap { key in raw[key].map { (key: key, name: $0.name, titles: $0.titles, least: $0.least) } }
+        let most = Self.most
         let made = await Task.detached(priority: .userInitiated) { () -> (rows: [Row], anime: Set<String>) in
             let index = ListIndex(names)
             var anime = Set<String>()
@@ -147,13 +158,63 @@ final class ListStore {
                     if one.isAnime, case .title(let title)? = entry { anime.insert(title.id) }
                     if let entry, seen.insert(entry.id).inserted { out.append(entry) }
                 }
-                return out.count >= least ? Row(id: list.key, name: list.name, entries: out) : nil
+                return out.count >= list.least ? Row(id: list.key, name: list.name, entries: out) : nil
             }
             return (rows: rows, anime: anime)
         }.value
         guard !Task.isCancelled, wanted == stamp(model) else { return }
         if anime != made.anime { anime = made.anime }
         if rows != made.rows { rows = made.rows }
+    }
+
+    private func own(_ model: AppModel, _ profile: String, _ off: Set<String>, _ order: inout [String]) async {
+        guard model.tracker.isOn(.trakt, profile) else { mine[profile] = nil; mineAt[profile] = nil; return }
+        if mineAt[profile].map({ Date().timeIntervalSince($0) > Self.fresh }) ?? true, let request = model.tracker.read(.trakt, "users/me/lists", [], profile),
+           let data = await get(request), let lists = TraktList.own(data) {
+            mine[profile] = Array(lists.prefix(Self.mostOwn))
+            mineAt[profile] = Date()
+        }
+        for list in mine[profile] ?? [] where !off.contains(list.key) {
+            guard !Task.isCancelled else { return }
+            let key = "\(profile)|\(list.key)"
+            order.append(key)
+            await refresh(key, list.name) { [web] in
+                guard let request = model.tracker.read(.trakt, list.path, [("limit", "100"), ("extended", "full,images")], profile),
+                      let data = await Self.get(request, web) else { return nil }
+                return TraktList.titles(data, series: false)
+            }
+            raw[key]?.least = 1
+        }
+    }
+
+    private func simkl(_ model: AppModel, _ profile: String, _ off: Set<String>, _ order: inout [String]) async {
+        guard model.tracker.isOn(.simkl, profile) else { raw["\(profile)|simkl"] = nil; return }
+        let wanted = Self.simklRows.filter { !off.contains($0.key) && model.shows($0.series ? .series : .movie) }
+        guard !wanted.isEmpty else { return }
+        let whole = "\(profile)|simkl"
+        await refresh(whole, "Simkl") { await self.watchlist(model, profile) }
+        guard let all = raw[whole] else { return }
+        for row in wanted {
+            let key = "\(profile)|\(row.key)"
+            order.append(key)
+            raw[key] = Raw(name: row.name, titles: all.titles.filter { $0.isSeries == row.series }, at: all.at, least: 1)
+        }
+    }
+
+    static let simklRows = [(key: "simkl|movies", name: "Movies on your Simkl watchlist", series: false),
+                            (key: "simkl|shows", name: "TV shows on your Simkl watchlist", series: true)]
+
+    private func watchlist(_ model: AppModel, _ profile: String) async -> [ListedTitle]? {
+        var kept = Vault.load([String: Kept].self, "simkl.watchlist") ?? [:]
+        let old = kept[profile]
+        guard let check = model.tracker.read(.simkl, "sync/activities", [], profile), let changes = await get(check),
+              let stamp = SimklList.stamp(changes) else { return old?.titles }
+        if let old, old.stamp == stamp { return old.titles }
+        guard let request = model.tracker.read(.simkl, "sync/all-items/all/plantowatch", [], profile), let data = await get(request),
+              let titles = SimklList.titles(data) else { return old?.titles }
+        kept[profile] = Kept(stamp: stamp, titles: titles)
+        Vault.save(kept, "simkl.watchlist")
+        return titles
     }
 
     /// Asks again after a few hours for as long as a page is open.
@@ -234,7 +295,12 @@ struct ListRows: View {
         if TrackService.trakt.client != nil {
             PanelHeading(text: "From Trakt")
             ForEach(TraktList.allCases.filter { !$0.isOwn || own }, id: \.self) { row($0.name, $0.key) }
-            words("They update by themselves\(own ? "" : ". Connect Trakt in Settings > Movies and TV to see your watchlist too"). Thor uses Trakt but is not endorsed or certified by Trakt.")
+            if own { ForEach(model.lists.mine[model.profile.id] ?? [], id: \.key) { row($0.name, $0.key) } }
+            words("They update by themselves\(own ? "" : ". Connect Trakt in Settings > Movies and TV to see your watchlist and your own lists too"). Thor uses Trakt but is not endorsed or certified by Trakt.")
+        }
+        if model.tracker.isOn(.simkl, model.profile.id) {
+            PanelHeading(text: "From Simkl")
+            ForEach(ListStore.simklRows, id: \.key) { row($0.name, $0.key) }
         }
         ForEach(links) { link in
             PanelHeading(text: link.name)
@@ -242,6 +308,13 @@ struct ListRows: View {
             PanelRow(title: "Remove these lists", icon: "trash") { model.rearrange(); model.lists.remove(link, for: model.profile.id) }
         }
         PanelHeading(text: "Add lists with a link")
+        HStack(spacing: 34) {
+            PhoneCode(size: 210, page: "lists")
+            Text("Scan this to paste the link from your phone. Use the same Wi-Fi.")
+                .font(.system(size: 24)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
         TextField("Link to the lists", text: $typed)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)

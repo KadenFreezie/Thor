@@ -74,6 +74,17 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertEqual(titles.map(\.isSeries), [false, true])
     }
 
+    func testOwnAndSimklLists() {
+        XCTAssertEqual(TraktList.own(Data(#"[{"name":"Rainy days","ids":{"trakt":5}}]"#.utf8))?.map(\.path), ["users/me/lists/5/items/movie,show"])
+        let mixed = Data(#"[{"type":"movie","movie":{"title":"Low Tide","ids":{"trakt":7}}},{"type":"show","show":{"title":"Kite","ids":{"trakt":7}}}]"#.utf8)
+        XCTAssertEqual(TraktList.titles(mixed, series: false).map(\.isSeries), [false, true])
+        XCTAssertEqual(SimklList.stamp(Data(#"{"all":"2026-01-01T00:00:00Z"}"#.utf8)), "2026-01-01T00:00:00Z")
+        XCTAssertEqual(SimklList.titles(Data("{}".utf8)), [])
+        let planned = Data(#"{"movies":[{"added_to_watchlist_at":"2026-01-01","movie":{"title":"Low Tide","year":2024,"ids":{"simkl":1}}}],"anime":[{"added_to_watchlist_at":"2026-02-01","show":{"title":"Kite","ids":{"simkl":2}}}]}"#.utf8)
+        XCTAssertEqual(SimklList.titles(planned)?.map(\.name), ["Kite", "Low Tide"])
+        XCTAssertEqual(SimklList.titles(planned)?.map(\.isSeries), [true, false])
+    }
+
     func testTraktLists() {
         let wrapped = Data(#"[{"watchers":3,"movie":{"title":"Low Tide","year":2024,"ids":{"trakt":7},"images":{"poster":["pictures.example/a.webp"]}}},{"watchers":1}]"#.utf8)
         XCTAssertEqual(TraktList.titles(wrapped, series: false), [ListedTitle(name: "Low Tide", year: 2024, isSeries: false, mark: "trakt:7", art: "https://pictures.example/a.webp")])

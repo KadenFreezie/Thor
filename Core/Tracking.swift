@@ -372,6 +372,17 @@ enum TrackService: String, Codable, CaseIterable, Identifiable {
         return request
     }
 
+    /// Reads from the viewer's own account.
+    func read(_ path: String, _ query: [(String, String)] = [], keys: TrackKeys, client: String, version: String) -> URLRequest {
+        if self == .trakt { return Self.find(path, query, keys: keys, client: client, version: version) }
+        let all = query + [("client_id", client), ("app-name", "thor"), ("app-version", version)]
+        let tail = all.map { "\($0.0)=\(XtreamClient.escape($0.1))" }.joined(separator: "&")
+        var request = URLRequest(url: URL(string: "https://api.simkl.com/\(path)?\(tail)")!, timeoutInterval: 20)
+        dress(&request, client, version)
+        request.setValue("Bearer \(keys.access)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
     /// What Trakt tells everyone.
     static func look(_ path: String, _ query: [(String, String)] = [], client: String, version: String) -> URLRequest {
         let tail = query.map { "\($0.0)=\(XtreamClient.escape($0.1))" }.joined(separator: "&")

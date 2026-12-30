@@ -53,7 +53,13 @@ final class Tracker {
     func request(_ list: TraktList, _ profile: String) -> URLRequest? {
         guard let client = TrackService.trakt.client else { return nil }
         if !list.isOwn { return TrackService.look(list.path, list.query, client: client, version: AppModel.version) }
-        return links[profile]?[TrackService.trakt.rawValue].map { TrackService.find(list.path, list.query, keys: $0, client: client, version: AppModel.version) }
+        return read(.trakt, list.path, list.query, profile)
+    }
+
+    /// Nil when the profile isn't connected there.
+    func read(_ service: TrackService, _ path: String, _ query: [(String, String)] = [], _ profile: String) -> URLRequest? {
+        guard let client = service.client, let keys = links[profile]?[service.rawValue] else { return nil }
+        return service.read(path, query, keys: keys, client: client, version: AppModel.version)
     }
 
     // MARK: Connecting

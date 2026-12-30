@@ -90,7 +90,7 @@ To search in Movies and TV, press up from the first row. The search keeps lookin
 
 **Discover** in the left menu has only movies and TV shows: a big picture that moves on to the next pick by itself, the genres, and your rows. The arrow beside its buttons goes on at once. With Animations off it stays until you press it.
 
-**Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist once you connect Trakt. You can also add a link from a list service, which ends in `manifest.json`: Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
+**Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist and your own Trakt lists once you connect Trakt. With Simkl connected, what you plan to watch there gets rows too. You can also add a link from a list service, which ends in `manifest.json`: type it, or scan the code there and paste it on your phone. Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
 
 In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Appearance > Movies & TV layout** has three others.
 

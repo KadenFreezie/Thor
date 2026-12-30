@@ -135,8 +135,8 @@ final class PhoneSetup {
         let fields = request.type.hasPrefix("application/json")
             ? (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:] : [:]
         switch (request.method, parts.dropFirst().first) {
-        case ("GET", nil), ("GET", "jellyfin"):
-            // Relative links on the page need the slash. Under one of the two names, the page shows only that part.
+        case ("GET", nil), ("GET", "jellyfin"), ("GET", "lists"):
+            // Relative links on the page need the slash. Under one of the other names, the page shows only that part.
             guard parts.count > 1 || request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
                   let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
             return WebReply(type: "text/html; charset=utf-8", body: html)
@@ -161,6 +161,7 @@ final class PhoneSetup {
             return .json(await state(model).merging(["note": result]) { $1 })
         case ("POST", "login"): return await login(fields, model)
         case ("POST", "jellyfin"): return await jellyfin(fields, model)
+        case ("POST", "lists"): return await lists(fields, model)
         case ("POST", "profile"):
             let groups = fields["groups"] as? [String]
             guard let id = model.saveProfile(fields["id"] as? String, name: fields["name"] as? String ?? "", color: fields["color"] as? Int ?? 0,
@@ -232,12 +233,24 @@ final class PhoneSetup {
         return .json(await state(model))
     }
 
+    /// Adds a link to lists for the profile on the TV.
+    private func lists(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
+        guard model.ready else { return .problem("Sign in to your TV login first.") }
+        guard !model.profile.kids else { return .problem("The TV is on a kids profile, which has no movies and shows. Change the profile there first.") }
+        if let problem = await model.lists.add(fields["link"] as? String ?? "", for: model.profile.id) { return .problem(problem) }
+        note = "Lists added"
+        changes += 1
+        return .json(await state(model))
+    }
+
     /// Never holds the TV login or the Jellyfin one: only whether they are there.
     private func state(_ model: AppModel) async -> [String: Any] {
         let groups = model.account == nil ? [] : (try? await model.categories(.live)) ?? []
         return [
             "signedIn": model.ready, "live": model.account != nil, "setup": model.needsSetup, "most": Household.most, "pin": model.household.pin != nil,
             "person": model.profile.name, "kids": model.profile.kids, "jellyfin": model.jellyfin != nil,
+            // By name only: the addresses can hold keys.
+            "lists": model.lists.links(for: model.profile.id).map(\.name),
             "groups": groups.map { ["id": $0.id, "name": $0.name, "likely": Household.looksForKids($0.name)] as [String: Any] },
             "profiles": model.household.profiles.map { p -> [String: Any] in
                 ["id": p.id, "name": p.name, "color": p.color, "kids": p.kids, "photo": p.photo != nil, "stamp": p.stamp,
