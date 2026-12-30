@@ -78,3 +78,5 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
   playlist details, more sound and picture choices, clearing saved files. Not on a device yet.
 - 2026-12-30: guided tour (PhoneTour.swift), What's New (release notes made in phone.yml), reminder tap opens its channel,
   how often guide and channels update, editing a playlist's login.
+- 2026-12-30, bug and speed pass: PhoneModel is made once per playlist (PhoneRoot); playing no longer remakes every list; search and
+  the channel pickers no longer filter 100,000 rows at each redraw; a saved show opens its page; player menus get time to be read.

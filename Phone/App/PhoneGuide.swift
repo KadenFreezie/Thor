@@ -110,7 +110,7 @@ private struct PhoneGuideRow: View {
         .contextMenu {
             Button("Schedule", systemImage: "calendar", action: schedule)
             Button("Watch Several", systemImage: "rectangle.split.2x2") { model.multi = PhoneWatching(item: channel, list: list) }
-            Button("Favorite", systemImage: model.library.isFavourite(channel) ? "heart.fill" : "heart") { model.library.toggleFavourite(channel) }
+            Button("Favorite", systemImage: model.isFavourite(channel) ? "heart.fill" : "heart") { model.toggleFavourite(channel) }
         }
         .accessibilityLabel(channel.title)
     }

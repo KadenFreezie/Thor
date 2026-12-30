@@ -98,9 +98,11 @@ struct PhoneMulti: View {
     }
 
     private var picker: some View {
-        let list = words.isEmpty ? watching.list : model.allShown.filter { $0.title.localizedStandardContains(words) }
+        let list = words.isEmpty ? watching.list : model.allShown
+        // Only as many as are shown are looked for.
+        let shown = Array(list.lazy.filter { $0.isLive && (words.isEmpty || $0.title.localizedStandardContains(words)) }.prefix(200))
         return NavigationStack {
-            List(list.filter(\.isLive).prefix(200)) { channel in
+            List(shown) { channel in
                 Button(channel.title) {
                     adding = false
                     tiles.append(MultiTile(channel, sound: false, app: model))

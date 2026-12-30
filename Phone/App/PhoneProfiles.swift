@@ -97,13 +97,12 @@ struct PhoneFavoritesPage: View {
             List {
                 ForEach(channels) { PhoneChannelRow(channel: $0, list: channels) }
                 ForEach(all.filter { !$0.isLive }) { item in
-                    Button { model.play(item) } label: {
-                        HStack(spacing: 12) {
-                            PhoneArt(address: item.art, fill: true).frame(width: 46, height: 66).clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(item.title).font(.headline)
-                        }
+                    // A film or a show has a page. A show can't be played as it is.
+                    if let title = Title(item) {
+                        NavigationLink(value: title) { row(item) }
+                    } else {
+                        Button { model.play(item) } label: { row(item) }.foregroundStyle(.white)
                     }
-                    .foregroundStyle(.white)
                 }
             }
             .listStyle(.plain)
@@ -111,6 +110,13 @@ struct PhoneFavoritesPage: View {
             .navigationTitle("Favorites")
             .toolbar { NavigationLink { PhoneCalendar() } label: { Label("Calendar", systemImage: "calendar") } }
             .phoneWash()
+    }
+
+    private func row(_ item: Playable) -> some View {
+        HStack(spacing: 12) {
+            PhoneArt(address: item.art, fill: true).frame(width: 46, height: 66).clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(item.title).font(.headline)
+        }
     }
 }
 

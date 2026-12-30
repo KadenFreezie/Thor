@@ -10,6 +10,7 @@ struct PhoneSearch: View {
     @State private var scope = Scope.all
     @State private var titles: [Title] = []
     @State private var programmes = GuideSearch.Result()
+    @State private var channels: [Playable] = []
     /// What the answers are for.
     @State private var answered = ""
     @State private var opened: Title?
@@ -52,6 +53,10 @@ struct PhoneSearch: View {
             let asked = words
             programmes = GuideSearch.Result()
             problem = nil
+            let all = model.allShown
+            let hits = asked.count > 1 ? await Task.detached { Array(all.lazy.filter { $0.title.localizedStandardContains(asked) }.prefix(50)) }.value : []
+            guard !Task.isCancelled else { return }
+            channels = hits
             do { titles = asked.count > 1 ? try await model.found(asked) : [] } catch {
                 if Task.isCancelled { return }
                 titles = []
@@ -205,11 +210,6 @@ struct PhoneSearch: View {
                 }
             }
         }
-    }
-
-    private var channels: [Playable] {
-        guard searching else { return [] }
-        return Array(model.allShown.lazy.filter { $0.title.localizedStandardContains(words) }.prefix(50))
     }
 
     /// Among the games Thor has read lately.

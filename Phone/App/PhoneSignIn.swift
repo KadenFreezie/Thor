@@ -46,7 +46,7 @@ struct PhoneSignIn: View {
     @State private var busy = false
     @State private var problem: String?
     /// Stands in while there is no login yet, so that a Thor account can bring one.
-    @State private var guest = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
+    @State private var guest: PhoneModel?
 
     var body: some View {
         NavigationStack {
@@ -64,7 +64,7 @@ struct PhoneSignIn: View {
                 .onSubmit { if !busy, !server.isEmpty { Task { await signIn() } } }
                 Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
                     .disabled(busy || server.isEmpty)
-                if Sync.isOffered, editing == nil {
+                if Sync.isOffered, editing == nil, let guest {
                     Section {
                         NavigationLink("Sign in with your Thor account") { PhoneAccount(model: guest) }
                     } footer: {
@@ -74,7 +74,11 @@ struct PhoneSignIn: View {
             }
             .navigationTitle(editing == nil ? "Thor" : "Edit Login")
             .onAppear {
-                guest.brought = { done($0) }
+                if editing == nil, guest == nil {
+                    let new = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
+                    new.brought = { done($0) }
+                    guest = new
+                }
                 if let editing, server.isEmpty { server = editing.server; username = editing.username; password = editing.password }
             }
         }

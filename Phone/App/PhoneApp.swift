@@ -16,7 +16,7 @@ struct PhoneApp: App {
             ZStack {
                 Color.black.ignoresSafeArea()
                 if let account {
-                    PhoneTabs(account: account, use: { PhoneLogin.save($0); self.account = $0 }) {
+                    PhoneRoot(account: account, use: { PhoneLogin.save($0); self.account = $0 }) {
                         PhoneLogin.remove(account.id)
                         self.account = PhoneLogin.load()
                     }
@@ -63,23 +63,33 @@ extension Account {
     var provider: TVProvider { isList ? M3UProvider(account: self) : XtreamClient(account: self) }
 }
 
+/// Makes the playlist's model once. Made in the view's own `init` it would be made again, and thrown away, at every redraw.
+private struct PhoneRoot: View {
+    let account: Account
+    let use: (Account) -> Void
+    let signOut: () -> Void
+    @State private var model: PhoneModel?
+
+    var body: some View {
+        if let model {
+            PhoneTabs(use: use, signOut: signOut, model: model)
+        } else {
+            Color.black.onAppear { model = PhoneModel(account: account) }
+        }
+    }
+}
+
 /// The same pages and icons as the Apple TV's menu.
 struct PhoneTabs: View {
     let use: (Account) -> Void
     let signOut: () -> Void
-    @State private var model: PhoneModel
+    let model: PhoneModel
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var still
     /// The guided tour, once after the first sign-in.
     @AppStorage("phoneToured") private var toured = false
     /// The page that is up. Empty until the model has said which to open on.
     @State private var page = ""
-
-    init(account: Account, use: @escaping (Account) -> Void, signOut: @escaping () -> Void) {
-        self.use = use
-        self.signOut = signOut
-        _model = State(wrappedValue: PhoneModel(account: account))
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -119,6 +129,11 @@ struct PhoneTabs: View {
                 PhoneProfilePicker { withAnimation(.snappy) { model.choosingProfile = false } }.transition(.opacity)
             }
         }
+        .overlay {
+            if !toured, !model.choosingProfile {
+                PhoneTour { withAnimation(.snappy) { toured = true } }.transition(.opacity)
+            }
+        }
         .environment(model)
         .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
         .fullScreenCover(item: $model.watching) { one in
@@ -126,9 +141,6 @@ struct PhoneTabs: View {
                 if one.choosing { PhoneSources(watching: one) } else { PhonePlayer(watching: one) }
             }
             .environment(model)
-        }
-        .fullScreenCover(isPresented: Binding(get: { !toured && !model.choosingProfile }, set: { if !$0 { toured = true } })) {
-            PhoneTour { toured = true }.environment(model)
         }
         .onChange(of: PhoneTapped.shared.channel, initial: true) { _, _ in openReminded() }
         .onChange(of: model.loaded) { _, _ in openReminded() }

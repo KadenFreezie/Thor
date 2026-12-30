@@ -113,6 +113,9 @@ struct PhoneSettings: View {
                 ForEach(SkipIntros.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             Toggle("Next episode by itself", isOn: $model.preferences.autoplayNext)
+            Picker("Controls stay up for", selection: $model.preferences.controlsTime) {
+                ForEach([3, 5, 10], id: \.self) { Text("\($0) seconds").tag($0) }
+            }
             Toggle("Catch-up", isOn: $model.preferences.catchUp)
             Toggle("Big plays on the timeline", isOn: $model.preferences.bigPlays)
         }
@@ -164,7 +167,7 @@ struct PhoneSettings: View {
                 Picker("Update channels", selection: Binding(get: { model.preferences.listRefresh }, set: { model.preferences.listRefresh = $0 })) {
                     ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
-                Button("Update Now") { dismiss(); Task { await model.load() } }
+                Button("Update Now") { dismiss(); Task { await model.updateNow() } }
                 Button("Edit Login") { editing = true }
             }
             ForEach(others, id: \.id) { other in

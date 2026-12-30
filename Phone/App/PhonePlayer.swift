@@ -61,7 +61,7 @@ struct PhonePlayer: View {
                 } else {
                     away = 0
                 }
-                if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > 6 { controls = false }
+                if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > Double(model.preferences.controlsTime) { controls = false }
             }
         }
     }
@@ -161,6 +161,8 @@ struct PhonePlayer: View {
             }
         }
         .padding()
+        // A menu that was just opened is given time to be read: hiding the buttons would close it.
+        .simultaneousGesture(TapGesture().onEnded { touched = Date().addingTimeInterval(10) })
     }
 
     @ViewBuilder private func timeBar(_ player: PlayerModel) -> some View {

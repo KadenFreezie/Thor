@@ -30,6 +30,7 @@ final class PhoneModel {
     private var every: [Playable] = []
     /// The copies of each folded channel, sharpest first.
     private var copies: [String: [Playable]] = [:]
+    @ObservationIgnored private var foldRound = 0
     var movies: [Playable] = [] { didSet { remake() } }
     var series: [Series] = [] { didSet { remake() } }
     private var movieGroups: [Category] = [] { didSet { remake() } }
@@ -65,7 +66,10 @@ final class PhoneModel {
         didSet {
             Self.save(library, key)
             changed()
-            remake()
+            if library.hiddenGroups != oldValue.hiddenGroups || library.allowedGroups != oldValue.allowedGroups
+                || library.hiddenChannels != oldValue.hiddenChannels || library.groupNames != oldValue.groupNames
+                || library.channelNames != oldValue.channelNames || library.groupOrder != oldValue.groupOrder
+                || library.channelOrder != oldValue.channelOrder { remake(); guideIndex = nil }
             if library.splits != oldValue.splits || library.picks != oldValue.picks { Task { await refold() } }
             if library.reminders != oldValue.reminders { PhoneNotices.schedule(library.reminders, early: preferences.remindLead) }
         }
@@ -382,6 +386,13 @@ final class PhoneModel {
         play(library.renamed([channel])[0])
     }
 
+    func updateNow() async {
+        guideAt = .distantPast
+        await load()
+        if file != nil { await readGuide() }
+        await readExtra()
+    }
+
     /// The categories in the viewer's order and under their names, without the hidden ones.
     var shownGroups: [Category] {
         library.arranged(.live, groups).filter { !library.isHidden(.live, group: $0.id) }.map { library.name(.live, $0) }
@@ -410,7 +421,7 @@ final class PhoneModel {
     }
 
     func channels(in group: String?) -> [Playable] {
-        guard let group else { return library.favourites.filter(\.isLive) }
+        guard let group else { return library.renamed(library.favourites.filter(\.isLive)) }
         return made("in|" + group) {
             shown(library.arranged(channels: channels.filter { $0.group == group || $0.also?.contains(group) == true }, in: group))
         }
@@ -491,9 +502,13 @@ final class PhoneModel {
     /// "ABC", "ABC HD" and "ABC FHD" as one entry, unless that is switched off.
     private func refold() async {
         let all = every
+        foldRound += 1
+        let round = foldRound
+        finder = nil
         guard preferences.fold else { channels = all; copies = [:]; return }
         let picks = library.picks.filter { !library.isHidden(channel: $0) }, splits = library.splits
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
+        guard round == foldRound else { return }
         var found: [String: [Playable]] = [:]
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { found[one.id] = entry.versions } }
         copies = found
@@ -603,7 +618,8 @@ final class PhoneModel {
     func found(_ words: String) async throws -> [Title] {
         if profile.kids { return [] }
         if jelly.login != nil { return try await jelly.search(words, movies: true, series: true) }
-        return Array((titles(.movies) + titles(.series)).lazy.filter { $0.name.localizedStandardContains(words) }.prefix(60))
+        let all = titles(.movies) + titles(.series)
+        return await Task.detached { Array(all.lazy.filter { $0.name.localizedStandardContains(words) }.prefix(60)) }.value
     }
 
     // MARK: What the viewer keeps and where they were
