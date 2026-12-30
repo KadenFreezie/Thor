@@ -18,6 +18,10 @@ struct PhonePlayer: View {
     /// Where the finger has the time bar.
     @State private var scrub: Double?
     @State private var touched = Date()
+    @State private var width: CGFloat = 0
+    /// Which way the last double tap went, while that is said on the screen.
+    @State private var skipped = 0
+    @State private var skips = 0
 
     var body: some View {
         ZStack {
@@ -55,7 +59,30 @@ struct PhonePlayer: View {
     @ViewBuilder private func screen(_ player: PlayerModel) -> some View {
         VideoSurface(view: player.surface).ignoresSafeArea().allowsHitTesting(false)
         Color.black.opacity(controls ? 0.35 : 0.001).ignoresSafeArea()
-            .onTapGesture { if info { info = false } else { controls.toggle(); touched = Date() } }
+            // Twice on either side goes 15 seconds, where there is a way back and forth.
+            .gesture(SpatialTapGesture(count: 2).onEnded { tap in
+                guard !player.item.isLive || player.rewindable else { return }
+                let back = tap.location.x < width / 2
+                player.seek(back ? -15 : 15, after: 0)
+                skipped = back ? -1 : 1
+                skips += 1
+            }.exclusively(before: TapGesture().onEnded {
+                if info { info = false } else { controls.toggle(); touched = Date() }
+            }))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .sensoryFeedback(.impact, trigger: skips)
+        if skipped != 0 {
+            Label("15 seconds", systemImage: skipped < 0 ? "gobackward.15" : "goforward.15")
+                .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: Capsule())
+                .frame(maxWidth: .infinity, alignment: skipped < 0 ? .leading : .trailing)
+                .padding(.horizontal, 40).offset(y: controls ? -90 : 0)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .task(id: skips) {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    if !Task.isCancelled { skipped = 0 }
+                }
+        }
         if let failure = player.failure {
             VStack(spacing: 12) {
                 Text(player.item.isLive ? "This channel didn't play" : "This didn't play").font(.headline)

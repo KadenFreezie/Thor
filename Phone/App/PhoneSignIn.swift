@@ -50,6 +50,8 @@ struct PhoneSignIn: View {
                 }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit { if !busy, !server.isEmpty { Task { await signIn() } } }
                 Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
                     .disabled(busy || server.isEmpty)
                 if Sync.isOffered {

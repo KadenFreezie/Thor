@@ -81,11 +81,14 @@ struct PhoneSports: View {
 
     private func section(_ name: String, _ games: [Game]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(name).font(.title3.bold())
-            ForEach(games) { game in
-                NavigationLink(value: game) { PhoneGameCard(game: game) }
-                    .buttonStyle(PhonePress())
-                    .arrives()
+            PhoneHeading(name: name)
+            // Side by side where there is room, as on an iPad.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)], spacing: 10) {
+                ForEach(games) { game in
+                    NavigationLink(value: game) { PhoneGameCard(game: game) }
+                        .buttonStyle(PhonePress())
+                        .arrives()
+                }
             }
         }
     }
@@ -219,7 +222,10 @@ struct PhoneGame: View {
                 }
             }
             .padding()
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
+        .phoneWash()
         .navigationTitle(game.league.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {

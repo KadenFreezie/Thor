@@ -4,6 +4,7 @@ import SwiftUI
 struct PhoneDetail: View {
     let title: Title
     @Environment(PhoneModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var size
     @State private var detail: TitleDetail?
     @State private var problem: String?
     @State private var season: Int?
@@ -12,7 +13,7 @@ struct PhoneDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Color.white.opacity(0.06)
-                    .frame(height: 300)
+                    .frame(height: size == .regular ? 480 : 300)
                     .overlay { PhoneArt(address: detail?.backdrop ?? model.glance(title)?.backdrop ?? title.art, symbol: "film", fill: true, pixels: 1200) }
                     .clipped()
                     .overlay { LinearGradient(colors: [.clear, .black], startPoint: .center, endPoint: .bottom) }
@@ -31,6 +32,8 @@ struct PhoneDetail: View {
                     if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .padding(.horizontal)
+                // Lines of text stay short enough to read across.
+                .frame(maxWidth: 760, alignment: .leading)
                 episodes
             }
             .padding(.bottom)
