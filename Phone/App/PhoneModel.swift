@@ -94,16 +94,41 @@ final class PhoneModel {
         choosingProfile = household.profiles.count > 1
         library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
+        limit()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
         jelly.attach(household.active.kids ? nil : jelly.links[household.activeID])
     }
 
+    /// A kids profile never opens without its limits, even with a playlist it hasn't seen before. As on the Apple TV.
+    private func limit() {
+        if profile.kids, library.allowedGroups == nil { library.allowOnly(live: []) }
+    }
+
+    /// The channel groups a profile is limited to.
+    func allowed(_ id: String?) -> Set<String> {
+        guard let id else { return [] }
+        let own = id == household.activeID ? library : Self.read(Self.libraryKey(account, id)) ?? Library()
+        return Set((own.allowedGroups ?? []).compactMap { $0.hasPrefix("live|") ? String($0.dropFirst(5)) : nil })
+    }
+
     func save(_ draft: ProfileDraft) {
+        var saved = draft.id
         if let id = draft.id {
             household.edit(id) { $0.name = draft.name; $0.color = draft.color; $0.kids = draft.kids }
         } else {
-            household.add(name: draft.name, color: draft.color, kids: draft.kids)
+            saved = household.add(name: draft.name, color: draft.color, kids: draft.kids)?.id
+        }
+        guard let saved, let one = household.profiles.first(where: { $0.id == saved }) else { return }
+        let groups = one.kids ? Array(draft.groups) : nil
+        if saved == household.activeID {
+            library.allowOnly(live: groups)
+            jelly.attach(profile.kids ? nil : jelly.links[saved])
+            Task { await loadJelly() }
+        } else {
+            var own: Library = Self.read(Self.libraryKey(account, saved)) ?? Library()
+            own.allowOnly(live: groups)
+            Self.save(own, Self.libraryKey(account, saved))
         }
         Sync.touched = Date()
     }
@@ -138,6 +163,7 @@ final class PhoneModel {
     private func reload() {
         taking = true
         library = Self.read(key) ?? Library()
+        limit()
         taking = false
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.attach(profile.kids ? nil : jelly.links[household.activeID])
@@ -353,14 +379,17 @@ final class PhoneModel {
         }
         guard let finder else { return [] }
         let liked = Set(library.favourites.map(\.id))
-        return await Task.detached { finder.channels(for: game, favourites: liked) }.value
+        let found = await Task.detached { finder.channels(for: game, favourites: liked) }.value
+        // Not what this profile doesn't get to see.
+        return found.filter { !library.isHidden(channel: $0.channel) && !library.isHidden(.live, group: $0.channel.group) }
     }
 
     // MARK: Movies and shows
 
-    var hasTitles: Bool { jelly.login != nil || !movies.isEmpty || !series.isEmpty }
+    /// A kids profile has live channels only, as on the Apple TV.
+    var hasTitles: Bool { !profile.kids && (jelly.login != nil || !movies.isEmpty || !series.isEmpty) }
 
-    func titles(_ section: Catalogue) -> [Title] { made("titles|\(section.rawValue)") { everyTitle(section) } }
+    func titles(_ section: Catalogue) -> [Title] { profile.kids ? [] : made("titles|\(section.rawValue)") { everyTitle(section) } }
 
     private func everyTitle(_ section: Catalogue) -> [Title] {
         if jelly.login != nil { return shelf?.titles[section] ?? [] }
@@ -391,7 +420,7 @@ final class PhoneModel {
     }
 
     /// The newest with a picture, for Home's big picture.
-    var newest: [Title] { made("newest") { latest } }
+    var newest: [Title] { profile.kids ? [] : made("newest") { latest } }
 
     private var latest: [Title] {
         if jelly.login != nil { return Array(titles(.movies).prefix(4) + titles(.series).prefix(4)) }
@@ -415,6 +444,7 @@ final class PhoneModel {
     }
 
     func search(_ words: String) async -> [Title] {
+        if profile.kids { return [] }
         if jelly.login != nil { return (try? await jelly.search(words, movies: true, series: true)) ?? [] }
         return Array((titles(.movies) + titles(.series)).lazy.filter { $0.name.localizedStandardContains(words) }.prefix(60))
     }
@@ -547,6 +577,7 @@ final class PhoneModel {
             }
             if let choices: SportsChoices = state["sports"]?[id]?.read() { Self.save(choices, SportsModel.key(id)) }
         }
+        limit()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         // The profile that was watching can be gone.
         if watching != household.activeID { Task { reload() } }

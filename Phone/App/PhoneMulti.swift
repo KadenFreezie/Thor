@@ -53,18 +53,26 @@ struct PhoneMulti: View {
         .sheet(isPresented: $adding) { picker }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            turn(.landscape)
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
             if tiles.isEmpty { tiles = [MultiTile(watching.item, sound: true, app: model)]; adding = most > 1 }
         }
         .onDisappear {
             tiles.forEach { $0.close() }
+            turn(.allButUpsideDown)
             UIApplication.shared.isIdleTimerDisabled = model.recordings.isBusy
         }
         // Nothing can be fetched in the background.
         .onChange(of: phase) { _, now in
             if now == .background { tiles.forEach { $0.close() }; dismiss() }
         }
+    }
+
+    private func turn(_ to: UIInterfaceOrientationMask) {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: to))
     }
 
     private func picture(_ tile: MultiTile) -> some View {

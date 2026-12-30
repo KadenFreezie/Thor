@@ -13,6 +13,7 @@ struct PhoneDiscover: View {
     @Environment(PhoneModel.self) private var model
     /// Nil for the lists.
     @State private var genre: Genre?
+    @State private var opened: Title?
 
     var body: some View {
         let rows = genre.map { model.lists.shelved["phone|\($0.rawValue)"] ?? [] } ?? model.lists.rows
@@ -26,7 +27,7 @@ struct PhoneDiscover: View {
                     .padding(.horizontal)
                 }
                 .scrollIndicators(.hidden)
-                ForEach(rows) { PhoneListRail(row: $0) }
+                ForEach(rows) { PhoneListRail(row: $0) { opened = $0 } }
             }
             .padding(.vertical)
         }
@@ -37,6 +38,7 @@ struct PhoneDiscover: View {
             }
         }
         .navigationTitle("Discover")
+        .navigationDestination(item: $opened) { PhoneDetail(title: $0) }
         .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: genre) { if let genre { await model.lists.load(genre, .all, "phone|\(genre.rawValue)", model) } }
     }
@@ -51,8 +53,9 @@ struct PhoneDiscover: View {
 /// One row from Trakt, Simkl or a link: on Discover and on Home.
 struct PhoneListRail: View {
     let row: ListStore.Row
+    /// A title that was found on the server: the page around this one opens it. Not a sheet, over which no player would come up.
+    let open: (Title) -> Void
     @Environment(PhoneModel.self) private var model
-    @State private var opened: Title?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -65,7 +68,6 @@ struct PhoneListRail: View {
             }
             .scrollIndicators(.hidden)
         }
-        .sheet(item: $opened) { title in NavigationStack { PhoneDetail(title: title) }.environment(model) }
     }
 
     @ViewBuilder private func card(_ entry: ListStore.Entry) -> some View {
@@ -76,7 +78,7 @@ struct PhoneListRail: View {
             Button {
                 Task {
                     await model.lists.open(one, model)
-                    if case .title(let found)? = model.going { opened = found }
+                    if case .title(let found)? = model.going { open(found) }
                     model.going = nil
                 }
             } label: {

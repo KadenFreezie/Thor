@@ -88,7 +88,7 @@ extension PhoneModel {
     var titleSource: String { jelly.login?.mark ?? account.id }
     var generation: Int { titlesReady ? 1 : 0 }
     var listRound: Int { 0 }
-    func shows(_ kind: Playable.Kind) -> Bool { true }
+    func shows(_ kind: Playable.Kind) -> Bool { kind == .live || !profile.kids }
     var showsTitles: Bool { hasTitles }
     var titlesByGroup: Bool { jelly.login?.catalogs == true }
     func searchTitles(_ words: String) async -> [Title] { await search(words) }

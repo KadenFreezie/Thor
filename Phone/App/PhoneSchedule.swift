@@ -61,6 +61,11 @@ struct PhoneSchedule: View {
 
     private func watch(_ programme: Programme) {
         dismiss()
-        model.play(CatchUp.show(programme, on: channel), fromStart: true)
+        // The player can't come up while this sheet is still going.
+        let show = CatchUp.show(programme, on: channel), model = model
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            model.play(show, fromStart: true)
+        }
     }
 }

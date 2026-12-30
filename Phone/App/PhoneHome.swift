@@ -8,6 +8,8 @@ struct PhoneHome: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @State private var settings = false
+    /// A list's title that was found.
+    @State private var listed: Title?
     @Namespace private var zoom
 
     var body: some View {
@@ -37,7 +39,7 @@ struct PhoneHome: View {
                     if !recent.isEmpty { channels("Recent channels", recent) }
                     if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.allShown.prefix(20))) }
                     PhoneGamesRow()
-                    ForEach(model.lists.rows) { PhoneListRail(row: $0) }
+                    ForEach(model.lists.rows) { PhoneListRail(row: $0) { listed = $0 } }
                     let saved = model.favourites.compactMap(Title.init)
                     if !saved.isEmpty { titles("My list", saved) }
                     let movies = model.titles(.movies)
@@ -65,6 +67,7 @@ struct PhoneHome: View {
                 PhoneDetail(title: title).navigationTransition(.zoom(sourceID: title.id, in: zoom))
             }
             .navigationDestination(for: Game.self) { PhoneGame(game: $0) }
+            .navigationDestination(item: $listed) { PhoneDetail(title: $0) }
             .toolbar {
                 Button { withAnimation(.snappy) { model.choosingProfile = true } } label: { Face(profile: model.face(model.profile), size: 30) }
                 .accessibilityLabel(model.profile.name)

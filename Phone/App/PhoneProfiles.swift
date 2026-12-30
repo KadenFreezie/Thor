@@ -50,7 +50,7 @@ struct PhoneProfilePicker: View {
             .buttonStyle(PhonePress())
             .foregroundStyle(.white)
             .contextMenu {
-                if mayEdit { Button("Edit", systemImage: "pencil") { editing = ProfileDraft(id: one.id, name: one.name, color: one.color, kids: one.kids) } }
+                if mayEdit { Button("Edit", systemImage: "pencil") { editing = ProfileDraft(id: one.id, name: one.name, color: one.color, kids: one.kids, groups: model.allowed(one.id)) } }
             }
         }
     }
@@ -121,6 +121,8 @@ struct ProfileDraft: Identifiable {
     var name: String
     var color: Int
     var kids: Bool
+    /// The channel groups a kids profile gets.
+    var groups: Set<String> = []
 }
 
 struct PhoneProfileEditor: View {
@@ -144,6 +146,16 @@ struct PhoneProfileEditor: View {
                     }
                 }
                 Toggle("For kids", isOn: $draft.kids)
+                if draft.kids {
+                    Section {
+                        ForEach(model.groups) { group in
+                            Toggle(group.name, isOn: Binding(get: { draft.groups.contains(group.id) },
+                                                             set: { if $0 { draft.groups.insert(group.id) } else { draft.groups.remove(group.id) } }))
+                        }
+                    } header: { Text("Channels they can watch") } footer: {
+                        Text("Nothing else is shown, and no movies or TV shows.")
+                    }
+                }
                 if let id = draft.id, model.household.profiles.count > 1 {
                     Button("Remove Profile", role: .destructive) { removing = true }
                         .confirmationDialog("Remove this profile and what it kept?", isPresented: $removing, titleVisibility: .visible) {
