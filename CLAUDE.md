@@ -92,7 +92,7 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - Core/TestLog.swift: what Thor did lately, for a phone to read. No addresses or logins in it.
 - App/Demo.swift and Core/SampleGames.swift: made-up channels and games, shown when the server is "demo"
 - HomeRow/ and Shared/: Apple TV home screen row
-- Phone/: the iPhone and iPad app, early. Its own project (Phone/project.yml), shares Core/ and Engine/, built by the
-  Phone workflow into the pre-release phone-<number>. Signed by Kaden with FlareStore.
+- Phone/: the iPhone and iPad app, early. Its own project (Phone/project.yml), shares Core/, Engine/ and a few App/ files, built by
+  the Phone workflow into the pre-release phone-<number>. Read and update Phone/NOTES.md with it.
 - store/: TestFlight, App Store, going private
 - TODO.md: next ideas

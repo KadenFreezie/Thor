@@ -5,7 +5,8 @@ name: Phone
 on:
   push:
     branches: [dev]
-    paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml]
+    paths: [Phone/**, Core/**, Engine/**, Packages/**, tools/engine.sh, .github/workflows/phone.yml, App/Artwork.swift, App/TitleTypes.swift,
+            App/JellyfinHome.swift, App/SportsModel.swift, App/LaunchAnimation.swift, App/LaunchSound.swift, App/Loading.swift, App/IconMoves.swift]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,7 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
+      SCORES_URL: ${{ vars.SCORES_URL || vars.SOCRES_URL }}
     steps:
       - uses: actions/checkout@v7
       - name: Get ready
@@ -55,7 +57,7 @@ jobs:
           xcodebuild build -project Phone/ThorPhone.xcodeproj -scheme Thor -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/phone \
             MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGNING_ALLOWED=NO | tee build/phone.log | grep -E 'error:|warning: .*Phone/|BUILD'
+            SCORES_URL="$SCORES_URL" CODE_SIGNING_ALLOWED=NO | tee build/phone.log | grep -E 'error:|warning: .*Phone/|BUILD'
       - name: Package
         run: |
           app=build/phone/Build/Products/Release-iphoneos/Thor.app
@@ -70,7 +72,7 @@ jobs:
       - name: Publish
         run: |
           gh release create "phone-${{ github.run_number }}" ThorPhone.ipa --prerelease --target "$GITHUB_SHA" \
-            --title "Thor for iPhone and iPad ${{ github.run_number }}" --notes "An early try-out: sign in, live channels and playing them. Sign ThorPhone.ipa yourself to install it."
+            --title "Thor for iPhone and iPad ${{ github.run_number }}" --notes "An early try-out of Thor for iPhone and iPad. Sign ThorPhone.ipa yourself to install it."
       - name: Publish the errors
         if: failure()
         run: |

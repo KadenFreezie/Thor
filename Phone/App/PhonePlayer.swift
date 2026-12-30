@@ -22,9 +22,14 @@ struct PhonePlayer: View {
     /// Where the finger has the time bar.
     @State private var scrub: Double?
     @State private var touched = Date()
+    /// What the Jellyfin server gave to open, and the asking for it.
+    @State private var stream: JellyfinHome.Stream?
+    @State private var asking: Task<Void, Never>?
+    private let fromStart: Bool
 
     init(watching: PhoneWatching) {
         list = watching.list
+        fromStart = watching.fromStart
         _item = State(initialValue: watching.item)
     }
 
@@ -55,7 +60,9 @@ struct PhonePlayer: View {
         .task(id: item.id) { await model.askGuide(item) }
         .onAppear { turn(.landscape) }
         .onDisappear {
+            asking?.cancel()
             keep()
+            report(.stopped)
             player?.stop()
             turn(.allButUpsideDown)
             UIApplication.shared.isIdleTimerDisabled = false
@@ -82,7 +89,7 @@ struct PhonePlayer: View {
                 }
                 Spacer()
                 if item.isLive {
-                    round(model.library.isFavourite(item) ? "heart.fill" : "heart", "Favorite") { model.library.toggleFavourite(item) }
+                    round(model.isFavourite(item) ? "heart.fill" : "heart", "Favorite") { model.toggleFavourite(item) }
                 } else {
                     Menu {
                         ForEach([0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in
@@ -104,9 +111,9 @@ struct PhonePlayer: View {
             HStack(spacing: 10) {
                 Button("Info", systemImage: "info.circle") { controls = false; info = true }.buttonStyle(.glass)
                 Spacer()
-                if list.count > 1 { round("chevron.up", "Previous channel") { step(-1) } }
+                if list.count > 1 { round("chevron.up", item.isLive ? "Previous channel" : "Previous episode") { step(-1) } }
                 tracks
-                if list.count > 1 { round("chevron.down", "Next channel") { step(1) } }
+                if list.count > 1 { round("chevron.down", item.isLive ? "Next channel" : "Next episode") { step(1) } }
             }
         }
         .padding()
@@ -234,8 +241,13 @@ struct PhonePlayer: View {
 
     private func step(_ by: Int) {
         guard let at = list.firstIndex(where: { $0.id == item.id }) else { return }
+        // Channels go round. Episodes stop at either end.
+        if !item.isLive, !list.indices.contains(at + by) { return }
+        keep()
+        report(.stopped)
+        player?.stop()
         item = list[(at + by + list.count) % list.count]
-        model.library.watched(channel: item)
+        if item.isLive { model.library.watched(channel: item) }
         attempt = 0
         open()
     }
@@ -243,43 +255,88 @@ struct PhonePlayer: View {
     /// Remembers where a film was left.
     private func keep() {
         guard let status, !item.isLive else { return }
-        model.library.progress(item, seconds: Int(status.position), duration: Int(status.duration))
+        model.progress(item, seconds: Int(status.position), duration: Int(status.duration))
     }
 
     private func open() {
+        asking?.cancel()
         problem = nil
         status = nil
         captions = []
+        stream = nil
         touched = Date()
-        guard let player else { problem = "The player can't be set up on this device."; return }
-        guard let url = model.address(item, attempt: attempt) else {
-            problem = "This has no address."
+        guard player != nil else { problem = "The player can't be set up on this device."; return }
+        guard item.remote != nil else {
+            guard let url = model.address(item, attempt: attempt) else { problem = "This has no address."; return }
+            start(url, texts: [])
             return
         }
+        let wanted = item, version = attempt
+        asking = Task {
+            do {
+                let found = try await model.jelly.stream(wanted, version: version, language: .automatic)
+                guard !Task.isCancelled else { return }
+                guard let found else { problem = "The server has nothing to play for this."; return }
+                stream = found
+                start(found.url, texts: found.texts)
+            } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
+        }
+    }
+
+    private func start(_ url: URL, texts: [(name: String, url: URL)]) {
         // Or the silent switch mutes it.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         var plan = EnginePlayer.Plan(rewind: item.isLive ? 3600 : nil, steady: false, alone: true, matching: false, languages: [], soundDelay: 0)
         plan.agent = Agent.current
         plan.live = item.isLive
-        plan.start = model.library.resume.first { $0.id == item.id }.map { Double($0.seconds) }
-        player.open(url, plan)
+        plan.start = fromStart ? nil : model.resumeSeconds(item).map(Double.init)
+        plan.texts = texts
+        player?.open(url, plan)
+    }
+
+    private func report(_ state: TrackSession.State) {
+        guard item.remote != nil, let status else { return }
+        model.jelly.report(item, state, seconds: Int(status.position), duration: Int(status.duration), stream)
     }
 
     private func watch() async {
         UIApplication.shared.isIdleTimerDisabled = true
         player = EnginePlayer()
         open()
+        var beat = 0
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(500))
-            guard let player, problem == nil, !resting else { continue }
+            // A stream still being asked for leaves the player with what it had before.
+            guard let player, problem == nil, !resting, item.remote == nil || stream != nil else { continue }
             let now = player.status
             status = now
             captions = player.captions
+            beat += 1
+            if case .playing = now.state { report(.playing) } else if case .paused = now.state { report(.paused) }
+            // Where a film is, is noted now and then, in case the app is closed from outside.
+            if beat % 30 == 0 { keep() }
             // The buttons leave on their own while something is playing.
             if controls, case .playing = now.state, scrub == nil, Date().timeIntervalSince(touched) > 6 { controls = false }
+            if case .ended = now.state, !item.isLive {
+                model.progress(item, seconds: Int(now.duration), duration: Int(now.duration))
+                // The next episode follows on its own.
+                if let at = list.firstIndex(where: { $0.id == item.id }), list.indices.contains(at + 1) {
+                    report(.stopped)
+                    player.stop()
+                    item = list[at + 1]
+                    attempt = 0
+                    open()
+                } else {
+                    dismiss()
+                    return
+                }
+                continue
+            }
             guard case .failed(let why) = now.state else { continue }
-            // The second try asks for the other stream format.
+            // The second try asks for the other stream format, or the server's next source.
             if attempt == 0 { attempt = 1; open() } else { problem = ([why] + player.notes.suffix(12)).joined(separator: "\n") }
         }
     }

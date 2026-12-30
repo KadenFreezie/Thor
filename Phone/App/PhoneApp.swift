@@ -4,15 +4,24 @@ import SwiftUI
 struct PhoneApp: App {
     /// Nil until someone has signed in.
     @State private var account = PhoneLogin.load()
+    /// The shield and the name, as when the Apple TV opens.
+    @State private var opening = true
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            Group {
+            ZStack {
+                Color.black.ignoresSafeArea()
                 if let account {
-                    PhoneTabs(model: PhoneModel(account: account)) { PhoneLogin.save(nil); self.account = nil }
+                    PhoneTabs(account: account) { PhoneLogin.save(nil); self.account = nil }
                         .id(account.id)
                 } else {
                     PhoneSignIn { PhoneLogin.save($0); account = $0 }
+                }
+                if opening {
+                    PhoneLaunch(run: phase == .active) { withAnimation(.easeOut(duration: 0.25)) { opening = false } }
+                        .transition(.opacity)
+                        .zIndex(1)
                 }
             }
             .preferredColorScheme(.dark)
@@ -21,23 +30,55 @@ struct PhoneApp: App {
     }
 }
 
+/// The Apple TV's launch animation, drawn in the shape of this screen.
+private struct PhoneLaunch: View {
+    let run: Bool
+    let done: () -> Void
+    private let preferences = UserDefaults.standard.data(forKey: "preferences")
+        .flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? Preferences()
+
+    var body: some View {
+        GeometryReader { space in
+            // Wide enough for the name, whichever way the screen is held.
+            let width = max(1350, 900 * space.size.width / max(1, space.size.height))
+            let scale = space.size.width / width
+            let screen = CGSize(width: width, height: space.size.height / max(0.01, scale))
+            LaunchAnimation(look: preferences.launchLook, sound: preferences.introSound, run: run, screen: screen, done: done)
+                .scaleEffect(scale)
+                .position(x: space.size.width / 2, y: space.size.height / 2)
+        }
+        .ignoresSafeArea()
+    }
+}
+
 extension Account {
     var provider: TVProvider { isList ? M3UProvider(account: self) : XtreamClient(account: self) }
 }
 
-/// The same pages and icons as the Apple TV's menu. Sports and Movies & TV come next.
+/// The same pages and icons as the Apple TV's menu.
 struct PhoneTabs: View {
-    @State var model: PhoneModel
     let signOut: () -> Void
+    @State private var model: PhoneModel
+    @Environment(\.scenePhase) private var phase
+
+    init(account: Account, signOut: @escaping () -> Void) {
+        self.signOut = signOut
+        _model = State(wrappedValue: PhoneModel(account: account))
+    }
 
     var body: some View {
+        @Bindable var model = model
         TabView {
             Tab("Home", systemImage: "house.fill") { PhoneHome(signOut: signOut) }
             Tab("Live TV", systemImage: "tv") { PhoneLive() }
+            Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
+            if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
             Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .environment(model)
         .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
         .task { await model.load() }
+        .onChange(of: phase) { _, now in if now == .active { model.jelly.wake() } }
     }
 }

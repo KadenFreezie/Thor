@@ -14,7 +14,7 @@ struct PhoneLive: View {
                 .listStyle(.plain)
                 .overlay {
                     if !model.loaded {
-                        ProgressView()
+                        ShieldWait(height: 100)
                     } else if list.isEmpty {
                         ContentUnavailableView("No favorites yet", systemImage: "heart", description: Text("Tap the heart beside a channel."))
                     }
@@ -49,7 +49,7 @@ struct PhoneLive: View {
 
     @ViewBuilder private func chip(_ name: String, _ id: String?) -> some View {
         if group == id {
-            Button(name) { group = id }.buttonStyle(.glassProminent).foregroundStyle(.black)
+            Button(name) { group = id }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
         } else {
             Button(name) { group = id }.buttonStyle(.glass)
         }
@@ -60,6 +60,7 @@ struct PhoneChannelRow: View {
     let channel: Playable
     let list: [Playable]
     @Environment(PhoneModel.self) private var model
+    @State private var schedule = false
 
     var body: some View {
         let on = model.guide(channel)
@@ -87,11 +88,31 @@ struct PhoneChannelRow: View {
             }
             Button { model.library.toggleFavourite(channel) } label: {
                 Image(systemName: model.library.isFavourite(channel) ? "heart.fill" : "heart").frame(width: 30, height: 40)
+                    .contentTransition(.symbolEffect(.replace))
             }
+            .sensoryFeedback(.selection, trigger: model.library.isFavourite(channel))
             .accessibilityLabel("Favorite")
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.white)
         .task { await model.askGuide(channel) }
+        .contextMenu {
+            Button("Schedule", systemImage: "calendar") { schedule = true }
+        }
+        .sheet(isPresented: $schedule) {
+            NavigationStack {
+                List(model.guide(channel, count: 30)) { programme in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(programme.start.formatted(.dateTime.weekday().hour().minute())).font(.caption).foregroundStyle(.secondary)
+                        Text(programme.title).font(.headline)
+                        if let summary = programme.summary { Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
+                    }
+                }
+                .overlay { if model.guide(channel).isEmpty { ContentUnavailableView("No guide for this channel", systemImage: "calendar") } }
+                .navigationTitle(channel.title)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 }

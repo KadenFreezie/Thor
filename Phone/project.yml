@@ -7,6 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
+    SCORES_URL: ''
     MARKETING_VERSION: 1.0.0
     CURRENT_PROJECT_VERSION: 1
     ENABLE_USER_SCRIPT_SANDBOXING: false
@@ -17,6 +18,16 @@ targets:
     sources:
       - App
       - ../Core
+      # What it takes from the Apple TV app as it is. Also in the paths of .github/workflows/phone.yml.
+      - ../App/Artwork.swift
+      - ../App/TitleTypes.swift
+      - ../App/JellyfinHome.swift
+      - ../App/SportsModel.swift
+      - ../App/LaunchAnimation.swift
+      - ../App/LaunchSound.swift
+      - ../App/Loading.swift
+      - ../App/IconMoves.swift
+      - { path: ../Resources/launch.m4a, buildPhase: resources }
       - Assets.xcassets
       - { path: ../Licenses, type: folder, buildPhase: resources }
       - path: ../build/engine-phone/AetherEngine_AetherEngine.bundle
@@ -53,6 +64,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
+        # Where scores come from. The build fills it in, as for the Apple TV.
+        ThorScores: $(SCORES_URL)
         NSLocalNetworkUsageDescription: To reach a TV server on your home network.
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:
