@@ -98,3 +98,39 @@ struct UpdateRow: View {
         return (top, link)
     }
 }
+
+/// What changed in the last builds, from their releases on GitHub.
+struct PhoneNews: View {
+    @State private var builds: [(number: Int, notes: [String])]?
+
+    var body: some View {
+        ThorList {
+            if let builds {
+                if builds.isEmpty { Text("Nothing to show.").foregroundStyle(.secondary) }
+                ForEach(builds, id: \.number) { build in
+                    Section("Build \(build.number)") {
+                        ForEach(Array(build.notes.enumerated()), id: \.offset) { Text($0.element) }
+                    }
+                }
+            } else {
+                Text("Looking…").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("What's New")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { builds = await Self.look() }
+    }
+
+    private static func look() async -> [(number: Int, notes: [String])] {
+        struct Release: Decodable { let tag_name: String; let body: String? }
+        guard let url = URL(string: "https://api.github.com/repos/KadenFreezie/Thor/releases?per_page=60"),
+              let answer = try? await URLSession.shared.data(from: url),
+              let all = try? JSONDecoder().decode([Release].self, from: answer.0) else { return [] }
+        return all.compactMap { one -> (number: Int, notes: [String])? in
+            guard one.tag_name.hasPrefix("phone-"), let number = Int(one.tag_name.dropFirst(6)) else { return nil }
+            let notes = (one.body ?? "").split(whereSeparator: \.isNewline).filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
+            return notes.isEmpty ? nil : (number, notes)
+        }
+        .sorted { $0.number > $1.number }
+    }
+}

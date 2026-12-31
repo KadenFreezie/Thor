@@ -27,6 +27,10 @@ jobs:
       SYNC_URL: ${{ vars.SYNC_URL }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The history since the last build, for What's New.
+          fetch-depth: 0
+          filter: blob:none
       - name: Get ready
         id: tools
         run: |
@@ -74,8 +78,16 @@ jobs:
           ls -lh ThorPhone.ipa
       - name: Publish
         run: |
+          last=$(git tag -l 'phone-[0-9]*' --sort=-v:refname | head -1)
+          {
+            echo "An early try-out of Thor for iPhone and iPad. Sign ThorPhone.ipa yourself to install it."
+            echo
+            if [ -n "$last" ]; then
+              git log --no-merges --format=%s "$last..HEAD" -- Phone Core Engine | sed -E 's/ *\[skip ci\]//; s/^Internal:? *(on iPhone and iPad, )?//' | awk 'NR<=30 { print "- " toupper(substr($0,1,1)) substr($0,2) }'
+            fi
+          } > notes.md
           gh release create "phone-${{ github.run_number }}" ThorPhone.ipa --prerelease --target "$GITHUB_SHA" \
-            --title "Thor for iPhone and iPad ${{ github.run_number }}" --notes "An early try-out of Thor for iPhone and iPad. Sign ThorPhone.ipa yourself to install it."
+            --title "Thor for iPhone and iPad ${{ github.run_number }}" --notes-file notes.md
       - name: Publish the errors
         if: failure()
         run: |

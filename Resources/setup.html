@@ -374,6 +374,7 @@ $("#login").onsubmit = e => {
     $("#login").reset();
     say($("#login"), "");
     home();
+    if (!state.setup) $("#hello").textContent = "Added. Your playlist is on the TV.";
   });
 };
 

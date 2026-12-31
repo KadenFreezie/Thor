@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct PhoneApp: App {
@@ -8,13 +9,19 @@ struct PhoneApp: App {
     @State private var opening = true
     @Environment(\.scenePhase) private var phase
 
+    init() { UNUserNotificationCenter.current().delegate = PhoneTapped.shared }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
                 Color.black.ignoresSafeArea()
                 if let account {
-                    PhoneTabs(account: account) { PhoneLogin.save(nil); self.account = nil }
-                        .id(account.id)
+                    PhoneRoot(account: account, use: { PhoneLogin.save($0); self.account = $0 }) {
+                        PhoneLogin.remove(account.id)
+                        self.account = PhoneLogin.load()
+                    }
+                        // Made anew when the playlist in use is another one, or its password was changed.
+                        .id(account.id + Backup.fingerprint(account.password))
                 } else {
                     PhoneSignIn { PhoneLogin.save($0); account = $0 }
                 }
@@ -56,31 +63,48 @@ extension Account {
     var provider: TVProvider { isList ? M3UProvider(account: self) : XtreamClient(account: self) }
 }
 
+/// Makes the playlist's model once. Made in the view's own `init` it would be made again, and thrown away, at every redraw.
+private struct PhoneRoot: View {
+    let account: Account
+    let use: (Account) -> Void
+    let signOut: () -> Void
+    @State private var model: PhoneModel?
+
+    var body: some View {
+        if let model {
+            PhoneTabs(use: use, signOut: signOut, model: model)
+        } else {
+            Color.black.onAppear { model = PhoneModel(account: account) }
+        }
+    }
+}
+
 /// The same pages and icons as the Apple TV's menu.
 struct PhoneTabs: View {
+    let use: (Account) -> Void
     let signOut: () -> Void
-    @State private var model: PhoneModel
+    let model: PhoneModel
     @Environment(\.scenePhase) private var phase
-
-    init(account: Account, signOut: @escaping () -> Void) {
-        self.signOut = signOut
-        _model = State(wrappedValue: PhoneModel(account: account))
-    }
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// The guided tour, once after the first sign-in.
+    @AppStorage("phoneToured") private var toured = false
+    /// The page that is up. Empty until the model has said which to open on.
+    @State private var page = ""
 
     var body: some View {
         @Bindable var model = model
-        TabView {
-            Tab("Home", systemImage: "house.fill") { PhoneHome(signOut: signOut) }
-            Tab("Live TV", systemImage: "tv") { PhoneLive() }
-            Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
-            if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
+        TabView(selection: $page) {
+            Tab("Home", systemImage: "house.fill", value: "home") { PhoneHome(signOut: signOut) }
+            Tab("Live TV", systemImage: "tv", value: "live") { PhoneLive() }
+            Tab("Sports", systemImage: "trophy.fill", value: "sports") { PhoneSports() }
+            if model.offersTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles() } }
             // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
             // in place of Search for them, so there they are on the Search page.
             if UIDevice.current.userInterfaceIdiom == .pad {
-                if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
-                Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+                if model.hasTitles { Tab("Discover", systemImage: "safari", value: "discover") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
+                Tab("Favorites", systemImage: "heart.fill", value: "favorites") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
             }
-            Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
+            Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { PhoneSearch() }
         }
         .task {
             // Asked every few seconds, and only now and then is there anything to do.
@@ -89,6 +113,14 @@ struct PhoneTabs: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+        .onAppear {
+            guard page.isEmpty else { return }
+            let start = model.preferences.startPage
+            // Favorites has a page of its own only on an iPad.
+            page = start == .favorites && UIDevice.current.userInterfaceIdiom != .pad ? "live" : start.rawValue
+        }
+        .environment(\.motion, model.preferences.motion(still: still))
+        .transaction { if !model.preferences.animations { $0.animation = nil } }
         // A sidebar on an iPad.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -97,21 +129,46 @@ struct PhoneTabs: View {
                 PhoneProfilePicker { withAnimation(.snappy) { model.choosingProfile = false } }.transition(.opacity)
             }
         }
+        .overlay {
+            if !toured, !model.choosingProfile {
+                PhoneTour { withAnimation(.snappy) { toured = true } }.transition(.opacity)
+            }
+        }
         .environment(model)
         .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
-        .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
+        .fullScreenCover(item: $model.watching) { one in
+            Group {
+                if one.choosing { PhoneSources(watching: one) } else { PhonePlayer(watching: one) }
+            }
+            .environment(model)
+        }
+        .onChange(of: PhoneTapped.shared.channel, initial: true) { _, _ in openReminded() }
+        .onChange(of: model.loaded) { _, _ in openReminded() }
         // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
         .tint(model.tint)
         .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
-        .task { await model.load() }
+        .task {
+            model.brought = use
+            await model.load()
+        }
         .onChange(of: phase) { _, now in
             if now == .active {
+                model.cameBack()
                 model.jelly.wake()
                 model.sync.wake()
-            } else if now == .background, model.sync.isWaiting {
+            } else if now == .background {
+                model.left = true
+                guard model.sync.isWaiting else { return }
                 let stay = Stay()
                 Task { await model.sync.now(model); stay.end() }
             }
         }
+    }
+
+    /// The channel of the reminder that was tapped, once the channels are there.
+    private func openReminded() {
+        guard let id = PhoneTapped.shared.channel, model.loaded else { return }
+        PhoneTapped.shared.channel = nil
+        model.open(channel: id)
     }
 }

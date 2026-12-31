@@ -28,6 +28,8 @@ struct PhonePlayer: View {
             Color.black.ignoresSafeArea()
             if let player { screen(player) }
         }
+        // White over the picture: the accent would be a lot of color there.
+        .tint(.white)
         .statusBarHidden()
         .onAppear {
             turn(.landscape)
@@ -61,14 +63,14 @@ struct PhonePlayer: View {
                 } else {
                     away = 0
                 }
-                if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > 6 { controls = false }
+                if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > Double(model.preferences.controlsTime) { controls = false }
             }
         }
     }
 
     @ViewBuilder private func screen(_ player: PlayerModel) -> some View {
         VideoSurface(view: player.surface).ignoresSafeArea().allowsHitTesting(false)
-        Color.black.opacity(controls ? 0.35 : 0.001).ignoresSafeArea()
+        Color.black.opacity(0.001).ignoresSafeArea()
             // Twice on either side goes 15 seconds, where there is a way back and forth.
             .gesture(SpatialTapGesture(count: 2).onEnded { tap in
                 guard !player.item.isLive || player.rewindable else { return }
@@ -81,6 +83,13 @@ struct PhonePlayer: View {
             }))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .sensoryFeedback(.impact, trigger: skips)
+        // Darker only where the words and buttons are.
+        if controls {
+            LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0), .init(color: .clear, location: 0.3),
+                                   .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.88), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea().allowsHitTesting(false)
+        }
         if skipped != 0 {
             Label("15 seconds", systemImage: skipped < 0 ? "gobackward.15" : "goforward.15")
                 .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: PhoneShape.card)
@@ -103,6 +112,8 @@ struct PhonePlayer: View {
         } else if player.buffering || !player.hasPicture {
             ProgressView().controlSize(.large).allowsHitTesting(false)
         }
+        Color.clear.frame(width: 0, height: 0)
+            .task(id: "\(player.item.id)|\(player.rewindable && model.preferences.bigPlays)") { await follow(player) }
         if controls { buttons(player) }
         if info { panel(player) }
         if scores { strip }
@@ -112,16 +123,19 @@ struct PhonePlayer: View {
 
     private func buttons(_ player: PlayerModel) -> some View {
         let item = player.item
+        let name = model.guide(item).first?.title ?? item.title
+        // The channel is not said twice where there is no guide.
+        let under = [name == item.title ? nil : item.title, player.range, player.sourceName].compactMap { $0 }.joined(separator: " · ")
         return VStack {
             HStack(spacing: 10) {
                 round("xmark", "Close") { dismiss() }
                 VStack(alignment: .leading) {
-                    Text(model.guide(item).first?.title ?? item.title).font(.headline).lineLimit(1)
-                    Text([item.title, player.range, player.sourceName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(name).font(.headline).lineLimit(1)
+                    if !under.isEmpty { Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer()
                 if player.onAether { round("pip.enter", "Picture in picture") { player.togglePip() } }
+                copies(player)
                 fit(player)
                 sleep(player)
                 if item.isLive {
@@ -142,6 +156,7 @@ struct PhonePlayer: View {
                 if moves { round("goforward.15", "Forward 15 seconds", big: true) { player.seek(15, after: 0) } }
             }
             Spacer()
+            bigPlays(player)
             timeBar(player)
             HStack(spacing: 10) {
                 Button("Info", systemImage: "info.circle") { controls = false; info = true }.buttonStyle(.glass)
@@ -157,24 +172,42 @@ struct PhonePlayer: View {
             }
         }
         .padding()
+        // A menu that was just opened is given time to be read: hiding the buttons would close it.
+        .simultaneousGesture(TapGesture().onEnded { touched = Date().addingTimeInterval(10) })
     }
 
-    @ViewBuilder private func timeBar(_ player: PlayerModel) -> some View {
+    /// Always there. Where nothing can be gone back to, it shows how far into the show on now this is.
+    private func timeBar(_ player: PlayerModel) -> some View {
         let isLive = player.item.isLive
         let low = isLive ? player.oldest : 0, high = isLive ? player.edge : Double(player.duration)
         let at = isLive ? player.position : Double(player.seconds)
-        HStack(spacing: 12) {
-            if !isLive { Text(clock(scrub ?? at)).font(.caption.monospacedDigit()) }
-            if high - low > 5, !isLive || player.rewindable {
+        let seeks = high - low > 5 && (!isLive || player.rewindable)
+        let now = isLive ? model.guide(player.item).first : nil
+        return HStack(spacing: 12) {
+            if !isLive {
+                Text(clock(scrub ?? at))
+            } else if seeks {
+                // The time of day the marker stands at.
+                Text(time(Date().addingTimeInterval((scrub ?? at) - high)))
+            } else if let now {
+                Text(time(now.start))
+            }
+            if seeks {
                 Slider(value: Binding(get: { min(high, max(low, scrub ?? at)) }, set: { scrub = $0; touched = Date() }), in: low...high, onEditingChanged: { dragging in
                     guard !dragging, let to = scrub else { return }
                     player.seek(Int(to - at), after: 0)
                     scrub = nil
                 })
             } else {
-                Spacer()
+                let part = isLive ? min(1, max(0, now?.part ?? 1)) : 0
+                GeometryReader { space in
+                    Capsule().fill(.white.opacity(0.25))
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: space.size.width * part) }
+                }
+                .frame(height: 8)
             }
             if isLive {
+                if !seeks, let now { Text(time(now.end)) }
                 Button { player.goLive() } label: {
                     HStack(spacing: 5) {
                         Circle().fill((player.behind ?? 0) < 5 ? Color.red : .gray).frame(width: 8, height: 8)
@@ -183,9 +216,10 @@ struct PhonePlayer: View {
                 }
                 .buttonStyle(.glass)
             } else if player.duration > 0 {
-                Text(clock(high)).font(.caption.monospacedDigit())
+                Text(clock(high))
             }
         }
+        .font(.caption.weight(.semibold).monospacedDigit())
     }
 
     @ViewBuilder private func tracks(_ player: PlayerModel) -> some View {
@@ -199,6 +233,64 @@ struct PhonePlayer: View {
             Menu {
                 ForEach(player.audioTracks) { one in Button(mark(one, player.audioTrack)) { player.choose(audio: one) } }
             } label: { Image(systemName: "waveform").frame(width: 24, height: 24) }.buttonStyle(.glass)
+        }
+    }
+
+    /// The other copies of this channel.
+    @ViewBuilder private func copies(_ player: PlayerModel) -> some View {
+        let all = model.versions(of: player.item)
+        if all.count > 1 {
+            Menu {
+                ForEach(all) { one in
+                    Button((one.id == player.item.id ? "✓ " : "") + one.title) {
+                        model.pick(one, of: player.item)
+                        player.swap(to: one)
+                    }
+                }
+            } label: { Image(systemName: "square.stack").frame(width: 24, height: 24) }
+            .buttonStyle(.glass)
+            .accessibilityLabel("Version")
+        }
+    }
+
+    /// Scores you have watched past, to go back to.
+    @ViewBuilder private func bigPlays(_ player: PlayerModel) -> some View {
+        if !player.plays.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(player.plays) { play in
+                        Button { touched = Date(); player.seek(Int(play.at - player.position), after: 0) } label: {
+                            VStack(alignment: .leading) {
+                                Text(play.title).font(.caption.bold())
+                                Text(play.score).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    /// As on the Apple TV (App/PlayerScreen.swift): the game on screen is followed, for its marks on the timeline.
+    private func follow(_ player: PlayerModel) async {
+        let sports = model.sports
+        guard player.item.isLive, player.rewindable, model.preferences.bigPlays, !sports.hidesScores else { return }
+        var game: Game?, looks = 0
+        try? await Task.sleep(for: .seconds(3))
+        while !Task.isCancelled {
+            if game == nil {
+                let now = model.guide(player.item).first { $0.isOn(at: Date()) }
+                game = GameFinder.game(on: player.item, showing: now, of: await sports.onNow())
+            }
+            if let known = game, let fresh = await sports.fresh(known) {
+                if Task.isCancelled { return }
+                player.note(fresh)
+                if fresh.state == .final { game = nil }
+            }
+            looks += 1
+            try? await Task.sleep(for: .seconds(game != nil ? 15 : looks < 3 ? 15 : 90))
         }
     }
 
@@ -305,7 +397,7 @@ struct PhonePlayer: View {
                     Spacer()
                     Button("Hide", systemImage: "xmark") { player.decline() }.labelStyle(.iconOnly).buttonStyle(.glass)
                     Button(label(offer, player.countdown), systemImage: "forward.end.fill") { player.take(offer) }
-                        .buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint).controlSize(.large)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black).controlSize(.large)
                 }
             }
             .padding(.horizontal, 24)
@@ -330,7 +422,7 @@ struct PhonePlayer: View {
         .accessibilityLabel(label)
     }
 
-    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    private func time(_ date: Date) -> String { date.timeOfDay }
 
     private func clock(_ seconds: Double) -> String {
         Duration.seconds(max(0, seconds)).formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))

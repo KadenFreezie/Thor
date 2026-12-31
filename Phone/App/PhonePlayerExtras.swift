@@ -19,6 +19,9 @@ struct PhonePlaybackSettings: View {
             }
             Section("Picture") {
                 Toggle("Picture in picture when you leave Thor", isOn: $pip)
+                Picker("Smooth motion", selection: $model.preferences.player.smoothing) {
+                    ForEach(PlayerSettings.Smoothing.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
                 Picker("Shape", selection: $model.preferences.player.shape) {
                     ForEach(PlayerSettings.Shape.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
@@ -34,9 +37,17 @@ struct PhonePlaybackSettings: View {
                 Picker("Even loudness", selection: $model.preferences.player.leveling) {
                     ForEach(PlayerSettings.Leveling.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
+                Picker("Tone (VLC)", selection: $model.preferences.player.tone) {
+                    ForEach(PlayerSettings.Tone.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Volume boost (VLC)", selection: $model.preferences.player.loudness) {
+                    ForEach(PlayerSettings.Loudness.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Toggle("Surround sound when there is some", isOn: $model.preferences.player.surround)
             }
             Section("Subtitles") {
                 Toggle("Subtitles on", isOn: $model.preferences.captions)
+                Toggle("Read them aloud", isOn: $model.preferences.player.readAloud)
                 Picker("Language", selection: $model.preferences.player.textLanguage) {
                     ForEach(PlayerSettings.Language.allCases, id: \.self) { Text($0.name).tag($0) }
                 }

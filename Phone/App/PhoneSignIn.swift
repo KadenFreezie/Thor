@@ -10,25 +10,35 @@ enum PhoneLogin {
     ]
     private static let standby = "logins"
 
-    static func load() -> Account? {
+    /// The one in use stands first.
+    static func all() -> [Account] {
         var q = query
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
         let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
-        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return nil }
-        return (try? JSONDecoder().decode([Account].self, from: data))?.first
+        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return [] }
+        return (try? JSONDecoder().decode([Account].self, from: data)) ?? []
     }
 
-    static func save(_ account: Account?) {
+    static func load() -> Account? { all().first }
+
+    /// Puts it in use, keeping the others.
+    static func save(_ account: Account) { write([account] + all().filter { $0.id != account.id }) }
+
+    static func remove(_ id: String) { write(all().filter { $0.id != id }) }
+
+    private static func write(_ list: [Account]) {
         SecItemDelete(query as CFDictionary)
         UserDefaults.standard.removeObject(forKey: standby)
-        guard let account, let data = try? JSONEncoder().encode([account]) else { return }
+        guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         let new: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
         if SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil) != errSecSuccess { UserDefaults.standard.set(data, forKey: standby) }
     }
 }
 
 struct PhoneSignIn: View {
+    /// The playlist whose login is being changed.
+    var editing: Account?
     let done: (Account) -> Void
     @State private var server = ""
     @State private var username = ""
@@ -36,7 +46,7 @@ struct PhoneSignIn: View {
     @State private var busy = false
     @State private var problem: String?
     /// Stands in while there is no login yet, so that a Thor account can bring one.
-    @State private var guest = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
+    @State private var guest: PhoneModel?
 
     var body: some View {
         NavigationStack {
@@ -54,7 +64,7 @@ struct PhoneSignIn: View {
                 .onSubmit { if !busy, !server.isEmpty { Task { await signIn() } } }
                 Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
                     .disabled(busy || server.isEmpty)
-                if Sync.isOffered {
+                if Sync.isOffered, editing == nil, let guest {
                     Section {
                         NavigationLink("Sign in with your Thor account") { PhoneAccount(model: guest) }
                     } footer: {
@@ -62,8 +72,15 @@ struct PhoneSignIn: View {
                     }
                 }
             }
-            .navigationTitle("Thor")
-            .onAppear { guest.brought = { done($0) } }
+            .navigationTitle(editing == nil ? "Thor" : "Edit Login")
+            .onAppear {
+                if editing == nil, guest == nil {
+                    let new = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
+                    new.brought = { done($0) }
+                    guest = new
+                }
+                if let editing, server.isEmpty { server = editing.server; username = editing.username; password = editing.password }
+            }
         }
     }
 

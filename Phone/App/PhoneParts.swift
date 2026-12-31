@@ -166,23 +166,12 @@ struct PhonePoster: View {
     }
 }
 
-/// The accent as light from the top of a page. White, the usual one, leaves it black.
+/// Every page is black. The accent is only for marks, never behind the page.
 private struct PhoneWash: ViewModifier {
-    @Environment(PhoneModel.self) private var model
-
     func body(content: Content) -> some View {
-        let white = model.preferences.accent == "White"
         content
-            .scrollContentBackground(white ? .automatic : .hidden)
-            .background {
-                ZStack(alignment: .top) {
-                    Color.black
-                    if !white {
-                        LinearGradient(colors: [model.tint.opacity(0.32), .clear], startPoint: .top, endPoint: .bottom).frame(height: 420)
-                    }
-                }
-                .ignoresSafeArea()
-            }
+            .scrollContentBackground(.hidden)
+            .background { Color.black.ignoresSafeArea() }
     }
 }
 

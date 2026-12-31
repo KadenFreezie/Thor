@@ -23,29 +23,8 @@ struct PhoneHome: View {
                         RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.white.opacity(0.08))
                             .frame(height: heroHeight).padding(.horizontal)
                     }
-                    if !model.resumePoints.isEmpty {
-                        PhoneRow(name: "Continue watching") {
-                            ForEach(model.resumePoints) { point in
-                                card(point.item, part: point.fraction)
-                                    .contextMenu {
-                                        Button("Play from Beginning", systemImage: "arrow.counterclockwise") { model.play(point.item, fromStart: true) }
-                                    }
-                            }
-                        }
-                    }
-                    let starred = model.library.favourites.filter(\.isLive)
-                    if !starred.isEmpty { channels("Favorite channels", starred) }
-                    let recent = model.library.recentChannels.filter { !model.library.isFavourite($0) }
-                    if !recent.isEmpty { channels("Recent channels", recent) }
-                    if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.allShown.prefix(20))) }
-                    PhoneGamesRow()
-                    ForEach(model.lists.rows) { PhoneListRail(row: $0) { listed = $0 } }
-                    let saved = model.favourites.compactMap(Title.init)
-                    if !saved.isEmpty { titles("My list", saved) }
-                    let movies = model.titles(.movies)
-                    if !movies.isEmpty { titles("Movies", Array(movies.prefix(20))) }
-                    let shows = model.titles(.series)
-                    if !shows.isEmpty { titles("TV shows", Array(shows.prefix(20))) }
+                    let hidden = model.hiddenRows
+                    ForEach(model.preferences.homeOrder.filter { !hidden.contains($0.rawValue) }, id: \.self) { row($0) }
                 }
                 .padding(.bottom)
                 .animation(.snappy, value: model.loaded)
@@ -77,6 +56,42 @@ struct PhoneHome: View {
                 }
             }
             .sheet(isPresented: $settings) { PhoneSettings(signOut: signOut).environment(model) }
+        }
+    }
+
+    @ViewBuilder private func row(_ part: HomePart) -> some View {
+        let starred = model.library.favourites.filter(\.isLive)
+        let recent = model.library.recentChannels.filter { !model.library.isFavourite($0) }
+        switch part {
+        case .resume:
+            if !model.resumePoints.isEmpty {
+                PhoneRow(name: "Continue watching") {
+                    ForEach(model.resumePoints) { point in
+                        card(point.item, part: point.fraction)
+                            .contextMenu {
+                                Button("Play from Beginning", systemImage: "arrow.counterclockwise") { model.play(point.item, fromStart: true) }
+                            }
+                    }
+                }
+            }
+        case .favorites:
+            if !starred.isEmpty { channels("Favorite channels", starred) }
+        case .recent:
+            if !recent.isEmpty { channels("Recent channels", recent) }
+        case .live:
+            // Only until there is something of your own to show in its place.
+            if starred.isEmpty, recent.isEmpty, !model.channels.isEmpty { channels("Live TV", Array(model.allShown.prefix(20))) }
+        case .games: PhoneGamesRow()
+        case .lists:
+            ForEach(model.lists.rows) { PhoneListRail(row: $0) { listed = $0 } }
+        case .saved:
+            let saved = model.favourites.compactMap(Title.init)
+            if !saved.isEmpty { titles("My list", saved) }
+        case .titles:
+            let movies = model.titles(.movies), shows = model.titles(.series)
+            if !movies.isEmpty { titles("Movies", Array(movies.prefix(20))) }
+            if !shows.isEmpty { titles("TV shows", Array(shows.prefix(20))) }
+        case .recordings: EmptyView()
         }
     }
 
@@ -112,7 +127,8 @@ struct PhoneHome: View {
         .tabViewStyle(.page)
         .frame(height: heroHeight)
         .task(id: page) {
-            try? await Task.sleep(for: .seconds(6))
+            guard model.preferences.heroSeconds > 0 else { return }
+            try? await Task.sleep(for: .seconds(model.preferences.heroSeconds))
             guard !Task.isCancelled, shown.count > 1 else { return }
             let next = ((shown.firstIndex { $0.id == page } ?? 0) + 1) % shown.count
             withAnimation(.smooth(duration: 0.7)) { page = shown[next].id }

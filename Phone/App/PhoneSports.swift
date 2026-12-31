@@ -156,7 +156,7 @@ struct PhoneGameCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 if game.state == .live { PhoneLiveDot() }
-                Text(game.state == .upcoming ? game.start.formatted(date: .omitted, time: .shortened) : game.status)
+                Text(game.state == .upcoming ? game.start.timeOfDay : game.status)
                     .font(.caption.bold()).foregroundStyle(game.state == .live ? .primary : .secondary)
                     .contentTransition(.numericText())
                 Spacer()
@@ -199,9 +199,10 @@ struct PhoneGame: View {
         ScrollView {
             VStack(spacing: 18) {
                 PhoneGameCard(game: now)
+                watch
                 periods(now)
                 VStack(spacing: 4) {
-                    Text(now.start.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))
+                    Text(now.start.dayAndTime)
                     if let venue = now.venue { Text(venue) }
                     if let note = now.note { Text(note) }
                     if !now.networks.isEmpty { Text(now.networks.joined(separator: ", ")) }
@@ -233,7 +234,12 @@ struct PhoneGame: View {
         .navigationTitle(game.league.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            // What the channel names say comes at once. The guide can take a while.
+            let named = await model.channels(for: game, quick: true)
+            if !named.isEmpty { matches = named }
             matches = await model.channels(for: game)
+        }
+        .task {
             while !Task.isCancelled {
                 _ = await model.sports.fresh(game)
                 try? await Task.sleep(for: .seconds(30))
@@ -264,6 +270,20 @@ struct PhoneGame: View {
         }
     }
 
+    /// The best of the channels, right under the score.
+    @ViewBuilder private var watch: some View {
+        if let matches, let best = matches.first {
+            Button { model.play(best.channel, in: matches.map(\.channel)) } label: {
+                Label((best.certainty == .showing ? "Watch on " : "Try ") + best.channel.title, systemImage: "play.fill")
+                    .font(.headline).lineLimit(1)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .foregroundStyle(model.onTint)
+        }
+    }
+
     @ViewBuilder private var channels: some View {
         if let matches {
             VStack(alignment: .leading, spacing: 8) {
@@ -291,7 +311,10 @@ struct PhoneGame: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            ShieldWait(height: 60)
+            VStack(spacing: 6) {
+                ShieldWait(height: 60)
+                Text("Looking through your channels…").font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 }

@@ -7,15 +7,22 @@ struct PhoneSettings: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picked: PhotosPickerItem?
     @State private var still = false
+    @State private var adding = false
+    @State private var editing = false
+    @State private var touring = false
+    @State private var cleared = false
 
     /// The Apple TV's tiles, without what is only about a TV.
     private enum Place: String, CaseIterable, Identifiable {
-        case player, media, sports, titles, playlist, look, profiles, account, about
+        case home, player, media, guide, sports, titles, playlist, connection, look, profiles, account, about
         var id: String { rawValue }
         var name: String {
             switch self {
+            case .home: return "Home"
             case .player: return "Player"
             case .media: return "Picture and Sound"
+            case .guide: return "TV Guide"
+            case .connection: return "Connection"
             case .sports: return "Sports"
             case .titles: return "Movies and TV"
             case .playlist: return "Playlist"
@@ -27,8 +34,11 @@ struct PhoneSettings: View {
         }
         var icon: String {
             switch self {
+            case .home: return "house.fill"
             case .player: return "play.fill"
             case .media: return "speaker.wave.2.fill"
+            case .guide: return "calendar"
+            case .connection: return "antenna.radiowaves.left.and.right"
             case .sports: return "trophy.fill"
             case .titles: return "film"
             case .playlist: return "list.bullet"
@@ -77,8 +87,11 @@ struct PhoneSettings: View {
     @ViewBuilder private func page(_ place: Place) -> some View {
         Group {
             switch place {
+            case .home: PhoneHomeSettings()
             case .player: playing
             case .media: PhonePlaybackSettings()
+            case .guide: PhoneGuideSettings()
+            case .connection: PhoneConnection()
             case .sports: PhoneLeagues()
             case .titles: titles
             case .playlist: playlist
@@ -100,12 +113,25 @@ struct PhoneSettings: View {
                 ForEach(SkipIntros.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             Toggle("Next episode by itself", isOn: $model.preferences.autoplayNext)
+            Picker("Controls stay up for", selection: $model.preferences.controlsTime) {
+                ForEach([3, 5, 10], id: \.self) { Text("\($0) seconds").tag($0) }
+            }
             Toggle("Catch-up", isOn: $model.preferences.catchUp)
+            Toggle("Big plays on the timeline", isOn: $model.preferences.bigPlays)
         }
     }
 
     private var titles: some View {
-        ThorList {
+        @Bindable var model = model
+        return ThorList {
+            Section {
+                Toggle("Movies", isOn: $model.showMovies)
+                Toggle("TV shows", isOn: $model.showSeries)
+                if model.jelly.login == nil {
+                    NavigationLink("Arrange movie categories") { PhoneGroups(section: .movies) }
+                    NavigationLink("Arrange show categories") { PhoneGroups(section: .series) }
+                }
+            }
             if let login = model.jelly.login {
                 LabeledContent("Jellyfin", value: login.catalogs ? "Signed in, catalogs" : "Signed in")
                 Button("Sign Out of Jellyfin", role: .destructive) {
@@ -121,15 +147,56 @@ struct PhoneSettings: View {
                 NavigationLink("Trakt and Simkl") { PhoneTracking(model: model) }
             }
             NavigationLink("Lists") { PhoneLists() }
+            if model.jelly.login?.catalogs == true {
+                Toggle("Auto play first source", isOn: Binding(get: { !model.preferences.pickSource }, set: { model.preferences.pickSource = !$0 }))
+                Toggle("Auto play previous source", isOn: Binding(get: { model.preferences.previousSource }, set: { model.preferences.previousSource = $0 }))
+            }
         }
     }
 
     private var playlist: some View {
-        ThorList {
-            LabeledContent("Signed in to", value: model.account.name)
+        let others = PhoneLogin.all().filter { $0.id != model.account.id }
+        return ThorList {
+            Section {
+                LabeledContent("Signed in to", value: model.account.name)
+                if let info = model.info {
+                    if !info.status.isEmpty { LabeledContent("Status", value: info.status) }
+                    if let ends = info.expires { LabeledContent("Ends", value: ends.formatted(date: .long, time: .omitted)) }
+                    if let most = info.maxConnections { LabeledContent("Streams at once", value: "\(most)") }
+                }
+                Picker("Update channels", selection: Binding(get: { model.preferences.listRefresh }, set: { model.preferences.listRefresh = $0 })) {
+                    ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Button("Update Now") { dismiss(); Task { await model.updateNow() } }
+                Button("Edit Login") { editing = true }
+            }
+            ForEach(others, id: \.id) { other in
+                Button("Switch to \(other.name)") { dismiss(); model.brought(other) }
+            }
+            Button("Add a Playlist") { adding = true }
             NavigationLink("Hidden channels and groups") { PhoneHidden(model: model) }
-            // Sync goes with it, so that signing in to it again brings everything back.
-            Button("Sign Out", role: .destructive) { dismiss(); model.sync.leave(); signOut() }
+            // With the last one sync goes too, so that signing in to it again brings everything back.
+            Button(others.isEmpty ? "Sign Out" : "Remove This Playlist", role: .destructive) {
+                dismiss()
+                if others.isEmpty { model.sync.leave() }
+                signOut()
+            }
+        }
+        .sheet(isPresented: $editing) {
+            PhoneSignIn(editing: model.account) { new in
+                editing = false
+                dismiss()
+                model.carry(to: new)
+                if new.id != model.account.id { PhoneLogin.remove(model.account.id) }
+                model.brought(new)
+            }
+        }
+        .sheet(isPresented: $adding) {
+            PhoneSignIn { new in
+                adding = false
+                dismiss()
+                model.brought(new)
+            }
         }
     }
 
@@ -155,6 +222,10 @@ struct PhoneSettings: View {
             } header: {
                 Text("Accent color · \(model.preferences.accent)")
             }
+            Section {
+                Toggle("24-hour clock", isOn: $model.preferences.fullClock)
+                Toggle("Animations", isOn: $model.preferences.animations)
+            }
             Section("When Thor opens") {
                 Picker("Animation", selection: $model.preferences.launchLook) {
                     ForEach(LaunchLook.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -174,6 +245,7 @@ struct PhoneSettings: View {
                 PhotosPicker("Choose a moving picture", selection: $picked, matching: .images)
                 PinRow()
                 Button("Switch Profile") { dismiss(); model.choosingProfile = true }
+                Toggle("Always ask who's watching", isOn: Binding(get: { model.preferences.askProfile }, set: { model.preferences.askProfile = $0 }))
             } footer: {
                 Text(still ? "That picture doesn't move. Pick a GIF." : "Your picture from the Apple TV shows here once synced. You can also pick a moving one for this device.")
             }
@@ -190,10 +262,19 @@ struct PhoneSettings: View {
     private var about: some View {
         ThorList {
             NavigationLink("About Thor") { PhoneAbout() }
+            NavigationLink("What's New") { PhoneNews() }
+            Button("Guided Tour") { touring = true }
             UpdateRow()
+            Button("Clear Saved Lists and Pictures") {
+                Kept.shelf.clear()
+                try? FileManager.default.removeItem(at: Kept.pictures)
+                cleared = true
+            }
+            .disabled(cleared)
             // For finding out why something doesn't work. Addresses and logins are left out of it.
             ShareLink("Send the test log", item: TestLog.shared.lines.joined(separator: "\n"))
         }
+        .fullScreenCover(isPresented: $touring) { PhoneTour { touring = false }.environment(model) }
     }
 }
 
@@ -303,5 +384,39 @@ struct PhoneLicenses: View {
             }
         }
         .navigationTitle("Licenses")
+    }
+}
+
+/// What Home shows, in which order, and the page Thor opens on.
+struct PhoneHomeSettings: View {
+    @Environment(PhoneModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let rows = model.preferences.homeOrder.filter { $0 != .recordings }
+        ThorList {
+            Section {
+                Picker("Open on", selection: $model.preferences.startPage) {
+                    ForEach(StartPage.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Big picture moves on", selection: $model.preferences.heroSeconds) {
+                    Text("Never").tag(0)
+                    ForEach([6, 9, 15, 30], id: \.self) { Text("After \($0) s").tag($0) }
+                }
+            }
+            Section("Rows") {
+                ForEach(rows, id: \.self) { part in
+                    Toggle(part.name, isOn: Binding(
+                        get: { !model.hiddenRows.contains(part.rawValue) },
+                        set: { model.show(row: part, $0) }))
+                }
+                .onMove { from, to in
+                    var next = rows
+                    next.move(fromOffsets: from, toOffset: to)
+                    model.preferences.homeOrder = HomePart.whole(next)
+                }
+            }
+        }
+        .toolbar { EditButton() }
     }
 }

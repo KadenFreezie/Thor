@@ -65,7 +65,7 @@ final class PhoneSetup {
                     repeat {
                         arriving?.grew = false
                         try? await Task.sleep(for: .seconds(120))
-                    } while arriving?.grew == true
+                    } while arriving?.grew == true || arriving?.answering == true
                     connection.cancel()
                 }
             }
@@ -86,6 +86,8 @@ final class PhoneSetup {
     @MainActor private final class Arriving {
         var inbox = WebInbox()
         var grew = false
+        /// A large playlist can take minutes to read, and the phone waits for the answer.
+        var answering = false
     }
 
     private func listen(to connection: NWConnection, _ arriving: Arriving) {
@@ -98,7 +100,12 @@ final class PhoneSetup {
                     if let part = arriving.inbox.progress { self.note = "Receiving, \(Int(part * 100))%" }
                     if ended { connection.cancel(); self.note = nil } else { self.listen(to: connection, arriving) }
                 case .refused(let code): self.send(.problem("That can't be sent here.", code: code), on: connection)
-                case .ready(let request): Task { self.send(await self.answer(request), on: connection) }
+                case .ready(let request):
+                    arriving.answering = true
+                    Task {
+                        self.send(await self.answer(request), on: connection)
+                        arriving.answering = false
+                    }
                 }
             }
         }
@@ -200,7 +207,11 @@ final class PhoneSetup {
         guard let account = Account.parse(server: text("server"), username: text("username"), password: text("password")) else {
             return .problem("Fill in the server, username and password, or just an M3U link.")
         }
-        do { try await model.signIn(account, fromPhone: true) } catch { return .problem(error.localizedDescription) }
+        do { try await model.signIn(account, fromPhone: true) } catch {
+            testLog("Adding a playlist from the phone didn't work")
+            return .problem(error.localizedDescription)
+        }
+        testLog("Playlist added from the phone, \(model.accounts.count) in all")
         return .json(await state(model))
     }
 
