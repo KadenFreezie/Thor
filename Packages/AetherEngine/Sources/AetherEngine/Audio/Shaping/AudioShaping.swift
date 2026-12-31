@@ -59,14 +59,23 @@ public struct AudioShaping: Sendable, Equatable, Hashable {
     /// binaural. Any other shaping field active next to it does, as before.
     public var binaural: Bool
 
+    /// Added for Thor: how much louder everything is, in dB (0...12).
+    public var gainDB: Double = 0
+
+    /// Added for Thor: the equalizer's ten bands in dB, at `ToneShaper.frequencies`. Empty is flat.
+    public var bandsDB: [Double] = []
+
     public init(maxChannels: Int? = nil, dialogueGainDB: Double = 0, compressor: Compressor? = nil,
-                loudnessTargetLUFS: Double? = nil, lfeMixDB: Double? = nil, binaural: Bool = false) {
+                loudnessTargetLUFS: Double? = nil, lfeMixDB: Double? = nil, binaural: Bool = false,
+                gainDB: Double = 0, bandsDB: [Double] = []) {
         self.maxChannels = maxChannels
         self.dialogueGainDB = dialogueGainDB
         self.compressor = compressor
         self.loudnessTargetLUFS = loudnessTargetLUFS
         self.lfeMixDB = lfeMixDB
         self.binaural = binaural
+        self.gainDB = gainDB
+        self.bandsDB = bandsDB
     }
 
     /// The LFE levels the engine takes. +10 dB is the cinema LFE playback gain, nobody needs more.
@@ -144,7 +153,9 @@ public struct AudioShaping: Sendable, Equatable, Hashable {
                          t.isFinite ? min(max(t, Self.loudnessTargetRange.lowerBound), Self.loudnessTargetRange.upperBound) : nil },
                      lfeMixDB: lfeMixDB.flatMap { db in
                          db.isFinite ? min(max(db, Self.lfeMixRange.lowerBound), Self.lfeMixRange.upperBound) : nil },
-                     binaural: binaural)
+                     binaural: binaural,
+                     gainDB: Compressor.clamp(gainDB, 0, 12, fallback: 0),
+                     bandsDB: bandsDB.prefix(10).map { Compressor.clamp($0, -24, 24, fallback: 0) })
     }
 
     /// Whether this value asks for anything at all. An inactive value leaves every route as it was.
@@ -152,7 +163,7 @@ public struct AudioShaping: Sendable, Equatable, Hashable {
     public var isActive: Bool {
         let c = clamped
         return (c.maxChannels ?? 8) < 8 || c.dialogueGainDB > 0 || c.compressor != nil || c.loudnessTargetLUFS != nil
-            || c.binaural
+            || c.binaural || c.gainDB > 0 || c.bandsDB.contains { $0 != 0 }
     }
 
     /// Whether this value changes anything for a source of `sourceChannels` channels (0 when not
@@ -213,6 +224,8 @@ public struct AudioShaping: Sendable, Equatable, Hashable {
         if let t = c.loudnessTargetLUFS { parts.append(String(format: "loudness %.0f LUFS", t)) }
         if let l = c.lfeMixDB { parts.append(String(format: "LFE %+.1f dB", l)) }
         if c.binaural { parts.append("binaural") }
+        if c.gainDB > 0 { parts.append(String(format: "gain %+.1f dB", c.gainDB)) }
+        if c.bandsDB.contains(where: { $0 != 0 }) { parts.append("equalizer") }
         return parts.isEmpty ? "off" : parts.joined(separator: ", ")
     }
 }

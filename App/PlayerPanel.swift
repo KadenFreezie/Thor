@@ -133,10 +133,8 @@ struct PlayerPanel: View {
         PanelHeading(text: "Sound")
         row("first", "Clearer voices", value: settings.voices.name) { app.setPlayer { $0.voices = $0.voices.next } }
         if player.onAether { row("leveling", "Volume leveling", value: settings.leveling.name) { app.setPlayer { $0.leveling = $0.leveling.next } } }
-        if !player.onAether {
-            row("tone", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
-            row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
-        }
+        row("tone", "Tone", value: settings.tone.name) { app.setPlayer { $0.tone = $0.tone.next } }
+        row("loudness", "Volume boost", value: settings.loudness.name) { app.setPlayer { $0.loudness = $0.loudness.next } }
         if player.soundDelay != 0 { delay(player.soundDelay) }
         row("later", "Play sound later", icon: "plus") { player.shiftSound(50) }
         row("earlier", "Play sound earlier", icon: "minus") { player.shiftSound(-50) }

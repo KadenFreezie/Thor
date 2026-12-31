@@ -75,11 +75,17 @@ public final class EnginePlayer {
         public var target: Double?
         /// Loud moments softer, quiet ones louder.
         public var night: Bool
+        /// Volume boost, in decibels.
+        public var gain: Double
+        /// The tone: an equalizer's ten bands in decibels, empty for none.
+        public var bands: [Double]
 
-        public init(voices: Double = 0, target: Double? = nil, night: Bool = false) {
+        public init(voices: Double = 0, target: Double? = nil, night: Bool = false, gain: Double = 0, bands: [Double] = []) {
             self.voices = voices
             self.target = target
             self.night = night
+            self.gain = gain
+            self.bands = bands
         }
     }
 
@@ -318,7 +324,8 @@ private final class Core {
     private var textDelay = 0.0
 
     static func shaping(_ mix: EnginePlayer.Mix) -> AudioShaping {
-        AudioShaping(dialogueGainDB: mix.voices, compressor: mix.night ? AudioShaping.Compressor.night : nil, loudnessTargetLUFS: mix.target)
+        AudioShaping(dialogueGainDB: mix.voices, compressor: mix.night ? AudioShaping.Compressor.night : nil, loudnessTargetLUFS: mix.target,
+                     gainDB: mix.gain, bandsDB: mix.bands)
     }
 
     init() throws {

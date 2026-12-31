@@ -200,6 +200,8 @@ struct PlayerSettings: Codable, Equatable {
         case normal, louder, loudest
         var name: String { self == .normal ? "Normal" : self == .louder ? "+50%" : "+100%" }
         var volume: Int32 { self == .normal ? 100 : self == .louder ? 150 : 200 }
+        /// The same for AetherEngine.
+        var decibels: Double { self == .normal ? 0 : self == .louder ? 3.5 : 6 }
     }
 
     enum TextSize: String, Codable, CaseIterable {

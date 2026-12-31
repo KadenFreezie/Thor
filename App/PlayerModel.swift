@@ -1259,7 +1259,8 @@ final class PlayerModel {
     }
 
     private static func mix(_ s: PlayerSettings) -> EnginePlayer.Mix {
-        EnginePlayer.Mix(voices: s.voices.decibels, target: s.leveling.target, night: s.leveling == .night)
+        EnginePlayer.Mix(voices: s.voices.decibels, target: s.leveling.target, night: s.leveling == .night,
+                         gain: s.loudness.decibels, bands: s.tone.bands?.map { Double($0) } ?? [])
     }
 
     /// Whether the Apple TV may switch the TV to what a channel is made in.

@@ -12,6 +12,7 @@
 - [x] Guide hold menu: "Edit channel"
 - [x] Time corrections, reminder test, OpenSubtitles key and extra guide link under Advanced; Picture and Sound in three pages
 - [x] Only a picture look, brightness, contrast or color switches to VLC; tone and volume boost don't, so surround and Atmos stay
+- [x] Volume boost and tone on AetherEngine too
 - [x] The Look row in the player on AetherEngine too (not in HDR)
 - [x] iPhone and iPad: no more choices of page change, icons, layout or launch look; ten accent colors
 - [x] Took out what only Discover and the two unused Movies & TV layouts used

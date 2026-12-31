@@ -122,7 +122,7 @@ Done first (2026-12-30): a switch between the two in the player (`PlayerModel.sw
 past shows, then the preview, then multiview. VLC stays.
 
 Recordings and past shows, the guide's preview (`GuidePreview.swift`, `Carried.swift`), multiview (`MultiScreen.swift`), and channels in `EngineMemory`.
-Multiview needs several engines at once: whether that works isn't known. What VLC does and AetherEngine doesn't: picture looks and volume boost.
+Multiview needs several engines at once: whether that works isn't known. What VLC does and AetherEngine doesn't: picture looks (volume boost and tone are in since 2026-12-31).
 `App/StereoSound.swift` and `TrackChoice.audible` go when no film plays with VLC any more.
 
 ## Not known yet

@@ -53,6 +53,8 @@ final class AudioShapingGraph {
     /// AE#1036; nil without a loudness target. Outlives `reset()`, so a seek keeps the measurement.
     let normalizer: LoudnessNormalizer?
     private var gained: [Float] = []
+    /// Added for Thor: volume boost and tone; nil without either.
+    private var tone: ToneShaper?
     /// The loudness target's gain in force, in dB; nil without a target.
     var loudnessGainDB: Double? { normalizer?.gainDB }
 
@@ -132,6 +134,9 @@ final class AudioShapingGraph {
             LoudnessNormalizer(targetLUFS: $0, maxGainDB: AudioShaping.maxLoudnessGainDB,
                                sampleRate: sampleRate, layout: layout)
         }
+        let wanted = shaping.clamped
+        self.tone = ToneShaper(gainDB: wanted.gainDB, bandsDB: wanted.bandsDB, sampleRate: Int(sampleRate),
+                               channels: Int(layout.pointee.nb_channels))
         av_channel_layout_copy(&inputLayout, layout)
         guard build(chain, latency: latency) else {
             free()
@@ -185,6 +190,7 @@ final class AudioShapingGraph {
     /// lookahead, the compressor's envelope, the enhancer's window) that belongs to the old position.
     func reset() {
         normalizer?.resetFilters()
+        tone?.reset()
         if build(chain, latency: latency) {
             builtFull = true
             return
@@ -205,11 +211,16 @@ final class AudioShapingGraph {
                  emit: ([UnsafeMutableRawPointer?], Int, Int64?) -> Void) {
         guard frames > 0, !ended, graph != nil else { return }
         pending.append((pts, frames))
-        if let normalizer, builtFull {
+        if builtFull, normalizer != nil || tone != nil {
             let count = frames * Int(channels)
             if gained.count < count { gained = [Float](repeating: 0, count: count) }
             gained.withUnsafeMutableBufferPointer { out in
-                normalizer.process(samples, into: out.baseAddress!, frames: frames)
+                if let normalizer {
+                    normalizer.process(samples, into: out.baseAddress!, frames: frames)
+                } else {
+                    out.baseAddress!.update(from: samples, count: count)
+                }
+                tone?.process(out.baseAddress!, frames: frames)
                 push(UnsafePointer(out.baseAddress!), frames: frames)
             }
         } else {

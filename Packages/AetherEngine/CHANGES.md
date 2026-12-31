@@ -11,6 +11,8 @@ LGPL 3 with an app store exception (see LICENSE). Changed for Thor on 2026-12-27
   iPhone and iPad.
 - Three optional parts are back and on: `DualLayerDolbyVision`, for Profile 7 FEL movies, and `TrueHDObjectAudio`
   (with LibTrueHD) and `DTSXObjectAudio`. `BitstreamMediaClock` stays off: it uses a part of tvOS that apps may not use.
+- `AudioShaping.gainDB` and `bandsDB`, with `Audio/Shaping/ToneShaper.swift`: volume boost and tone, as Thor has
+  them with VLC.
 - `renewSilentLiveSource(after:)` in `AetherEngine+Live.swift`, down to `endSilentLiveConnection(after:)` in
   `AVIOReader.swift`. The engine waits 20 seconds before it replaces a connection that has gone silent. With this Thor
   can have it done as soon as the picture stands still. Each place says "Added for Thor".
