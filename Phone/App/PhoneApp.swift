@@ -9,7 +9,10 @@ struct PhoneApp: App {
     @State private var opening = true
     @Environment(\.scenePhase) private var phase
 
-    init() { UNUserNotificationCenter.current().delegate = PhoneTapped.shared }
+    init() {
+        UNUserNotificationCenter.current().delegate = PhoneTapped.shared
+        testLog("Thor \(PhoneModel.version) started, iOS \(UIDevice.current.systemVersion)")
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -152,6 +155,7 @@ struct PhoneTabs: View {
             await model.load()
         }
         .onChange(of: phase) { _, now in
+            if now != .inactive { testLog(now == .active ? "In front" : "In the background") }
             if now == .active {
                 model.cameBack()
                 model.jelly.wake()

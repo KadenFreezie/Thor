@@ -80,3 +80,8 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
   how often guide and channels update, editing a playlist's login.
 - 2026-12-30, bug and speed pass: PhoneModel is made once per playlist (PhoneRoot); playing no longer remakes every list; search and
   the channel pickers no longer filter 100,000 rows at each redraw; a saved show opens its page; player menus get time to be read.
+
+## "Port more" (2026-12-31)
+- [x] Settings search (names from Core/SettingsIndex.swift: a new phone setting goes into `places` in PhoneSettings.swift, under the TV's name), Report a Problem page (PhoneLog.swift), missing player, picture and sound rows.
+- [ ] Customization and animations: accent outline and rainbow, page change animation, moving icons, compact guide, guide sections, Movies & TV layout, games and artwork in the big picture. Plan first, wait for his yes.
+- [ ] Not on the phone yet either: backup and restore, past and upcoming days in the guide, ask before leaving, what's playing badges.

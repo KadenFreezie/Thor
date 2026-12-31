@@ -14,7 +14,7 @@ struct PhoneGuideSettings: View {
                 Text("When it starts").tag(0)
                 ForEach([1, 5, 10, 15, 30], id: \.self) { Text("\($0) minutes before").tag($0) }
             }
-            Picker("Update the guide", selection: $model.preferences.guideRefresh) {
+            Picker("Update TV guide", selection: $model.preferences.guideRefresh) {
                 ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             NavigationLink("Arrange channel groups") { PhoneGroups(section: .live) }
@@ -131,11 +131,12 @@ struct PhoneGuideChoice: View {
 /// Settings > Connection.
 struct PhoneConnection: View {
     @Environment(PhoneModel.self) private var model
+    @State private var cleared = false
 
     var body: some View {
         @Bindable var model = model
         ThorList {
-            Picker("Movies and episodes", selection: $model.preferences.filmEngine) {
+            Picker("Engine for movies and episodes", selection: $model.preferences.filmEngine) {
                 ForEach(PlayEngine.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .onChange(of: model.preferences.filmEngine) { _, _ in EngineMemory.forget() }
@@ -149,6 +150,11 @@ struct PhoneConnection: View {
             Picker("Live stream format", selection: $model.preferences.format) {
                 ForEach(StreamFormat.allCases, id: \.self) { Text($0.name).tag($0) }
             }
+            Picker("HLS quality", selection: $model.preferences.player.pieces) {
+                ForEach(PlayerSettings.Pieces.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            Button(cleared ? "Failovers cleared" : "Clear failovers (\(EngineMemory.count))") { EngineMemory.forget(); cleared = true }
+                .disabled(cleared)
             Section {
                 Picker("User-Agent", selection: $model.preferences.agent) {
                     ForEach(Agent.known, id: \.value) { Text($0.name).tag($0.value) }

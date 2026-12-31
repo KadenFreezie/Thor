@@ -327,7 +327,7 @@ struct PhoneLeagues: View {
         let sports = model.sports
         ThorList {
             Section {
-                Toggle("Hide scores", isOn: Binding(get: { sports.hidesScores }, set: { on in sports.edit { $0.hideScores = on } }))
+                Toggle("Hide all scores", isOn: Binding(get: { sports.hidesScores }, set: { on in sports.edit { $0.hideScores = on } }))
             }
             Section("Leagues") {
                 ForEach(League.all) { league in

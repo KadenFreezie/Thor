@@ -11,10 +11,11 @@ struct PhoneSettings: View {
     @State private var editing = false
     @State private var touring = false
     @State private var cleared = false
+    @State private var query = ""
 
     /// The Apple TV's tiles, without what is only about a TV.
     private enum Place: String, CaseIterable, Identifiable {
-        case home, player, media, guide, sports, titles, playlist, connection, look, profiles, account, about
+        case home, player, media, guide, sports, titles, playlist, connection, look, profiles, account, log, about
         var id: String { rawValue }
         var name: String {
             switch self {
@@ -29,6 +30,7 @@ struct PhoneSettings: View {
             case .look: return "Appearance"
             case .profiles: return "Profiles"
             case .account: return "Thor Account"
+            case .log: return "Report a Problem"
             case .about: return "About"
             }
         }
@@ -45,6 +47,7 @@ struct PhoneSettings: View {
             case .look: return "paintbrush.fill"
             case .profiles: return "person.crop.circle"
             case .account: return "arrow.triangle.2.circlepath"
+            case .log: return "ladybug"
             case .about: return "info.circle"
             }
         }
@@ -54,18 +57,70 @@ struct PhoneSettings: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: size == .regular ? 3 : 2), spacing: 12) {
-                    ForEach(Place.allCases.filter { $0 != .account || Sync.isOffered }) { place in
-                        NavigationLink { page(place) } label: { tile(place) }
-                            .buttonStyle(PhonePress())
-                    }
-                }
-                .padding()
+            Group {
+                if query.isEmpty { tiles } else { found }
             }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Settings")
+            .autocorrectionDisabled()
             .navigationTitle("Settings")
             .phoneWash()
             .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+
+    private var tiles: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: size == .regular ? 3 : 2), spacing: 12) {
+                ForEach(Place.allCases.filter { $0 != .account || Sync.isOffered }) { place in
+                    NavigationLink { page(place) } label: { tile(place) }
+                        .buttonStyle(PhonePress())
+                }
+            }
+            .padding()
+        }
+    }
+
+    /// The settings the phone has, under the names the Apple TV's search knows them by, and where each is.
+    private static let places: [String: Place] = [
+        "Start with": .home, "Change every": .home, "Games": .home, "Favorite channels": .home, "Recent channels": .home, "Order of the rows on Home": .home,
+        "Skip intros and recaps": .player, "Play the next episode": .player, "Controls stay up for": .player, "Start over and past shows": .player,
+        "Big plays on the timeline": .player, "Stop when nobody presses anything": .player,
+        "Engine for live channels": .media, "Pause and rewind live TV": .media, "Smooth motion": .media, "Aspect ratio": .media, "Upscaling": .media,
+        "Look": .media, "Brightness": .media, "Contrast": .media, "Color": .media, "Reset picture": .media, "Preferred audio language": .media,
+        "Surround by default": .media, "Clearer voices": .media, "Volume leveling": .media, "Volume boost": .media, "Tone": .media, "Audio delay": .media,
+        "Subtitles by default": .media, "Preferred subtitle language": .media, "Subtitle size": .media, "Subtitle style": .media,
+        "Softer subtitles in HDR": .media, "Read subtitles aloud": .media, "OpenSubtitles key": .media,
+        "Time offset": .guide, "Past shows time correction": .guide, "Remind me": .guide, "Update TV guide": .guide, "Order of the groups": .guide,
+        "One entry per channel": .guide, "Extra guide link": .guide,
+        "Engine for movies and episodes": .connection, "Buffer": .connection, "Reconnect": .connection, "Live stream format": .connection,
+        "HLS quality": .connection, "User-Agent": .connection, "Clear failovers": .connection,
+        "Show movies": .titles, "Show TV shows": .titles, "Jellyfin": .titles, "Trakt and Simkl": .titles, "Lists": .titles,
+        "Auto play first source": .titles, "Auto play previous source": .titles, "Sources first": .titles,
+        "Add another playlist": .playlist, "Remove a playlist": .playlist, "When the subscription ends": .playlist, "Update playlists": .playlist,
+        "Hide groups and channels": .playlist,
+        "Hide all scores": .sports,
+        "Accent color": .look, "24-hour clock": .look, "Animations": .look, "Which launch animation": .look, "Launch sound": .look,
+        "Profiles": .profiles, "Always ask who's watching": .profiles,
+        "Thor account": .account,
+        "Test log": .log, "Report a problem": .log,
+        "What's New": .about, "Version": .about, "Privacy": .about, "Licenses": .about,
+    ]
+
+    private var found: some View {
+        let hits: [(entry: SettingsIndex.Entry, place: Place)] = SettingsIndex.find(query).compactMap { entry in
+            guard let place = Self.places[entry.title], place != .account || Sync.isOffered else { return nil }
+            return (entry: entry, place: place)
+        }
+        return ThorList {
+            ForEach(hits, id: \.entry.id) { hit in
+                NavigationLink { page(hit.place) } label: {
+                    VStack(alignment: .leading) {
+                        Text(hit.entry.title)
+                        Text(hit.place.name).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if hits.isEmpty { Text("No setting by that name").foregroundStyle(.secondary) }
         }
     }
 
@@ -98,6 +153,7 @@ struct PhoneSettings: View {
             case .look: look
             case .profiles: profiles
             case .account: PhoneAccount(model: model)
+            case .log: PhoneLog()
             case .about: about
             }
         }
@@ -109,15 +165,19 @@ struct PhoneSettings: View {
     private var playing: some View {
         @Bindable var model = model
         return ThorList {
-            Picker("Skip Intro", selection: $model.preferences.skipIntros) {
+            Picker("Skip intros and recaps", selection: $model.preferences.skipIntros) {
                 ForEach(SkipIntros.allCases, id: \.self) { Text($0.name).tag($0) }
             }
-            Toggle("Next episode by itself", isOn: $model.preferences.autoplayNext)
+            Toggle("Play the next episode", isOn: $model.preferences.autoplayNext)
             Picker("Controls stay up for", selection: $model.preferences.controlsTime) {
                 ForEach([3, 5, 10], id: \.self) { Text("\($0) seconds").tag($0) }
             }
-            Toggle("Catch-up", isOn: $model.preferences.catchUp)
+            Toggle("Start over and past shows", isOn: $model.preferences.catchUp)
             Toggle("Big plays on the timeline", isOn: $model.preferences.bigPlays)
+            Picker("Stop when nobody presses anything", selection: $model.preferences.idleHours) {
+                Text("Never").tag(0)
+                ForEach([2, 4, 6], id: \.self) { Text("After \($0) hours").tag($0) }
+            }
         }
     }
 
@@ -150,6 +210,10 @@ struct PhoneSettings: View {
             if model.jelly.login?.catalogs == true {
                 Toggle("Auto play first source", isOn: Binding(get: { !model.preferences.pickSource }, set: { model.preferences.pickSource = !$0 }))
                 Toggle("Auto play previous source", isOn: Binding(get: { model.preferences.previousSource }, set: { model.preferences.previousSource = $0 }))
+                Picker("Sources first", selection: Binding(get: { model.preferences.firstSharpness }, set: { model.preferences.firstSharpness = $0 })) {
+                    Text("Server's order").tag("")
+                    ForEach(["4K", "1080p", "720p"], id: \.self) { Text($0).tag($0) }
+                }
             }
         }
     }
@@ -271,8 +335,6 @@ struct PhoneSettings: View {
                 cleared = true
             }
             .disabled(cleared)
-            // For finding out why something doesn't work. Addresses and logins are left out of it.
-            ShareLink("Send the test log", item: TestLog.shared.lines.joined(separator: "\n"))
         }
         .fullScreenCover(isPresented: $touring) { PhoneTour { touring = false }.environment(model) }
     }

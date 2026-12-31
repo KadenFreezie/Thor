@@ -162,6 +162,8 @@ final class PhoneModel {
         limit()
         sports.use(profile: household.activeID, samples: account.server == Account.demo)
         jelly.changed = { [weak self] in Task { await self?.loadJelly() } }
+        jelly.wantsPrevious = { [weak self] in self?.preferences.previousSource == true }
+        jelly.wantsSharpness = { [weak self] in self?.preferences.firstSharpness ?? "" }
         jelly.attach(household.active.kids ? nil : jelly.links[household.activeID])
     }
 
@@ -273,6 +275,7 @@ final class PhoneModel {
             listAt = Date()
         } catch {
             // What is on the screen already stays there.
+            testLog("Lists didn't load: \(error.localizedDescription)")
             if !loaded { problem = error.localizedDescription }
             return
         }
@@ -366,6 +369,7 @@ final class PhoneModel {
         } catch is CancellationError {
         } catch {
             jellyProblem = error.localizedDescription
+            testLog("Jellyfin: \(error.localizedDescription)")
         }
     }
 
