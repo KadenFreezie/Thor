@@ -1487,7 +1487,7 @@ final class AppModel {
         let key = "\(game.id)|\(game.networks)", from = finder?.version
         if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
-        let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
+        let liked = Set(library.favourites.map(\.id)), seen = Sharpness.ranked
         var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
         // Found by the provider's names, which say more, and shown under the viewer's.
         found = found.map { ChannelMatch(channel: library.renamed([$0.channel])[0], certainty: $0.certainty, network: $0.network) }
@@ -1496,6 +1496,15 @@ final class AppModel {
     }
 
     /// Remembers how sharp a channel's picture is, for choosing between channels with the same game.
+    /// Counts the marks, so that what shows a channel's sharpness is drawn again.
+    private(set) var sharpMarks = 0
+
+    func toggleStretched(_ item: Playable) {
+        Sharpness.toggleStretched(item)
+        matchCache = [:]
+        sharpMarks += 1
+    }
+
     func saw(_ item: Playable, lines: Int) { if Sharpness.note(item, lines: lines) { matchCache = [:] } }
 
     /// Plays one of a game's channels, with the others standing by.

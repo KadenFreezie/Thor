@@ -74,6 +74,11 @@ struct PlayerPanel: View {
             let saved = app.isFavourite(item)
             row("favourite", saved ? "In your favorites" : "Add to favorites", icon: saved ? "heart.fill" : "heart") { app.toggleFavourite(item) }
         }
+        // Read here, so that the row is drawn again once it is pressed.
+        if app.sharpMarks >= 0, Sharpness.canMark(item) {
+            row("stretched", "Not real 4K", note: "For a channel that only stretches HD. Sports stops picking it first.",
+                value: Sharpness.stretched.contains(item.id) ? "Marked" : nil, icon: "4k.tv") { app.toggleStretched(item) }
+        }
         let copies = app.versions(of: item).count
         if copies > 1 {
             row("versions", "Version", value: Sharpness.label(item) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }

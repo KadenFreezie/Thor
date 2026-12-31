@@ -592,7 +592,8 @@ struct GuideView: View {
     private func row(_ channel: Playable, from: Date, to: Date, now: Date) -> some View {
         let key = RowKey(channel: channel, programmes: schedule[channel.id], from: from, to: to, now: now, copies: model.versions(of: channel).count,
                          archive: model.archived(channel), earlier: ahead > earliest, later: ahead < furthest,
-                         nameWidth: nameWidth, timeWidth: timeWidth, rowHeight: rowHeight)
+                         nameWidth: nameWidth, timeWidth: timeWidth, rowHeight: rowHeight,
+                         quality: Sharpness.label(channel), marked: model.sharpMarks)
         return Row(key: key, focus: $focus, page: self)
             .equatable()
         .task(id: "\(model.guideVersion)|\(round)") {
@@ -967,6 +968,8 @@ private struct RowKey: Equatable {
     let archive: Playable?
     let earlier, later: Bool
     let nameWidth, timeWidth, rowHeight: CGFloat
+    let quality: String?
+    let marked: Int
 }
 
 extension GuideView {
@@ -986,7 +989,7 @@ extension GuideView {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
                     SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
-                    let quality = Sharpness.label(channel)
+                    let quality = key.quality
                     if quality != nil || copies > 1 {
                         HStack(spacing: 10) {
                             if let quality { Text(quality) }
@@ -1041,6 +1044,9 @@ extension GuideView {
                             }
                             Button { model.multiview(page.channels, at: page.channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Menu {
+                                if Sharpness.canMark(channel) {
+                                    Button { model.toggleStretched(channel) } label: { Label(Sharpness.stretched.contains(channel.id) ? "Real 4K after all" : "Not real 4K", systemImage: "4k.tv") }
+                                }
                                 Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
                                 if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
                                 if !model.profile.kids { Button { page.ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
