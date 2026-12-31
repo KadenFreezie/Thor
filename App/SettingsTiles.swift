@@ -100,6 +100,7 @@ struct SettingsTiles: View {
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
         case "Engine for movies and episodes": return p.filmEngine.name
+        case "Buffer": return p.buffer.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
         case "Leaving a channel goes to": return p.toGuide ? "The guide" : "Where you were"
         case "Subtitles by default": return on(p.captions)

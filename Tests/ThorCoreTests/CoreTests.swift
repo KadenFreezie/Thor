@@ -297,7 +297,7 @@ final class CoreTests: XCTestCase {
 
     func testOldPreferencesStillLoad() throws {
         let p: Preferences = try decode(#"{"buffer":"long","captions":true}"#)
-        XCTAssertEqual(p.buffer, .normal)
+        XCTAssertEqual(p.buffer, .long)
         XCTAssertTrue(p.captions)
         XCTAssertTrue(p.autoplayNext)
     }

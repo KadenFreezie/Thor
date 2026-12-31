@@ -92,7 +92,7 @@ struct PhoneSettings: View {
         "Softer subtitles in HDR": .media, "Read subtitles aloud": .media, "OpenSubtitles key": .media,
         "Time offset": .guide, "Past shows time correction": .guide, "Remind me": .guide, "Order of the groups": .guide,
         "One entry per channel": .guide, "Extra guide link": .guide,
-        "Engine for movies and episodes": .connection,
+        "Engine for movies and episodes": .connection, "Buffer": .connection,
         "User-Agent": .connection,
         "Show movies": .titles, "Show TV shows": .titles, "Jellyfin": .titles, "Trakt and Simkl": .titles, "Lists": .titles,
         "Auto play first source": .titles, "Auto play previous source": .titles, "Sources first": .titles,

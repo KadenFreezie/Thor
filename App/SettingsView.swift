@@ -414,7 +414,7 @@ struct SettingsView: View {
         toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts.", \.player.showBadges)
         pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         PanelHeading(text: "When something doesn't play")
-        link("Connection", .connection, note: "Engines and what your provider is told.")
+        link("Connection", .connection, note: "Engines, buffer and what your provider is told.")
     }
 
     /// Movies and shows, and paused channels, in one row.
@@ -441,6 +441,7 @@ struct SettingsView: View {
                 model.setPreferences { $0.filmEngine = one }
             }
         })
+        pick("Buffer", note: "Long is steadier. Short changes channels faster, on VLC only.", named: { $0.name }, \.buffer) { $0.note }
         link("User-Agent", .agent, note: "What your provider is told Thor is. For providers that only let certain apps in.", value: preferences.agent.isEmpty ? "Default" : Agent.name(preferences.agent))
     }
 

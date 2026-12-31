@@ -136,6 +136,9 @@ struct PhoneConnection: View {
                 ForEach(PlayEngine.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .onChange(of: model.preferences.filmEngine) { _, _ in EngineMemory.forget() }
+            Picker("Buffer", selection: $model.preferences.buffer) {
+                ForEach(Buffer.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
             Section {
                 Picker("User-Agent", selection: $model.preferences.agent) {
                     ForEach(Agent.known, id: \.value) { Text($0.name).tag($0.value) }

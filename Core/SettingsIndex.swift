@@ -33,6 +33,7 @@ enum SettingsIndex {
         Entry("Stop when nobody presses anything", "player", "Player", "sleep timer idle hours asleep off"),
         Entry("Engine for live channels", "connection", "Player", "vlc aether aetherengine atmos playback"),
         Entry("Engine for movies and episodes", "connection", "Player", "vlc aether aetherengine truehd dts surround hdr playback films shows series"),
+        Entry("Buffer", "connection", "Player", "buffering loading stutter slow internet lag"),
         Entry("User-Agent", "connection", "Player", "provider blocked browser app name"),
 
         Entry("Your recordings", "recordings", "TV Guide", "recorded shows play delete planned dvr record", row: "Space left"),

@@ -320,7 +320,7 @@ struct Preferences: Codable, Equatable {
     var introSound = true
     var launchLook = LaunchLook.behind
     let format = StreamFormat.automatic
-    let buffer = Buffer.normal
+    var buffer = Buffer.normal
     var autoplayNext = true
     var skipIntros = SkipIntros.button
     /// Shows what a Jellyfin server made of catalogs found before it plays.
@@ -455,6 +455,7 @@ struct Preferences: Codable, Equatable {
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
         launchLook = (try? c.decode(LaunchLook.self, forKey: .launchLook)) ?? .behind
+        buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
