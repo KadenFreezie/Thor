@@ -228,6 +228,13 @@ final class AppModel {
             UserDefaults.standard.set(true, forKey: "artMoved")
             URLCache.shared.removeAllCachedResponses()
         }
+        // A crash while AetherEngine played used to leave VLC on for good. AetherEngine is the default again, once.
+        // A crash that Trail finds at this start still turns it off below.
+        if !UserDefaults.standard.bool(forKey: "aetherDefault") {
+            UserDefaults.standard.set(true, forKey: "aetherDefault")
+            preferences.engine = .aether
+            preferences.filmEngine = .aether
+        }
         switch Trail.begin() {
         case .lastChannel?: preferences.openLast = false
         case .frameRate?: preferences.matchRate = false
