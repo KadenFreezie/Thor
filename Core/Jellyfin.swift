@@ -134,6 +134,7 @@ struct JellyfinItem: Decodable, Equatable {
     let backdrop: String?
     let logo: String?
     let badges: [String]
+    let trailer: String?
     /// Not there: an episode that hasn't been shown yet, or is missing.
     let isMissing: Bool
     // Episodes.
@@ -198,6 +199,7 @@ struct JellyfinItem: Decodable, Equatable {
         needsGenre = c.object("aiostreams")?.flag("genreRequired") ?? false
         let streams = c.objects("MediaSources").first?.objects("MediaStreams") ?? c.objects("MediaStreams")
         badges = JellyfinSource.badges(streams)
+        trailer = c.objects("RemoteTrailers").lazy.compactMap { Trailer.youTube($0.string("Url")) }.first
     }
 
     /// Jellyfin counts in ten millionths of a second.
@@ -605,9 +607,30 @@ struct JellyfinClient {
         return try await page("/Items", query + Self.listed).items
     }
 
+    /// Subtitles the server's own plugin finds. `language` in three letters, such as "eng". The account has to be allowed to manage subtitles.
+    func remoteSubtitles(_ item: String, language: String) async throws -> [SubtitleSearch.Found] {
+        let data = try await ask("/Items/\(item)/RemoteSearch/Subtitles/\(language)", patience: 20)
+        guard let found = SubtitleSearch.readServer(data) else { throw JellyfinError.stranger }
+        return found
+    }
+
+    /// The file of one of them. Nothing is saved on the server.
+    func remoteSubtitle(_ id: String) async throws -> Data {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove("/")
+        return try await ask("/Providers/Subtitles/Subtitles/\(id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id)")
+    }
+
+    /// What has this actor in it, or is from this studio.
+    func works(_ name: String, studio: Bool) async throws -> [JellyfinItem] {
+        let query: [(String, String?)] = [(studio ? "Studios" : "Person", name), ("IncludeItemTypes", "Movie,Series"), ("Recursive", "true"),
+                                          ("SortBy", "PremiereDate"), ("SortOrder", "Descending"), ("StartIndex", "0"), ("Limit", "60")]
+        return try await page("/Items", query + Self.listed).items
+    }
+
     /// A catalog looks for streams when it is asked for sources, which takes long, so those are left out there.
     func item(_ id: String, sources: Bool) async throws -> JellyfinItem {
-        let fields = "Overview,Genres,DateCreated,ProviderIds,People,Studios,Taglines,ProductionLocations" + (sources ? ",MediaSources" : "")
+        let fields = "Overview,Genres,DateCreated,ProviderIds,People,Studios,Taglines,ProductionLocations,RemoteTrailers" + (sources ? ",MediaSources" : "")
         guard let one = try await page("/Items", [("Ids", id), ("Fields", fields)]).items.first else { throw JellyfinError.http(404) }
         return one
     }
@@ -669,7 +692,7 @@ struct JellyfinClient {
             case "boxsets"?:
                 let sets = (try? await sets(in: view.id, most: 24)) ?? []
                 plans += sets.map { Plan(id: $0.id, name: $0.name, types: "Movie,Series") }
-            default: break
+            default: testLog("Jellyfin: \(view.name) left out, it holds \(view.collection ?? "nothing named")")
             }
         }
         let all = Array(plans.prefix(60))
@@ -692,18 +715,26 @@ struct JellyfinClient {
                 }
             }
         }
+        // A catalog that was asked for the first time can be too slow, or still empty. Each gets one more try, by itself.
+        if catalogs, trouble as? JellyfinError != .signedOut {
+            for i in all.indices.filter({ found[$0]?.items.isEmpty != false }).prefix(8) {
+                try Task.checkCancellation()
+                do { found[i] = try await whole(all[i], catalogs: catalogs, patience: 45) } catch { testLog("Jellyfin: \(all[i].name) didn't answer, \(error.localizedDescription)") }
+            }
+        }
+        for (i, plan) in all.enumerated() { testLog("Jellyfin: \(plan.name) (\(plan.types)): \(found[i].map { String($0.items.count) } ?? "no answer")") }
         try Task.checkCancellation()
         if let trouble, found.isEmpty || trouble as? JellyfinError == .signedOut { throw trouble }
         return found.sorted { $0.key < $1.key }.map(\.value).filter { !$0.items.isEmpty }
     }
 
-    private func whole(_ plan: Plan, catalogs: Bool) async throws -> JellyfinGroup {
+    private func whole(_ plan: Plan, catalogs: Bool, patience: TimeInterval? = nil) async throws -> JellyfinGroup {
         let most = catalogs ? 100 : 6000, step = catalogs ? 100 : 500
         var items: [JellyfinItem] = [], calls = 0
         while items.count < most, calls < 12 {
             calls += 1
             let page: JellyfinPage
-            do { page = try await list(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: catalogs ? 25 : 60) } catch {
+            do { page = try await list(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: patience ?? (catalogs ? 25 : 60)) } catch {
                 // What there is so far is better than nothing.
                 if items.isEmpty { throw error }
                 break

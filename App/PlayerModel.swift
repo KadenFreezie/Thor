@@ -3,7 +3,11 @@ import AVFoundation
 import AVKit
 import Network
 import ThorEngine
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 struct Track: Identifiable, Hashable {
     let id: Int32
@@ -148,6 +152,9 @@ final class PlayerModel {
     @ObservationIgnored private var castShown = false
     /// Plays in place of VLC. Nil while it doesn't.
     @ObservationIgnored private var aether: EnginePlayer?
+    #if os(iOS)
+    @ObservationIgnored private var pipState: EnginePlayer.State?
+    #endif
     /// The same one, kept for the next channel.
     @ObservationIgnored private var engine: EnginePlayer?
     /// AetherEngine reads subtitles and leaves drawing them to Thor.
@@ -231,7 +238,9 @@ final class PlayerModel {
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var nudged = Date.distantPast
     /// The TV's own picture mode, and what was asked of it.
+#if os(tvOS)
     @ObservationIgnored private var screen: AVDisplayManager?
+#endif
     @ObservationIgnored private var screenRate: Float?
     @ObservationIgnored private var rateKnown = false
     @ObservationIgnored private var count: (at: Date, shown: Int32, lost: Int32)?
@@ -241,6 +250,11 @@ final class PlayerModel {
     @ObservationIgnored private var connected = true
     /// What AetherEngine makes of the channel was noted in the test log.
     @ObservationIgnored private var described = false
+    /// What is shown for a moment as a movie or episode starts.
+    private(set) var arrived: [String] = []
+    /// The less sharp version offered to a film that keeps stopping (`stalls`), once per title.
+    @ObservationIgnored private var askedLighter = false
+    @ObservationIgnored private var lighter: JellyfinSource?
     /// Where the viewer was before, for going back and forth between two channels.
     @ObservationIgnored private var previous: (queue: [Playable], index: Int, backups: Bool)?
     @ObservationIgnored private var tried: Set<String> = []
@@ -618,6 +632,8 @@ final class PlayerModel {
             }
             if let aether = self.aether { aether.seek(to: Double(target)) } else { self.vlc.time = VLCTime(int: Int32(target * 1000)) }
             self.lastMove = Date()
+            // The wait for the picture that follows isn't a stop.
+            self.steadySince = nil
             self.seekTarget = nil
         }
     }
@@ -630,6 +646,43 @@ final class PlayerModel {
     /// Somebody is there.
     func touch() { touched = Date() }
 
+    // MARK: Subtitles from OpenSubtitles
+
+    /// Its number in the list of subtitles.
+    private static let foundText: Int32 = -2
+    @ObservationIgnored private var found: (name: String, file: URL, language: String)?
+
+    /// Not for live TV, and not where the HDR player can't take a file.
+    var canFindText: Bool { !item.isLive && item.past == nil && !item.isRecording && cast == nil }
+
+    /// What to ask for, for the movie or episode on screen.
+    func subtitleSearch(language: String) -> URL? {
+        let name = Watched.name(item.title)
+        let place = item.kind == .episode ? Watched.place(item.subtitle) : nil
+        return SubtitleSearch.address(title: name.title, year: name.year ?? item.year, season: place?.season, episode: place?.number,
+                                      tmdb: item.tmdb, language: language)
+    }
+
+    var subtitleLanguage: String { SubtitleSearch.language(textLanguage.codes) }
+
+    func show(found one: SubtitleSearch.Found, at file: URL, language: String) {
+        found = (one.name, file, String(language.prefix(2)))
+        captions?.tongue = String(language.prefix(2))
+        choseText = true
+        chosenText = nil
+        if aether == nil {
+            // VLC lists it itself, and switches it on.
+            vlc.addPlaybackSlave(file, type: .subtitle, enforce: true)
+            found = nil
+            return
+        }
+        if !subtitleTracks.contains(where: { $0.id == Self.foundText }) {
+            if subtitleTracks.isEmpty { subtitleTracks = [Track(id: -1, name: "Off")] }
+            subtitleTracks.append(Track(id: Self.foundText, name: "Online: " + one.name))
+        }
+        put(text: Self.foundText)
+    }
+
     func choose(subtitle track: Track) {
         choseText = true
         chosenText = track.id
@@ -638,7 +691,9 @@ final class PlayerModel {
 
     /// Below 0 is none.
     private func put(text id: Int32) {
-        if let aether { aether.choose(text: id < 0 ? nil : Int(id)) } else { vlc.currentVideoSubTitleIndex = id }
+        if let aether {
+            if id == Self.foundText, let found { aether.add(text: found.file) } else { aether.choose(text: id < 0 ? nil : Int(id)) }
+        } else { vlc.currentVideoSubTitleIndex = id }
         subtitleTrack = id
     }
 
@@ -702,7 +757,9 @@ final class PlayerModel {
         StereoSound.use(false)
         endAether()
         // Another player takes over the screen with its own rate; several pictures at once have none.
+#if os(tvOS)
         if app.playing == nil || app.playing?.multi == true || app.playing?.choosing == true { screen?.preferredDisplayCriteria = nil }
+#endif
         // Multiview may already have taken over.
         guard app.playing == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy
@@ -753,6 +810,7 @@ final class PlayerModel {
         speed = 1
         soundDelay = app.preferences.player.soundDelay
         textDelay = 0
+        found = nil
         choseText = false
         chosenSound = nil
         chosenText = nil
@@ -768,6 +826,11 @@ final class PlayerModel {
         aetherFailed = false
         aetherWorked = false
         described = false
+        syncing?.cancel()
+        syncing = nil
+        syncNote = ""
+        arrived = []
+        askedLighter = false
         fileMarks = EpisodeMarks()
         foundMarks = EpisodeMarks()
         asksMarks?.cancel()
@@ -989,7 +1052,9 @@ final class PlayerModel {
         if castShown {
             // Back from HDR to what the TV does by itself.
             castShown = false
+#if os(tvOS)
             screen?.preferredDisplayCriteria = nil
+#endif
             screenRate = nil
         }
         let media = VLCMedia(url: url)
@@ -1037,7 +1102,7 @@ final class PlayerModel {
     /// False if the engine can't be had at all.
     private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
-        let now = item.isLive ? Trail.Risk.aether : .aetherTitles
+        let now: Trail.Risk = item.isLive ? .aether : Self.titleRisk(app.preferences.player)
         if let risk, risk != now { Trail.release(risk) }
         risk = now
         Trail.hold(now)
@@ -1046,6 +1111,9 @@ final class PlayerModel {
         engine = player
         if aether == nil {
             aether = player
+            #if os(iOS)
+            player.pipAutomatic = UserDefaults.standard.object(forKey: "phonePip") as? Bool ?? true
+            #endif
             player.view.frame = surface.bounds
             player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             surface.addSubview(player.view)
@@ -1056,6 +1124,7 @@ final class PlayerModel {
             captions = words
         }
         captions?.clear()
+        captions?.readable = !item.isLive
         note(\.onAether, true)
         // From here on the engine tells the TV what is coming.
         castShown = false
@@ -1075,6 +1144,11 @@ final class PlayerModel {
         plan.lines = settings.pieces.height
         if !item.isLive {
             plan.live = false
+            plan.fullLayer = settings.fullLayer
+            plan.lossless = settings.lossless
+            plan.speakers = settings.speakers == .off ? nil : settings.speakers.rawValue
+            // A receiver that gets the sound as it is can't turn it down for a voice.
+            plan.passthrough = settings.passthrough && !settings.readAloud
             plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
             // How many streams there may be at once is about the provider's plan.
             if item.remote != nil { plan.alone = false }
@@ -1087,25 +1161,58 @@ final class PlayerModel {
         return true
     }
 
+    /// What is blamed for a crash in a movie. The extras come first: with them off, a crash that stays is AetherEngine's.
+    private static func titleRisk(_ s: PlayerSettings) -> Trail.Risk {
+        if s.readAloud { return .readAloud }
+        if s.passthrough { return .passthrough }
+        if s.speakers != .off { return .speakers }
+        return s.fullLayer ? .fullLayer : .aetherTitles
+    }
+
     private static func mix(_ s: PlayerSettings) -> EnginePlayer.Mix {
         EnginePlayer.Mix(voices: s.voices.decibels, target: s.leveling.target, night: s.leveling == .night)
     }
 
     /// Whether the Apple TV may switch the TV to what a channel is made in.
     private var canMatch: Bool {
+#if os(tvOS)
         let window = surface.window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let window, window.responds(to: Selector(("avDisplayManager"))) else { return false }
         return window.avDisplayManager.isDisplayCriteriaMatchingEnabled
+#else
+        return false
+#endif
     }
+
+    #if os(iOS)
+    var pipActive: Bool { aether?.pipActive ?? false }
+    var pipPossible: Bool { aether?.pipPossible ?? false }
+    func togglePip() { aether?.togglePip() }
+
+    /// The little window has a pause button of its own: what is pressed there counts as pressed here.
+    private func followPip() {
+        guard let aether, aether.pipActive else { pipState = nil; return }
+        let state = aether.status.state
+        defer { pipState = state }
+        guard let last = pipState, last != state else { return }
+        if state == .paused, !paused { togglePause() }
+        if state == .playing, paused { togglePause() }
+    }
+    #endif
 
     private func endAether() {
         guard let aether else { return }
         self.aether = nil
+        syncing?.cancel()
+        syncing = nil
+        syncNote = ""
         range = nil
         rewindable = false
         onAether = false
         aether.stop()
         aether.view.removeFromSuperview()
+        // Whatever is being read aloud stops with it.
+        captions?.clear()
         captions?.removeFromSuperview()
         captions = nil
         if let risk { Trail.release(risk) }
@@ -1139,6 +1246,7 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
             pictured()
             note(\.range, status.range)
+            captions?.hdr = status.range != nil
             if status.height > 0 { app.saw(item, lines: status.height) }
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 Track(id: Int32(sound.id), name: sound.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
@@ -1174,8 +1282,16 @@ final class PlayerModel {
                 return (id: Int32(one.id), name: TrackChoice.label(one.name, language: one.language, extras: extras, number: i + 1, locale: locale))
             }
         }
-        note(\.subtitleTracks, status.texts.isEmpty ? [] : [Track(id: -1, name: "Off")] + names(.current).map { Track(id: $0.id, name: $0.name) })
-        note(\.subtitleTrack, status.text.map(Int32.init) ?? -1)
+        // Which language to read them in.
+        let heard = status.texts.first { $0.id == status.text }?.language
+        captions?.tongue = heard.flatMap { code in
+            PlayerSettings.Language.allCases.compactMap(\.codes).map { $0.split(separator: ",").map(String.init) }.first { $0.contains(code) }?.last
+        } ?? heard ?? (subtitleTrack == Self.foundText ? found?.language : nil)
+        var list = names(.current).map { Track(id: $0.id, name: $0.name) }
+        if let found { list.append(Track(id: Self.foundText, name: "Online: " + found.name)) }
+        note(\.subtitleTracks, list.isEmpty ? [] : [Track(id: -1, name: "Off")] + list)
+        // The engine has no number for one that was added: it stays marked while it was the last pick.
+        note(\.subtitleTrack, status.text.map(Int32.init) ?? (found != nil && subtitleTrack == Self.foundText ? Self.foundText : -1))
         // Some channels only show later that they have any.
         guard !status.texts.isEmpty else { return }
         if textIsNew {
@@ -1213,13 +1329,19 @@ final class PlayerModel {
             if steadySince == nil { steadySince = Date(); Trail.mark(.watching) }
             let steady = Date().timeIntervalSince(steadySince ?? Date())
             if steady > 15 { attempt = 0 }
-            if !described, steady > 5 { described = true; describe(status) }
+            if !described, steady > 5 {
+                described = true
+                describe(status)
+                if app.preferences.player.showBadges { announce(status) }
+            }
+            offerLighter()
             if steady > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
             if seekTarget == nil, status.position > 0 { note(\.seconds, Int(status.position)) }
             if status.duration > 0 { note(\.duration, Int(status.duration)) }
             pictured()
             tell(.playing)
             note(\.range, status.range)
+            captions?.hdr = status.range != nil
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 let kind = "\(StreamFacts.codec(named: sound.codec)) \(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels))"
                 return Track(id: Int32(sound.id), name: TrackChoice.label(sound.name, language: sound.language, extras: [kind] + (sound.isCommentary ? ["Commentary"] : []), number: i + 1))
@@ -1260,7 +1382,7 @@ final class PlayerModel {
         let still = Date().timeIntervalSince(lastMove)
         if still > 1.5 {
             note(\.buffering, true)
-            if steadySince != nil, hasPicture { stops += 1 }
+            if steadySince != nil, hasPicture { stops += 1; stalls.append(Date()) }
             steadySince = nil
         }
         if still > max(30, patience) { lostFilm("nothing came for \(Int(still)) s") }
@@ -1406,6 +1528,7 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             pictured()
             note(\.range, status.range)
+            captions?.hdr = status.range != nil
             if let format = status.format { app.saw(item, lines: Int(CMVideoFormatDescriptionGetDimensions(format).height)) }
             note(\.audioTracks, status.sounds.enumerated().map { i, track in
                 Track(id: Int32(track.pid), name: track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
@@ -1425,6 +1548,7 @@ final class PlayerModel {
 
     /// Tells the TV what is coming, which is when it says "HDR" or "Dolby Vision".
     private func show(_ format: CMFormatDescription, _ frames: Double) {
+#if os(tvOS)
         guard let window = surface.window, window.responds(to: Selector(("avDisplayManager"))) else { return }
         let screen = window.avDisplayManager
         guard screen.isDisplayCriteriaMatchingEnabled else { return }
@@ -1432,6 +1556,7 @@ final class PlayerModel {
         screen.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         self.screen = screen
         screenRate = rate
+#endif
     }
 
     /// Some channels are HDR without saying so in their name: ten bits per colour give it away.
@@ -1469,6 +1594,7 @@ final class PlayerModel {
 
     /// Asks the TV for the stream's own rate, so movement stays even. Does nothing unless Match Content is on for the Apple TV.
     private func matchScreen() {
+#if os(tvOS)
         guard !rateKnown, app.preferences.matchRate, vlc.hasVideoOut, let media = vlc.media else { return }
         let video = media.tracksInformation.compactMap { $0 as? [String: Any] }
             .first { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }
@@ -1489,9 +1615,11 @@ final class PlayerModel {
         // A guess isn't worth a black moment when the TV is already there.
         if screenRate == nil, let window = surface.window, window.screen.maximumFramesPerSecond == Int(rate.rounded()) { return }
         show(at: rate)
+#endif
     }
 
     private func show(at rate: Float) {
+#if os(tvOS)
         guard rate != screenRate, let window = surface.window else { return }
         // Noted before anything is asked of the TV, so a crash here is blamed on the right thing.
         Trail.risk(.frameRate, for: 10)
@@ -1515,8 +1643,10 @@ final class PlayerModel {
         self.screen = screen
         screenRate = rate
         if !item.isLive { hold(for: screen) }
+#endif
     }
 
+#if os(tvOS)
     /// The TV is black and silent while it changes its mode. A film waits for that, rather than starting unseen and unheard.
     private func hold(for screen: AVDisplayManager) {
         holding?.cancel()
@@ -1536,6 +1666,7 @@ final class PlayerModel {
             self.vlc.play()
         }
     }
+#endif
 
     // MARK: Picture and sound
 
@@ -1744,6 +1875,9 @@ final class PlayerModel {
         follow()
         // A pause that came before there was anything to pause.
         if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        #if os(iOS)
+        followPip()
+        #endif
         if paused, !item.isLive, asking == nil, let aether, aether.status.state == .playing { aether.pause() }
         guard !paused, retry == nil, asking == nil else { return }
         if tooSlow { nextSource(); return }
@@ -1786,6 +1920,11 @@ final class PlayerModel {
             // VLC plays what AetherEngine couldn't, so the channel wasn't simply down.
             if aetherFailed, let steadySince, Date().timeIntervalSince(steadySince) > 5 { aetherFailed = false; EngineMemory.failed(memory) }
             readTracks()
+            if !item.isLive, !described, let steadySince, Date().timeIntervalSince(steadySince) > 5 {
+                described = true
+                if app.preferences.player.showBadges { announce() }
+            }
+            if !item.isLive { offerLighter() }
             if !dressed, vlc.hasVideoOut { dressed = true; dress(); if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }; choiceAgain(); Trail.mark(.watching) }
             if let steadySince, Date().timeIntervalSince(steadySince) > 2, looksHDR() {
                 HDRMemory.note(item, true)
@@ -1811,6 +1950,7 @@ final class PlayerModel {
                 let playing = steadySince.map { lastMove.timeIntervalSince($0) > 3 } ?? false
                 note(\.buffering, true)
                 steadySince = nil
+                if playing, !item.isLive { stalls.append(Date()) }
                 if playing, stalled() { return }
             }
             nudge(still)
@@ -1924,6 +2064,7 @@ final class PlayerModel {
 
     /// What there is to jump over or go on to at this moment.
     private func lookAhead() {
+        if case .lighter? = offer { return }
         guard item.kind == .episode, item.past == nil, duration > 0, seekTarget == nil, glide == nil, Date() > quietUntil else { return }
         findMarks()
         let wish = app.preferences.skipIntros
@@ -1948,11 +2089,84 @@ final class PlayerModel {
         if left <= 0 { goToNext() }
     }
 
+    // MARK: What is playing, and a slow connection
+
+    private func announce(_ status: EnginePlayer.Status) {
+        var list: [String] = []
+        if status.width >= 3000 { list.append("4K") } else if status.width >= 1800 { list.append("1080p") } else if status.width >= 1200 { list.append("720p") }
+        if let range = status.range { list.append(range) }
+        if let sound = status.sounds.first(where: { $0.id == status.sound }) { list.append(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels)) }
+        show(badges: list)
+    }
+
+    /// For VLC, which says less: what the server knows about the version, or else the size of the picture.
+    private func announce() {
+        let known = stream?.source.badges ?? [], size = vlc.videoSize
+        show(badges: known.isEmpty ? FileBadges.of(width: Int(size.width), height: Int(size.height), transfer: nil, channels: nil) : known)
+    }
+
+    private func show(badges: [String]) {
+        let id = item.id
+        arrived = badges
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if item.id == id { arrived = [] }
+        }
+    }
+
+    // MARK: Lining subtitles up
+
+    /// What became of it, in the words shown beside the row.
+    private(set) var syncNote = ""
+    @ObservationIgnored private var syncing: Task<Void, Never>?
+
+    var canSync: Bool { aether != nil && !item.isLive && subtitleTrack != -1 }
+
+    /// Listens for a minute or so, then moves the subtitles to where the speech is.
+    func lineUp() {
+        guard canSync, syncing == nil, let aether else { return }
+        syncNote = "Listening, about a minute"
+        let wanted = item.id
+        syncing = Task {
+            let heard = await aether.listen(step: SubtitleSync.step, enough: 700, patience: 120)
+            guard !Task.isCancelled, item.id == wanted else { return }
+            syncing = nil
+            guard let later = SubtitleSync.delay(loudness: heard, lines: aether.textTimes) else {
+                syncNote = "Couldn't tell"
+                return
+            }
+            shiftText(Int((later * 1000).rounded()) - textDelay)
+            syncNote = later == 0 ? "Already in step" : String(format: "Moved %.1f s %@", abs(later), later > 0 ? "later" : "earlier")
+        }
+    }
+
+    private static func rank(_ source: JellyfinSource) -> Int { ["720p": 1, "1080p": 2, "4K": 3][source.sharpness ?? ""] ?? 0 }
+
+    /// Three stops in three minutes, and a server with a less sharp version of the same: the viewer is asked.
+    private func offerLighter() {
+        guard !askedLighter, offer == nil, let playing = stream?.source, item.remote != nil,
+              stalls.filter({ Date().timeIntervalSince($0) < 180 }).count >= 3 else { return }
+        askedLighter = true
+        let wanted = item
+        Task {
+            guard let all = try? await app.jelly.versions(of: wanted).sources, item.id == wanted.id, offer == nil else { return }
+            let lower = all.filter { Self.rank($0) > 0 && Self.rank($0) < Self.rank(playing) }
+            guard let best = lower.max(by: { Self.rank($0) < Self.rank($1) }) else { return }
+            lighter = best
+            offer = .lighter(best.sharpness ?? "another version")
+        }
+    }
+
     func take(_ offer: EpisodeMarks.Offer) {
         touch()
         switch offer {
         case .skip(_, let end): jump(to: end)
         case .next: goToNext()
+        case .lighter:
+            guard let lighter else { return }
+            app.jelly.pick(lighter, of: item)
+            self.offer = nil
+            begin(at: seconds)
         }
     }
 

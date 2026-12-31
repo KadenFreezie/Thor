@@ -74,10 +74,38 @@ final class TitleShelfTests: XCTestCase {
         XCTAssertEqual(titles.map(\.isSeries), [false, true])
     }
 
+    func testOwnAndSimklLists() {
+        XCTAssertEqual(TraktList.own(Data(#"[{"name":"Rainy days","ids":{"trakt":5}}]"#.utf8))?.map(\.path), ["users/me/lists/5/items/movie,show"])
+        let mixed = Data(#"[{"type":"movie","movie":{"title":"Low Tide","ids":{"trakt":7}}},{"type":"show","show":{"title":"Kite","ids":{"trakt":7}}}]"#.utf8)
+        XCTAssertEqual(TraktList.titles(mixed, series: false).map(\.isSeries), [false, true])
+        XCTAssertEqual(SimklList.stamp(Data(#"{"all":"2026-01-01T00:00:00Z"}"#.utf8)), "2026-01-01T00:00:00Z")
+        XCTAssertEqual(SimklList.titles(Data("{}".utf8)), [])
+        let planned = Data(#"{"movies":[{"added_to_watchlist_at":"2026-01-01","movie":{"title":"Low Tide","year":2024,"ids":{"simkl":1}}}],"anime":[{"added_to_watchlist_at":"2026-02-01","show":{"title":"Kite","ids":{"simkl":2}}}]}"#.utf8)
+        XCTAssertEqual(SimklList.titles(planned)?.map(\.name), ["Kite", "Low Tide"])
+        XCTAssertEqual(SimklList.titles(planned)?.map(\.isSeries), [true, false])
+    }
+
     func testTraktLists() {
         let wrapped = Data(#"[{"watchers":3,"movie":{"title":"Low Tide","year":2024,"ids":{"trakt":7},"images":{"poster":["pictures.example/a.webp"]}}},{"watchers":1}]"#.utf8)
         XCTAssertEqual(TraktList.titles(wrapped, series: false), [ListedTitle(name: "Low Tide", year: 2024, isSeries: false, mark: "trakt:7", art: "https://pictures.example/a.webp")])
         XCTAssertEqual(TraktList.titles(Data(#"[{"title":"Kite","year":2020,"ids":{"trakt":8}}]"#.utf8), series: true).map(\.name), ["Kite"])
+    }
+
+    func testGenreRows() {
+        XCTAssertEqual(GenreRow.allCases.map { $0.path(series: true) }, ["shows/popular", "shows/trending", "shows/popular"])
+        let fresh = GenreRow.fresh.query(.science, now: 2026)
+        XCTAssertEqual(fresh.first { $0.0 == "genres" }?.1, "science-fiction")
+        XCTAssertEqual(fresh.first { $0.0 == "years" }?.1, "2025-2026")
+        XCTAssertNil(GenreRow.popular.query(.drama, now: 2026).first { $0.0 == "years" })
+    }
+
+    func testAnimeStaysInItsPlaces() {
+        let kite = TitleFacts(id: "1", title: "Kite", year: 2020, genre: "Animation", rating: "9", added: nil, isSeries: false, group: "movies|anime", groupName: "Anime", now: 2026)
+        let shelves = TitleShelf.plan([kite], kind: .all, groups: [(id: "movies|anime", name: "Anime")], anime: ["1"])
+        XCTAssertFalse(shelves.contains { $0.filter.genre == nil && $0.filter.group == nil })
+        XCTAssertFalse(TitleFilter().keeps(kite, ["1"]))
+        XCTAssertTrue(TitleFilter(genre: .animation).keeps(kite, ["1"]))
+        XCTAssertTrue(TitleFilter(group: "movies|anime").keeps(kite, ["1"]))
     }
 
     func testAnime() {

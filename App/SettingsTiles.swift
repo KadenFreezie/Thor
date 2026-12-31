@@ -75,7 +75,11 @@ struct SettingsTiles: View {
         case "Ask before leaving a pause": return on(p.rewind && p.askPause)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name
+        case "Lossless surround": return on(p.player.lossless)
+        case "Atmos speakers": return p.player.speakers.name
+        case "Pass-through": return on(p.player.passthrough)
         case "Upscaling": return on(p.player.upscale)
+        case "Full Dolby Vision layer": return on(p.player.fullLayer)
         case "Look": return p.player.look.name
         case "Brightness": return PlayerSettings.step(p.player.brightness)
         case "Contrast": return PlayerSettings.step(p.player.contrast)
@@ -91,6 +95,10 @@ struct SettingsTiles: View {
         case "Preferred subtitle language": return p.player.textLanguage == .automatic ? "Same as the sound" : p.player.textLanguage.name
         case "Subtitle size": return p.player.textSize.name
         case "Subtitle style": return p.player.textStyle.name
+        case "Softer subtitles in HDR": return on(p.player.softText)
+        case "Read subtitles aloud": return on(p.player.readAloud)
+        case "Show what's playing": return on(p.player.showBadges)
+        case "Sources first": return p.firstSharpness.isEmpty ? "Server's order" : p.firstSharpness
         case "HLS quality": return p.player.pieces.name
         case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
@@ -138,6 +146,8 @@ struct SettingsTiles: View {
         case "Which launch animation": return p.launchLook.name
         case "Launch sound": return on(p.intro && p.introSound)
         case "Leagues in Sports": return p.leagueLook.name
+        case "Player menu": return p.playerMenu.name
+        case "Calendar layout": return p.calendarLook.name
         case "Sections in the guide": return p.guideSections.name
         case "Compact guide": return on(p.compactGuide)
         case "How the left menu opens and closes": return p.menuStyle.name

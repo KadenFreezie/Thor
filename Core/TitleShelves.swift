@@ -178,6 +178,9 @@ struct TitleFilter: Equatable, Sendable {
         return !unseen || !seen.contains(one.id)
     }
 
+    /// Anime stays out of everything but Animation and the playlist's own categories, or it fills the rest.
+    func keeps(_ one: TitleFacts, _ anime: Set<String>) -> Bool { genre == .animation || (genre == nil && group != nil) || !anime.contains(one.id) }
+
     /// The places of what fits, in order.
     func pick(_ all: [TitleFacts], seen: Set<String> = []) -> [Int] {
         let fits = all.indices.filter { takes(all[$0], seen: seen) }
@@ -208,12 +211,12 @@ struct TitleShelf: Equatable, Sendable {
 
     /// New ones, the best rated, and a row per genre. Without genres it is the playlist's own categories.
     /// With `byGroup` it is nothing but the groups, each in the server's order.
-    static func plan(_ all: [TitleFacts], kind: TitleKind, groups: [(id: String, name: String)], byGroup: Bool = false) -> [TitleShelf] {
+    static func plan(_ all: [TitleFacts], kind: TitleKind, groups: [(id: String, name: String)], byGroup: Bool = false, anime: Set<String> = []) -> [TitleShelf] {
         var shelves: [TitleShelf] = []
         func add(_ name: String, _ filter: TitleFilter) {
             // The same title in 4K and HD, or in two categories, is one here.
             var names = Set<String>(), places: [Int] = []
-            for i in filter.pick(all) where places.count < most && names.insert(all[i].key).inserted { places.append(i) }
+            for i in filter.pick(all) where places.count < most && filter.keeps(all[i], anime) && names.insert(all[i].key).inserted { places.append(i) }
             if !places.isEmpty { shelves.append(TitleShelf(name: name, filter: filter, places: places)) }
         }
         if byGroup {

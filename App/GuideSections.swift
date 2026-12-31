@@ -91,7 +91,7 @@ struct SectionShade: View {
     }
 }
 
-/// One playlist's part of the list, behind its square.
+/// One playlist's part of the list, or all of them one under the other.
 struct PlaylistSide: Identifiable, Equatable {
     /// Nil for the main one.
     let mark: String?
@@ -127,8 +127,29 @@ struct PlaylistSide: Identifiable, Equatable {
         }
         self.place = place
     }
+    /// Every playlist under its own name, with Favorites once at the top.
+    init(all sides: [PlaylistSide], favorites: String) {
+        mark = Self.every
+        name = "All"
+        number = 0
+        var lines = sides.first?.lines.filter { $0.id == favorites } ?? []
+        for side in sides {
+            for (i, line) in side.lines.filter({ $0.id != favorites }).enumerated() {
+                let heading = i > 0 ? line.heading : line.heading.map { "\(side.name) \u{00B7} \($0)" } ?? side.name
+                lines.append(Line(id: line.id, name: line.name, heading: heading))
+            }
+        }
+        self.lines = lines
+        var place: [String: Int] = [:]
+        for (i, line) in lines.enumerated() {
+            place[line.id] = i
+        }
+        self.place = place
+    }
+    /// The mark of the side with every playlist. No playlist has it.
+    static let every = "*"
     var id: String { Self.id(mark) }
-    /// Also what the highlight knows the square by.
+    /// Also what the highlight knows its row in the playlist menu by.
     static func id(_ mark: String?) -> String { "side:\(mark ?? "")" }
 }
 
@@ -137,12 +158,17 @@ struct SectionList: View {
     /// The unseen strip along the list's right side. Going right from any row lands on it.
     static let exit = "exit"
     static let edit = "edit"
+    /// The button above the list that says which playlist is on show.
+    static let pill = "pill"
 
     let groups: [Category]
     /// The same under their headings, for each playlist.
     let sides: [PlaylistSide]
     /// The playlist on show.
     let side: String
+    /// The menu of playlists is open over the list.
+    @Binding var picking: Bool
+    let choose: (String) -> Void
     /// Nil where the viewer may not say which comes first.
     let makeDefault: ((PlaylistSide) -> Void)?
     /// Channels in each, where they are known.
@@ -153,6 +179,7 @@ struct SectionList: View {
     let pick: (String) -> Void
     /// Closes the list and opens a panel.
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
 
@@ -160,44 +187,69 @@ struct SectionList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if sides.count > 1 { squares }
+            if sides.count > 1 { pill }
             list
+                .disabled(picking)
+                .opacity(picking ? 0.3 : 1)
+                .overlay(alignment: .top) { if picking { menu } }
         }
         .focusSection()
         .overlay(alignment: .trailing) {
             Button {} label: { Color.white.opacity(0.001).frame(width: 8).frame(maxHeight: .infinity) }
                 .buttonStyle(UnseenStyle())
                 .focused(focus, equals: Self.exit)
+                .disabled(picking)
                 .accessibilityHidden(true)
                 .offset(x: 9)
         }
     }
 
-    private var squares: some View {
-        HStack(spacing: 14) {
-            ForEach(sides) { one in
-                Button {} label: {
-                    VStack(spacing: 4) {
-                        Text("\(one.number)").font(.system(size: 40, weight: .bold))
-                        Text(one.name).font(.system(size: 20, weight: .semibold)).opacity(0.7).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 86)
-                }
-                .buttonStyle(RowStyle(selected: one.id == side))
-                .focused(focus, equals: one.id)
-                .contextMenu {
-                    if let makeDefault { Button { makeDefault(one) } label: { Label("Make default", systemImage: "pin") } }
-                }
+    private var pill: some View {
+        Button { picking.toggle() } label: {
+            HStack(spacing: 10) {
+                Text(shown?.name ?? "").font(.system(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Image(systemName: picking ? "chevron.up" : "chevron.down").font(.system(size: 22, weight: .bold)).opacity(0.7)
             }
         }
+        .buttonStyle(RowStyle(selected: true))
+        .environment(\.rowRadius, 36)
+        .environment(\.tileRows, false)
+        .focused(focus, equals: Self.pill)
         .padding([.horizontal, .top], 15)
+        .focusSection()
+    }
+
+    private var menu: some View {
+        ScrollView {
+            VStack(spacing: PlaylistSide.gap) {
+                ForEach(sides) { one in
+                    Button { choose(one.id) } label: {
+                        HStack(spacing: 10) {
+                            Text(one.name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                            if one.id == side { Image(systemName: "checkmark").font(.system(size: 22, weight: .bold)) }
+                        }
+                    }
+                    .buttonStyle(RowStyle(selected: one.id == side))
+                    .focused(focus, equals: one.id)
+                    .contextMenu {
+                        if let makeDefault, one.mark != PlaylistSide.every { Button { makeDefault(one) } label: { Label("Make default", systemImage: "pin") } }
+                    }
+                }
+            }
+            .padding(15)
+        }
+        .scrollIndicators(.hidden)
+        .frame(height: min(CGFloat(sides.count) * (PlaylistSide.row + PlaylistSide.gap) + 30 - PlaylistSide.gap, 500))
+        .solidPanel(radius: radius)
+        .padding(.top, 8)
         .focusSection()
     }
 
     @ViewBuilder private var list: some View {
         if let shown {
-            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, hide: hide)
+            SectionLines(side: shown, groups: groups, counts: counts, current: current, kids: model.profile.kids, radius: radius, focus: focus, pick: pick, open: open, rename: rename, hide: hide)
                 .equatable()
                 // Another playlist's list starts where it should, not where the last one was.
                 .id(side)
@@ -217,6 +269,7 @@ private struct SectionLines: View, Equatable {
     var focus: FocusState<String?>.Binding
     let pick: (String) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     nonisolated static func == (a: SectionLines, b: SectionLines) -> Bool {
         a.side == b.side && a.groups == b.groups && a.counts == b.counts && a.current == b.current && a.kids == b.kids && a.radius == b.radius
@@ -237,7 +290,7 @@ private struct SectionLines: View, Equatable {
                                 .lineLimit(1).padding(.leading, 22).frame(height: 26).padding(.top, 14).padding(.bottom, PlaylistSide.gap)
                         }
                         SectionRowView(id: line.id, name: line.name, count: counts[line.id], selected: line.id == current, kids: kids,
-                                       group: found[line.id], pick: pick, open: open, hide: hide)
+                                       group: found[line.id], pick: pick, open: open, rename: rename, hide: hide)
                             .equatable()
                             .focused(focus, equals: line.id)
                             .frame(height: PlaylistSide.row)
@@ -277,6 +330,7 @@ private struct SectionRowView: View, Equatable {
     let group: Category?
     let pick: (String) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
 
     nonisolated static func == (a: SectionRowView, b: SectionRowView) -> Bool {
@@ -293,6 +347,7 @@ private struct SectionRowView: View, Equatable {
                     }
                     Button { open(.arrange(.live, group)) } label: { Label("Arrange its channels", systemImage: "list.number") }
                     if group.id != AppModel.favoritesGroup.id, !kids {
+                        Button { rename(group) } label: { Label("Rename this group", systemImage: "pencil") }
                         Button { hide(group) } label: { Label("Hide this group", systemImage: "eye.slash") }
                     }
                 }
@@ -354,21 +409,12 @@ private actor Learned {
     }
 }
 
-/// For the Test Log: what the list of sections and the guide did since the last look. Plain numbers, so counting draws nothing.
-@MainActor enum SectionTally {
-    static var steps = 0, gaps = 0, guide = 0, rows = 0
-    static func reset() { (steps, gaps, guide, rows) = (0, 0, 0, 0) }
-    static func row() { rows += 1 }
-    static var work: String { "steps \(steps), gaps \(gaps), guide \(guide), rows \(rows)" }
-}
-
 private struct SectionLabel: View {
     let name: String
     var count: Int?
     var icon: String?
 
     var body: some View {
-        let _ = SectionTally.row()
         HStack(spacing: 10) {
             // Fitting a name means trying it at one size after another. With letters from other fonts, each try is slow.
             let rare = name.contains(where: SmallPrint.isRare)

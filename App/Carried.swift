@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 /// A live channel on its way from the guide to the player or back: the recording, and the picture itself if it is still running.
 /// Whoever collects it goes on where the other stopped. If nobody does, it ends with this object.

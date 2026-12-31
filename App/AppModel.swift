@@ -52,100 +52,6 @@ enum Drawer: Equatable {
     case past(Playable)
 }
 
-/// A film or a series, as shown on shelves, in the hero and on the details page.
-enum Title: Hashable, Identifiable {
-    case movie(Playable)
-    case series(Series)
-
-    var id: String {
-        switch self {
-        case .movie(let m): return m.id
-        case .series(let s): return "series-\(s.id)" + (s.source.map { "@\($0)" } ?? "")
-        }
-    }
-    var name: String {
-        switch self {
-        case .movie(let m): return m.title
-        case .series(let s): return s.title
-        }
-    }
-    var art: String? {
-        switch self {
-        case .movie(let m): return m.art
-        case .series(let s): return s.art
-        }
-    }
-    var rating: String? {
-        switch self {
-        case .movie(let m): return m.rating
-        case .series(let s): return s.rating
-        }
-    }
-    var group: String? {
-        switch self {
-        case .movie(let m): return m.group
-        case .series(let s): return s.group
-        }
-    }
-}
-
-extension Title {
-    /// How favourites store it.
-    var playable: Playable {
-        switch self {
-        case .movie(let m): return m
-        case .series(let s):
-            return Playable(kind: .series, streamID: s.id, title: s.title, art: s.art, fileExtension: "", rating: s.rating, group: s.group, source: s.source, remote: s.remote)
-        }
-    }
-
-    /// The page a started movie or episode belongs to. Recordings and past shows have none.
-    /// Not an init: a second one with a label makes `compactMap(Title.init)` ambiguous.
-    static func continuing(_ item: Playable) -> Title? {
-        guard !item.isRecording, item.past == nil else { return nil }
-        guard item.kind == .episode else { return Title(item) }
-        // A server's episode without its show's name on the server has no page to ask for.
-        guard let id = item.series, item.remote == nil || item.show != nil else { return nil }
-        var series = Series(id: id, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
-        series.remote = item.show
-        return .series(series)
-    }
-
-    init?(_ item: Playable) {
-        switch item.kind {
-        case .movie: self = .movie(item)
-        case .series:
-            var series = Series(id: item.streamID, title: item.title, art: item.art, rating: item.rating, group: item.group, source: item.source)
-            series.remote = item.remote
-            self = .series(series)
-        case .live, .episode: return nil
-        }
-    }
-}
-
-struct TitleDetail {
-    var plot: String?
-    var genre: String?
-    var cast: String?
-    var duration: String?
-    var year: String?
-    var backdrop: String?
-    var tmdb: Int?
-    var seasons: [Season] = []
-    var director: String?
-    var country: String?
-    var age: String?
-    /// "4K", "HDR", "5.1".
-    var badges: [String] = []
-    /// Only from a Jellyfin server: what finds episode pictures it lacks.
-    var imdb: String?
-
-    /// All episodes in order, ready to play.
-    func queue(of series: Series) -> [Playable] {
-        seasons.flatMap(\.episodes).map { $0.playable(of: series, tmdb: tmdb, year: year.flatMap { Int($0) }) }
-    }
-}
-
 @MainActor @Observable
 final class AppModel {
     private(set) var accounts: [Account]
@@ -192,6 +98,8 @@ final class AppModel {
     var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
+    /// The guided tour of what nobody would guess is on.
+    var tutorial = false
     var pinAsk: PinAsk?
     /// The PIN was given, so going between the grown-ups' profiles doesn't ask again.
     @ObservationIgnored private var unlocked = false
@@ -326,6 +234,10 @@ final class AppModel {
         case .hdr?: preferences.hdr = false
         case .aether?: preferences.engine = .vlc
         case .aetherTitles?: preferences.filmEngine = .vlc
+        case .fullLayer?: preferences.player.fullLayer = false
+        case .speakers?: preferences.player.speakers = .off
+        case .passthrough?: preferences.player.passthrough = false
+        case .readAloud?: preferences.player.readAloud = false
         case .rewind?: preferences.rewind = false
         case nil: break
         }
@@ -408,12 +320,21 @@ final class AppModel {
         return accounts.enumerated().map { i, one in
             let mark = one.id == account.id ? nil : Playlist.mark(one)
             let name = title(of: one), tail = " · \(name)"
-            // Under its own square a group needn't say whose it is.
+            // Under its own playlist a group needn't say whose it is.
             let own = groups.filter { $0.id == Self.favoritesGroup.id || Playlist.split($0.id).mark == mark }
                 .map { $0.name.hasSuffix(tail) ? Category(id: $0.id, name: String($0.name.dropLast(tail.count))) : $0 }
             return PlaylistSide(mark: mark, name: name, number: i + 1, runs: SectionRun.of(own))
         }
     }
+
+    /// The guide's sides, with All in front of them when there is more than one playlist.
+    func guideSides(_ groups: [Category]) -> [PlaylistSide] {
+        let each = sides(groups)
+        return each.count > 1 ? [PlaylistSide(all: each, favorites: Self.favoritesGroup.id)] + each : each
+    }
+
+    /// What was last picked in the guide's playlist menu. Not kept for the next start.
+    @ObservationIgnored var sectionSide: String?
 
     /// The side that a group is on.
     func side(of group: String?) -> String {
@@ -459,6 +380,13 @@ final class AppModel {
     /// How many streams at once the playlist of a channel allows.
     func streamLimit(_ item: Playable) -> Int? { owner(item.source).flatMap { infos[$0.id]?.maxConnections } }
 
+    /// A provider's movies and shows are switched on where it has some.
+    private func showProvidersTitles() async {
+        let movies = (try? await categories(.movies)) ?? [], series = (try? await categories(.series)) ?? []
+        guard jellyfin == nil, !movies.isEmpty || !series.isEmpty else { return }
+        setPreferences { $0.movies = $0.movies || !movies.isEmpty; $0.series = $0.series || !series.isEmpty }
+    }
+
     func setTogether(_ on: Bool) {
         setPreferences { $0.together = on }
         fence()
@@ -468,7 +396,8 @@ final class AppModel {
 
     func signIn(_ candidate: Account, fromPhone: Bool = false) async throws {
         let fresh = try await provider(candidate).login()
-        if account == nil, !fromPhone, !welcoming { comeIn() }
+        let first = account == nil && !welcoming
+        if first, !fromPhone { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
         infos[candidate.id] = fresh
@@ -478,6 +407,8 @@ final class AppModel {
             clearCaches()
         } else { use(candidate) }
         addingPlaylist = false
+        // The first start does this for itself.
+        if first { Task { await showProvidersTitles() } }
         guard fromPhone, !settingUp, !welcoming else { return }
         // On to the profiles, once the login screen has gone.
         try? await Task.sleep(for: .seconds(0.8))
@@ -492,6 +423,7 @@ final class AppModel {
         enteringBare = true
         entering = preferences.animations && !still
         welcoming = false
+        tutorial = !Demo.isOn
         testLog("Set up with \(account == nil ? "Jellyfin alone" : jellyfin == nil ? "a TV provider alone" : "a TV provider and Jellyfin")")
     }
 
@@ -666,7 +598,8 @@ final class AppModel {
         let round = generation, line = lineup, keeps = keepsLists
         // The addresses in an M3U list can change, and something that is playing may still need the old ones.
         guard keeps || playing == nil else { return }
-        for key in due { listTries[key] = Date() }
+        // A full list of movies or shows is fetched again when it is next asked for, which this mustn't count as having tried.
+        for key in due where !key.hasPrefix("titles|") { listTries[key] = Date() }
         if !keeps { await M3UShelf.shared.forget() }
         var changed = false
         for key in due {
@@ -897,11 +830,12 @@ final class AppModel {
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
-        if let hit = categoryCache[section] { return hit }
+        func named(_ list: [Category]) -> [Category] { list.map { library.name(section, $0) } }
+        if let hit = categoryCache[section] { return named(hit) }
         let names: [[String]] = try await kept(groupsKey(section), isEmpty: \.isEmpty) {
             try await self.askGroups(section)
         } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
-        return names.map { Category(id: $0[0], name: $0[1]) }
+        return named(names.map { Category(id: $0[0], name: $0[1]) })
     }
 
     private func groupsKey(_ section: Catalogue) -> String {
@@ -965,11 +899,12 @@ final class AppModel {
         let own = library
         let list = await Task.detached(priority: .userInitiated) { Self.visible(whole, in: category, own) }.value
         // The full list is for searching in, where every copy counts.
-        guard category != nil, preferences.fold else { return list }
+        guard category != nil else { return list }
+        guard preferences.fold else { return own.renamed(list) }
         let picks = visiblePicks, splits = library.splits, all = list
         let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
-        return entries.map(\.shown)
+        return own.renamed(entries.map(\.shown))
     }
 
     /// How many categories and channels a playlist in use has, for its card in Settings. Nil for one that isn't in use, or while there is no list.
@@ -1079,7 +1014,7 @@ final class AppModel {
     func versions(of channel: Playable) -> [Playable] {
         _ = copyRound
         guard preferences.fold, channel.isLive, !library.splits.contains(channel.id) else { return [channel] }
-        return allCopies?.byID[channel.id] ?? copies[channel.id] ?? [channel]
+        return library.renamed(allCopies?.byID[channel.id] ?? copies[channel.id] ?? [channel])
     }
 
     /// Looks through every channel, other groups and playlists included.
@@ -1184,6 +1119,13 @@ final class AppModel {
             }
         }
         let list: [Title]
+        @Sendable func keeping(_ title: Title) -> KeptTitle {
+            switch title {
+            case .movie(let m): return KeptTitle(m)
+            case .series(let s): return KeptTitle(s)
+            }
+        }
+        @Sendable func restored(_ one: KeptTitle) -> Title? { one.movie.map(Title.movie) ?? one.series.map(Title.series) }
         if let category {
             let (mark, id) = Playlist.split(category)
             list = marked(try await some(try client(mark), id), mark)
@@ -1191,7 +1133,22 @@ final class AppModel {
             list = try await running.task.value
         } else {
             // The page and its rows ask at the same moment, and a full list is tens of megabytes: it is fetched once for all of them.
-            let task = Task<[Title], Error> { try await self.ask { try await some($0, nil) }.flatMap { marked($0.list, $0.mark) } }
+            // Kept on disk like the channels, so it is there at once the next time.
+            let task = Task<[Title], Error> {
+                let saved: [KeptTitle] = try await self.kept("titles|\(key)", isEmpty: \.isEmpty) {
+                    let parts = try await self.ask { try await some($0, nil) }
+                    var list = parts.flatMap { marked($0.list, $0.mark) }.map(keeping)
+                    let lost = self.unanswered(parts.map(\.mark))
+                    if !lost.isEmpty {
+                        // What a playlist that didn't answer had before stays.
+                        let name = "\(self.lineup)|titles|\(key)"
+                        let old = await Task.detached(priority: .userInitiated) { Kept.shelf.read(name, as: [KeptTitle].self)?.list }.value ?? []
+                        list += old.filter { ($0.movie?.source ?? $0.source).map(lost.contains) ?? false }
+                    }
+                    return (list, parts.contains { $0.mark == nil })
+                } remember: { self.titleCache[key] = $0.compactMap(restored) }
+                return saved.compactMap(restored)
+            }
             allTitles[key] = (round, task)
             defer { if allTitles[key]?.round == round { allTitles[key] = nil } }
             list = try await task.value
@@ -1217,11 +1174,11 @@ final class AppModel {
             let d = try await client(movie.source).movieDetail(movie.streamID)
             result = TitleDetail(plot: d.plot, genre: d.genre, cast: d.cast, duration: d.duration,
                                  year: Self.year(d.released), backdrop: d.backdrop, tmdb: d.tmdb,
-                                 director: d.director, country: d.country, age: d.age, badges: d.badges)
+                                 director: d.director, country: d.country, age: d.age, badges: d.badges, trailer: d.trailer)
         case .series(let series):
             let d = try await client(series.source).seriesDetail(series.id)
             result = TitleDetail(plot: d.plot ?? series.plot, genre: d.genre, cast: d.cast, duration: d.minutes.map { "\($0) min" }, year: Self.year(d.released),
-                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director)
+                                 backdrop: d.backdrop, tmdb: d.tmdb, seasons: d.seasons, director: d.director, trailer: d.trailer)
         }
         if round == generation { detailCache[title.id] = result }
         return result
@@ -1449,6 +1406,27 @@ final class AppModel {
         hidingChanged = true
     }
 
+    /// Renames a group, or goes back to the provider's name with an empty one.
+    func rename(group: Category, to name: String) {
+        change { $0.rename(.live, group: group.id, was: group.name, to: name) }
+        hidingChanged = true
+    }
+
+    /// The same for a channel and all its copies. Returns what it is called now.
+    func rename(channel: Playable, to name: String) -> String {
+        let was = library.channelNames[channel.id]?.was ?? channel.title
+        for one in versions(of: channel) {
+            var own = one
+            own.title = library.channelNames[one.id]?.was ?? one.title
+            change { $0.rename(channel: own, to: name) }
+        }
+        // Search and Sports read the names again.
+        finder = nil
+        search = nil
+        hidingChanged = true
+        return library.channelNames[channel.id]?.name ?? was
+    }
+
     /// Called when the panel closes, so pages reload once rather than after every switch.
     func applyHiding() {
         guard hidingChanged else { return }
@@ -1492,7 +1470,9 @@ final class AppModel {
         if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
         let liked = Set(library.favourites.map(\.id)), seen = Sharpness.seen
-        let found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
+        var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
+        // Found by the provider's names, which say more, and shown under the viewer's.
+        found = found.map { ChannelMatch(channel: library.renamed([$0.channel])[0], certainty: $0.certainty, network: $0.network) }
         if finder?.version == from { matchCache[key] = found }
         return found
     }
@@ -1631,6 +1611,7 @@ final class AppModel {
     func syncState(over old: Json?, logins: Bool) -> (state: Json, own: Set<String>) {
         var state = old ?? .object([:]), own = Set<String>()
         state["people"] = SyncState.people(household)
+        state["faces"] = SyncState.faces(old?["faces"], household) { ProfilePhoto.small(of: $0) }
         state["style"] = SyncState.style(preferences)
         var sports = Json.object([:]), shelves = Json.object([:])
         let profiles = household.profiles.map(\.id)
@@ -1697,6 +1678,7 @@ final class AppModel {
                 Self.store(next, Self.libraryKey(account, profile.id))
                 guard account.id == self.account?.id, profile.id == household.activeID else { continue }
                 moved = next.hiddenGroups != was.hiddenGroups || next.allowedGroups != was.allowedGroups || next.hiddenChannels != was.hiddenChannels
+                    || next.groupNames != was.groupNames || next.channelNames != was.channelNames
                     || next.groupOrder != was.groupOrder || next.channelOrder != was.channelOrder
                 library = next
             }
@@ -1758,6 +1740,10 @@ final class AppModel {
         found.channels = found.channels.filter { first($0, "") }.map(current)
         found.now = found.now.filter { first($0.channel, "|\($0.programme.start)") }
         found.later = found.later.filter { first($0.channel, "|\($0.programme.start)") }
+        func named(_ hit: GuideSearch.Hit) -> GuideSearch.Hit { GuideSearch.Hit(channel: library.renamed([hit.channel])[0], programme: hit.programme) }
+        found.channels = library.renamed(found.channels)
+        found.now = found.now.map(named)
+        found.later = found.later.map(named)
         return found
     }
 

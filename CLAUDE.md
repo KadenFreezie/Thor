@@ -16,6 +16,9 @@ Kaden wants Claude to use as little as it can, and doesn't mind if updates take 
 - Don't tidy, redesign or look for trouble elsewhere. A bug you happen to see: name it in a line, leave it.
 - Stay out of Engine/, Packages/, server/ and sync/ unless the task is about them, or the cause turns out to lie there.
 - Keep what commands print short: filter logs with rg, head or tail.
+- A list the highlight goes through, with hundreds of rows: `LongList` (App/Drawer.swift) or `List`, not `LazyVStack` in a `ScrollView`, which stands still for seconds
+  at a step (the guide's 932 groups, fixed in 4.0.173 after four tries). Measure first, with the stall timer in `SectionColumn`.
+- Times on screen: `date.timeOfDay` or `date.dayAndTime` (App/Components.swift), so that the 24-hour clock holds everywhere.
 - A big feature: first a short plan with the files it touches, and wait for his yes. Then build that, without planning again unless something blocks it.
 - When he moves on to something unrelated in a long chat, suggest a new one, in a line.
 - No screenshots, browser or helper agents unless he asks for them, except the two helpers below.
@@ -44,6 +47,8 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - Commit to dev. Kaden leaves commits and merges to Claude: no need to ask.
   No credit to Claude in them: no Co-Authored-By, no "Generated with", not as author.
 - A push to dev builds, and publishes a pre-release, v4.0.<run number>, if the tests pass.
+  One that changes only Phone/ builds the iPhone and iPad app (one file for both) and not the Apple TV one.
+  Core/, Engine/, Packages/ and tools/engine.sh build both.
   It also cancels the build that is waiting or running, so fetch and look first: another chat may be working on dev.
 - Push once, when the whole task is done and checked, never to try an idea.
 - [skip ci] skips the build, for docs, notes and server/, never for a change to the app. It skips the Sync workflow too, which puts sync/ online:
@@ -51,6 +56,8 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - The GitHub build is the only real compile check. If it fails, the errors are in errors.txt
   of the release failed-<run number>.
 - Wait for a build with one command in the background that ends when the build does. No looking in between.
+  It is out once the release `v4.0.<run number>` exists: the Intel Mac may still be busy then. In a cloud session
+  `gh run list` and `gh release list` don't work: use `gh api repos/KadenFreezie/Thor/...`.
 - `swift test` runs the Core/ tests, on Linux too. In a cloud session without Swift, use the `swift:6.1-noble` Docker image (docs/PERFORMANCE.md). For server/: `python3 -m unittest`.
   For sync/: `node --test --experimental-sqlite`.
 - The repo is public: no logins, certificates or provider addresses, and nothing that leads to the scores server's
@@ -68,12 +75,13 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 
 ## Design
 - Like Odin, in tvOS Liquid Glass: black, graphite, white. No clutter, no duplicates.
-- Live TV and sports first. Movies and TV shows are off by default, and share one page.
-  The first start switches them on with Jellyfin, or without it where the provider has some.
+- Live TV and sports first. Movies and TV shows share one page. They are switched on with Jellyfin, or without it
+  where the provider has some, at the first start or when the first provider is added later.
 
 ## Map
 - App/ThorApp.swift: shell, Back, reminder alert
 - App/AppModel.swift: app state. Call rearrange() before a page swaps what holds the highlight.
+- App/Tutorial.swift: the guided tour after the first start, also in Settings. Pages mark what it lights with .tourSpot
 - App/Theme.swift, Components.swift, Drawer.swift: buttons, rows, cards and the panel from the right. Look here before drawing a new one.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
@@ -84,5 +92,7 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - Core/TestLog.swift: what Thor did lately, for a phone to read. No addresses or logins in it.
 - App/Demo.swift and Core/SampleGames.swift: made-up channels and games, shown when the server is "demo"
 - HomeRow/ and Shared/: Apple TV home screen row
+- Phone/: the iPhone and iPad app, early. Its own project (Phone/project.yml), shares Core/, Engine/ and a few App/ files, built by
+  the Phone workflow into the pre-release phone-<number>. Read and update Phone/NOTES.md with it.
 - store/: TestFlight, App Store, going private
 - TODO.md: next ideas

@@ -83,13 +83,23 @@ final class TestLog: @unchecked Sendable {
         <button id="copy">Copy the log</button>
         <a href="\(report)" target="_blank" rel="noopener">Report a problem</a>
         <p>Copy the log, open the report and paste it there. Reports are public. Addresses, links and logins are left out of the log; channel names are not.</p>
-        <textarea id="log" readonly>\n\(text)</textarea>
+        <textarea id="log" readonly inputmode="none">\n\(text)</textarea>
         <script>
         // The usual way to copy needs a secure page, which this one on the home network is not.
         document.getElementById("copy").onclick = e => {
           const log = document.getElementById("log");
+          // An iPhone marks a field that can't be typed in but copies nothing from it, so it can be for this moment.
+          // The text is also handed over as the copy happens, and only then does the button say that it worked.
+          let given = false;
+          const give = c => { c.clipboardData.setData("text/plain", log.value); c.preventDefault(); given = true; };
+          document.addEventListener("copy", give);
+          log.readOnly = false;
           log.focus(); log.setSelectionRange(0, log.value.length);
-          e.target.textContent = document.execCommand("copy") ? "Copied. Paste it in the report" : "Hold the text and choose Copy";
+          document.execCommand("copy");
+          document.removeEventListener("copy", give);
+          log.readOnly = true;
+          if (given) log.blur();
+          e.target.textContent = given ? "Copied. Paste it in the report" : "Hold the text, then Select All and Copy";
         };
         document.getElementById("log").scrollTop = 1e9;
         </script></body></html>

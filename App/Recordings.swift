@@ -19,6 +19,11 @@ final class Recordings {
     /// Those that were allowed to change the channel, or not.
     @ObservationIgnored private var allowed: Set<String> = []
 
+#if os(tvOS)
+    private static let device = "The Apple TV"
+#else
+    private static let device = "This device"
+#endif
     static let folder: URL = {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         return caches.appendingPathComponent("recordings", isDirectory: true)
@@ -33,7 +38,7 @@ final class Recordings {
             guard one.state == .done, Self.size(of: one) == 0 else { return one }
             var gone = one
             gone.state = .failed
-            gone.why = "The Apple TV needed the space and deleted it"
+            gone.why = "\(Recordings.device) needed the space and deleted it"
             return gone
         }
     }
@@ -127,7 +132,7 @@ final class Recordings {
 
     private func tend(_ one: Recording, _ app: AppModel, _ now: Date) {
         if let feed = feeds[one.channel.id] {
-            if feed.isSpoiled(one.id) { finish(one.id, why: "The Apple TV is full"); return }
+            if feed.isSpoiled(one.id) { finish(one.id, why: "\(Recordings.device) is full"); return }
             switch feed.state {
             case .unsuited:
                 fail(one.id, "This channel comes in a form Thor can't record")
@@ -137,13 +142,13 @@ final class Recordings {
                 feed.endCopy(for: one.id)
             case .opening, .recording:
                 if one.state == .planned { begin(one, feed) }
-                if Self.free < Self.spare / 2 { finish(one.id, why: "The Apple TV is full") }
+                if Self.free < Self.spare / 2 { finish(one.id, why: "\(Recordings.device) is full") }
                 return
             }
         }
         // One that hangs up is asked again, but not all the time.
         if let last = retried[one.channel.id], now.timeIntervalSince(last) < 12 { return }
-        guard Self.free > Self.spare else { fail(one.id, "The Apple TV is too full to record"); return }
+        guard Self.free > Self.spare else { fail(one.id, "\(Recordings.device) is too full to record"); return }
         guard app.canRecord(one.channel) else {
             // Other recordings have all the streams there are. This one starts when they end.
             if let most = app.streamLimit(one.channel), most > 0, streams(of: one.channel.source) >= most { return }
@@ -159,7 +164,7 @@ final class Recordings {
     private func start(_ one: Recording, _ app: AppModel) {
         retried[one.channel.id] = Date()
         guard let url = app.recordURL(one.channel) else { fail(one.id, "This channel comes in a form Thor can't record"); return }
-        guard let feed = LiveRecorder(url, watched: false, limit: min(512 << 20, LiveRecorder.room())) else { fail(one.id, "The Apple TV is too full to record"); return }
+        guard let feed = LiveRecorder(url, watched: false, limit: min(512 << 20, LiveRecorder.room())) else { fail(one.id, "\(Recordings.device) is too full to record"); return }
         feeds[one.channel.id] = feed
         begin(one, feed)
     }

@@ -8,10 +8,14 @@ struct DetailView: View {
     @Environment(AppModel.self) private var model
     @State private var detail: TitleDetail?
     @State private var extra: TitleExtra?
+    /// The cast again, with the faces that were found for it.
+    @State private var faces: [CastMember]?
+    @State private var faced = false
     @State private var stills: [Int: String] = [:]
     @State private var kin: [Title] = []
     @State private var season: Int?
     @State private var failed = false
+    @State private var noYouTube = false
 
     var body: some View {
         ZStack {
@@ -23,7 +27,7 @@ struct DetailView: View {
                     if case .series(let series) = title { episodes(series) }
                     if !credits.isEmpty { small }
                     if !cast.isEmpty {
-                        Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0) } }
+                        Rail(title: "Cast") { ForEach(cast) { PersonCard(person: $0, server: title.remote != nil) } }
                     }
                     if !kin.isEmpty {
                         Rail(title: "More like this") { ForEach(kin) { PosterLink(title: $0) } }
@@ -47,6 +51,8 @@ struct DetailView: View {
             if extra == nil, let more = await model.extra(title, detail), !Task.isCancelled {
                 withAnimation(.easeOut(duration: 0.35)) { extra = more }
             }
+            guard !Task.isCancelled else { return }
+            await findFaces()
         }
         .task { await findKin() }
         .task(id: detail?.imdb) { await findStills() }
@@ -61,6 +67,53 @@ struct DetailView: View {
         }
         guard let show = await ask(url).flatMap(EpisodeStills.show), let list = EpisodeStills.list(show), let data = await ask(list) else { return }
         stills = EpisodeStills.match(found.seasons, data)
+    }
+
+    /// Faces for those of the cast who came without one. Trakt is asked about the title, then TVmaze about each one still missing.
+    private func findFaces() async {
+        guard !faced, !model.isDemo, detail != nil || title.remote == nil else { return }
+        var people = cast
+        guard people.isEmpty || people.contains(where: { $0.photo == nil }) else { return }
+        func ask(_ request: URLRequest) async -> Data? {
+            guard let answer = try? await URLSession.shared.data(for: request),
+                  (answer.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return answer.0
+        }
+        func show() { withAnimation(.easeOut(duration: 0.35)) { faces = people } }
+
+        if let client = TrackService.trakt.client {
+            func trakt(_ path: String, _ query: [(String, String)] = []) async -> Data? {
+                await ask(TrackService.look(path, query, client: client, version: AppModel.version))
+            }
+            let series: Bool
+            if case .series = title { series = true } else { series = false }
+            let kind = series ? "show" : "movie"
+            // It takes an IMDb number as it is. Any other has to be looked up first, by number or else by name.
+            var id = detail?.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
+            if id == nil, let tmdb = detail?.tmdb ?? extra?.tmdb {
+                id = await trakt("search/tmdb/\(tmdb)", [("type", kind)]).flatMap { TrackService.looked(up: $0) }.map(String.init)
+            }
+            if id == nil {
+                let name = Watched.name(title.name), year = name.year ?? detail?.year.flatMap { Int($0) }
+                id = await trakt("search/\(kind)", [("query", TrackService.searchable(name.title))])
+                    .flatMap { TrackService.pick($0, title: name.title, year: year) }.map(String.init)
+            }
+            if let id, let data = await trakt("\(kind)s/\(id)/people", [("extended", "full")]) {
+                people = CastPhotos.fill(people, from: CastPhotos.trakt(data))
+                if Task.isCancelled { return }
+                show()
+            }
+        }
+        for i in people.indices where people[i].photo == nil {
+            guard !Task.isCancelled, let url = CastPhotos.search(people[i].name) else { return }
+            // It stops answering after some twenty in ten seconds.
+            guard let data = await ask(URLRequest(url: url, timeoutInterval: 10)) else { break }
+            if let photo = CastPhotos.picture(data, of: people[i].name) {
+                people[i].photo = photo
+                show()
+            }
+        }
+        faced = !Task.isCancelled
     }
 
     /// The season of the episode that is next, or else the first one.
@@ -84,6 +137,7 @@ struct DetailView: View {
     // MARK: What is known
 
     private var cast: [CastMember] {
+        if let faces { return faces }
         if let known = extra?.cast, !known.isEmpty { return known }
         return CastMember.list(detail?.cast)
     }
@@ -184,10 +238,13 @@ struct DetailView: View {
                     play(resume.map { "Resume at \(Clock.text($0))" } ?? "Play", [movie], 0) { model.play(movie) }
                     heart
                 }
-                if resume != nil {
-                    Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .buttonStyle(PillStyle())
-                        .accessibilityLabel("Start over")
+                HStack(spacing: 18) {
+                    if resume != nil {
+                        Button { model.play(movie, fromStart: true) } label: { Image(systemName: "arrow.counterclockwise") }
+                            .buttonStyle(PillStyle())
+                            .accessibilityLabel("Start over")
+                    }
+                    trailer
                 }
             case .series(let series):
                 if let next = nextUp(series) {
@@ -201,9 +258,22 @@ struct DetailView: View {
                     }
                     heart
                 }
+                trailer
+            }
+            if let studio = detail?.studio {
+                NavigationLink(value: Maker(name: studio, studio: true)) { Text(studio).lineLimit(1) }.buttonStyle(PillStyle())
             }
         }
         .focusSection()
+        .alert("The trailer didn't open", isPresented: $noYouTube) {} message: { Text("Trailers play in the YouTube app. Install it from the App Store on this Apple TV.") }
+    }
+
+    /// Only where the provider or the server names one. tvOS can't show YouTube inside Thor.
+    @ViewBuilder private var trailer: some View {
+        if let video = detail?.trailer, let url = URL(string: "youtube://www.youtube.com/watch?v=\(video)") {
+            Button("Trailer") { UIApplication.shared.open(url) { opened in if !opened { noYouTube = true } } }
+                .buttonStyle(PillStyle())
+        }
     }
 
     private var heart: some View {
@@ -307,8 +377,15 @@ struct DetailView: View {
 private struct PersonCard: View {
     let person: CastMember
 
+    /// Only a Jellyfin server knows what else someone is in.
+    var server = false
+
     var body: some View {
-        Button {} label: { Face(person: person) }.buttonStyle(CardStyle())
+        if server {
+            NavigationLink(value: Maker(name: person.name, photo: person.photo)) { Face(person: person) }.buttonStyle(CardStyle())
+        } else {
+            Button {} label: { Face(person: person) }.buttonStyle(CardStyle())
+        }
     }
 
     private struct Face: View {

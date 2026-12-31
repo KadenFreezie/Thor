@@ -1,0 +1,85 @@
+import SwiftUI
+import Security
+
+/// The login, in the keychain as on the Apple TV. A signing certificate without keychain access leaves it to the preferences.
+enum PhoneLogin {
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "OdinTV",
+        kSecAttrAccount as String: "xtream",
+    ]
+    private static let standby = "logins"
+
+    static func load() -> Account? {
+        var q = query
+        q[kSecReturnData as String] = true
+        var out: CFTypeRef?
+        let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return nil }
+        return (try? JSONDecoder().decode([Account].self, from: data))?.first
+    }
+
+    static func save(_ account: Account?) {
+        SecItemDelete(query as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: standby)
+        guard let account, let data = try? JSONEncoder().encode([account]) else { return }
+        let new: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        if SecItemAdd(query.merging(new) { $1 } as CFDictionary, nil) != errSecSuccess { UserDefaults.standard.set(data, forKey: standby) }
+    }
+}
+
+struct PhoneSignIn: View {
+    let done: (Account) -> Void
+    @State private var server = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var problem: String?
+    /// Stands in while there is no login yet, so that a Thor account can bring one.
+    @State private var guest = PhoneModel(account: Account(server: Account.demo, username: "", password: ""))
+
+    var body: some View {
+        NavigationStack {
+            ThorList {
+                Section {
+                    TextField("Server or M3U link", text: $server).keyboardType(.URL)
+                    TextField("Username", text: $username).textContentType(.username)
+                    SecureField("Password", text: $password).textContentType(.password)
+                } footer: {
+                    Text(problem ?? "With an M3U link, leave the other two empty.")
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit { if !busy, !server.isEmpty { Task { await signIn() } } }
+                Button(busy ? "Signing in…" : "Sign In") { Task { await signIn() } }
+                    .disabled(busy || server.isEmpty)
+                if Sync.isOffered {
+                    Section {
+                        NavigationLink("Sign in with your Thor account") { PhoneAccount(model: guest) }
+                    } footer: {
+                        Text("The one your Apple TV uses.")
+                    }
+                }
+            }
+            .navigationTitle("Thor")
+            .onAppear { guest.brought = { done($0) } }
+        }
+    }
+
+    private func signIn() async {
+        guard let account = Account.parse(server: server, username: username, password: password) else {
+            problem = "Enter the server with a username and password, or an M3U link."
+            return
+        }
+        busy = true
+        problem = nil
+        do {
+            _ = try await account.provider.login()
+            done(account)
+        } catch {
+            problem = error.localizedDescription
+        }
+        busy = false
+    }
+}

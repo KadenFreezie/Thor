@@ -18,6 +18,8 @@ struct Accent: Equatable, Identifiable {
     /// In the order of the rainbow, after the quiet ones.
     static let all = [
         Accent("White", 0xFFFFFF), Accent("Silver", 0xC4CAD3), Accent("Sand", 0xE3CFA4), Accent("Copper", 0xD98A56),
+        Accent("Bronze", 0xC79A4B), Accent("Tangerine", 0xFF6A2B), Accent("Olive", 0xB5B84A), Accent("Jade", 0x45C9A0),
+        Accent("Aqua", 0x7FF0F0), Accent("Periwinkle", 0xA3B1FF), Accent("Lavender", 0xCBB4FF), Accent("Orchid", 0xD98CF0),
         Accent("Peach", 0xFFC2A1), Accent("Coral", 0xFF8272), Accent("Red", 0xFF4B4B), Accent("Crimson", 0xE5304F),
         Accent("Orange", 0xFF8A2B), Accent("Amber", 0xFFA928), Accent("Gold", 0xF5C33B), Accent("Yellow", 0xFFE14D),
         Accent("Lime", 0xA8E84A), Accent("Green", 0x4FD35F), Accent("Emerald", 0x2FD18A), Accent("Mint", 0x9CF0CF),

@@ -1,0 +1,117 @@
+import SwiftUI
+
+@main
+struct PhoneApp: App {
+    /// Nil until someone has signed in.
+    @State private var account = PhoneLogin.load()
+    /// The shield and the name, as when the Apple TV opens.
+    @State private var opening = true
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let account {
+                    PhoneTabs(account: account) { PhoneLogin.save(nil); self.account = nil }
+                        .id(account.id)
+                } else {
+                    PhoneSignIn { PhoneLogin.save($0); account = $0 }
+                }
+                if opening {
+                    PhoneLaunch(run: phase == .active) { withAnimation(.easeOut(duration: 0.25)) { opening = false } }
+                        .transition(.opacity)
+                        .zIndex(1)
+                }
+            }
+            .preferredColorScheme(.dark)
+            .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
+            .tint(.white)
+        }
+    }
+}
+
+/// The Apple TV's launch animation, drawn in the shape of this screen.
+private struct PhoneLaunch: View {
+    let run: Bool
+    let done: () -> Void
+    private let preferences = UserDefaults.standard.data(forKey: "preferences")
+        .flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } ?? Preferences()
+
+    var body: some View {
+        GeometryReader { space in
+            // Wide enough for the name, whichever way the screen is held.
+            let width = max(1350, 900 * space.size.width / max(1, space.size.height))
+            let scale = space.size.width / width
+            let screen = CGSize(width: width, height: space.size.height / max(0.01, scale))
+            LaunchAnimation(look: preferences.launchLook, sound: preferences.introSound, run: run, screen: screen, done: done)
+                .scaleEffect(scale)
+                .position(x: space.size.width / 2, y: space.size.height / 2)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension Account {
+    var provider: TVProvider { isList ? M3UProvider(account: self) : XtreamClient(account: self) }
+}
+
+/// The same pages and icons as the Apple TV's menu.
+struct PhoneTabs: View {
+    let signOut: () -> Void
+    @State private var model: PhoneModel
+    @Environment(\.scenePhase) private var phase
+
+    init(account: Account, signOut: @escaping () -> Void) {
+        self.signOut = signOut
+        _model = State(wrappedValue: PhoneModel(account: account))
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        TabView {
+            Tab("Home", systemImage: "house.fill") { PhoneHome(signOut: signOut) }
+            Tab("Live TV", systemImage: "tv") { PhoneLive() }
+            Tab("Sports", systemImage: "trophy.fill") { PhoneSports() }
+            if model.hasTitles { Tab("Movies & TV", systemImage: "film") { PhoneTitles() } }
+            // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
+            // in place of Search for them, so there they are on the Search page.
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                if model.hasTitles { Tab("Discover", systemImage: "safari") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
+                Tab("Favorites", systemImage: "heart.fill") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+            }
+            Tab("Search", systemImage: "magnifyingglass", role: .search) { PhoneSearch() }
+        }
+        .task {
+            // Asked every few seconds, and only now and then is there anything to do.
+            while !Task.isCancelled {
+                model.sync.tick(model)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        // A sidebar on an iPad.
+        .tabViewStyle(.sidebarAdaptable)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .overlay {
+            if model.choosingProfile {
+                PhoneProfilePicker { withAnimation(.snappy) { model.choosingProfile = false } }.transition(.opacity)
+            }
+        }
+        .environment(model)
+        .fullScreenCover(item: $model.multi) { PhoneMulti(watching: $0).environment(model) }
+        .fullScreenCover(item: $model.watching) { PhonePlayer(watching: $0).environment(model) }
+        // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
+        .tint(model.tint)
+        .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
+        .task { await model.load() }
+        .onChange(of: phase) { _, now in
+            if now == .active {
+                model.jelly.wake()
+                model.sync.wake()
+            } else if now == .background, model.sync.isWaiting {
+                let stay = Stay()
+                Task { await model.sync.now(model); stay.end() }
+            }
+        }
+    }
+}

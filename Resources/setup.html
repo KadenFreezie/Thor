@@ -26,6 +26,7 @@ button.main { background:#fff; color:#000; width:100%; }
 button.plain { background:none; color:var(--soft); width:100%; }
 button.danger { color:#ff9d92; }
 button:disabled { opacity:.5; }
+#more button { display:block; width:100%; margin-top:10px; }
 .people { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px 10px; }
 .person { background:none; padding:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:9px; font-weight:600; font-size:15px; min-width:0; }
 .person span:last-child { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -110,8 +111,22 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
     <div class="note" role="status"></div>
   </form>
 
-  <button class="plain" id="toJellyfin" style="margin-top:18px" hidden>Connect a Jellyfin server</button>
-  <button class="plain" id="another" hidden>Add another TV login</button>
+  <form class="card" id="lists" hidden>
+    <h2>Lists from a link</h2>
+    <p id="listsState"></p>
+    <label class="field">Link to the lists<input type="text" id="listLink" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://…/manifest.json"></label>
+    <button class="main">Add on the TV</button>
+    <button type="button" class="plain back">Back</button>
+    <div class="note" role="status"></div>
+  </form>
+
+  <section class="card" id="more" hidden>
+    <h2>Add more</h2>
+    <p>Another playlist, your Jellyfin server or lists from a link.</p>
+    <button id="another" hidden>Add another TV login</button>
+    <button id="toJellyfin" hidden>Connect a Jellyfin server</button>
+    <button id="toLists" hidden>Add lists with a link</button>
+  </section>
 
   <form class="card" id="edit" hidden>
     <h2 id="editTitle"></h2>
@@ -140,7 +155,7 @@ const $ = s => document.querySelector(s);
 const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
 let state = null, editing = null, photo = null, color = 0;
 /** The code in Settings for Jellyfin leads to that part alone. */
-const only = ["jellyfin"].find(name => location.pathname.endsWith("/" + name));
+const only = ["jellyfin", "lists"].find(name => location.pathname.endsWith("/" + name));
 /** Moving pictures sent from this phone, by profile: the TV only hands back a still one. */
 const sentMoving = {};
 
@@ -180,7 +195,8 @@ function paint(face, person, source) {
 }
 
 function show(...ids) {
-  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "toJellyfin"]) $("#" + id).hidden = !ids.includes(id);
+  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "toJellyfin", "lists", "toLists"]) $("#" + id).hidden = !ids.includes(id);
+  $("#more").hidden = !["another", "toJellyfin", "toLists"].some(id => ids.includes(id));
   scrollTo(0, 0);
 }
 
@@ -224,19 +240,22 @@ function home() {
   }
   $("#pinState").textContent = state.pin ? "One is set." : "None is set.";
   $("#pinOff").hidden = !state.pin;
-  show("people", "backup", "another", ...(state.kids ? [] : ["toJellyfin"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+  $("#more p").hidden = state.kids;   // A kids profile only has the TV login to add.
+  show("people", "backup", "another", ...(state.kids ? [] : ["toLists", "toJellyfin"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
 }
 
 /** What is saved on the TV never comes back here: only whether there is something. */
 function extra(name) {
   document.querySelectorAll(".back").forEach(b => b.hidden = !!only);
-  if (name === "jellyfin" && state.kids) {
+  if (state.kids) {
     $("#hello").textContent = "The TV is on a kids profile, which has no movies and shows. Change the profile there, then scan the code again.";
     return show();
   }
   $("#hello").textContent = "It goes straight to your Apple TV and stays there.";
   $("#jellyfinState").textContent = state.jellyfin ? state.person + " is signed in already. Signing in again replaces that."
     : "Movies and shows for " + state.person + " then come from this server. Live TV and sports stay as they are.";
+  $("#listsState").textContent = (state.lists.length ? "Added already: " + state.lists.join(", ") + ". " : "")
+    + "Paste the link your list service gives you. The lists show up for " + state.person + " on Home and Discover.";
   show(name);
 }
 
@@ -372,6 +391,20 @@ $("#jellyfin").onsubmit = e => {
   });
 };
 
+$("#lists").onsubmit = e => {
+  e.preventDefault();
+  const form = $("#lists");
+  busy(form, async () => {
+    if (!$("#listLink").value.trim()) throw new Error("Paste a link first.");
+    say(form, "Looking…");
+    state = await ask("lists", { link: $("#listLink").value });
+    form.reset();
+    extra("lists");
+    say(form, "Added. The lists are on the TV.");
+  });
+};
+
+$("#toLists").onclick = () => { say($("#lists"), ""); extra("lists"); };
 $("#toJellyfin").onclick = () => { say($("#jellyfin"), ""); extra("jellyfin"); };
 document.querySelectorAll(".back").forEach(b => b.onclick = home);
 

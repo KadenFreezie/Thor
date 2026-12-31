@@ -36,6 +36,14 @@ public final class EnginePlayer {
         public var mix = Mix()
         /// Makes standard and 720p pictures sharper on a larger TV.
         public var upscale = false
+        /// Both layers of a Profile 7 FEL movie, at the price of Dolby Digital Plus Atmos.
+        public var fullLayer = false
+        /// Keeps TrueHD and DTS whole, for a receiver that takes multichannel PCM.
+        public var lossless = false
+        /// Where TrueHD Atmos and DTS:X place their sounds, such as "5.1.4". Nil leaves their height out.
+        public var speakers: String?
+        /// Dolby and DTS go to the receiver as they are.
+        public var passthrough = false
         /// 1080i as 60 pictures a second. Otherwise as 30.
         public var smooth = true
         /// The most lines to ask for where a channel comes in several sizes. 0 is no limit.
@@ -183,6 +191,20 @@ public final class EnginePlayer {
     public func rest() { core.stop(keepingMode: true) }
     public func play() { core.play() }
     public func pause() { core.pause() }
+    #if os(iOS)
+    /// Picture in picture, on an iPhone and an iPad.
+    public var pipPossible: Bool { core.pip?.isPossible ?? false }
+    public var pipActive: Bool { core.pip?.isActive ?? false }
+    /// The window opens by itself when the viewer leaves the app.
+    public var pipAutomatic: Bool {
+        get { core.pip?.canStartAutomaticallyFromInline ?? false }
+        set { core.pip?.canStartAutomaticallyFromInline = newValue }
+    }
+    public func togglePip() {
+        guard let pip = core.pip else { return }
+        if pip.isActive { pip.stop() } else { pip.start() }
+    }
+    #endif
     public func go(to seconds: Double) { core.go(to: seconds) }
     public func goLive() { core.go(to: nil) }
     /// In a film. Unlike `go`, one that is paused stays paused.
@@ -192,6 +214,20 @@ public final class EnginePlayer {
     /// Nil switches them off.
     public func choose(text id: Int?) { if let id { core.engine.selectSubtitleTrack(index: id) } else { core.engine.clearSubtitle() } }
     /// Seconds. More is later. Belongs to what is playing, so opening something else ends it.
+    public func add(text url: URL) { core.add(text: url) }
+
+    /// Hears the dialogue channel for a while: how loud it was in each step of the film, `step` seconds long.
+    public func listen(step: Double, enough: Int, patience: Double) async -> [Int: Float] { await core.listen(step: step, enough: enough, patience: patience) }
+
+    /// When each line of the subtitles that are read comes and goes, as their file has it.
+    public var textTimes: [(from: Double, to: Double)] { core.textTimes }
+
+    /// The film's own loudness, from 0 to 1: turned down while something speaks over it.
+    public var volume: Float {
+        get { core.volume }
+        set { core.volume = newValue }
+    }
+
     public func shift(text seconds: Double) { core.shift(text: seconds) }
     /// The subtitles for this very moment.
     public var captions: [Caption] { core.captions }
@@ -263,6 +299,9 @@ private final class Notes: @unchecked Sendable {
 private final class Core {
     let engine: AetherEngine
     let view = AetherPlayerView(frame: .zero)
+    #if os(iOS)
+    private(set) var pip: PictureInPictureSession?
+    #endif
     private var listening: Set<AnyCancellable> = []
     private var loading: Task<Void, Never>?
     private var going: Task<Void, Never>?
@@ -288,6 +327,9 @@ private final class Core {
         // Without Apple's player screen nobody else does this, and only the engine knows when the TV is done switching.
         engine.nativeAudioSessionActivationEnabled = true
         engine.bind(view: view)
+        #if os(iOS)
+        if PictureInPictureSession.isSupported { pip = PictureInPictureSession(engine: engine) }
+        #endif
         // The engine gave up on the connection and asks for a new one.
         engine.liveSourceReset
             // Taken in at once: a moment later it could be held against the next channel.
@@ -330,6 +372,16 @@ private final class Core {
         if !plan.live {
             // Thor shows no small pictures along the timeline, and they would take a connection of their own.
             wanted.generatesBackgroundScrubPreviews = false
+            wanted.preferDualLayerDolbyVision = plan.fullLayer
+            if plan.lossless { wanted.audioBridgeMode = .lossless }
+            let layout = plan.speakers.flatMap { SpatialSpeakerLayout(rawValue: $0) }
+            if let layout { wanted.objectAudioRendering = .render(layout) }
+            if plan.passthrough {
+                // TrueHD would need a part of tvOS that apps may not use.
+                wanted.audioBitstreamPassthroughCodecs = [.ac3, .eac3, .dts, .dtsHD]
+                // With speakers chosen, DTS:X gets its height here. Over this route it often arrives as plain DTS.
+                wanted.audioBitstreamDecodesDTSX = layout != nil
+            }
             wanted.externalSubtitles = plan.texts.map { ExternalSubtitleTrack(url: $0.url, name: $0.name) }
         }
         let options = wanted, start = plan.live ? nil : plan.start
@@ -367,6 +419,40 @@ private final class Core {
         rate = wanted
         engine.setRate(wanted)
     }
+
+    var textTimes: [(from: Double, to: Double)] { engine.subtitleCues.map { (from: $0.startTime, to: $0.endTime) } }
+
+    func listen(step: Double, enough: Int, patience: Double) async -> [Int: Float] {
+        let stream = engine.installAudioTap(channels: .dialogue)
+        // Ends the stream where nothing comes, as on pause.
+        let limit = Task { [engine] in
+            try? await Task.sleep(for: .seconds(patience))
+            if !Task.isCancelled { engine.removeAudioTap() }
+        }
+        var sums: [Int: (squares: Float, count: Int)] = [:]
+        for await piece in stream {
+            guard let samples = piece.buffer.floatChannelData?[0] else { continue }
+            for i in 0..<Int(piece.buffer.frameLength) {
+                let at = Int((piece.sourceTime + Double(i) / piece.buffer.format.sampleRate) / step)
+                var sum = sums[at] ?? (0, 0)
+                sum.squares += samples[i] * samples[i]
+                sum.count += 1
+                sums[at] = sum
+            }
+            if sums.count >= enough || Task.isCancelled { break }
+        }
+        limit.cancel()
+        engine.removeAudioTap()
+        return sums.mapValues { ($0.squares / Float($0.count)).squareRoot() }
+    }
+
+    var volume: Float {
+        get { engine.volume }
+        set { if engine.volume != newValue { engine.volume = newValue } }
+    }
+
+    /// A subtitle file found while the title plays.
+    func add(text url: URL) { engine.selectSidecarSubtitle(url: url) }
 
     func shift(text seconds: Double) {
         textDelay = seconds

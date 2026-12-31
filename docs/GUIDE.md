@@ -48,9 +48,10 @@ Hold the click on a show in the guide and choose **Record**, or choose **Record*
 
 **Settings > Picture and Sound** and **Settings > Player > Connection** also have:
 
-- **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Look, brightness, contrast and color work with VLC.
+- **Picture:** aspect ratio, smooth motion for 1080i, and upscaling of SD and 720p channels with AetherEngine. Full Dolby Vision layer adds the second layer of 4K Blu-ray rips that have one (Profile 7 FEL, up to 30 frames a second); Dolby Digital Plus Atmos then plays as ordinary surround. Lossless surround keeps TrueHD, DTS-HD and DTS in movies as they were made, up to 7.1, for a receiver or an eARC soundbar. Atmos speakers places the height effects of TrueHD Atmos and DTS:X on your speakers. Pass-through (experimental) sends Dolby Digital, Dolby Digital Plus, DTS and DTS-HD to the receiver as they are: turn the volume down first, and switch Continuous Audio Connection off on the Apple TV. Clearer voices, volume leveling and other speeds play decoded as usual. Look, brightness, contrast and color work with VLC.
+- **Home theater** (under Picture and Sound): Atmos speakers, pass-through, lossless surround, audio delay and the full Dolby Vision layer are on this page of their own.
 - **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Clearer voices and leveling turn Dolby Atmos into ordinary surround there. Tone and volume boost need VLC.
-- **Subtitles:** on by default or not, the preferred language, size and style. With them off, AetherEngine still shows those for a few foreign words, where a title marks them. If a stream has none in that language, none come on.
+- **Subtitles:** on by default or not, the preferred language, size and style. **Softer subtitles in HDR** turns them down over an HDR picture. **Read subtitles aloud** has the Apple TV's own voice speak them over a movie or episode, with the film turned down meanwhile; it needs subtitles that are text, not pictures. **Line up with the speech**, in the player's subtitle settings, listens for a minute and moves subtitles that run early or late, by up to ten seconds. **Search online**, under **Audio & Subtitles** in a movie or episode, finds them at OpenSubtitles: it needs a free API key from opensubtitles.com, typed in once at **Settings > Picture and Sound > OpenSubtitles key**. With Jellyfin, the server's own subtitle plugin is asked first, without a key, where your account may manage subtitles. With them off, AetherEngine still shows those for a few foreign words, where a title marks them. If a stream has none in that language, none come on.
 - **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels and titles that went over to VLC try AetherEngine again.
 - **Ask before leaving a pause:** a question before Back closes a paused channel.
 
@@ -62,17 +63,19 @@ After the launch animation Thor asks what to add: a TV provider, your own [Jelly
 
 Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Playlists**.
 
+After a first start, a guided tour greys the screen and lights up what is easy to miss, with **Next** and **Back**. The Back button leaves it, and **Settings > Profiles and Help > Tutorial** runs it again.
+
 ## Playlists
 
 Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.
 
 With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
-Used as one, the guide's list of groups has a square for each playlist at the top. Move onto a square to see that playlist's groups. Favorites, search and games still use all of them.
+Used as one, the guide's list of groups has a button at the top that names the playlist on show. Click it and pick **All** or one playlist. All lists each playlist's groups under its name. Favorites, search and games still use all of them.
 
-**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a square does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
+**Default playlist** picks which one comes first, and the one Thor starts with when they are used one at a time. Holding the click on a playlist in the guide's menu does the same. Under **Playlist details** each playlist can be given a name, which shows in place of its address. There are buttons under each one to make it the primary (default) one, change its login, move it up or down, and remove it. Each playlist there also shows how many live categories and channels it has, while it is in use.
 
-Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** tab in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
+Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** button in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
@@ -84,17 +87,17 @@ Scores come from TheSportsDB. When live scores are down, a line on the Sports pa
 
 ## Movies and series
 
-Both start hidden. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
+Thor switches them on when you connect [Jellyfin](#jellyfin), or when your provider has some. **Settings** has a switch for each, which adds it to the sidebar, Home, search and Favorites.
 
 To search in Movies and TV, press up from the first row. The search keeps looking while you type or speak, and the results are there when you close the keyboard.
 
-**Discover** in the left menu has only movies and TV shows: a big picture that moves on to the next pick by itself, the genres, and your rows. The arrow beside its buttons goes on at once. With Animations off it stays until you press it.
+**Discover** in the left menu has only movies and TV shows: a big picture that moves on to the next pick by itself, the genres, and your rows. A genre's page starts with its new releases, what is trending and what is popular, from Trakt's public lists, and then everything you have of it. Anime counts as Animation only: it stays out of the other genres, the New and Best rated rows and the full grid. You find it under Animation, in your server's or playlist's anime categories and with search. The arrow beside its buttons goes on at once. With Animations off it stays until you press it.
 
-**Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist once you connect Trakt. You can also add a link from a list service, which ends in `manifest.json`: Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
+**Settings > Movies and TV > Lists** picks the rows on Home and Discover. Trending, popular and anime lists from Trakt are there from the start and update by themselves, and your Trakt watchlist and your own Trakt lists once you connect Trakt. With Simkl connected, what you plan to watch there gets rows too. You can also add a link from a list service, which ends in `manifest.json`: type it, or scan the code there and paste it on your phone. Thor shows its lists, and reads nothing else there. Lists show only what your playlist or server has. A Jellyfin server made of catalogs shows all of its own rows too, and is asked for a title when you click it.
 
 In the **Shelves** layout, the highlighted title's picture fills the screen, with its rating, length and plot above the rows. **Settings > Appearance > Movies & TV layout** has three others.
 
-A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. **More like this** comes from your own playlist. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
+A title's page shows what your provider sends: plot, cast, director, age rating, and the file's quality where it is known. Cast who come without a picture get one from Trakt or [TVmaze](https://www.tvmaze.com), where there is one. Where your provider or Jellyfin server names a trailer, **Trailer** opens it in the YouTube app, which needs to be on the Apple TV. **More like this** comes from your own playlist. **Calendar**, on Movies & TV, shows the next episodes of your favorite and half-watched shows, from TVmaze: the next seven days side by side, or, with **Settings > Appearance > Calendar layout > Day rows**, a row of posters for each day. With Jellyfin, a face in the cast or the studio's name shows what else the server has of theirs. With [Jellyfin](#jellyfin) it all comes from your server, which usually knows more.
 
 Back asks before it closes a movie or an episode, which waits meanwhile. Your place is saved either way. **Settings > Player > Ask before leaving a movie or show** switches the question off.
 
@@ -151,6 +154,8 @@ Thor checks this repository for a newer version. A dot on **Settings** means the
 
 Open the group list in the guide and hold the click on a group to hide it, or hold the click on a channel in the guide. **Settings** has switches for every group and brings hidden channels back. Hidden groups and channels also stay out of search, Home and Sports.
 
+**Rename** is in the same place: hold the click on a channel in the guide, or on a group in the group list. Leaving the name empty goes back to your provider's.
+
 ## Profiles and your phone
 
 **Settings > Profiles and Help > Profiles and phone setup** shows a code. Point a phone's camera at it, on the same Wi-Fi, to sign in, add profiles, choose photos or GIFs, pick what a kids profile may see, and set a PIN. Photos are cut square and shrunk; GIFs become a short loop. The same page saves everything to a backup file on the phone and restores it. The file never holds your TV login or PIN.
@@ -189,7 +194,7 @@ A device that joins takes over the look of the others and adds its own favorites
 
 ## Home
 
-The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. **Settings > Menus and Home** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
+The big picture on Home and Discover goes on by itself. Anime isn't in it, only in its own rows and the lists. Press left on its first button or right on its last one to change it yourself. On the first pick, left opens the menu. **Settings > Menus and Home** has how many seconds it waits, whether games are in it, whether artwork stays behind the rows, and the order of the rows on Home.
 
 ## Home screen row
 
@@ -223,7 +228,7 @@ Live channels can be paused and rewound as far back as you have been watching, o
 
 On live TV, buttons above the time bar lead to the channels, the last channel, starting over, recording, multiview, **Audio & CC** and **More**: favorites, version, picture (shape, look, smoothing), sound (tone, volume boost, sync), subtitles (size, sync), a sleep timer and stream info. Picture and sound choices are remembered. The score of the game on the channel stands in the corner.
 
-In a movie or an episode, press down for tabs: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
+In a movie or an episode, press down for square buttons over the time bar: **Info** (speed, sleep timer, picture, stream info), **Chapters**, **Episodes**, **Sources** and **Audio & Subtitles**. A click opens that one's card. **Settings > Appearance > Player menu > Side panel** shows them in a panel on the right instead. **Settings > Player > Show what's playing** names resolution, HDR and sound as it starts. With Jellyfin, **Sources first** picks which sharpness Play takes, and a film that keeps stopping offers a less sharp one. The time bar names the chapters, with intro, recap and credits striped. Pause and wait a moment for what it is about and who is in it.
 
 Live scores show with the controls, always, or never: see **Settings**.
 

@@ -68,6 +68,7 @@ struct SportsView: View {
                 Button("Teams") { model.drawer = .follow(nil) }
                     .buttonStyle(PillStyle())
                     .accessibilityLabel("Pick teams and leagues")
+                    .tourSpot("teams")
             }
         }
         // The league's button is taller than a title. The page below stays where it is.

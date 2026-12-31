@@ -14,8 +14,12 @@ struct PlayerPanel: View {
     var start = Page.top
     @State private var page = Page.top
     @FocusState private var focus: String?
+    /// The search for subtitles: nil while it looks.
+    @State private var language = ""
+    @State private var results: [SubtitleSearch.Found]?
+    @State private var trouble: String?
 
-    enum Page: String { case top, versions, picture, sound, subtitles }
+    enum Page: String { case top, versions, picture, sound, subtitles, find }
 
     private var settings: PlayerSettings { app.preferences.player }
 
@@ -30,6 +34,7 @@ struct PlayerPanel: View {
                     case .picture: picture
                     case .sound: sound
                     case .subtitles: subtitles
+                    case .find: find
                     }
                 }
                 .padding(30)
@@ -42,7 +47,8 @@ struct PlayerPanel: View {
         }
         .ignoresSafeArea()
         .animation(Theme.spring, value: page)
-        .onExitCommand { if page == start { close() } else { show(.top, from: page.rawValue) } }
+        .onExitCommand { if page == start { close() } else { show(page == .find ? .subtitles : .top, from: page.rawValue) } }
+        .task(id: page == .find ? language : nil) { await search() }
         .onAppear { page = start; focus = start == .top ? "favourite" : "first" }
         .onChange(of: focus) { _, _ in touch() }
         .onChange(of: settings) { _, _ in player.dress(); touch() }
@@ -130,6 +136,68 @@ struct PlayerPanel: View {
         if player.textDelay != 0 { delay(player.textDelay) }
         row("later", "Show later", icon: "plus") { player.shiftText(250) }
         row("earlier", "Show earlier", icon: "minus") { player.shiftText(-250) }
+        if player.onAether { row("soft", "Softer in HDR", value: settings.softText ? "On" : "Off") { app.setPlayer { $0.softText.toggle() } } }
+        if player.onAether, !player.item.isLive { row("aloud", "Read aloud", value: settings.readAloud ? "On" : "Off") { app.setPlayer { $0.readAloud.toggle() } } }
+        if player.canSync { row("sync", "Line up with the speech", note: player.syncNote.isEmpty ? "For subtitles that run early or late" : player.syncNote) { player.lineUp() } }
+        if player.canFindText { row("find", "Search online", icon: "chevron.right") { show(.find, from: "find") } }
+    }
+
+    // MARK: OpenSubtitles
+
+    private var wanted: String { language.isEmpty ? player.subtitleLanguage : language }
+
+    @ViewBuilder private var find: some View {
+        PanelHeading(text: "Find subtitles")
+        // A Jellyfin server may search by itself, with no key here.
+        if OnlineSubtitles.key.isEmpty, player.item.remote == nil {
+            row("first", "Add your OpenSubtitles key", note: "Settings > Picture and Sound") { close() }
+        } else {
+            row("first", "Language", value: Locale(identifier: "en_US").localizedString(forIdentifier: wanted) ?? wanted) {
+                let all = SubtitleSearch.languages
+                language = all[((all.firstIndex(of: wanted) ?? 0) + 1) % all.count]
+            }
+            if let trouble { words(trouble) } else if results == nil { words("Looking…") } else if results?.isEmpty == true { words("None found in this language.") }
+            ForEach(results ?? []) { one in
+                row("found\(one.id)", one.name, note: (one.forDeaf ? "For the hard of hearing · " : "") + "\(one.downloads) downloads") { fetch(one) }
+            }
+        }
+    }
+
+    private func words(_ text: String) -> some View {
+        Text(text).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.secondary).padding(22)
+    }
+
+    private func search() async {
+        guard page == .find else { return }
+        results = nil
+        trouble = nil
+        let item = player.item, language = wanted
+        if item.remote != nil {
+            let found = await app.jelly.subtitles(item, language: language)
+            if Task.isCancelled { return }
+            if !found.isEmpty { results = found; return }
+        }
+        guard !OnlineSubtitles.key.isEmpty, let url = player.subtitleSearch(language: language) else {
+            trouble = "Your server found none. With your own OpenSubtitles key, in Settings > Picture and Sound, Thor can also look itself."
+            return
+        }
+        do {
+            let found = try await OnlineSubtitles.search(url)
+            if !Task.isCancelled { results = found }
+        } catch { if !Task.isCancelled { trouble = error.localizedDescription } }
+    }
+
+    private func fetch(_ one: SubtitleSearch.Found) {
+        let item = player.item.id
+        trouble = nil
+        Task {
+            do {
+                let file = one.server == nil ? try await OnlineSubtitles.fetch(one.id) : try await app.jelly.subtitleFile(one)
+                guard player.item.id == item else { return }
+                player.show(found: one, at: file, language: wanted)
+                close()
+            } catch { trouble = error.localizedDescription }
+        }
     }
 
     private func delay(_ milliseconds: Int) -> some View {

@@ -183,6 +183,16 @@ enum LeagueLook: String, Codable, CaseIterable {
     var name: String { self == .columns ? "Two columns" : "Sport tiles" }
 }
 
+enum CalendarLook: String, Codable, CaseIterable {
+    case week, days
+    var name: String { self == .week ? "Week" : "Day rows" }
+}
+
+enum PlayerMenuStyle: String, Codable, CaseIterable {
+    case buttons, side
+    var name: String { self == .buttons ? "Buttons" : "Side panel" }
+}
+
 /// How the left menu comes and goes. All but the strip leave nothing behind when it closes.
 enum MenuStyle: String, Codable, CaseIterable {
     case drop, slide, pill, step, plain, strip
@@ -316,6 +326,8 @@ struct Preferences: Codable, Equatable {
     var pickSource = true
     /// Plays the source of the last time, without the list.
     var previousSource = false
+    /// Which sharpness Play takes where there are several sources: "4K", "1080p", "720p", or empty for the server's order.
+    var firstSharpness = ""
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
@@ -359,6 +371,9 @@ struct Preferences: Codable, Equatable {
     /// Every time Thor is opened, start at the profiles. Otherwise only a fresh start with several of them does.
     var askProfile = false
     var leagueLook = LeagueLook.columns
+    /// How the menu of a movie or an episode looks.
+    var playerMenu = PlayerMenuStyle.buttons
+    var calendarLook = CalendarLook.week
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
     /// A reminder goes to its channel instead of asking.
@@ -444,6 +459,7 @@ struct Preferences: Codable, Equatable {
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
         previousSource = (try? c.decode(Bool.self, forKey: .previousSource)) ?? false
+        firstSharpness = (try? c.decode(String.self, forKey: .firstSharpness)) ?? ""
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
         guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
         listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
@@ -470,6 +486,8 @@ struct Preferences: Codable, Equatable {
         openLast = (try? c.decode(Bool.self, forKey: .openLast)) ?? false
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
+        playerMenu = (try? c.decode(PlayerMenuStyle.self, forKey: .playerMenu)) ?? .buttons
+        calendarLook = (try? c.decode(CalendarLook.self, forKey: .calendarLook)) ?? .week
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()

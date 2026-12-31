@@ -12,6 +12,8 @@ struct LaunchAnimation: View {
     var sound = false
     /// Thor is in front. Before that nobody would see or hear it.
     var run = true
+    /// The screen, in the animation's own measures. The iPhone, which shares this, gives its own shape.
+    var screen = CGSize(width: 1920, height: 1080)
     let done: () -> Void
     @State private var clock = FrameClock()
 
@@ -25,7 +27,10 @@ struct LaunchAnimation: View {
     private var length: Double { (look == .behind ? 2.0 : 2.1) - (brief ? skipped : 0) }
 
     // The screen and its middle.
-    private let wide = 1920.0, high = 1080.0, midX = 960.0, midY = 540.0
+    private var wide: Double { screen.width }
+    private var high: Double { screen.height }
+    private var midX: Double { wide / 2 }
+    private var midY: Double { high / 2 }
     // The shield's own measures, from its center: all of it, inside the steel rim, and the round middle.
     private let whole = 287.0, inside = 228.0, eye = 94.0
 
@@ -127,7 +132,7 @@ struct LaunchAnimation: View {
         let small = 1.16, low = 150.0
         let grow = glide(part(t, from: Self.opens, over: 0.86))
         // Growing evenly to the eye means multiplying, not adding.
-        let scale: Double = small * exp(log(5.3 / small) * grow)
+        let scale: Double = small * exp(log(max(5.3, hypot(wide, high) / 2 / inside) / small) * grow)
         let up = ease(part(t, from: 0.36, over: Self.hit - 0.36), 3)
         let open = part(t, from: Self.opens + 0.06, over: 0.16)
         let ground: Double = midY + low + name.cap / 2
@@ -182,7 +187,7 @@ struct LaunchAnimation: View {
         let y: Double = bare ? midY : midY + name.cap / 2 - radius + 4
         let turn: Double = bare ? 0 : (x - place) / radius + knock(t, fast: 20, die: 7) * 0.12
 
-        let scale: Double = small * exp(log(13 / small) * glide(part(t, from: Self.opens, over: 0.92)))
+        let scale: Double = small * exp(log(max(13, hypot(wide, high) / 2 / eye) / small) * glide(part(t, from: Self.opens, over: 0.92)))
         let open = part(t, from: Self.opens + 0.06, over: 0.22)
         let go = glide(part(t, from: Self.opens - 0.12, over: 0.69))
         let atX = mix(x, midX, go), atY = mix(y, midY, go)

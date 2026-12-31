@@ -212,15 +212,28 @@ final class SportsModel {
         if !quietly { loading = true }
         // A day comes with every league in it, so one answer settles all that is wanted of it.
         func day(_ key: String) -> String { key.split(separator: "|").last.map(String.init) ?? "" }
-        for stamp in Set(due.map { day($0) }).sorted() {
-            guard !Task.isCancelled else { break }
-            let worked = await takeDay(stamp), now = Date()
+        let stamps = Set(due.map { day($0) }).sorted()
+        // The first alone, to see that the server answers, then four at a time.
+        var from = 0, size = 1
+        while from < stamps.count, !Task.isCancelled {
+            let batch = stamps[from..<min(from + size, stamps.count)]
+            from += batch.count
+            size = 4
+            let answers = await withTaskGroup(of: (String, Bool).self) { group in
+                for stamp in batch { group.addTask { (stamp, await self.takeDay(stamp)) } }
+                var all: [(String, Bool)] = []
+                for await answer in group { all.append(answer) }
+                return all
+            }
+            let now = Date()
             guard !Task.isCancelled, made == samples else { break }
-            for key in wanted where day(key) == stamp {
-                if worked { fetched[key] = now; missed[key] = nil } else { missed[key] = now }
+            for (stamp, worked) in answers {
+                for key in wanted where day(key) == stamp {
+                    if worked { fetched[key] = now; missed[key] = nil } else { missed[key] = now }
+                }
             }
             // The rest of the week won't answer either.
-            if !worked { break }
+            if answers.contains(where: { !$0.1 }) { break }
         }
         if !quietly { loading = false }
         if !Task.isCancelled, !quietly, made == samples { unreachable = misses > 0 && wanted.allSatisfy { boards[$0] == nil } }

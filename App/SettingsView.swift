@@ -32,6 +32,7 @@ struct SettingsView: View {
     @State private var editing: Account?
     @State private var link = ""
     @State private var agent = ""
+    @State private var subtitleKey = ""
     /// The failovers were just cleared.
     @State private var cleared = false
     @State private var clearing = false
@@ -53,7 +54,7 @@ struct SettingsView: View {
 
     enum Section: String, Hashable {
         case player, media, guide, sports, titles, lists, shown, look, help
-        case connection, colors, agent
+        case connection, colors, theater, agent
         case order, groups, reminders, recordings
         case accent, motion, launch, menu, menuMotion, sections, menuOrder, home, homeRows, search
         case playlist, link, storage
@@ -80,6 +81,7 @@ struct SettingsView: View {
             case .connection: return "Connection"
             case .menuMotion: return "Left Menu Opening"
             case .colors: return "Picture Colors"
+            case .theater: return "Home Theater"
             case .agent: return "User-Agent"
             case .order: return "Order of the Groups"
             case .groups: return "Groups and Channels"
@@ -130,6 +132,7 @@ struct SettingsView: View {
             case .connection: return "antenna.radiowaves.left.and.right"
             case .menuMotion: return "sidebar.left"
             case .colors: return "camera.filters"
+            case .theater: return "hifispeaker.2.fill"
             case .agent: return "network"
             case .order, .movieOrder, .seriesOrder: return "arrow.up.arrow.down"
             case .layout: return "rectangle.grid.2x2.fill"
@@ -165,7 +168,7 @@ struct SettingsView: View {
             switch self {
             case .connection: return .player
             case .agent: return .connection
-            case .colors: return .media
+            case .colors, .theater: return .media
             case .order, .groups, .reminders, .recordings: return .guide
             case .menuOrder, .home, .homeRows, .search: return .shown
             case .accent, .motion, .menu, .layout: return .look
@@ -203,12 +206,21 @@ struct SettingsView: View {
         } message: {
             Text("Its login, favorites and resume points are removed from this Apple TV.")
         }
+        .onChange(of: Tour.shared.step, initial: true) { _, step in toured(step) }
         .alert("Delete every recording?", isPresented: $clearing) {
             Button("Delete all", role: .destructive) { model.rearrange(); model.recordings.deleteAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("What is being recorded or planned stays.")
         }
+    }
+
+    /// The guided tour points at rows on this page.
+    private func toured(_ step: TourStep?) {
+        guard step == .phone || step == .again else { return }
+        found = nil
+        query = ""
+        section = .help
     }
 
     private var screen: some View {
@@ -412,6 +424,7 @@ struct SettingsView: View {
         PanelHeading(text: "Movies and episodes")
         toggle("Ask before leaving a movie or show", note: "Your place is saved either way.", \.askExit)
         toggle("Play the next episode", note: "By itself, during the credits where Thor knows when they start. Back keeps them on.", \.autoplayNext)
+        toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts.", \.player.showBadges)
         pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         PanelHeading(text: "When something doesn't play")
         link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")
@@ -523,12 +536,32 @@ struct SettingsView: View {
         pick("Volume leveling", note: "With AetherEngine. Turns Dolby Atmos into ordinary surround.", named: { $0.name }, \.player.leveling) { $0.note }
         pick("Volume boost", note: "With VLC.", named: { $0.name }, \.player.loudness)
         pick("Tone", note: "With VLC.", named: { $0.name }, \.player.tone)
-        pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
+        link("Home theater", .theater, note: "For a receiver or soundbar: Atmos speakers, lossless sound, pass-through, audio delay, and the full Dolby Vision layer.")
         PanelHeading(text: "Subtitles")
         toggle("Subtitles by default", note: "On from the start, for movies, episodes and channels that have them.", \.captions)
         pick("Preferred subtitle language", note: "Without subtitles in it, none come on.", named: { $0 == .automatic ? "Same as the sound" : $0.name }, \.player.textLanguage)
         pick("Subtitle size", named: { $0.name }, \.player.textSize)
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
+        toggle("Softer subtitles in HDR", note: "With AetherEngine. White letters are very bright over an HDR picture.", \.player.softText)
+        toggle("Read subtitles aloud", note: "Movies and episodes with AetherEngine, in the Apple TV's own voice. Not picture subtitles, as most discs have.", \.player.readAloud)
+        TextField("OpenSubtitles key", text: $subtitleKey)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .fieldBase("OpenSubtitles key", subtitleKey)
+            .onSubmit { OnlineSubtitles.key = subtitleKey }
+            .onAppear { subtitleKey = OnlineSubtitles.key }
+        hint("To search subtitles online from the player. Make a free account at opensubtitles.com, create an API key there, and type it here: the iPhone's keyboard can paste it.")
+    }
+
+    /// What only matters with a receiver, a soundbar or discs copied whole.
+    @ViewBuilder private var theater: some View {
+        PanelHeading(text: "Sound")
+        toggle("Lossless surround", note: "TrueHD, DTS-HD and DTS in movies, up to 7.1. Needs a receiver, or a soundbar on eARC. On older ARC it plays as stereo.", \.player.lossless)
+        pick("Atmos speakers", note: "Your speakers, for the height effects of TrueHD Atmos and DTS:X in movies. Needs a Dolby Atmos receiver or soundbar.", named: { $0.name }, \.player.speakers)
+        toggle("Pass-through", note: "Experimental: your receiver decodes Dolby and DTS itself. Turn the volume down first, wrong gear plays loud noise. Needs Continuous Audio Connection off on the Apple TV.", \.player.passthrough)
+        pick("Audio delay", note: "For a soundbar that is out of step with the picture.", PlayerSettings.delays.map { (name: PlayerSettings.delay($0), value: $0) }, \.player.soundDelay)
+        PanelHeading(text: "Picture")
+        toggle("Full Dolby Vision layer", note: "For 4K Blu-ray rips with a full enhancement layer. Dolby Digital Plus Atmos plays as ordinary surround.", \.player.fullLayer)
     }
 
     @ViewBuilder private var colors: some View {
@@ -622,6 +655,8 @@ struct SettingsView: View {
         toggle("24-hour clock", note: "Times as 19:30 rather than 7:30 PM.", \.fullClock)
         PanelHeading(text: "Layouts")
         if model.showsTitles { link("Movies & TV layout", .layout, note: "Shelves, a filter bar, filters on the side or genre tiles.", value: preferences.titleLook.name) }
+        pick("Player menu", note: "In a movie or episode, press down. Buttons open a small card over the picture, Side panel shows everything on the right.", named: { $0.name }, \.playerMenu)
+        if model.showsTitles { pick("Calendar layout", note: "The next seven days side by side, or a row of posters for each day.", named: { $0.name }, \.calendarLook) }
         pick("Leagues in Sports", note: "How the Leagues page is laid out.", named: { $0.name }, \.leagueLook)
         toggle("Compact guide", note: "Lower rows, so more channels fit.", \.compactGuide)
     }
@@ -863,6 +898,10 @@ struct SettingsView: View {
                 model.setPreferences { $0.pickSource.toggle() }
             }
             toggle("Auto play previous source", note: "A movie or show you've watched plays with the source you had before.", \.previousSource)
+            PanelRow(title: "Sources first", note: "Where there are several, Play takes the first of this sharpness.", value: model.preferences.firstSharpness.isEmpty ? "Server's order" : model.preferences.firstSharpness) {
+                let all = ["", "4K", "1080p", "720p"]
+                model.setPreferences { $0.firstSharpness = all[((all.firstIndex(of: $0.firstSharpness) ?? 0) + 1) % all.count] }
+            }
         }
         PanelHeading(text: "Movies & TV")
         if model.showsTitles {
@@ -889,8 +928,11 @@ struct SettingsView: View {
     @ViewBuilder private var helping: some View {
         PanelHeading(text: "Profiles")
         link("Profiles and phone setup", .people, note: "Scan a code to change names, pictures and backups on your phone.", value: model.profile.name)
+            .tourSpot("phone")
         if Sync.isOffered { link(model.sync.code == nil ? "Create a Thor account" : "Thor account", .sync, note: "The same favorites and styles on every Apple TV.", value: model.sync.code == nil ? nil : "On") }
         PanelHeading(text: "Help")
+        PanelRow(title: "Tutorial", note: "The tour from the first start, once more.", icon: "questionmark.circle") { model.tutorial = true }
+            .tourSpot("again")
         link("Report a problem", .log, note: "Opens the test log on your phone, to copy and send.")
         if Community.isShown { link("Community", .community, note: "Thor's Discord, for help, new versions and ideas.", value: Community.isOpen ? nil : "Opening soon") }
         PanelHeading(text: "About")
@@ -950,6 +992,7 @@ struct SettingsView: View {
                     case .recordings: recordings
                     case .agent: agents
                     case .colors: colors
+                    case .theater: theater
                     case .sections: SectionRows(shown: $shownSections)
                     case .layout: LayoutRows(shown: $shownLook)
                     case .reminders: reminders
@@ -999,7 +1042,8 @@ struct SettingsView: View {
         PanelRow(title: "Playback", note: "© Vincent Herbst, LGPL 3. Uses FFmpeg", value: "AetherEngine \(EnginePlayer.version)") {}
         PanelRow(title: "Scores and schedules", value: "TheSportsDB") {}
         PanelRow(title: "When intros and credits are", value: "TheIntroDB") {}
-        PanelRow(title: "Missing episode pictures", note: "tvmaze.com, CC BY-SA", value: "TVmaze") {}
+        PanelRow(title: "Calendar, missing episode and cast pictures", note: "tvmaze.com, CC BY-SA", value: "TVmaze") {}
+        PanelRow(title: "Cast pictures", value: "Trakt") {}
         if MovieDatabase.isOn { PanelRow(title: "About movies and TV shows", note: MovieDatabase.notice, value: "TMDB") {} }
         link("Privacy", .privacy)
         link("Licenses", .licenses)

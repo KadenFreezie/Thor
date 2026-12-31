@@ -127,7 +127,7 @@ struct Playable: Codable, Identifiable, Hashable {
 
     let kind: Kind
     let streamID: Int
-    let title: String
+    var title: String
     var subtitle: String?
     var art: String?
     var fileExtension: String
@@ -245,6 +245,30 @@ struct Series: Decodable, Identifiable, Hashable {
     }
 }
 
+/// A movie or show as it is kept on disk. Series reads what providers send, so it can't be saved as it is.
+struct KeptTitle: Codable, Equatable, Sendable {
+    var movie: Playable?
+    var id: Int?
+    var title: String?
+    var art, plot, rating, group, source, genre: String?
+    var year, added: Int?
+
+    init(_ movie: Playable) { self.movie = movie }
+
+    init(_ s: Series) {
+        id = s.id; title = s.title; art = s.art; plot = s.plot; rating = s.rating
+        group = s.group; source = s.source; genre = s.genre; year = s.year; added = s.added
+    }
+
+    /// Nil where this is a movie.
+    var series: Series? {
+        guard movie == nil, let id, let title else { return nil }
+        var s = Series(id: id, title: title, art: art, plot: plot, rating: rating, group: group, source: source)
+        s.genre = genre; s.year = year; s.added = added
+        return s
+    }
+}
+
 struct MovieDetail: Decodable {
     let plot: String?
     let genre: String?
@@ -259,6 +283,8 @@ struct MovieDetail: Decodable {
     var age: String?
     /// "4K", "HDR", "5.1", where the provider has looked into the file.
     var badges: [String] = []
+    /// Its number at YouTube.
+    var trailer: String?
 
     init() { plot = nil; genre = nil; cast = nil; duration = nil; released = nil; backdrop = nil; tmdb = nil }
 
@@ -273,6 +299,7 @@ struct MovieDetail: Decodable {
         tmdb = info?.int("tmdb_id", "tmdb").flatMap { $0 > 0 ? $0 : nil }
         director = info?.string("director")
         country = info?.string("country")
+        trailer = Trailer.youTube(info?.string("youtube_trailer", "trailer"))
         age = info?.string("mpaa_rating", "age").flatMap { ["0", "n/a", "nr"].contains($0.lowercased()) ? nil : $0 }
         let video = info?.object("video"), audio = info?.object("audio")
         badges = FileBadges.of(width: video?.int("width"), height: video?.int("height"), transfer: video?.string("color_transfer"), channels: audio?.int("channels"))
@@ -353,6 +380,8 @@ struct SeriesDetail: Decodable {
     var director: String?
     /// Minutes an episode usually lasts.
     var minutes: Int?
+    /// Its number at YouTube.
+    var trailer: String?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
@@ -364,6 +393,7 @@ struct SeriesDetail: Decodable {
         released = info?.string("releaseDate", "releasedate", "release_date")
         tmdb = info?.int("tmdb", "tmdb_id").flatMap { $0 > 0 ? $0 : nil }
         director = info?.string("director")
+        trailer = Trailer.youTube(info?.string("youtube_trailer", "trailer"))
         minutes = info?.int("episode_run_time").flatMap { $0 > 0 ? $0 : nil }
         // Either {"1": [...], "2": [...]} or [[...], [...]].
         let groups = (try? c.decode(LossyList<LossyList<Episode>>.self, forKey: AnyKey("episodes")))?.items ?? []

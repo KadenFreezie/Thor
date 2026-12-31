@@ -372,6 +372,17 @@ enum TrackService: String, Codable, CaseIterable, Identifiable {
         return request
     }
 
+    /// Reads from the viewer's own account.
+    func read(_ path: String, _ query: [(String, String)] = [], keys: TrackKeys, client: String, version: String) -> URLRequest {
+        if self == .trakt { return Self.find(path, query, keys: keys, client: client, version: version) }
+        let all = query + [("client_id", client), ("app-name", "thor"), ("app-version", version)]
+        let tail = all.map { "\($0.0)=\(XtreamClient.escape($0.1))" }.joined(separator: "&")
+        var request = URLRequest(url: URL(string: "https://api.simkl.com/\(path)?\(tail)")!, timeoutInterval: 20)
+        dress(&request, client, version)
+        request.setValue("Bearer \(keys.access)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
     /// What Trakt tells everyone.
     static func look(_ path: String, _ query: [(String, String)] = [], client: String, version: String) -> URLRequest {
         let tail = query.map { "\($0.0)=\(XtreamClient.escape($0.1))" }.joined(separator: "&")
@@ -401,12 +412,14 @@ enum TrackService: String, Codable, CaseIterable, Identifiable {
     static func looked(up data: Data) -> Int? { (try? JSONDecoder().decode(LossyList<Found>.self, from: data))?.items.lazy.compactMap(\.thing).first?.ids.trakt }
 
     /// The number of the result with the same name, and the same year give or take one. Rather none than the wrong one.
-    static func pick(_ data: Data, for thing: Watched) -> Int? {
-        let name = Watched.plain(thing.title)
+    static func pick(_ data: Data, for thing: Watched) -> Int? { pick(data, title: thing.title, year: thing.year) }
+
+    static func pick(_ data: Data, title: String, year: Int?) -> Int? {
+        let name = Watched.plain(title)
         guard !name.isEmpty, let list = try? JSONDecoder().decode(LossyList<Found>.self, from: data).items else { return nil }
         var seen = Set<Int>()
         let same = list.compactMap(\.thing).filter { $0.title.map(Watched.plain) == name && seen.insert($0.ids.trakt).inserted }
-        guard let year = thing.year else { return same.count == 1 ? same[0].ids.trakt : nil }
+        guard let year else { return same.count == 1 ? same[0].ids.trakt : nil }
         func gap(_ one: Found.Thing) -> Int { one.year.map { abs($0 - year) } ?? 99 }
         return same.filter { gap($0) <= 1 }.min { gap($0) < gap($1) }?.ids.trakt
     }

@@ -1,5 +1,9 @@
 import UIKit
+#if os(tvOS)
 import TVVLCKit
+#else
+import MobileVLCKit
+#endif
 
 /// Lets go of a VLC player without freezing or crashing the app.
 ///

@@ -2,6 +2,10 @@
 
 ## Waiting for Kaden
 
+- Whether the lists moved to `LongList` (App/Drawer.swift) look and move right: "Edit this list", Reorder, Hide groups, past
+  shows, teams, the player's channel list and several channels at once. The guide's programmes and the poster grids are still
+  lazy stacks and grids: change them only if they lag.
+- Whether "Copy the log" now copies on an iPhone, and left on the first pick of the big picture opens the menu.
 - Whether films with TrueHD are heard now, "Trolls Band Together" and "Spider-Man: Across the Spider-Verse", source 1. VLC plays TrueHD in silence
   (his log from 4.0.142), so Thor goes to the file's Dolby Digital by itself since the build after that. The log then says "left sound".
 
@@ -28,9 +32,7 @@ viewer adds (`Core/TitleLists.swift`, `App/ListStore.swift`). A Jellyfin server 
 Back in a movie or an episode asks before it leaves (`askExit` in `App/PlayerScreen.swift`). Not tried either: that Keep watching plays on, and that
 Continue watching has the right place after Exit.
 
-Next, in this order:
-1. Simkl's watchlist, and the lists people make themselves at Trakt.
-2. Adding a list link from the phone page, as for Jellyfin (`PhoneSetup.swift`, `Resources/setup.html`): typing one with the remote is tedious.
+Not tried either: the Simkl watchlist and your own Trakt lists as rows, and adding a list link from the phone.
 
 - TestFlight: `store/APP_STORE.md`, "Uploading" and "TestFlight". Everything on Thor's side is ready.
 - App Store: `store/APP_STORE.md` has the listing, the notes for the reviewer and what must be true first.
@@ -45,3 +47,7 @@ Next, in this order:
 - Picture in picture
 - A PIN for single channels and groups
 - Sync between Apple TVs
+
+## Later
+- Emby, Plex and network shares (WebDAV, SMB): left out until someone can try them.
+

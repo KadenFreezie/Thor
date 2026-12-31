@@ -16,6 +16,12 @@ struct PlayerSettings: Codable, Equatable {
     var tone = Tone.normal
     var loudness = Loudness.normal
     var textSize = TextSize.normal
+    /// Subtitles less bright over an HDR picture. AetherEngine's only: VLC draws its own.
+    var softText = false
+    /// Movies and episodes read their subtitles aloud. AetherEngine's only.
+    var readAloud = false
+    /// "4K · Dolby Vision · Atmos" for a few seconds as a movie or episode starts.
+    var showBadges = false
     var language = Language.automatic
     /// Lifts speech. AetherEngine raises the voices themselves, VLC the tones they are in.
     var voices = Voices.off
@@ -31,6 +37,14 @@ struct PlayerSettings: Codable, Equatable {
     var color = 0
     /// AetherEngine only.
     var upscale = false
+    /// Puts the second layer of a Profile 7 FEL movie back into the picture. AetherEngine only.
+    var fullLayer = false
+    /// TrueHD and DTS of a movie as they were made, up to 7.1, not as Dolby Digital Plus. AetherEngine only.
+    var lossless = false
+    /// The speakers that TrueHD Atmos and DTS:X of a movie are placed on. AetherEngine only.
+    var speakers = Speakers.off
+    /// Dolby and DTS sound of a movie, sent to the receiver as it is. AetherEngine only.
+    var passthrough = false
     /// Automatic is the language of the sound.
     var textLanguage = Language.automatic
     var textStyle = TextStyle.white
@@ -69,6 +83,12 @@ struct PlayerSettings: Codable, Equatable {
         contrast = 0
         color = 0
         upscale = false
+        fullLayer = false
+    }
+
+    enum Speakers: String, Codable, CaseIterable {
+        case off, l512 = "5.1.2", l514 = "5.1.4", l712 = "7.1.2", l714 = "7.1.4", l916 = "9.1.6"
+        var name: String { self == .off ? "Off" : rawValue }
     }
 
     enum Voices: String, Codable, CaseIterable {
@@ -244,6 +264,9 @@ struct PlayerSettings: Codable, Equatable {
         tone = (try? c.decode(Tone.self, forKey: .tone)) ?? .normal
         loudness = (try? c.decode(Loudness.self, forKey: .loudness)) ?? .normal
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .normal
+        softText = (try? c.decode(Bool.self, forKey: .softText)) ?? false
+        readAloud = (try? c.decode(Bool.self, forKey: .readAloud)) ?? false
+        showBadges = (try? c.decode(Bool.self, forKey: .showBadges)) ?? false
         language = (try? c.decode(Language.self, forKey: .language)) ?? .automatic
         // Up to 4.0.116 this was one of the tones.
         voices = (try? c.decode(Voices.self, forKey: .voices)) ?? ((try? c.decode(String.self, forKey: .tone)) == "voices" ? .medium : .off)
@@ -254,6 +277,10 @@ struct PlayerSettings: Codable, Equatable {
         contrast = min(2, max(-2, (try? c.decode(Int.self, forKey: .contrast)) ?? 0))
         color = min(2, max(-2, (try? c.decode(Int.self, forKey: .color)) ?? 0))
         upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
+        fullLayer = (try? c.decode(Bool.self, forKey: .fullLayer)) ?? false
+        lossless = (try? c.decode(Bool.self, forKey: .lossless)) ?? false
+        speakers = (try? c.decode(Speakers.self, forKey: .speakers)) ?? .off
+        passthrough = (try? c.decode(Bool.self, forKey: .passthrough)) ?? false
         textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
         textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
         pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best

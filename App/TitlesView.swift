@@ -97,6 +97,7 @@ struct TitlesView: View {
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
+        .task(id: genreKey) { await loadGenre() }
         .task(id: discover ? model.lists.stamp(model) : "") { if discover { await model.lists.keepFresh(model) } }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .task(id: onShelves ? lit?.id : nil) { await learn() }
@@ -124,7 +125,7 @@ struct TitlesView: View {
             } else {
                 switch look {
                 case .shelves: shelves
-                case .bar: scrolling { continuing; bar; grid(6, spacing: 45).padding(.leading, inset) }
+                case .bar: scrolling { continuing; genreRows; bar; grid(6, spacing: 45).padding(.leading, inset) }
                 case .side: side
                 case .tiles: scrolling { continuing; tiles }
                 }
@@ -151,11 +152,20 @@ struct TitlesView: View {
             .fieldBase(prompt, text, icon: "magnifyingglass")
             .focused($searching)
             .frame(width: 760)
+            .tourSpot("search")
             // Not quite 0: what can't be seen at all can't be highlighted either.
-            .opacity(searching || !text.isEmpty ? 1 : 0.02)
+            .opacity(searching || !text.isEmpty || Tour.shared.step == .search ? 1 : 0.02)
             .animation(.easeOut(duration: 0.18), value: searching)
             .frame(maxWidth: .infinity)
             .frame(height: 74)
+            // Here, and not among the filters: two of the four layouts have none.
+            .overlay(alignment: .trailing) {
+                if !onDiscover, words.isEmpty {
+                    NavigationLink(value: CalendarRoute()) { Label("Calendar", systemImage: "calendar") }
+                        .buttonStyle(PillStyle())
+                        .padding(.trailing, Theme.edge)
+                }
+            }
             .focusSection()
     }
 
@@ -166,6 +176,37 @@ struct TitlesView: View {
         case .movies: return "Search movies"
         case .series: return "Search TV shows"
         }
+    }
+
+    /// Which genre page is open, for its rows. Nil anywhere else, and with filters that the rows don't know.
+    private var genreKey: String? {
+        guard !steps.isEmpty, look == .bar, words.isEmpty, filter.years == nil, filter.group == nil, !filter.unseen, !store.stamp.isEmpty,
+              let genre = filter.genre else { return nil }
+        return "\(store.stamp)|\(genre.rawValue)|\(filter.kind.rawValue)"
+    }
+
+    /// New releases, trending and popular, above everything there is of the genre.
+    @ViewBuilder private var genreRows: some View {
+        if let key = genreKey {
+            if let rows = model.lists.shelved[key] {
+                ForEach(rows) { row in
+                    Rail(title: row.name) {
+                        ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
+                    }
+                }
+            } else {
+                ShieldWait().frame(maxWidth: .infinity, minHeight: 200)
+            }
+        }
+    }
+
+    private func loadGenre() async {
+        guard let key = genreKey, let genre = filter.genre else { return }
+        let early = model.lists.shelved[key] == nil
+        await model.lists.load(genre, filter.kind, key, model)
+        // The rows come in above where the highlight is, so it goes up to them unless it has been moved.
+        guard early, !Task.isCancelled, model.lists.shelved[key]?.isEmpty == false, !model.menuOpen else { return }
+        if spot == nil || spot == answer.titles.first.map({ Spot.title(shelf: "", id: $0.id) }) || searching && text.isEmpty { enter(nil) }
     }
 
     /// First on every layout: going on is what most visits are for.
@@ -232,9 +273,9 @@ struct TitlesView: View {
                 if !picks.isEmpty { Spotlight(picks: picks, scene: $scene, focus: $leading) }
                 if !answer.tiles.isEmpty {
                     Rail(title: "Browse by genre") {
-                        ForEach(answer.tiles) { tile in
+                        ForEach(Array(answer.tiles.enumerated()), id: \.element.id) { turn, tile in
                             Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                                .buttonStyle(TitleTileStyle(art: tile.art))
+                                .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: answer.tiles.count))
                                 .frame(width: 330)
                                 .focused($spot, equals: .tile(tile.id))
                         }
@@ -351,7 +392,8 @@ struct TitlesView: View {
                 }
             }
             .focusSection()
-            waiting(answer.titles.isEmpty)
+            // A genre page whose rows have titles isn't empty, whatever the grid has.
+            waiting(answer.titles.isEmpty && (genreKey.map { model.lists.shelved[$0]?.isEmpty == true } ?? true))
         }
     }
 
@@ -361,9 +403,9 @@ struct TitlesView: View {
             .focusSection()
         let list = tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: 4), spacing: 24) {
-            ForEach(list) { tile in
+            ForEach(Array(list.enumerated()), id: \.element.id) { turn, tile in
                 Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                    .buttonStyle(TitleTileStyle(art: tile.art))
+                    .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: list.count))
                     .focused($spot, equals: .tile(tile.id))
             }
         }
@@ -416,7 +458,8 @@ struct TitlesView: View {
         guard !Task.isCancelled else { return }
         let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.seenTitles : []
         let year = Calendar.current.component(.year, from: Date())
-        let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, now: year) }.value
+        let anime = store.anime.union(model.jelly.anime)
+        let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, anime: anime, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
         let early = answer.query == nil
@@ -498,7 +541,9 @@ struct TitlesView: View {
         case .shelves:
             if !discover, let one = saved.first { return .title(shelf: "saved", id: one.id) }
             return answer.shelves.first.flatMap { shelf in shelf.titles.first.map { Spot.title(shelf: shelf.id, id: $0.id) } }
-        case .bar, .side: return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
+        case .bar, .side:
+            if let row = genreKey.flatMap({ model.lists.shelved[$0]?.first }), let one = row.entries.first { return .title(shelf: row.id, id: one.id) }
+            return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
         case .tiles: return (tab == .genres ? answer.tiles : tab == .years ? answer.years : answer.groups).first.map { Spot.tile($0.id) }
         }
     }
@@ -777,43 +822,69 @@ private struct TitleSwitch: View {
     }
 }
 
-/// A genre, a year or a category, with a poster from it leaning in the corner.
+/// A genre, a year or a category, filled by a poster from it.
 private struct TitleTileStyle: ButtonStyle {
-    let art: String?
+    let arts: [String]
+    /// Its place among the tiles and how many there are: they change their posters in turn.
+    let turn: Int
+    let count: Int
 
-    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration, art: art) }
+    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration, arts: arts, turn: turn, count: count) }
 
     private struct Tile: View {
         let configuration: Configuration
-        let art: String?
+        let arts: [String]
+        let turn: Int
+        let count: Int
         @Environment(\.isFocused) private var focused
+        @Environment(\.moves) private var moves
+        @State private var shown = 0
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 34, style: .continuous), filled = Theme.filled(focused)
+            let art = arts.isEmpty ? nil : arts[shown % arts.count]
             configuration.label
                 .font(.system(size: 30, weight: .bold))
                 .lineLimit(3)
-                .foregroundStyle(filled ? Theme.onAccent : Color.white)
-                .frame(width: 200, alignment: .leading)
+                .foregroundStyle(Color.white)
+                .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
                 .padding(26)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(height: 196, alignment: .topLeading)
-                .background(alignment: .topTrailing) {
-                    if let art {
-                        Art(url: art, maxPixel: 400) { Color(white: 0.16) }
-                            .frame(width: 132, height: 198)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .rotationEffect(.degrees(7))
-                            .offset(x: -20, y: 34)
+                .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                .frame(height: 196, alignment: .bottomLeading)
+                .background {
+                    ZStack {
+                        if let art {
+                            Art(url: art, maxPixel: 600) { Color(white: 0.16) }.id(art).transition(.opacity)
+                            LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
+                        }
                     }
+                    .animation(moves ? .easeInOut(duration: 0.9) : nil, value: shown)
                 }
-                .background(filled ? Theme.accent : Color(white: focused ? 0.14 : 0.086))
+                .background(Color(white: focused ? 0.14 : 0.086))
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(filled ? 0 : 1))
+                // The poster covers the tile, so an accent that fills goes around it here.
+                .overlay(shape.strokeBorder(Theme.accent, lineWidth: 6).opacity(filled ? 1 : 0))
                 .rainbow(focused, shape)
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
                 .animation(Theme.lift, value: focused)
+                .task(id: arts) { await turnOver() }
+        }
+
+        /// One tile at a time, so that a row never changes all at once.
+        private func turnOver() async {
+            guard arts.count > 1 else { return }
+            let apart = 3.0, round = max(15, Double(count) * apart)
+            try? await Task.sleep(for: .seconds(8 + Double(turn) * apart))
+            var next = shown
+            while !Task.isCancelled {
+                next = (next + 1) % arts.count
+                // Fetched before it takes over, or the tile would be blank for a moment.
+                let ready = await ArtLoader.shared.load(arts[next], 600) != nil
+                if ready, !Task.isCancelled { shown = next }
+                try? await Task.sleep(for: .seconds(round))
+            }
         }
     }
 }

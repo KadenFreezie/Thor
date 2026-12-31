@@ -152,9 +152,15 @@ struct HomeView: View {
         var names = Set<String>()
         for section in [Catalogue.movies, .series] where model.shows(section == .movies ? .movie : .series) {
             guard let categories = try? await model.groups(section) else { continue }
-            for category in categories.prefix(whole ? 40 : 3) {
-                guard let all = try? await model.titles(section, category.id) else { continue }
+            let wanted = Array(categories.prefix(whole ? 40 : 3))
+            // Three asked for at a time, as providers limit connections, and shown in their own order.
+            var lists: [[Title]?] = []
+            for (place, category) in wanted.enumerated() {
+                if place == lists.count {
+                    lists += await rows(section, wanted[place..<min(place + 3, wanted.count)].map(\.id))
+                }
                 if Task.isCancelled { return }
+                guard let all = lists[place] else { continue }
                 var fresh: [Title] = []
                 for title in all where fresh.count < 32 && (whole || seen.insert(title.playable.id).inserted) { fresh.append(title) }
                 guard !fresh.isEmpty else { continue }
@@ -165,5 +171,16 @@ struct HomeView: View {
             }
         }
         if !Task.isCancelled { shelves = found }
+    }
+
+    /// The titles of several categories at once. Nil for one that didn't answer.
+    private func rows(_ section: Catalogue, _ categories: [String]) async -> [[Title]?] {
+        let app = model
+        return await withTaskGroup(of: (Int, [Title]?).self) { group in
+            for (place, category) in categories.enumerated() { group.addTask { (place, try? await app.titles(section, category)) } }
+            var lists = [[Title]?](repeating: nil, count: categories.count)
+            for await (place, list) in group { lists[place] = list }
+            return lists
+        }
     }
 }

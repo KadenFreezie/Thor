@@ -9,6 +9,16 @@ final class CaptionView: UIView {
     /// What the ones on screen were laid out for.
     private var laid: (size: CGSize, aspect: Double) = (.zero, 0)
     private var ticker: Task<Void, Never>?
+    /// The picture is in HDR, where white letters are much brighter than in SDR.
+    var hdr = false { didSet { soften() } }
+
+    /// A movie or an episode, which can be read aloud. Live TV's words come too late for that.
+    var readable = false
+    /// The language of the subtitles on show, such as "fr".
+    var tongue: String?
+    private var narrator: Narrator?
+
+    private func soften() { alpha = hdr && settings.softText ? 0.62 : 1 }
 
     init(_ player: EnginePlayer) {
         self.player = player
@@ -30,6 +40,7 @@ final class CaptionView: UIView {
     deinit { ticker?.cancel() }
 
     func clear() {
+        narrator?.hush()
         shown = []
         for view in subviews { view.removeFromSuperview() }
     }
@@ -37,12 +48,20 @@ final class CaptionView: UIView {
     func dress(_ next: PlayerSettings) {
         guard next != settings else { return }
         settings = next
+        soften()
         lay()
     }
 
     private func tick() {
         guard let player, window != nil else { return }
         let now = player.captions, aspect = player.aspect
+        if readable, settings.readAloud {
+            if narrator == nil { narrator = Narrator(player) }
+            narrator?.follow(now, tongue: tongue)
+        } else if narrator != nil {
+            narrator?.hush()
+            narrator = nil
+        }
         guard laid.size != bounds.size || laid.aspect != aspect || !Self.same(now, shown) else { return }
         shown = now
         laid = (bounds.size, aspect)

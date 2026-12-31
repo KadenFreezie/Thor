@@ -14,7 +14,7 @@ The same goes for a Jellyfin server. The server's address and the key it gives T
 
 Profiles, photos, favorites, watch history, teams, reminders and settings are stored in the app.
 
-Channel lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Playlists, Storage. What pause and rewind records is deleted when you change the channel. Shows you record are files on the Apple TV. They stay until you delete them, until the number of days you set has passed, or until the Apple TV needs the space. They are not part of a backup and don't leave the Apple TV.
+Channel, movie and show lists, the TV guide and pictures are kept so that Thor loads faster. You can delete them under Settings, Playlists, Storage. What pause and rewind records is deleted when you change the channel. Shows you record are files on the Apple TV. They stay until you delete them, until the number of days you set has passed, or until the Apple TV needs the space. They are not part of a backup and don't leave the Apple TV.
 
 Thor keeps a log of what it did, for finding problems. Links, addresses and logins are taken out before it is written. It leaves the Apple TV only when you open it on your phone.
 
@@ -39,6 +39,8 @@ Links to lists, only if you add one in the same place. Thor asks that address fo
 TheIntroDB, while you play an episode, to find out when its intro and credits are. Thor sends the show's number at The Movie Database, the season, the episode and its length, and nothing about you. To stop it, switch off both Play the next episode and Skip intros and recaps under Settings, Movies and TV.
 
 TVmaze, when you open the page of a show from your Jellyfin server, for pictures of episodes that the server has none of. Thor sends the show's number at IMDb and nothing about you, and loads the pictures from there.
+
+Trakt and TVmaze, when you open the page of a movie or show and some of its cast have no picture. Thor sends Trakt the title, or its number at IMDb or The Movie Database, and sends TVmaze the names of the actors still without a picture. It sends nothing about you, needs no account, and loads the pictures from there.
 
 The Movie Database (TMDB), only in versions of Thor that show its information. When you open the page of a movie or show, or rest on it in the list, Thor asks for it by its number, or by its name and year, and loads pictures from there. Nothing about you is sent. Titles from a Jellyfin server aren't looked up there.
 

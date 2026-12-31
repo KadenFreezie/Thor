@@ -4,6 +4,91 @@ import FoundationNetworking
 #endif
 @testable import ThorCore
 
+final class TrailerTests: XCTestCase {
+    func testTrailerNumbers() {
+        for one in ["dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1", "https://youtu.be/dQw4w9WgXcQ", "http://youtube.com/embed/dQw4w9WgXcQ"] {
+            XCTAssertEqual(Trailer.youTube(one), "dQw4w9WgXcQ", one)
+        }
+        XCTAssertNil(Trailer.youTube("https://vimeo.com/12345678901"))
+        XCTAssertNil(Trailer.youTube(""))
+    }
+}
+
+final class SubtitleSearchTests: XCTestCase {
+    func testAddressAndAnswer() throws {
+        let show = try XCTUnwrap(SubtitleSearch.address(title: "The Wire", year: 2002, season: 1, episode: 3, tmdb: nil, language: "en"))
+        XCTAssertEqual(show.query, "episode_number=3&languages=en&query=the%20wire&season_number=1")
+        let movie = try XCTUnwrap(SubtitleSearch.address(title: "Heat", year: 1995, season: nil, episode: nil, tmdb: 949, language: "de"))
+        XCTAssertEqual(movie.query, "languages=de&tmdb_id=949")
+        XCTAssertEqual(SubtitleSearch.language("fra,fre,fr"), "fr")
+        XCTAssertEqual(SubtitleSearch.language("por,pt"), "pt-br")
+        XCTAssertEqual(SubtitleSearch.language(nil), "en")
+        let answer = #"{"data":[{"attributes":{"release":"A","download_count":2,"files":[{"file_id":1}]}},{"attributes":{"release":"","download_count":9,"hearing_impaired":true,"files":[{"file_id":2,"file_name":"B"}]}},{"attributes":{"files":[{"file_id":3},{"file_id":4}]}}]}"#
+        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.read(Data(answer.utf8))), [.init(id: 2, name: "B", downloads: 9, forDeaf: true), .init(id: 1, name: "A", downloads: 2, forDeaf: false)])
+    }
+}
+
+final class SpokenTests: XCTestCase {
+    func testLines() {
+        XCTAssertEqual(Spoken.line("<i>JOHN: Wait!</i>\n- [door slams] Who's there?"), "Wait! Who's there?")
+        XCTAssertNil(Spoken.line("♪ [music] ♪"))
+        XCTAssertEqual(Spoken.line("Note: this stays."), "Note: this stays.")
+    }
+}
+
+final class ReleaseCalendarTests: XCTestCase {
+    func testNextEpisode() {
+        let answer = #"{"name":"X","_embedded":{"nextepisode":{"season":2,"number":4,"name":"Salt","airstamp":"2027-01-02T01:00:00+00:00"}}}"#
+        XCTAssertEqual(ReleaseCalendar.read(Data(answer.utf8)), .init(season: 2, number: 4, name: "Salt", date: Date(timeIntervalSince1970: 1_798_851_600)))
+        XCTAssertNil(ReleaseCalendar.read(Data(#"{"name":"X"}"#.utf8)))
+    }
+}
+
+final class SubtitleSyncTests: XCTestCase {
+    func testFindsTheDelay() throws {
+        // Lines at uneven places, and speech that comes 2.3 seconds after each.
+        let lines = (0..<15).map { i -> (from: Double, to: Double) in
+            let from = Double(i) * 6 + Double(i * i % 7) * 0.7
+            return (from, from + 1.5 + Double(i % 3))
+        }
+        var loudness: [Int: Float] = [:]
+        for step in 0..<800 {
+            let time = (Double(step) + 0.5) * SubtitleSync.step - 2.3
+            loudness[step] = lines.contains { time >= $0.from && time < $0.to } ? 0.2 : 0.002
+        }
+        XCTAssertEqual(try XCTUnwrap(SubtitleSync.delay(loudness: loudness, lines: lines)), 2.3, accuracy: 0.15)
+        XCTAssertNil(SubtitleSync.delay(loudness: loudness, lines: []))
+    }
+}
+
+final class ServerSubtitleTests: XCTestCase {
+    func testAnswer() throws {
+        let answer = #"[{"Id":"a","Name":"One","Format":"SRT","DownloadCount":1},{"Id":"b","Format":"../x","DownloadCount":5,"HearingImpaired":true},{"Name":"no id"}]"#
+        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.readServer(Data(answer.utf8))), [
+            .init(id: 1, name: "Subtitles", downloads: 5, forDeaf: true, server: "b", format: "srt"),
+            .init(id: 0, name: "One", downloads: 1, forDeaf: false, server: "a", format: "srt"),
+        ])
+    }
+}
+
+final class EditTests: XCTestCase {
+    func testRenames() {
+        var channel = Playable(kind: .live, streamID: 7, title: "US| ESPN", fileExtension: "m3u8")
+        channel.group = "3"
+        var library = Library()
+        library.toggleFavourite(channel)
+        library.rename(channel: channel, to: " ESPN ")
+        library.rename(.live, group: "3", was: "US| SPORTS", to: "Sports")
+        XCTAssertEqual(library.favourites.first?.title, "ESPN")
+        XCTAssertEqual(library.renamed([channel]).first?.title, "ESPN")
+        XCTAssertEqual(library.name(.live, Category(id: "3", name: "US| SPORTS")).name, "Sports")
+
+        library.rename(channel: channel, to: "")
+        XCTAssertEqual(library.favourites.first?.title, "US| ESPN")
+        XCTAssertTrue(library.channelNames.isEmpty)
+    }
+}
+
 final class CoreTests: XCTestCase {
     private func decode<T: Decodable>(_ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -688,7 +773,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(PlayerSettings().isTuned)
         XCTAssertEqual(PlayerSettings().tuning.contrast, 1)
         var new = old
-        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true
+        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true; new.fullLayer = true; new.lossless = true; new.speakers = .l514; new.passthrough = true
         new.textLanguage = .spanish; new.textStyle = .boldYellow; new.pieces = .saver
         XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
         XCTAssertTrue(new.isTuned)
@@ -2061,8 +2146,8 @@ final class CoreTests: XCTestCase {
     }
 
     func testAccents() {
-        XCTAssertEqual(Accent.all.count, 28)
-        XCTAssertEqual(Set(Accent.all.map(\.name)).count, 28)
+        XCTAssertEqual(Accent.all.count, 36)
+        XCTAssertEqual(Set(Accent.all.map(\.name)).count, 36)
         for accent in Accent.all {
             // Words on it can be read, and it stands out from the graphite around it.
             XCTAssertGreaterThan(accent.contrast, 4.5, accent.name)
@@ -2221,5 +2306,20 @@ final class CoreTests: XCTestCase {
         for one in "Aéñ–Жⱽᴿ𝗦Ｈ" { XCTAssertFalse(SmallPrint.isRare(one)) }
         XCTAssertEqual(SmallPrint.parts("𝗦𝗣𝗢𝗥𝗧 ＨＤ"), [.init(text: "SPORT HD", look: .normal)])
         XCTAssertEqual(SmallPrint.parts("AR| قنوات 🇦🇪"), [.init(text: "AR| قنوات 🇦🇪", look: .normal)])
+    }
+}
+
+final class KeptTitleTests: XCTestCase {
+    func testMoviesAndShowsComeBackFromDisk() throws {
+        var show = Series(id: 4, title: "Fargo", art: "a.jpg", plot: "Snow", rating: "8.9", group: "2", source: "x")
+        show.genre = "Crime"
+        show.year = 2014
+        show.added = 99
+        let movie = Playable(kind: .movie, streamID: 7, title: "Heat", fileExtension: "mkv")
+        let back = try JSONDecoder().decode([KeptTitle].self, from: JSONEncoder().encode([KeptTitle(show), KeptTitle(movie)]))
+        XCTAssertEqual(back[0].series, show)
+        XCTAssertNil(back[0].movie)
+        XCTAssertEqual(back[1].movie, movie)
+        XCTAssertNil(back[1].series)
     }
 }

@@ -117,7 +117,8 @@ struct Spotlight: View {
         Button {} label: { Color.white.opacity(0.02).frame(width: 30, height: 50) }
             .buttonStyle(EdgeStyle())
             .focused($spot, equals: place)
-            .disabled(picks.count < 2 || (spot != button && spot != place))
+            // On the first pick there is nothing before it: left goes on to the menu instead of round to the last.
+            .disabled(picks.count < 2 || (spot != button && spot != place) || (place == .before && pick?.id == picks.first?.id))
             .accessibilityHidden(true)
     }
 

@@ -53,6 +53,11 @@ struct GuideView: View {
     @State private var counts: [String: Int] = [:]
     /// The list's headings, worked out once and not at every step through it.
     @State private var sides: [PlaylistSide] = []
+    /// The menu of playlists is open over the list.
+    @State private var picking = false
+    /// What is being given a new name, and what has been typed for it.
+    @State private var renaming: Renaming?
+    @State private var typed = ""
     /// The channel that was highlighted last, and since when none is.
     @State private var lastRow: String?
     @State private var away: Date?
@@ -139,6 +144,7 @@ struct GuideView: View {
             }
         }
         .task(id: model.generation) { await start() }
+        .modifier(RenameQuestion(renaming: $renaming, typed: $typed, save: save))
         .task(id: model.category[.live]) {
             // Moving through the sections only shows what is in them, and going back finds everything as it was.
             switched = entered && !choosing && listed != groupID.map { Self.mark(model.generation, $0) }
@@ -172,7 +178,12 @@ struct GuideView: View {
         }
         // From anywhere in the list: Back returns to the top, Play/Pause opens the categories.
         .onChange(of: choosing || !atTop, initial: true) { _, steps in if steps { model.stepPage = .live } else if model.stepPage == .live { model.stepPage = nil } }
-        .onChange(of: model.steps) { _, _ in if choosing { leaveSections() } else if !atTop { toTop() } }
+        .onChange(of: model.steps) { _, _ in
+            if choosing, picking {
+                model.rearrange()
+                picking = false
+            } else if choosing { leaveSections() } else if !atTop { toTop() }
+        }
         .onPlayPauseCommand { if choosing { pick(aimed) } else { openSections(from: focus) } }
         // Closing a panel that was opened from a channel brings the highlight back to it.
         .onChange(of: model.drawer) { closed, now in
@@ -212,7 +223,7 @@ struct GuideView: View {
         // Another version was picked, or a channel was split: the list changes in place.
         .onChange(of: model.library.picks.map(\.id)) { _, _ in Task { await refold() } }
         .onChange(of: model.library.splits) { _, _ in Task { await refold() } }
-        .onChange(of: groups) { _, now in sides = model.sides(now); SectionName.prepare(now) }
+        .onChange(of: groups) { _, now in sides = model.guideSides(now); SectionName.prepare(now) }
         // The lists were fetched again behind the scenes.
         .onChange(of: model.listRound) { _, _ in Task { await relist() } }
     }
@@ -271,7 +282,8 @@ struct GuideView: View {
         was = Before(category: model.category[.live], group: groupID, channels: channels, listed: listed, ahead: ahead, spot: spot)
         aimed = groupID
         held = false
-        sides = model.sides(groups)
+        sides = model.guideSides(groups)
+        picking = false
         choosing = true
         Task { await count() }
     }
@@ -483,8 +495,9 @@ struct GuideView: View {
                 .disabled(choosing && held)
             if choosing {
                 if style == .drop { SectionShade().transition(.opacity) }
-                SectionColumn(groups: groups, sides: sides, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
-                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:)) { group in
+                SectionColumn(groups: groups, sides: sides, picking: $picking, counts: counts, current: groupID, start: groupID, radius: style.radius, held: $held,
+                              aim: { aimed = $0 }, pick: pick, open: leaveSections(for:),
+                              rename: { ask(.group($0), $0.name) }) { group in
                     leaveSections()
                     model.setHidden(true, .live, groups: [group.id])
                     model.applyHiding()
@@ -500,7 +513,6 @@ struct GuideView: View {
     }
 
     private func timeline(from: Date, now: Date) -> some View {
-        SectionTally.guide += 1
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
             ScrollViewReader { scroll in
@@ -545,6 +557,7 @@ struct GuideView: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 CategoryButton(section: .live, name: groupName, plain: true, summons: summons) { openSections(from: nil) }
+                    .tourSpot("categories")
                 Spacer(minLength: 0)
                 if ahead != 0 { Button("Now") { ahead = 0 }.buttonStyle(LinkStyle()) }
             }
@@ -573,75 +586,11 @@ struct GuideView: View {
     }
 
     private func row(_ channel: Playable, from: Date, to: Date, now: Date) -> some View {
-        let copies = model.versions(of: channel).count
-        return HStack(spacing: 10) {
-            HStack(spacing: 16) {
-                ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
-                VStack(alignment: .leading, spacing: 6) {
-                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
-                    let quality = Quality.of(channel.title)
-                    if quality != nil || copies > 1 {
-                        HStack(spacing: 10) {
-                            if let quality { Text(quality) }
-                            if copies > 1 {
-                                HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
-                                    .accessibilityLabel("\(copies) versions")
-                            }
-                        }
-                        .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Theme.secondary)
-                    }
-                }
-                .opacity(narrow ? 0 : 1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .frame(width: 320, height: rowHeight)
-            .frame(width: nameWidth, alignment: .leading)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-
-            HStack(spacing: 0) {
-                stop(ahead > earliest ? .earlier(channel.id) : .sections(channel.id))
-                ForEach(GuideCell.row(schedule[channel.id] ?? [], from: from, to: to)) { block in
-                    let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
-                    let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
-                    let recording = block.programme.flatMap { model.recordings.open(channel, $0.start) }
-                    Button { choose(block, on: channel, later, now) } label: {
-                        CellLabel(cell: block, known: schedule[channel.id] != nil, reminds: later.map { model.library.reminds($0.id) } ?? false, records: recording != nil)
-                    }
-                        .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
-                        .focused($focus, equals: .cell(channel.id, block.start))
-                        .contextMenu {
-                            if later != nil || block.end <= now { Button { watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
-                            if let recording {
-                                Button { model.recordings.stop(recording.id) } label: { Label(recording.state == .running ? "Stop recording" : "Don't record", systemImage: "stop.circle") }
-                            } else if let programme = block.programme, programme.end > now {
-                                Button { model.recordings.record(channel, programme, model) } label: { Label("Record", systemImage: "record.circle") }
-                            }
-                            if let source = model.archived(channel) {
-                                if let programme = block.programme, programme.isOn(at: now), CatchUp.reaches(source, programme.start) {
-                                    Button { startOver(programme, on: channel) } label: { Label("Start over", systemImage: "backward.end") }
-                                }
-                                Button { model.drawer = .past(channel) } label: { Label("Past shows", systemImage: "clock.arrow.circlepath") }
-                            }
-                            FavouriteButton(item: channel)
-                            if copies > 1 {
-                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
-                            } else if model.preferences.fold, model.library.splits.contains(channel.id) {
-                                Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
-                            }
-                            Button { model.multiview(channels, at: channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
-                            Button { model.drawer = .arrange(.live, groups.first { $0.id == groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
-                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
-                            if !model.profile.kids { Button { hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
-                        }
-                        .padding(.trailing, 8)
-                        .frame(width: width, height: rowHeight)
-                }
-                if ahead < furthest { stop(.later(channel.id)) }
-            }
-            .frame(width: timeWidth, alignment: .leading)
-        }
+        let key = RowKey(channel: channel, programmes: schedule[channel.id], from: from, to: to, now: now, copies: model.versions(of: channel).count,
+                         archive: model.archived(channel), earlier: ahead > earliest, later: ahead < furthest,
+                         nameWidth: nameWidth, timeWidth: timeWidth, rowHeight: rowHeight)
+        return Row(key: key, focus: $focus, page: self)
+            .equatable()
         .task(id: "\(model.guideVersion)|\(round)") {
             // Rows flying past during a fast scroll are gone before this ends, and ask for nothing. So are those of a section passed by.
             try? await Task.sleep(for: .milliseconds(!choosing ? 180 : schedule[channel.id] == nil ? 300 : 700))
@@ -656,17 +605,6 @@ struct GuideView: View {
             if schedule[channel.id] != found { schedule[channel.id] = found }
             if shown?.id == channel.id || shown == nil { showCurrent(channel) }
         }
-    }
-
-    private func stop(_ spot: Spot) -> some View {
-        Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: rowHeight) }
-            .buttonStyle(StopStyle())
-            .focused($focus, equals: spot)
-            .accessibilityHidden(true)
-    }
-
-    private func elapsed(_ cell: GuideCell, _ now: Date) -> Double {
-        min(1, max(0, now.timeIntervalSince(cell.start) / cell.end.timeIntervalSince(cell.start)))
     }
 
     // MARK: Moving about
@@ -719,6 +657,24 @@ struct GuideView: View {
         cell = Self.running(schedule[channel.id])
     }
 
+    private func ask(_ what: Renaming, _ name: String) {
+        typed = name
+        renaming = what
+    }
+
+    /// The list changes in place, so the highlight stays where it is.
+    private func save(_ what: Renaming, _ name: String) {
+        switch what {
+        case .channel(let channel):
+            let title = model.rename(channel: channel, to: name)
+            if shown?.id == channel.id { shown?.title = title }
+            Task { await refold() }
+        case .group(let group):
+            model.rename(group: group, to: name)
+            Task { if let fresh = try? await model.groups(.live) { groups = fresh } }
+        }
+    }
+
     private func hide(_ channel: Playable) {
         // All copies, or the next one would take its place.
         for one in model.versions(of: channel) { model.setHidden(true, channel: one) }
@@ -759,9 +715,7 @@ struct GuideView: View {
     private func start() async {
         error = nil
         do {
-            let asked = Date()
             groups = try await model.groups(.live)
-            testLog("Guide: \(model.sides(groups).map { "playlist \($0.number) has \($0.lines.count) groups" }.joined(separator: ", ")), ready in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
             // On the side: nothing on screen waits for it.
             Task { await count() }
             if groupID == nil || listed != Self.mark(model.generation, groupID ?? "") {
@@ -794,10 +748,8 @@ struct GuideView: View {
             channels = []
         }
         let list: [Playable]
-        // For the Test Log: which playlist the group is on, how long it took and what came of it.
-        let asked = Date(), number = model.sides(groups).first { $0.id == model.side(of: group) }?.number ?? 0
         do { list = try await model.channels(group) } catch {
-            if !Task.isCancelled { testLog("Guide: a group on playlist \(number) didn't load, \(error.localizedDescription)") }
+            if !Task.isCancelled { testLog("Guide: a group didn't load, \(error.localizedDescription)") }
             guard !Task.isCancelled, group == groupID, listed != mark else { return }
             missing = true
             loading = false
@@ -807,7 +759,6 @@ struct GuideView: View {
             return
         }
         guard !Task.isCancelled else { return }
-        testLog("Guide: a group on playlist \(number) has \(list.count) channels, loaded in \(Int(Date().timeIntervalSince(asked) * 1000)) ms")
         // The first rows come filled, where the programmes are already here.
         var filled: [String: [Programme]] = [:]
         for one in list.prefix(12) where schedule[one.id] == nil { filled[one.id] = model.guideAtHand(one) }
@@ -850,17 +801,36 @@ struct GuideView: View {
         switched = false
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled, model.drawer == nil, !model.menuOpen, !choosing else { return }
-        focus = .cell(first.id, windowStart(Date(), ahead))
+        // The list may still stand where the last section left it, with the first row not there to be highlighted.
+        settle(on: .cell(first.id, firstStart(first.id)))
     }
 
     private func clock(_ date: Date) -> String { date.timeOfDay }
     private func weekday(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated)) }
 }
 
+private enum Renaming { case channel(Playable), group(Category) }
+
+/// Asks for the new name. Apart from the guide, whose own list of what it does is long enough.
+private struct RenameQuestion: ViewModifier {
+    @Binding var renaming: Renaming?
+    @Binding var typed: String
+    let save: (Renaming, String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { what in
+            TextField("Name", text: $typed)
+            Button("Save") { save(what, typed) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Leave it empty to go back to your provider's name.") }
+    }
+}
+
 /// The list of sections with a highlight of its own, so that going through it doesn't draw the whole guide again at every step.
 private struct SectionColumn: View {
     let groups: [Category]
     let sides: [PlaylistSide]
+    @Binding var picking: Bool
     let counts: [String: Int]
     let current: String?
     let start: String?
@@ -870,19 +840,20 @@ private struct SectionColumn: View {
     let aim: (String) -> Void
     let pick: (String?) -> Void
     let open: (Drawer) -> Void
+    let rename: (Category) -> Void
     let hide: (Category) -> Void
     @Environment(AppModel.self) private var model
     @FocusState private var section: String?
     @State private var aimed: String?
-    /// The playlist whose square was passed over last.
+    /// The playlist on show.
     @State private var side: String?
 
     var body: some View {
-        SectionList(groups: groups, sides: sides, side: side ?? model.side(of: start),
-                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, hide: hide)
+        SectionList(groups: groups, sides: sides, side: side ?? first, picking: $picking, choose: choose,
+                    makeDefault: model.profile.kids ? nil : { model.setDefault(model.accounts[$0.number - 1]) }, counts: counts, current: current, radius: radius, focus: $section, pick: { pick($0) }, open: open, rename: rename, hide: hide)
             .task {
-                // Kept from here on: resting on Favorites mustn't turn the list over to another playlist.
-                if side == nil { side = model.side(of: start) }
+                // Kept from here on: a new default playlist mustn't turn the list over.
+                if side == nil { side = first }
                 // The list can't take the highlight before it is on screen.
                 for wait in [40, 120, 250, 300] {
                     try? await Task.sleep(for: .milliseconds(wait))
@@ -893,40 +864,66 @@ private struct SectionColumn: View {
             // For the Test Log: how often the whole app stood still while the list was open, for how long at most, and on which playlist.
             .task {
                 var stalls: [Int: (short: Int, times: Int, longest: Double)] = [:]
-                // What was done during each long one, to tell what it was busy with.
-                var worst: [(ms: Int, work: String)] = []
                 while !Task.isCancelled {
-                    SectionTally.reset()
                     let before = Date()
                     try? await Task.sleep(for: .milliseconds(50))
                     let late = Date().timeIntervalSince(before) - 0.05
                     guard late > 0.035, !Task.isCancelled else { continue }
                     let number = sides.first { $0.id == side }?.number ?? 0
                     var one = stalls[number] ?? (short: 0, times: 0, longest: 0)
-                    if late > 0.1 {
-                        one.times += 1
-                        worst.append((ms: Int(late * 1000), work: SectionTally.work))
-                        worst = Array(worst.sorted { $0.ms > $1.ms }.prefix(8))
-                    } else { one.short += 1 }
+                    if late > 0.1 { one.times += 1 } else { one.short += 1 }
                     one.longest = max(one.longest, late)
                     stalls[number] = one
                 }
                 for (number, one) in stalls.sorted(by: { $0.key < $1.key }) {
                     testLog("Sections: playlist \(number) stood still \(one.times) times and stuttered \(one.short) times, \(Int(one.longest * 1000)) ms at most")
                 }
-                if !worst.isEmpty { testLog("Sections: longest, " + worst.map { "\($0.ms) ms (\($0.work))" }.joined(separator: "; ")) }
             }
-            .onChange(of: model.entries) { _, _ in section = aimed ?? side ?? start }
-            .onChange(of: section) { _, now in
-                if now == nil { SectionTally.gaps += 1 } else { SectionTally.steps += 1 }
+            .onChange(of: model.entries) { _, _ in section = picking ? side : aimed ?? start }
+            .onChange(of: picking) { _, open in
+                if open {
+                    // The menu can't take the highlight before it is on screen.
+                    Task {
+                        for wait in [40, 120, 250] {
+                            try? await Task.sleep(for: .milliseconds(wait))
+                            guard picking, section == nil || section == SectionList.pill else { break }
+                            section = side
+                        }
+                    }
+                } else if section == nil || isOption(section) {
+                    section = SectionList.pill
+                }
+            }
+            .onChange(of: section) { was, now in
                 // Only ever switched on here: a moment between two rows mustn't switch the whole timeline on and off.
                 if now != nil, !held { held = true }
                 guard let now else { return }
                 model.stir()
-                if sides.contains(where: { $0.id == now }) { if side != now { aimed = nil }; side = now }
-                else if now == SectionList.exit { pick(aimed ?? start) }
-                else if now != SectionList.edit { aimed = now; aim(now) }
+                if isOption(now) { return }
+                // Up out of the menu closes it.
+                if picking, isOption(was) { picking = false }
+                if now == SectionList.exit { pick(aimed ?? start) }
+                else if now != SectionList.edit, now != SectionList.pill { aimed = now; aim(now) }
             }
+    }
+
+    /// The playlist picked last, as long as the section on show is in it. Otherwise the section's own.
+    private var first: String {
+        if let kept = model.sectionSide, let one = sides.first(where: { $0.id == kept }),
+           start == nil || one.place[start ?? ""] != nil { return kept }
+        return model.side(of: start)
+    }
+
+    private func isOption(_ id: String?) -> Bool { sides.contains { $0.id == id } }
+
+    private func choose(_ id: String) {
+        model.rearrange()
+        // The button has the highlight before the menu goes.
+        section = SectionList.pill
+        picking = false
+        if side != id { aimed = nil }
+        side = id
+        model.sectionSide = id
     }
 }
 
@@ -954,6 +951,116 @@ private struct CellLabel: View {
         .lineLimit(1)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// Everything a channel's row is drawn from. A row is only drawn again when this changes, not at every move of the highlight.
+private struct RowKey: Equatable {
+    let channel: Playable
+    let programmes: [Programme]?
+    let from, to, now: Date
+    let copies: Int
+    let archive: Playable?
+    let earlier, later: Bool
+    let nameWidth, timeWidth, rowHeight: CGFloat
+}
+
+extension GuideView {
+    fileprivate struct Row: View, Equatable {
+        fileprivate let key: RowKey
+        fileprivate let focus: FocusState<Spot?>.Binding
+        /// For what a press does. Whatever is drawn comes from the key, or from what the model tells of by itself.
+        fileprivate let page: GuideView
+
+        nonisolated static func == (a: Row, b: Row) -> Bool { a.key == b.key }
+
+        var body: some View {
+        let channel = key.channel, from = key.from, to = key.to, now = key.now, copies = key.copies, model = page.model
+        let nameWidth = key.nameWidth, timeWidth = key.timeWidth, rowHeight = key.rowHeight, narrow = nameWidth < 320
+        return HStack(spacing: 10) {
+            HStack(spacing: 16) {
+                ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
+                    let quality = Quality.of(channel.title)
+                    if quality != nil || copies > 1 {
+                        HStack(spacing: 10) {
+                            if let quality { Text(quality) }
+                            if copies > 1 {
+                                HStack(spacing: 4) { Image(systemName: "square.stack.3d.up.fill").font(.system(size: 14)); Text("\(copies)") }
+                                    .accessibilityLabel("\(copies) versions")
+                                    .tourSpot("copies:\(channel.id)")
+                            }
+                        }
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Theme.secondary)
+                    }
+                }
+                .opacity(narrow ? 0 : 1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(width: 320, height: rowHeight)
+            .frame(width: nameWidth, alignment: .leading)
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .tourSpot("row:\(channel.id)")
+
+            HStack(spacing: 0) {
+                stop(key.earlier ? .earlier(channel.id) : .sections(channel.id))
+                ForEach(GuideCell.row(key.programmes ?? [], from: from, to: to)) { block in
+                    let width = timeWidth * block.end.timeIntervalSince(block.start) / to.timeIntervalSince(from)
+                    let later = block.programme.flatMap { $0.start > now ? Reminder($0, on: channel) : nil }
+                    let recording = block.programme.flatMap { model.recordings.open(channel, $0.start) }
+                    Button { page.choose(block, on: channel, later, now) } label: {
+                        CellLabel(cell: block, known: key.programmes != nil, reminds: later.map { model.library.reminds($0.id) } ?? false, records: recording != nil)
+                    }
+                        .buttonStyle(CellStyle(live: block.start <= now && now < block.end, elapsed: elapsed(block, now)))
+                        .focused(focus, equals: .cell(channel.id, block.start))
+                        .contextMenu {
+                            if later != nil || block.end <= now { Button { page.watch(channel) } label: { Label("Watch this channel", systemImage: "play") } }
+                            if let recording {
+                                Button { model.recordings.stop(recording.id) } label: { Label(recording.state == .running ? "Stop recording" : "Don't record", systemImage: "stop.circle") }
+                            } else if let programme = block.programme, programme.end > now {
+                                Button { model.recordings.record(channel, programme, model) } label: { Label("Record", systemImage: "record.circle") }
+                            }
+                            if let source = key.archive {
+                                if let programme = block.programme, programme.isOn(at: now), CatchUp.reaches(source, programme.start) {
+                                    Button { page.startOver(programme, on: channel) } label: { Label("Start over", systemImage: "backward.end") }
+                                }
+                                Button { model.drawer = .past(channel) } label: { Label("Past shows", systemImage: "clock.arrow.circlepath") }
+                            }
+                            FavouriteButton(item: channel)
+                            if copies > 1 {
+                                Button { model.drawer = .versions(channel) } label: { Label("Versions (\(copies))", systemImage: "square.stack.3d.up") }
+                            } else if model.preferences.fold, model.library.splits.contains(channel.id) {
+                                Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
+                            }
+                            Button { model.multiview(page.channels, at: page.channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
+                            Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
+                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
+                            if !model.profile.kids { Button { page.ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
+                            if !model.profile.kids { Button { page.hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
+                        }
+                        .padding(.trailing, 8)
+                        .frame(width: width, height: rowHeight)
+                        .tourSpot(later == nil ? nil : "soon:\(channel.id)")
+                }
+                if key.later { stop(.later(channel.id)) }
+            }
+            .frame(width: timeWidth, alignment: .leading)
+        }
+        }
+
+        private func stop(_ spot: Spot) -> some View {
+            Button {} label: { Color.white.opacity(0.001).frame(width: 2, height: key.rowHeight) }
+                .buttonStyle(StopStyle())
+                .focused(focus, equals: spot)
+                .accessibilityHidden(true)
+        }
+
+        private func elapsed(_ cell: GuideCell, _ now: Date) -> Double {
+            min(1, max(0, now.timeIntervalSince(cell.start) / cell.end.timeIntervalSince(cell.start)))
+        }
     }
 }
 

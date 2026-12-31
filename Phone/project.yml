@@ -1,0 +1,105 @@
+# Thor for iPhone and iPad, a project of its own beside the Apple TV's. It shares Core/ and the engine.
+# Before `xcodegen generate --spec Phone/project.yml`: tools/engine.sh 'generic/platform=iOS'
+name: ThorPhone
+options:
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SCORES_URL: ''
+    SYNC_URL: ''
+    # The same registrations as the Apple TV's (project.yml). Public by their nature: no secret goes with them.
+    TRAKT_ID: 'NKZ429WmYBBazZGIG6gj8gareOWZbaaw7capSKXYHno'
+    SIMKL_ID: '7b659c3bd733f2b760183ba9f24d133bf2bbbc3f832934569d212e46b96eff90'
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+targets:
+  Thor:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - ../Core
+      # What it takes from the Apple TV app as it is. Also in the paths of .github/workflows/phone.yml.
+      - ../App/Artwork.swift
+      - ../App/TitleTypes.swift
+      - ../App/JellyfinHome.swift
+      - ../App/SportsModel.swift
+      - ../App/LaunchAnimation.swift
+      - ../App/LaunchSound.swift
+      - ../App/Loading.swift
+      - ../App/IconMoves.swift
+      - ../App/Sync.swift
+      - ../App/Tracker.swift
+      - ../App/ProfilePhoto.swift
+      # The player itself.
+      - ../App/PlayerModel.swift
+      - ../App/Carried.swift
+      - ../App/CaptionView.swift
+      - ../App/Narrator.swift
+      - ../App/BroadcastPlayer.swift
+      - ../App/EngineMemory.swift
+      - ../App/MediaOptions.swift
+      - ../App/StereoSound.swift
+      - ../App/VLCDisposal.swift
+      - ../App/Trail.swift
+      - ../App/OnlineSubtitles.swift
+      - ../App/Recordings.swift
+      - ../App/ListStore.swift
+      - ../App/MultiTile.swift
+      - { path: ../Resources/about.jpg, buildPhase: resources }
+      - { path: ../docs/PRIVACY.md, buildPhase: resources }
+      - { path: ../Resources/launch.m4a, buildPhase: resources }
+      - Assets.xcassets
+      - { path: ../Licenses, type: folder, buildPhase: resources }
+      - path: ../build/engine-phone/AetherEngine_AetherEngine.bundle
+        type: file
+        buildPhase: resources
+    dependencies:
+      - { framework: ../build/engine-phone/ThorEngine.framework, embed: true }
+      - { framework: ../build/engine-phone/AetherLibavcodec.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavfilter.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavformat.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibavutil.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibdav1d.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibswresample.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibswscale.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibzimg.framework, embed: true, link: false }
+      - { framework: ../build/engine-phone/AetherLibzvbi.framework, embed: true, link: false }
+      - sdk: AVKit.framework
+    settings:
+      base:
+        PRODUCT_NAME: Thor
+        # The same as on the Apple TV, so that it signs the same way.
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv
+        TARGETED_DEVICE_FAMILY: '1,2'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: ../build/Phone-Info.plist
+      properties:
+        CFBundleDisplayName: Thor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: © 2026 Kaden Ward
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+        # Where scores come from. The build fills it in, as for the Apple TV.
+        ThorScores: $(SCORES_URL)
+        # The same sync server as the Apple TV's.
+        ThorSync: $(SYNC_URL)
+        ThorTrakt: $(TRAKT_ID)
+        ThorSimkl: $(SIMKL_ID)
+        NSLocalNetworkUsageDescription: To reach a TV server on your home network.
+        # Most Xtream servers answer over plain HTTP.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+schemes:
+  Thor:
+    build:
+      targets: { Thor: all }
