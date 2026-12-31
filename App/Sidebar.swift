@@ -42,7 +42,7 @@ private extension Page {
 
 /// Open while it has the highlight. The rest of the time it is gone, or folded to icons, whichever is picked in Settings.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), profile, exit, door }
+    enum Item: Hashable { case page(Page), playlist(String), profile, exit, door, update }
 
     var focus: FocusState<Item?>.Binding
     let style: MenuStyle
@@ -130,6 +130,8 @@ struct Sidebar: View {
                         }
                     }
                     separator
+                    // The same update as Settings > Updates. Its name says how it is getting on.
+                    row(.update, updateName, "arrow.clockwise") { Task { await model.updateAll() } }
                     row(.settings)
                     // While the menu is folded, the picture is at the top instead.
                     Button { model.choosingProfile = true } label: {
@@ -250,6 +252,16 @@ struct Sidebar: View {
     }
 
     private func closed(_ item: Item) -> Bool { compact && (style.hides || item != landing) }
+
+    /// The update's row name, the same words as in Settings.
+    private var updateName: String {
+        switch model.update {
+        case .idle: return "Update"
+        case .working: return "Updating"
+        case .done: return "Up to date"
+        case .failed: return "Didn't work"
+        }
+    }
 
     /// Choosing the page that is already showing steps into it.
     private func open(_ page: Page) {
