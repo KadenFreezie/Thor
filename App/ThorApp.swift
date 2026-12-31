@@ -110,12 +110,14 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             testLog("tvOS: in the background")
             front = false
+            // SwiftUI doesn't always say so (above), and a new version installed now would pass for a crash.
+            Trail.pause()
             model.wentAway()
             model.syncOnLeaving()
             model.askAgain()
             open()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true; model.cameBack() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true; Trail.resume(); model.cameBack() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in testLog("tvOS: no longer in front"); front = false }
         .onChange(of: phase, initial: true) { _, now in testLog("SwiftUI: \(now)"); if now == .active { front = true } }
         // Leaving for the home screen is when its row is about to be seen.

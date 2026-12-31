@@ -228,10 +228,10 @@ final class AppModel {
             UserDefaults.standard.set(true, forKey: "artMoved")
             URLCache.shared.removeAllCachedResponses()
         }
-        // A crash while AetherEngine played used to leave VLC on for good. AetherEngine is the default again, once.
+        // Installing a new version could pass for a crash and leave VLC on for good. AetherEngine is the default again, once.
         // A crash that Trail finds at this start still turns it off below.
-        if !UserDefaults.standard.bool(forKey: "aetherDefault") {
-            UserDefaults.standard.set(true, forKey: "aetherDefault")
+        if !UserDefaults.standard.bool(forKey: "aetherDefault2") {
+            UserDefaults.standard.set(true, forKey: "aetherDefault2")
             preferences.engine = .aether
             preferences.filmEngine = .aether
         }
