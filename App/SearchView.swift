@@ -30,7 +30,7 @@ struct SearchView: View {
                             .frame(width: 1000)
                         if scope != .titles, !model.others.isEmpty {
                             TitleMenu(name: "Live TV from", value: only.map { model.title(of: $0) } ?? "All playlists", row: false,
-                                      options: [("All playlists", nil)] + model.accounts.map { (model.title(of: $0), Optional($0.id)) },
+                                      options: playlists,
                                       now: only?.id) { playlist = $0 }
                         }
                     }
@@ -104,6 +104,12 @@ struct SearchView: View {
     private func wants(_ kind: Playable.Kind) -> Bool { scope != .live && model.shows(kind) }
 
     private var only: Account? { model.others.isEmpty ? nil : model.accounts.first { $0.id == playlist } }
+
+    private var playlists: [(String, String?)] {
+        var all: [(String, String?)] = [("All playlists", nil)]
+        for one in model.accounts { all.append((model.title(of: one), one.id)) }
+        return all
+    }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
 

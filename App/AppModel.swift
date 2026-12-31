@@ -1744,8 +1744,10 @@ final class AppModel {
         let liked = Set(library.favourites.map(\.id)), shift = preferences.guideShift
         await findCopies()
         let mark = only.flatMap { $0.id == account?.id ? nil : Playlist.mark($0) }
-        let keep: (@Sendable (Playable) -> Bool)? = only == nil ? nil : { $0.source == mark }
-        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked, only: keep) }.value
+        var keep: (@Sendable (Playable) -> Bool)?
+        if only != nil { keep = { $0.source == mark } }
+        let wanted = keep
+        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked, only: wanted) }.value
         guard preferences.fold else { return found }
         // One line per channel here too. The first one found is the best one.
         var seen = Set<String>()
