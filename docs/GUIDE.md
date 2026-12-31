@@ -210,6 +210,8 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Player
 
+Recordings and past shows play with the engine that Settings has for movies and episodes, with VLC stepping in when needed.
+
 **Player**, in the player's options and under **Audio & Subtitles** in a movie or episode, switches between AetherEngine and VLC for what is on, from the same place. Your choice in Settings stays as it is.
 
 **Remember for this show**, under **Audio & Subtitles** in an episode (**Remember for this movie** in a movie), keeps the sound and subtitles for that title alone, such as Japanese sound with English subtitles for one anime. Every episode then starts with them, whatever Settings says; a change made while it is on is kept too.

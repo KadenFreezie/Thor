@@ -118,7 +118,7 @@ Done with a new key, `filmEngine`. A VLC picked by hand in 4.0.144 looks the sam
 
 ### [ ] 5. The rest, then VLC can go
 
-Done first (2026-12-30): a switch between the two in the player (`PlayerModel.switchEngine`). Kaden said to go ahead with the rest after it: recordings and
+Done first (2026-12-30): a switch between the two in the player (`PlayerModel.switchEngine`), then recordings and past shows (not yet tried on a TV). Kaden said to go ahead with the rest after it: recordings and
 past shows, then the preview, then multiview. VLC stays.
 
 Recordings and past shows, the guide's preview (`GuidePreview.swift`, `Carried.swift`), multiview (`MultiScreen.swift`), and channels in `EngineMemory`.

@@ -1006,7 +1006,9 @@ final class PlayerModel {
             failure = "\(recording.title) is being recorded on \(recording.channel.title), and your plan has no stream to spare. You can stop it in Settings > TV Guide > Recordings."
             return
         }
-        if wantsAether, beginAether(url, at: start) { return }
+        // A past show's address already begins at the minute that is asked for.
+        if item.past != nil { base = (start ?? 0) / 60 * 60 }
+        if wantsAether, beginAether(url, at: item.past == nil ? start : nil) { return }
         endAether()
         // After two failures the channel is played the plain way.
         if attempt < 2, app.canKeep(item, url), let recorder = LiveRecorder(url) {
@@ -1015,10 +1017,7 @@ final class PlayerModel {
             listen(to: recorder)
             return
         }
-        if item.past != nil {
-            base = (start ?? 0) / 60 * 60
-            run(url, at: nil)
-        } else { run(url, at: start) }
+        run(url, at: item.past == nil ? start : nil)
     }
 
     /// A Jellyfin server says what there is to play. The best version first, then the next ones, and at last one it converts itself.
@@ -1142,14 +1141,14 @@ final class PlayerModel {
     private var wantsAether: Bool {
         guard !skipsAether, !Demo.isOn else { return false }
         // What the server converts is the last resort, and made for any player.
-        if !item.isLive, item.isRecording || item.past != nil || stream?.converted == true { return false }
+        if !item.isLive, stream?.converted == true { return false }
         if let pickedEngine { return pickedEngine.usesAether }
         guard !EngineMemory.needsVLC(memory) else { return false }
         return (item.isLive ? app.preferences.engine : app.preferences.filmEngine).usesAether
     }
 
-    /// Recordings and past shows play with VLC alone so far, and so does what the server converts.
-    var canSwitchEngine: Bool { !Demo.isOn && !item.isRecording && item.past == nil && stream?.converted != true }
+    /// What the server converts plays with VLC alone.
+    var canSwitchEngine: Bool { !Demo.isOn && stream?.converted != true }
 
     /// To the other player, from the same place.
     func switchEngine() {
@@ -1398,7 +1397,9 @@ final class PlayerModel {
     private func tick(film aether: EnginePlayer) {
         let status = aether.status
         // The engine needs to be able to jump, and VLC copes better with a source that can't.
-        if status.canSeek == false { lostFilm("the source can only be read from its beginning", forGood: true); return }
+        // A past show is never jumped in: it is asked for again from the new place, and its length is the guide's.
+        let past = item.past != nil, place = (past ? Double(base) : 0) + status.position
+        if status.canSeek == false, !past { lostFilm("the source can only be read from its beginning", forGood: true); return }
         switch status.state {
         case .failed(let reason):
             lostFilm(reason)
@@ -1419,8 +1420,8 @@ final class PlayerModel {
             }
             offerLighter()
             if steady > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
-            if seekTarget == nil, status.position > 0 { note(\.seconds, Int(status.position)) }
-            if status.duration > 0 { note(\.duration, Int(status.duration)) }
+            if seekTarget == nil, status.position > 0 { note(\.seconds, Int(place)) }
+            if status.duration > 0, !past { note(\.duration, Int(status.duration)) }
             pictured()
             tell(.playing)
             note(\.range, status.range)
@@ -1447,7 +1448,7 @@ final class PlayerModel {
             readFacts(status)
         case .paused:
             // Not by the viewer. At the very end, playing on would start it from the beginning.
-            if duration > 0, status.position > Double(duration) - 1.5 { filmEnded(); return }
+            if duration > 0, place > Double(duration) - 1.5 { filmEnded(); return }
             aether.play()
             waitForFilm()
         case .opening, .waiting:
