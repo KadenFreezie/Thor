@@ -516,18 +516,22 @@ struct GuideView: View {
         let to = from.addingTimeInterval(Self.half * Double(Self.halves))
         return ZStack(alignment: .top) {
             ScrollViewReader { scroll in
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(channels) { channel in
-                            row(channel, from: from, to: to, now: now).id(channel.id)
-                        }
+                // tvOS's own list, which reuses its rows. A lazy stack keeps every row passed and stands still in a long group.
+                // No .id on a row: it would have the list build them all.
+                List {
+                    ForEach(channels) { channel in
+                        row(channel, from: from, to: to, now: now)
+                            // Room for the outline of a programme at either end.
+                            .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 10, trailing: 24))
+                            .listRowBackground(Color.clear)
                     }
-                    .focusSection()
                 }
+                .listStyle(.plain)
+                .scrollIndicators(.hidden)
                 .contentMargins(.top, 92, for: .scrollContent)
                 .contentMargins(.bottom, 60, for: .scrollContent)
-                // Room for the outline of a programme at either end.
-                .contentMargins(.horizontal, 24, for: .scrollContent)
+                .environment(\.defaultMinListRowHeight, 1)
+                .focusSection()
                 .padding(.horizontal, -24)
                 .onChange(of: scrollTo) { _, id in
                     guard let id else { return }

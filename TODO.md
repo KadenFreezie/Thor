@@ -3,8 +3,9 @@
 ## Waiting for Kaden
 
 - Whether the lists moved to `LongList` (App/Drawer.swift) look and move right: "Edit this list", Reorder, Hide groups, past
-  shows, teams, the player's channel list and several channels at once. The guide's programmes and the poster grids are still
-  lazy stacks and grids: change them only if they lag.
+  shows, teams, the player's channel list and several channels at once. The guide's channel rows are a
+  `List` too since it froze there: whether they line up under the times, the outline is whole, and Back and moving up
+  keep the highlight below the times. The poster grids are still lazy grids: change them only if they lag.
 - Whether "Copy the log" now copies on an iPhone, and left on the first pick of the big picture opens the menu.
 - Whether films with TrueHD are heard now, "Trolls Band Together" and "Spider-Man: Across the Spider-Verse", source 1. VLC plays TrueHD in silence
   (his log from 4.0.142), so Thor goes to the file's Dolby Digital by itself since the build after that. The log then says "left sound".
