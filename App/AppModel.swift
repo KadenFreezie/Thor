@@ -919,8 +919,8 @@ final class AppModel {
         // The full list is for searching in, where every copy counts.
         guard category != nil else { return list }
         guard preferences.fold else { return own.renamed(list) }
-        let picks = visiblePicks, splits = library.splits, all = list
-        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits) }.value
+        let picks = visiblePicks, splits = library.splits, all = list, measured = Sharpness.measured
+        let entries = await Task.detached(priority: .userInitiated) { ChannelFold.fold(all, picks: picks, splits: splits, measured: measured) }.value
         for entry in entries where entry.versions.count > 1 { for one in entry.versions { copies[one.id] = entry.versions } }
         return own.renamed(entries.map(\.shown))
     }
@@ -1042,17 +1042,17 @@ final class AppModel {
             if channelCache["all"] == nil { _ = try? await everyChannel() }
             return
         }
-        let version = "\(generation)|\(listRound)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)"
+        let version = "\(generation)|\(listRound)|\(library.splits.hashValue)|\(library.hiddenChannels.count)|\(library.hiddenGroups.count)|\(Sharpness.turn)"
         guard allCopies?.version != version else { return }
         let task: Task<[String: [Playable]]?, Never>
         if let running = copyTask, running.version == version { task = running.task } else {
             // Noted before the list is there, so that whoever asks meanwhile waits for this one.
             task = Task {
-                let all = (try? await self.channels(nil)) ?? [], splits = self.library.splits
+                let all = (try? await self.channels(nil)) ?? [], splits = self.library.splits, measured = Sharpness.measured
                 guard !all.isEmpty else { return nil }
                 return await Task.detached(priority: .utility) {
                     var byID: [String: [Playable]] = [:]
-                    for entry in ChannelFold.fold(all, splits: splits) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
+                    for entry in ChannelFold.fold(all, splits: splits, measured: measured) where entry.versions.count > 1 { for one in entry.versions { byID[one.id] = entry.versions } }
                     return byID
                 }.value
             }
@@ -1068,7 +1068,7 @@ final class AppModel {
 
     private func folded(_ list: [Playable]) -> [Playable] {
         guard preferences.fold, list.count > 1 || !library.picks.isEmpty else { return list }
-        return ChannelFold.fold(list, picks: visiblePicks, splits: library.splits, sharpest: false).map(\.shown)
+        return ChannelFold.fold(list, picks: visiblePicks, splits: library.splits, sharpest: false, measured: Sharpness.measured).map(\.shown)
     }
 
     var favouriteChannels: [Playable] { folded(library.favourites.filter(\.isLive)) }
@@ -1487,8 +1487,8 @@ final class AppModel {
         let key = "\(game.id)|\(game.networks)", from = finder?.version
         if let hit = matchCache[key] { return hit }
         guard let search = finder?.finder else { return [] }
-        let liked = Set(library.favourites.map(\.id)), seen = Sharpness.ranked
-        var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, seen: seen) }.value
+        let liked = Set(library.favourites.map(\.id)), measured = Sharpness.measured
+        var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, measured: measured) }.value
         // Found by the provider's names, which say more, and shown under the viewer's.
         found = found.map { ChannelMatch(channel: library.renamed([$0.channel])[0], certainty: $0.certainty, network: $0.network) }
         if finder?.version == from { matchCache[key] = found }
@@ -1764,7 +1764,8 @@ final class AppModel {
         var keep: (@Sendable (Playable) -> Bool)?
         if only != nil { keep = { $0.source == mark } }
         let wanted = keep
-        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked, only: wanted) }.value
+        let measured = Sharpness.measured
+        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked, only: wanted, measured: measured) }.value
         guard preferences.fold else { return found }
         // One line per channel here too. The first one found is the best one.
         var seen = Set<String>()

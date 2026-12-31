@@ -1,5 +1,92 @@
 import Foundation
 
+/// What channels turned out to hold once they played. A name that says 4K counts for less where the picture, or most of its category, said otherwise.
+struct Measured: Sendable {
+    /// Lines of picture, by channel.
+    private(set) var lines: [String: Int]
+    /// The category of each measured channel whose name says 4K.
+    private(set) var claims: [String: String]
+    /// Categories where most of those weren't 4K.
+    private(set) var lying: Set<String> = []
+    /// Channels the viewer says only stretch a smaller picture to 4K.
+    private(set) var stretched: Set<String>
+
+    init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = []) {
+        self.lines = lines
+        self.claims = claims
+        self.stretched = stretched
+        judge()
+    }
+
+    /// Returns whether that was news.
+    @discardableResult
+    mutating func note(_ item: Playable, lines count: Int) -> Bool {
+        guard item.isLive, count > 200 else { return false }
+        let claim = Quality.of(item.title) == "4K" ? Self.category(item) : nil
+        guard lines[item.id] != count || claim != nil && claims[item.id] != claim else { return false }
+        // Small on purpose: tvOS limits what an app may keep. Some make room, not all.
+        if lines.count >= 600, lines[item.id] == nil {
+            for id in Array(lines.keys.prefix(100)) { lines[id] = nil; claims[id] = nil }
+        }
+        lines[item.id] = count
+        if let claim { claims[item.id] = claim }
+        judge()
+        return true
+    }
+
+    /// Marks a channel as not real 4K, or takes that back.
+    mutating func toggle(_ item: Playable) {
+        if stretched.remove(item.id) == nil {
+            stretched.insert(item.id)
+            claims[item.id] = Self.category(item)
+        }
+        judge()
+    }
+
+    /// "4K", "1080p", or what the name says. Nil when neither tells, or the name isn't to be believed.
+    func label(_ item: Playable) -> String? {
+        if stretched.contains(item.id) { return "HD" }
+        switch lines[item.id] {
+        case let count? where count >= 2000: return "4K"
+        case let count? where count >= 1000: return "1080p"
+        case let count? where count >= 700: return "720p"
+        case .some: return "SD"
+        case nil:
+            let name = Quality.of(item.title)
+            return name == "4K" && doubts(item) ? nil : name
+        }
+    }
+
+    /// Higher is sharper, for choosing between channels.
+    func rank(_ item: Playable) -> Int {
+        let claims = Quality.of(item.title) == "4K" || stretched.contains(item.id)
+        if let count = held(item.id) {
+            // One that said 4K and wasn't comes after one that never claimed it.
+            return ChannelFold.rank(item.title, lines: count) - (claims && count < 2000 ? 1 : 0)
+        }
+        // Most likely 1080p: after a real FHD, before HD.
+        return ChannelFold.rank(item.title) - (claims && doubts(item) ? 3 : 0)
+    }
+
+    /// A marked one counts as plain HD, however many lines it has.
+    private func held(_ id: String) -> Int? { stretched.contains(id) ? 720 : lines[id] }
+
+    private func doubts(_ item: Playable) -> Bool { lying.contains(Self.category(item) ?? "") }
+
+    private static func category(_ item: Playable) -> String? { item.group.map { "\(item.source ?? "")|\($0)" } }
+
+    /// Three checked at least, so that one bad channel doesn't speak for the rest.
+    private mutating func judge() {
+        var checked: [String: (all: Int, fake: Int)] = [:]
+        for (id, category) in claims {
+            guard let count = held(id) else { continue }
+            checked[category, default: (0, 0)].all += 1
+            if count < 2000 { checked[category, default: (0, 0)].fake += 1 }
+        }
+        lying = Set(checked.filter { $0.value.all >= 3 && $0.value.fake * 2 > $0.value.all }.keys)
+    }
+}
+
 /// Copies of the same channel as one entry: "US: ABC HD" and "ABC FHD", but never ABC Atlanta and ABC Cincinnati.
 /// Where it isn't clear that two are the same, they stay apart.
 enum ChannelFold {
@@ -12,7 +99,7 @@ enum ChannelFold {
 
     /// `picks` are versions chosen by hand; they count even when they are from another list. `splits` never fold.
     /// Without `sharpest`, the first copy is shown, as with favorites, where it was chosen for a reason.
-    static func fold(_ list: [Playable], picks: [Playable] = [], splits: Set<String> = [], sharpest: Bool = true) -> [Entry] {
+    static func fold(_ list: [Playable], picks: [Playable] = [], splits: Set<String> = [], sharpest: Bool = true, measured: Measured = Measured()) -> [Entry] {
         let own = Set(list.map(\.id)), all = list + picks.filter { !own.contains($0.id) }
         let chosen = Set(picks.map(\.id))
         let marks = all.map { splits.contains($0.id) ? nil : Mark($0) }
@@ -29,8 +116,8 @@ enum ChannelFold {
         return all.indices.compactMap { i -> Entry? in
             guard marks[i] != nil else { return i < list.count ? Entry(shown: all[i], versions: [all[i]]) : nil }
             guard let group = groups[i], i < list.count else { return nil }
-            let copies = group.map { all[$0] }, sorted = byQuality(copies)
-            let best = sharpest ? byQuality(copies.filter { own.contains($0.id) })[0] : copies[0]
+            let copies = group.map { all[$0] }, sorted = byQuality(copies, measured: measured)
+            let best = sharpest ? byQuality(copies.filter { own.contains($0.id) }, measured: measured)[0] : copies[0]
             return Entry(shown: copies.first { chosen.contains($0.id) } ?? best, versions: sorted)
         }
     }
@@ -44,10 +131,10 @@ enum ChannelFold {
         return parts.values.sorted { $0[0] < $1[0] }
     }
 
-    static func byQuality(_ list: [Playable]) -> [Playable] {
+    static func byQuality(_ list: [Playable], measured: Measured = Measured()) -> [Playable] {
         // Most channels have no copies, and reading the sharpness out of a name isn't free.
         if list.count < 2 { return list }
-        return list.enumerated().map { (rank: rank($0.element.title), at: $0.offset, item: $0.element) }
+        return list.enumerated().map { (rank: measured.rank($0.element), at: $0.offset, item: $0.element) }
             .sorted { ($1.rank, $0.at) < ($0.rank, $1.at) }.map(\.item)
     }
 

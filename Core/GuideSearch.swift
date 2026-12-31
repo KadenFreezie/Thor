@@ -81,7 +81,7 @@ struct GuideSearch {
         }
         // Of a channel's copies: a favourite first, then the sharpest.
         func score(_ i: Int) -> Int {
-            (favourites.contains(channels[i].id) ? 10 : 0) + (["4K": 3, "FHD": 2, "HD": 1][Quality.of(channels[i].title) ?? ""] ?? 0)
+            (favourites.contains(channels[i].id) ? 10 : 0) + measured.rank(channels[i])
         }
         func hit(_ l: Listing) -> Hit? {
             guard let best = owners[l.owner].max(by: { (score($0), -$0) < (score($1), -$1) }) else { return nil }

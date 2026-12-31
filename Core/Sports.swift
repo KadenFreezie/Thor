@@ -442,8 +442,8 @@ struct GameFinder {
         }
     }
 
-    /// The sharpest first, with `favourites` ahead among equals. `seen` is how many lines a channel's picture had.
-    func channels(for game: Game, favourites: Set<String> = [], seen: [String: Int] = [:]) -> [ChannelMatch] {
+    /// The sharpest first, with `favourites` ahead among equals. `measured` is what channels held when they played.
+    func channels(for game: Game, favourites: Set<String> = [], measured: Measured = Measured()) -> [ChannelMatch] {
         var found: [Int: ChannelMatch.Certainty] = [:]
         let wanted = Self.wanted(game)
 
@@ -482,7 +482,7 @@ struct GameFinder {
         }
 
         var ranks: [String: Int] = [:]
-        for i in found.keys { let one = entries[i].channel; ranks[one.id] = ChannelFold.rank(one.title, lines: seen[one.id]) }
+        for i in found.keys { let one = entries[i].channel; ranks[one.id] = measured.rank(one) }
         // Among those that may have it, first its own network, and that one's American channel before one from abroad.
         var close: [String: Int] = [:]
         let all = found.map { i, certainty -> ChannelMatch in

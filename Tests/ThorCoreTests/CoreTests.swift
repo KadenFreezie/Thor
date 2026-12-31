@@ -354,8 +354,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(found.map(\.channel.streamID), [2, 4, 3, 1, 5])
         XCTAssertTrue(found.allSatisfy { $0.certainty == .showing })
         // What the picture turned out to be counts for more than the name.
-        XCTAssertEqual(finder.channels(for: try game(), seen: ["live-2": 720, "live-4": 720, "live-5": 720]).first?.channel.streamID, 3)
-        XCTAssertEqual(finder.channels(for: try game(), favourites: ["live-5"], seen: ["live-2": 720, "live-4": 720, "live-5": 1080]).first?.channel.streamID, 5)
+        XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-2": 720, "live-4": 720, "live-5": 720])).first?.channel.streamID, 3)
+        XCTAssertEqual(finder.channels(for: try game(), favourites: ["live-5"], measured: Measured(lines: ["live-2": 720, "live-4": 720, "live-5": 1080])).first?.channel.streamID, 5)
     }
 
     func testLocalStationsAndExactNetworks() {
@@ -1837,6 +1837,29 @@ final class CoreTests: XCTestCase {
         let abc = Playable(kind: .live, streamID: 7, title: "ABC", fileExtension: "ts")
         let real = Reminder(Programme(title: "x", summary: nil, start: now, end: now + 60), on: abc)
         XCTAssertEqual(real.gameID, real.id)
+    }
+
+    func testMeasuredQuality() {
+        func channel(_ n: Int, _ title: String) -> Playable {
+            Playable(kind: .live, streamID: n, title: title, fileExtension: "ts", group: "Ultra")
+        }
+        let fake = channel(1, "ABC 4K"), real = channel(2, "ABC FHD")
+        var measured = Measured()
+        measured.note(fake, lines: 1080)
+        XCTAssertEqual(ChannelFold.fold([fake, real], measured: measured).map(\.shown), [real], "One that wasn't 4K comes after a real FHD")
+
+        let next = channel(3, "ESPN 4K"), sharp = channel(4, "ESPN FHD")
+        measured.note(channel(5, "FOX 4K"), lines: 720)
+        XCTAssertEqual(measured.label(next), "4K", "Two don't speak for a category")
+        measured.note(channel(6, "TNT 4K"), lines: 1080)
+        XCTAssertNil(measured.label(next))
+        XCTAssertEqual(ChannelFold.fold([next, sharp], measured: measured).map(\.shown), [sharp])
+        measured.note(next, lines: 2160)
+        XCTAssertEqual(measured.label(next), "4K", "Seen for itself")
+        XCTAssertEqual(ChannelFold.fold([next, sharp], measured: measured).map(\.shown), [next])
+        measured.toggle(next)
+        XCTAssertEqual(measured.label(next), "HD")
+        XCTAssertEqual(ChannelFold.fold([next, sharp], measured: measured).map(\.shown), [sharp])
     }
 
     func testChannelFold() {
