@@ -143,8 +143,25 @@ struct Art<Placeholder: View>: View {
     var fit = false
     /// Where a picture goes that doesn't fill its place.
     var anchor = Alignment.center
+    /// Shows the whole picture, and fills what is left with a blurred copy of it. Cropping cut heads off posters.
+    var smart = false
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
+
+    @ViewBuilder private func picture(_ image: UIImage) -> some View {
+        if smart {
+            // The blurred copy only shows where the picture doesn't reach, so the whole of it stays in view.
+            ZStack {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .blur(radius: 24).overlay(Color.black.opacity(0.45))
+                Image(uiImage: image).resizable().scaledToFit()
+            }
+        } else {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: fit ? .fit : .fill)
+        }
+    }
 
     var body: some View {
         // The clear base takes the offered size, so a large image can never push the layout around.
@@ -152,9 +169,7 @@ struct Art<Placeholder: View>: View {
             .overlay(alignment: anchor) {
                 // One that is in memory shows in the very first frame, or a card scrolled back to would blink.
                 if let image = image ?? url.flatMap({ ArtLoader.shared.cached($0, maxPixel) }) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: fit ? .fit : .fill)
+                    picture(image)
                         .transition(.opacity)
                 } else {
                     placeholder()

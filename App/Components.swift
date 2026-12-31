@@ -41,7 +41,7 @@ struct PosterCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Art(url: art, maxPixel: 560) { TitlePlaceholder(title: title) }
+            Art(url: art, maxPixel: 560, smart: true) { TitlePlaceholder(title: title) }
                 .depth(1.05)
                 .overlay(alignment: .topTrailing) {
                     if let score = rating.flatMap(Double.init) {
