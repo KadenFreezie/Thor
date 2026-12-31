@@ -61,6 +61,8 @@ private struct PhoneGuideTimes: View {
         // The day at the left edge, which scrolling can carry past midnight.
         let left = origin.addingTimeInterval(Double(scroll.x / GuideSize.minute) * 60)
         let ahead = CGFloat(now.timeIntervalSince(origin) / 60) * GuideSize.minute
+        // The middle of the time now, never so far left that half of it is cut off.
+        let marker = max(40, ahead)
         HStack(spacing: 0) {
             Text(Calendar.current.isDateInToday(left) ? "Today" : left.formatted(.dateTime.weekday(.abbreviated)))
                 .font(.caption.bold())
@@ -75,7 +77,7 @@ private struct PhoneGuideTimes: View {
                         .foregroundStyle(hour ? Color.white : .secondary)
                         .fixedSize()
                         // Makes way for the time now.
-                        .opacity((-90...40).contains(CGFloat(half) * 30 * GuideSize.minute - ahead) ? 0 : 1)
+                        .opacity((-90...40).contains(CGFloat(half) * 30 * GuideSize.minute - marker) ? 0 : 1)
                         .offset(x: CGFloat(half) * 30 * GuideSize.minute + 8 - scroll.x)
                 }
                 Text(now.timeOfDay)
@@ -83,7 +85,7 @@ private struct PhoneGuideTimes: View {
                     .padding(.horizontal, 6).padding(.vertical, 3)
                     .background(model.tint, in: PhoneShape.badge)
                     .frame(width: 80)
-                    .offset(x: ahead - 40 - scroll.x)
+                    .offset(x: marker - 40 - scroll.x)
             }
             .clipped()
         }
