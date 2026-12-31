@@ -494,12 +494,12 @@ struct Preferences: Codable, Equatable {
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
-#if os(tvOS)
+#if os(tvOS) || os(iOS)
         oneLook()
 #endif
     }
 
-    /// The Apple TV no longer asks about these, so what an older version saved gives way to Thor's own.
+    /// Thor no longer asks about these, so what an older version saved gives way to Thor's own.
     mutating func oneLook() {
         pageMotion = .follow
         highlightMotion = .lift

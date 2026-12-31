@@ -115,8 +115,6 @@ struct TitleQuery: Equatable, Sendable {
     var seen = 0
     /// Every group has a row of its own, see AppModel.titlesByGroup.
     var byGroup = false
-    /// The first page of Discover has the rows and the genres.
-    var discover = false
 }
 
 struct TitleAnswer: Sendable {
@@ -175,25 +173,11 @@ struct TitleAnswer: Sendable {
             out.titles = (near + far).prefix(120).map { titles[$0] }
             return out
         }
-        if query.look == .tiles || query.look == .shelves || query.discover {
-            // The best rated title with a picture stands for each.
-            let best = TitleFilter(kind: filter.kind, sort: .rated).pick(facts).filter { titles[$0].art != nil }
-            func tile(_ name: String, _ change: (inout TitleFilter) -> Void) -> Tile? {
-                var one = TitleFilter(kind: filter.kind, sort: .newest)
-                change(&one)
-                if let i = best.first(where: { one.takes(facts[$0]) && one.keeps(facts[$0], anime) }) { return Tile(name: name, arts: titles[i].art.map { [$0] } ?? [], filter: one) }
-                // No tile that would open an empty page.
-                return facts.contains { one.takes($0) && one.keeps($0, anime) } ? Tile(name: name, arts: [], filter: one) : nil
-            }
+        if query.look == .shelves {
             let found = posters(filter.kind, titles, facts, anime)
             out.tiles = Genre.allCases.compactMap { genre in
                 let one = TitleFilter(kind: filter.kind, sort: .newest, genre: genre)
                 return facts.contains { one.takes($0) && one.keeps($0, anime) } ? Tile(name: genre.name, arts: found[genre] ?? [], filter: one) : nil
-            }
-            // Discover's first page has only the genres. The others go through the whole list once per tile.
-            if query.look == .tiles {
-                out.years = YearSpan.choices(now: now).compactMap { span in tile(span.name) { $0.years = span } }
-                out.groups = fitting.compactMap { group in tile(group.name) { $0.group = group.id; $0.sort = query.byGroup ? .listed : .added } }
             }
         }
         switch query.look {

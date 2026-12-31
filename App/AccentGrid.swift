@@ -14,7 +14,7 @@ struct AccentGrid: View {
         PanelRow(title: "Rainbow outline", note: "A thin line of color around it", value: preferences.rainbow ? "On" : "Off") { model.setPreferences { $0.rainbow.toggle() } }
         PanelHeading(text: "Accent color")
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 5), spacing: 30) {
-            ForEach(offered) { accent in
+            ForEach(Accent.offered(with: preferences.accent)) { accent in
                 Button { model.setPreferences { $0.accent = accent.name } } label: {
                     Swatch(accent: accent, chosen: accent.name == Accent.named(model.preferences.accent).name)
                 }
@@ -24,14 +24,6 @@ struct AccentGrid: View {
         }
         .padding(.top, 14)
         .padding(.horizontal, 10)
-    }
-
-    private static let few = ["White", "Silver", "Sand", "Coral", "Red", "Gold", "Green", "Sky", "Blue", "Purple"]
-
-    /// A few, and the one already in use where it isn't among them.
-    private var offered: [Accent] {
-        let now = Accent.named(model.preferences.accent).name
-        return Accent.all.filter { Self.few.contains($0.name) || $0.name == now }
     }
 
     private struct Swatch: View {

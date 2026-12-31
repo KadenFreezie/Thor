@@ -28,6 +28,14 @@ struct Accent: Equatable, Identifiable {
         Accent("Magenta", 0xE85BE8), Accent("Pink", 0xFF8FC7), Accent("Hot Pink", 0xFF4FA8), Accent("Rose", 0xFF6F91),
     ]
 
+    private static let few = ["White", "Silver", "Sand", "Coral", "Red", "Gold", "Green", "Sky", "Blue", "Purple"]
+
+    /// The ones to pick from, and the one already in use where it isn't among them.
+    static func offered(with name: String) -> [Accent] {
+        let now = named(name).name
+        return all.filter { few.contains($0.name) || $0.name == now }
+    }
+
     static func named(_ name: String) -> Accent { all.first { $0.name == name } ?? all[0] }
 
     /// How bright it looks, from 0 to 1.

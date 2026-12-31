@@ -115,7 +115,14 @@ struct PlayerPanel: View {
     @ViewBuilder private var picture: some View {
         PanelHeading(text: "Picture")
         row("first", "Shape", value: settings.shape.name) { app.setPlayer { $0.shape = $0.shape.next } }
-        // AetherEngine leaves the colors alone, and smooths 1080i by itself.
+        // AetherEngine leaves the colors alone: picking a look moves to VLC. Not from HDR, which is worth more.
+        if player.onAether, player.range == nil, player.canSwitchEngine {
+            row("look", "Look", note: "Plays on VLC", value: settings.look.name) {
+                app.setPlayer { $0.look = $0.look.next }
+                if app.preferences.player.wantsVLC { player.switchEngine() }
+            }
+        }
+        // It smooths 1080i by itself.
         if !player.onAether {
             row("look", "Look", value: settings.look.name) { app.setPlayer { $0.look = $0.look.next } }
             row("smoothing", "Smooth motion", note: "For channels sent in 1080i", value: settings.smoothing.name) { app.setPlayer { $0.smoothing = $0.smoothing.next } }

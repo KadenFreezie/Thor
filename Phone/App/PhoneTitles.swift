@@ -18,10 +18,7 @@ struct PhoneTitles: View {
                         chip("TV Shows", .series)
                     }
                     .padding(.horizontal)
-                    if model.preferences.titleLook != .shelves {
-                        PhoneFiltered(look: model.preferences.titleLook, kind: section == nil ? .all : section == .series ? .series : .movies)
-                    }
-                    ForEach(model.preferences.titleLook == .shelves ? rows : [], id: \.id) { shelf in
+                    ForEach(rows, id: \.id) { shelf in
                         VStack(alignment: .leading, spacing: 10) {
                             NavigationLink { PhoneShelf(name: shelf.group.name, titles: shelf.titles) } label: {
                                 HStack(spacing: 6) {

@@ -76,9 +76,10 @@ struct PlayerSettings: Codable, Equatable {
         return zip(own, lift).map { max(-20, min(20, $0 + $1 * voices.share)) }
     }
 
-    /// Something is set that only VLC can do. Not with a receiver set up: VLC would take its surround away.
+    /// A picture look is set, which only VLC can do. Tone and volume boost don't count: moving to VLC for them
+    /// would cost surround and Dolby Atmos. Not with a receiver set up either, for the same reason.
     var wantsVLC: Bool {
-        let tuned = look != .standard || brightness != 0 || contrast != 0 || color != 0 || tone != .normal || loudness != .normal
+        let tuned = look != .standard || brightness != 0 || contrast != 0 || color != 0
         return tuned && !passthrough && !lossless && speakers == .off
     }
 

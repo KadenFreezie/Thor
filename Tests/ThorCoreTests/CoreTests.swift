@@ -789,6 +789,8 @@ final class CoreTests: XCTestCase {
         var louder = PlayerSettings()
         XCTAssertFalse(louder.wantsVLC)
         louder.loudness = .louder
+        XCTAssertFalse(louder.wantsVLC)
+        louder.brightness = 1
         XCTAssertTrue(louder.wantsVLC)
         louder.passthrough = true
         XCTAssertFalse(louder.wantsVLC)

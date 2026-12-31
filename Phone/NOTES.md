@@ -83,7 +83,7 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 
 ## "Port more" (2026-12-31)
 - [x] Settings search (names from Core/SettingsIndex.swift: a new phone setting goes into `places` in PhoneSettings.swift, under the TV's name), Report a Problem page (PhoneLog.swift), missing player, picture and sound rows.
-- [x] Customization and animations (PhoneMark.swift, PhoneLayouts.swift): accent outline and rainbow, page changes, moving icons (hearts only: the tab bar's icons are the system's), games and artwork in the big picture, compact guide, Movies & TV layouts. Not on a device yet.
+- [x] Customization and animations (PhoneMark.swift): accent outline and rainbow, page changes, moving icons (hearts only: the tab bar's icons are the system's), games and artwork in the big picture, compact guide. Not on a device yet. 2026-12-31: the choices of page change, icon motion, layout and launch look are gone, as on the Apple TV.
       "One after another" has no page-building version on the phone, so it isn't offered. Guide sections are still missing.
 - [ ] Not on the phone yet either: backup and restore, past and upcoming days in the guide, ask before leaving, what's playing badges.
 

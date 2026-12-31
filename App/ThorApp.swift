@@ -397,7 +397,7 @@ struct MainView: View {
         case .settings: SettingsView()
         case .sports: SportsView()
         case .movies: TitlesView()
-        case .discover: TitlesView(discover: true)
+        case .discover: TitlesView()
         }
     }
 }

@@ -1150,7 +1150,7 @@ final class PlayerModel {
         return (item.isLive ? app.preferences.engine : app.preferences.filmEngine).usesAether
     }
 
-    /// A picture look, tone or volume boost is VLC's to do. HDR and Dolby Vision are worth more than those, and stay.
+    /// A picture look is VLC's to do. HDR and Dolby Vision are worth more than that, and stay.
     private static func betterOnVLC(_ item: Playable, _ settings: PlayerSettings, badges: [String] = []) -> Bool {
         guard settings.wantsVLC, !(HDRMemory.isHDR(item) ?? HDRMemory.hints(item)) else { return false }
         return !badges.contains { $0.hasPrefix("HDR") || $0 == "HLG" || $0 == "Dolby Vision" }

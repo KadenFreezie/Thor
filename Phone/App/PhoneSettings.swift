@@ -270,7 +270,7 @@ struct PhoneSettings: View {
         return ThorList {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 10)], spacing: 10) {
-                    ForEach(Accent.all) { one in
+                    ForEach(Accent.offered(with: model.preferences.accent)) { one in
                         let chosen = model.preferences.accent == one.name
                         Button { withAnimation(.snappy) { model.preferences.accent = one.name } } label: {
                             PhoneShape.badge.fill(Color(red: one.red, green: one.green, blue: one.blue))
@@ -299,17 +299,6 @@ struct PhoneSettings: View {
                 Toggle("Rainbow outline", isOn: $model.preferences.rainbow)
             }
             Section {
-                Picker("Changing pages", selection: $model.preferences.pageMotion) {
-                    ForEach(PageMotion.allCases.filter { $0 != .parts || model.preferences.pageMotion == .parts }, id: \.self) { Text($0.name).tag($0) }
-                }
-                Picker("Moving icons", selection: $model.preferences.iconMotion) {
-                    ForEach(IconMotion.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-            }
-            Section {
-                Picker("Movies & TV layout", selection: $model.preferences.titleLook) {
-                    ForEach(TitleLook.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
                 Toggle("Compact guide", isOn: $model.preferences.compactGuide)
             }
             Section {
@@ -317,10 +306,7 @@ struct PhoneSettings: View {
                 Toggle("Animations", isOn: $model.preferences.animations)
             }
             Section("When Thor opens") {
-                Picker("Animation", selection: $model.preferences.launchLook) {
-                    ForEach(LaunchLook.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-                Toggle("Sound", isOn: $model.preferences.introSound)
+                Toggle("Launch sound", isOn: $model.preferences.introSound)
             }
         }
     }

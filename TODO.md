@@ -11,8 +11,11 @@
 - [x] Only people with a sync code see it: no new codes are made
 - [x] Guide hold menu: "Edit channel"
 - [x] Time corrections, reminder test, OpenSubtitles key and extra guide link under Advanced; Picture and Sound in three pages
-- Later: the engine choices and Clear failovers go once everything plays through AetherEngine (docs/AETHER_PLAN.md).
-- Later, Internal: take out what only Discover used in App/TitlesView.swift, and the unused layouts and motion kinds.
+- [x] Only a picture look, brightness, contrast or color switches to VLC; tone and volume boost don't, so surround and Atmos stay
+- [x] The Look row in the player on AetherEngine too (not in HDR)
+- [x] iPhone and iPad: no more choices of page change, icons, layout or launch look; ten accent colors
+- [x] Took out what only Discover and the two unused Movies & TV layouts used
+- Next: the guide preview on AetherEngine, then multiview (docs/AETHER_PLAN.md step 5), in a build of their own. Then the engine choices and Clear failovers go.
 
 ## Waiting for Kaden
 
