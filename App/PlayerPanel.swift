@@ -92,6 +92,12 @@ struct PlayerPanel: View {
             if show != nil { all.append(.end) }
             player.setSleep(all[((all.firstIndex(of: player.sleep) ?? 0) + 1) % all.count], showEnds: show?.end)
         }
+        if player.canSwitchEngine {
+            row("player", "Player", note: "Switch for this one only", value: player.onAether ? "AetherEngine" : "VLC") {
+                player.switchEngine()
+                close()
+            }
+        }
         row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
     }
 

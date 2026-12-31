@@ -163,6 +163,8 @@ final class PlayerModel {
     @ObservationIgnored private var risk: Trail.Risk?
     /// It couldn't play this channel, so VLC does.
     @ObservationIgnored private var skipsAether = false
+    /// The player picked for what is on, over the one in Settings. It lasts as long as that is on.
+    @ObservationIgnored private var pickedEngine: PlayEngine?
     /// It gave up on this channel before it had played it for a while. Counts once VLC turns out to play it.
     @ObservationIgnored private var aetherFailed = false
     @ObservationIgnored private var aetherWorked = false
@@ -870,6 +872,7 @@ final class PlayerModel {
         stalls = []
         stops = 0
         skipsAether = false
+        pickedEngine = nil
         aetherFailed = false
         aetherWorked = false
         described = false
@@ -961,7 +964,7 @@ final class PlayerModel {
     }
 
     /// True HDR is Apple's player's job, for the channels that have it.
-    private var wantsHDR: Bool { app.preferences.hdr && attempt < 2 && HDRMemory.isHDR(item) ?? HDRMemory.hints(item) }
+    private var wantsHDR: Bool { pickedEngine == nil && app.preferences.hdr && attempt < 2 && HDRMemory.isHDR(item) ?? HDRMemory.hints(item) }
 
     private func open(at start: Int?) {
         guard !closed, !handedOver else { return }
@@ -1137,10 +1140,41 @@ final class PlayerModel {
     // MARK: AetherEngine
 
     private var wantsAether: Bool {
-        guard !skipsAether, !Demo.isOn, !EngineMemory.needsVLC(memory) else { return false }
-        if item.isLive { return app.preferences.engine.usesAether }
+        guard !skipsAether, !Demo.isOn else { return false }
         // What the server converts is the last resort, and made for any player.
-        return app.preferences.filmEngine.usesAether && !item.isRecording && item.past == nil && stream?.converted != true
+        if !item.isLive, item.isRecording || item.past != nil || stream?.converted == true { return false }
+        if let pickedEngine { return pickedEngine.usesAether }
+        guard !EngineMemory.needsVLC(memory) else { return false }
+        return (item.isLive ? app.preferences.engine : app.preferences.filmEngine).usesAether
+    }
+
+    /// Recordings and past shows play with VLC alone so far, and so does what the server converts.
+    var canSwitchEngine: Bool { !Demo.isOn && !item.isRecording && item.past == nil && stream?.converted != true }
+
+    /// To the other player, from the same place.
+    func switchEngine() {
+        guard canSwitchEngine else { return }
+        let place = item.isLive ? nil : seekTarget ?? seconds
+        if place != nil { save() }
+        pickedEngine = onAether ? .vlc : .aether
+        testLog("Player: \(onAether ? "VLC" : "AetherEngine") picked by hand")
+        skipsAether = false
+        retry?.cancel()
+        retry = nil
+        seeking?.cancel()
+        dropGlide()
+        seekTarget = nil
+        paused = false
+        attempt = 0
+        hasPicture = false
+        failure = nil
+        // The two number sounds and subtitles differently.
+        chosenSound = nil
+        if let text = chosenText, text >= 0 { chosenText = nil; choseText = false }
+        audioTracks = []
+        subtitleTracks = []
+        asked = Date()
+        open(at: place)
     }
 
     /// What is playing, for EngineMemory.

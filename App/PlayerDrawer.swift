@@ -257,6 +257,12 @@ struct PlayerDrawer: View {
         if player.canFindText { line("find", "Search online") { panel(.find) } }
         line("style", "Subtitle settings") { panel(.subtitles) }
         line("sound", "Sound settings") { panel(.sound) }
+        if player.canSwitchEngine {
+            line("player", "Player", note: "Switch for this one only", value: player.onAether ? "AetherEngine" : "VLC") {
+                close()
+                player.switchEngine()
+            }
+        }
     }
 
     @ViewBuilder private func trackList(_ title: String, _ id: String, _ empty: String, _ list: [Track], _ on: Int32, pick: @escaping (Track) -> Void) -> some View {

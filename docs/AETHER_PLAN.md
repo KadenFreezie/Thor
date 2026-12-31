@@ -118,6 +118,9 @@ Done with a new key, `filmEngine`. A VLC picked by hand in 4.0.144 looks the sam
 
 ### [ ] 5. The rest, then VLC can go
 
+Done first (2026-12-30): a switch between the two in the player (`PlayerModel.switchEngine`). Kaden said to go ahead with the rest after it: recordings and
+past shows, then the preview, then multiview. VLC stays.
+
 Recordings and past shows, the guide's preview (`GuidePreview.swift`, `Carried.swift`), multiview (`MultiScreen.swift`), and channels in `EngineMemory`.
 Multiview needs several engines at once: whether that works isn't known. What VLC does and AetherEngine doesn't: picture looks and volume boost.
 `App/StereoSound.swift` and `TrackChoice.audible` go when no film plays with VLC any more.
