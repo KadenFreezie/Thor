@@ -503,7 +503,9 @@ enum Quality {
         let words = Set(GuideFile.plain(name).uppercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
         if !words.isDisjoint(with: ["4K", "UHD"]) { return "4K" }
         if !words.isDisjoint(with: ["FHD", "1080P"]) { return "FHD" }
-        if !words.isDisjoint(with: ["HD", "720P"]) { return "HD" }
+        if !words.isDisjoint(with: ["HD"]) { return "HD" }
+        // 720p is not HD by Kaden's rule (1080p and up), so it gets its own label.
+        if words.contains("720P") { return "720p" }
         return nil
     }
 }

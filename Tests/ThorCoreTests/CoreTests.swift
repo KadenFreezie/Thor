@@ -221,7 +221,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual([0, 1].map { c.streamURL(ch, attempt: $0, format: .hls)?.pathExtension }, ["m3u8", "m3u8"])
         XCTAssertEqual([0, 1].map { c.streamURL(ch, attempt: $0, format: .ts)?.pathExtension }, ["ts", "ts"])
         XCTAssertNil(c.streamURL(Playable(kind: .series, streamID: 1, title: "x", fileExtension: "")))
-        XCTAssertEqual(["US: News HD", "Sport 4K", "Movies FHD", "HDTV Shop", "Kids"].map(Quality.of), ["HD", "4K", "FHD", nil, nil])
+        XCTAssertEqual(["US: News HD", "Sport 4K", "Movies FHD", "HDTV Shop", "Kids", "US: Old 720p"].map(Quality.of), ["HD", "4K", "FHD", nil, nil, "720p"])
         XCTAssertFalse(c.account.id.contains("p@"))
         XCTAssertEqual(c.account.name, "h")
     }
