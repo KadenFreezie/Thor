@@ -1722,7 +1722,8 @@ final class AppModel {
     // MARK: Guide
 
     /// Channels by name, and what's on now or later by title.
-    func searchGuide(_ query: String) async -> GuideSearch.Result {
+    /// Of every playlist in use, or of one of them.
+    func searchGuide(_ query: String, only: Account? = nil) async -> GuideSearch.Result {
         let version = "\(generation)|\(listRound)|\(guideVersion)"
         if search?.version != version {
             let task: Task<GuideSearch, Never>
@@ -1742,12 +1743,14 @@ final class AppModel {
         guard let index = search?.index else { return GuideSearch.Result() }
         let liked = Set(library.favourites.map(\.id)), shift = preferences.guideShift
         await findCopies()
-        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked) }.value
+        let mark = only.flatMap { $0.id == account?.id ? nil : Playlist.mark($0) }
+        let keep: (@Sendable (Playable) -> Bool)? = only == nil ? nil : { $0.source == mark }
+        var found = await Task.detached(priority: .userInitiated) { index.find(query, shift: shift, favourites: liked, only: keep) }.value
         guard preferences.fold else { return found }
         // One line per channel here too. The first one found is the best one.
         var seen = Set<String>()
         func first(_ channel: Playable, _ more: String) -> Bool { seen.insert((versions(of: channel).first?.id ?? channel.id) + more).inserted }
-        found.channels = found.channels.filter { first($0, "") }.map(current)
+        found.channels = found.channels.filter { first($0, "") }.map { only == nil ? current($0) : $0 }
         found.now = found.now.filter { first($0.channel, "|\($0.programme.start)") }
         found.later = found.later.filter { first($0.channel, "|\($0.programme.start)") }
         func named(_ hit: GuideSearch.Hit) -> GuideSearch.Hit { GuideSearch.Hit(channel: library.renamed([hit.channel])[0], programme: hit.programme) }

@@ -206,7 +206,7 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Search
 
-**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Menus and Home > Search** picks what it looks through, and whether live TV, movies or TV shows come first.
+**Search** finds channels by name, what's on now and what's coming up. A programme that hasn't started opens the guide at its time. **Settings > Menus and Home > Search** picks what it looks through, and whether live TV, movies or TV shows come first. With more than one playlist in use, **Live TV from** under the search field narrows the channels and programmes to one of them.
 
 ## Player
 

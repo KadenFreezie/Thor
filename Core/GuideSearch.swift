@@ -54,25 +54,28 @@ struct GuideSearch {
         self.text = text
     }
 
-    func find(_ query: String, now: Date = Date(), shift: Int = 0, favourites: Set<String> = [], limit: Int = 40) -> Result {
+    func find(_ query: String, now: Date = Date(), shift: Int = 0, favourites: Set<String> = [], limit: Int = 40,
+              only: ((Playable) -> Bool)? = nil) -> Result {
         let words = GuideFile.plain(query).split(separator: " ").map { Array($0.utf8) }
         guard !words.isEmpty else { return Result() }
         var result = Result()
 
         let whole = Array(GuideFile.simplify(query).utf8)
         var named: [(rank: Int, index: Int)] = []
-        for (i, name) in names.enumerated() where name.withUnsafeBytes({ Self.has($0, words) }) {
+        for (i, name) in names.enumerated() where (only?(channels[i]) ?? true) && name.withUnsafeBytes({ Self.has($0, words) }) {
             let simple = Array(GuideFile.simplify(channels[i].title).utf8)
             let rank = (simple == whole ? 0 : simple.starts(with: whole) ? 2 : 4) + (favourites.contains(channels[i].id) ? 0 : 1)
             named.append((rank, i))
         }
         result.channels = named.sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }.prefix(limit).map { channels[$0.index] }
 
+        // Which channels carry each programme, of those that are asked for.
+        let owners = only.map { keep in self.owners.map { $0.filter { keep(channels[$0]) } } } ?? self.owners
         // The guide's own clock may run early or late.
         let clock = now.addingTimeInterval(TimeInterval(-shift * 3600))
         var found: [Listing] = []
         text.withUnsafeBytes { all in
-            for l in listings where l.programme.end > clock && l.to > l.from {
+            for l in listings where l.programme.end > clock && l.to > l.from && !owners[l.owner].isEmpty {
                 if Self.has(UnsafeRawBufferPointer(rebasing: all[l.from..<l.to]), words) { found.append(l) }
             }
         }

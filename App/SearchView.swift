@@ -3,6 +3,8 @@ import SwiftUI
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var text = ""
+    /// The one playlist whose live TV is searched. Nil for all of them.
+    @State private var playlist: String?
     @State private var guide = GuideSearch.Result()
     @State private var movies: [Title] = []
     @State private var series: [Title] = []
@@ -20,14 +22,21 @@ struct SearchView: View {
             AmbientBackground(art: movies.first?.art ?? series.first?.art)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 50) {
-                    TextField(prompt, text: $text)
-                        .autocorrectionDisabled()
-                        .fieldBase(prompt, text, icon: "magnifyingglass")
-                        // In the middle, clear of the menu's pill in the corner.
-                        .frame(width: 1000)
-                        .frame(maxWidth: .infinity)
-                        .entrance(0)
-                        .focusSection()
+                    VStack(spacing: 30) {
+                        TextField(prompt, text: $text)
+                            .autocorrectionDisabled()
+                            .fieldBase(prompt, text, icon: "magnifyingglass")
+                            // In the middle, clear of the menu's pill in the corner.
+                            .frame(width: 1000)
+                        if scope != .titles, !model.others.isEmpty {
+                            TitleMenu(name: "Live TV from", value: only.map { model.title(of: $0) } ?? "All playlists", row: false,
+                                      options: [("All playlists", nil)] + model.accounts.map { (model.title(of: $0), Optional($0.id)) },
+                                      now: only?.id) { playlist = $0 }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .entrance(0)
+                    .focusSection()
                     ForEach(SearchPart.whole(model.preferences.searchOrder), id: \.self) { part in
                         switch part {
                         case .live: channels
@@ -55,7 +64,7 @@ struct SearchView: View {
             .ignoresSafeArea()
             .besideMenu()
         }
-        .task(id: text) { await search() }
+        .task(id: [text, only?.id ?? ""]) { await search() }
         .task(id: text) { await searchServer() }
         .task {
             // Fetched while the first word is still being typed or said.
@@ -93,6 +102,8 @@ struct SearchView: View {
     /// Movies and shows that are switched off leave only live TV to search, whatever was picked.
     private var scope: SearchScope { model.showsTitles ? model.preferences.searchScope : .live }
     private func wants(_ kind: Playable.Kind) -> Bool { scope != .live && model.shows(kind) }
+
+    private var only: Account? { model.others.isEmpty ? nil : model.accounts.first { $0.id == playlist } }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces) }
 
@@ -143,7 +154,7 @@ struct SearchView: View {
         try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
         // The full lists are fetched once, then every later search is instant.
-        let found = scope == .titles ? GuideSearch.Result() : await model.searchGuide(query)
+        let found = scope == .titles ? GuideSearch.Result() : await model.searchGuide(query, only: only)
         guard !Task.isCancelled else { return }
         guide = found
         let m = wants(.movie) ? await Self.match((try? await model.titles(.movies, nil)) ?? [], query, \.name) : []

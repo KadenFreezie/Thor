@@ -768,7 +768,7 @@ private struct ChipStyle: ButtonStyle {
 }
 
 /// A filter that opens its choices, as a button in the bar or as a row of the panel.
-private struct TitleMenu<Value: Hashable>: View {
+struct TitleMenu<Value: Hashable>: View {
     let name: String
     let value: String
     let row: Bool

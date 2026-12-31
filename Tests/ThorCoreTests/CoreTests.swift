@@ -655,6 +655,7 @@ final class CoreTests: XCTestCase {
         let list = [channel(1, "US: ESPN 2 HD"), channel(2, "US: ESPN HD", "ESPN.us"), channel(3, "US: ESPN 4K"), channel(4, "CNN", "cnn.us")]
         let search = GuideSearch(channels: list, guides: [guide])
         XCTAssertEqual(search.find("espn", now: now).channels.map(\.streamID), [2, 3, 1])
+        XCTAssertEqual(search.find("espn", now: now, only: { $0.streamID != 2 }).channels.map(\.streamID), [3, 1])
         let nfl = search.find("nfl", now: now)
         XCTAssertEqual(nfl.now.map(\.programme.title), ["NFL Live"])
         XCTAssertEqual(nfl.now.first?.channel.streamID, 3, "The sharpest copy")
