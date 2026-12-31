@@ -157,6 +157,8 @@ struct HomeView: View {
             var lists: [[Title]?] = []
             for (place, category) in wanted.enumerated() {
                 if place == lists.count {
+                    // Once for each three, not for each one: every change draws the whole page again.
+                    if first, !found.isEmpty { shelves = found }
                     lists += await rows(section, wanted[place..<min(place + 3, wanted.count)].map(\.id))
                 }
                 if Task.isCancelled { return }
@@ -167,7 +169,6 @@ struct HomeView: View {
                 // Movies and shows can both have a "Drama".
                 let name = names.insert(category.name.lowercased()).inserted ? category.name : "\(category.name) shows"
                 found.append(Shelf(id: "\(section.rawValue)-\(category.id)", name: name, titles: fresh))
-                if first { shelves = found }
             }
         }
         if !Task.isCancelled { shelves = found }

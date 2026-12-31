@@ -1100,7 +1100,7 @@ final class AppModel {
     private func ownTitles(_ section: Catalogue, _ category: String?) async throws -> [Title] {
         let lists = try await jelly.lists(), all = lists.titles[section] ?? []
         if let category {
-            let byID = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+            let byID = lists.byID[section] ?? [:]
             return (lists.members[category] ?? []).compactMap { byID[$0] }
         }
         guard library.hidesGroups else { return all }

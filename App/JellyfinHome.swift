@@ -69,6 +69,8 @@ final class JellyfinHome {
         /// The titles of each group in the server's order, by their IDs. One can be in several.
         var members: [String: [String]] = [:]
         var titles: [Catalogue: [Title]] = [:]
+        /// The same by their IDs, made once: a page asks for one group after another.
+        var byID: [Catalogue: [String: Title]] = [:]
         var played: Set<String> = []
         var anime: Set<String> = []
         var glances: [String: TitleGlance] = [:]
@@ -231,6 +233,7 @@ final class JellyfinHome {
                 let section: Catalogue
                 if case .series = title { section = .series } else { section = .movies }
                 out.titles[section, default: []].append(title)
+                out.byID[section, default: [:]][title.id] = title
                 out.glances[title.id] = glance(item)
                 if item.played { out.played.insert(title.id) }
             }

@@ -67,6 +67,16 @@ struct RootView: View {
         .onChange(of: "\(model.profile.id)|\(model.restores)|\(model.isDemo)", initial: true) { _, _ in sports.use(profile: model.profile.id, samples: model.isDemo) }
         .onOpenURL { testLog("Opened from the home screen row, so no launch animation"); model.opening = false; model.link = $0 }
         .task(id: "\(model.link?.absoluteString ?? "")|\(model.choosingProfile)|\(model.account?.id ?? "")|\(model.needsSetup)") { follow() }
+        // For the Test Log: whether the app stood still just after the start, when, and for how long.
+        .task {
+            let start = Date()
+            while !Task.isCancelled, Date().timeIntervalSince(start) < 30 {
+                let before = Date()
+                try? await Task.sleep(for: .milliseconds(50))
+                let late = Date().timeIntervalSince(before) - 0.05
+                if late > 0.1, !Task.isCancelled { testLog("Start: stood still \(Int(late * 1000)) ms, \(Int(before.timeIntervalSince(start))) s in\(model.opening ? ", during the animation" : "")") }
+            }
+        }
         .task(id: "\(model.choosingProfile)|\(model.account == nil)|\(model.needsSetup)") {
             // Long enough for something picked on the home screen to come first.
             // The first screen has to be up and settled too before the player goes over it.
