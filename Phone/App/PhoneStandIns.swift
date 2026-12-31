@@ -48,3 +48,8 @@ extension EnvironmentValues {
     /// How the shield and the icons move.
     @Entry var motion = Motion()
 }
+
+extension PhoneModel {
+    /// The shared player saves what is kept for a show this way.
+    func setPreferences(_ edit: (inout Preferences) -> Void) { edit(&preferences) }
+}
