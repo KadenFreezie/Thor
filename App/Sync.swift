@@ -83,7 +83,8 @@ final class Sync {
     func join(_ typed: String, _ app: AppModel) async -> Bool {
         guard let typed = SyncCode.read(typed) else { trouble = Trouble.unknown.errorDescription; return false }
         guard !busy else { return false }
-        let old = (code, memory)
+        let old = (code, memory), forgotten = Self.removed
+        Self.removed = []
         code = typed
         memory = Memory()
         do {
@@ -93,6 +94,7 @@ final class Sync {
             return true
         } catch {
             (code, memory) = old
+            Self.removed = forgotten
             logins = UserDefaults.standard.bool(forKey: "syncLogins")
             trouble = error.localizedDescription
             return false
@@ -129,6 +131,14 @@ final class Sync {
             }
         }
     }
+
+    /// Logins removed here. Sync must not bring them back, and takes them out of the box. By fingerprint, never the login itself.
+    static var removed: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "removedLogins") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "removedLogins") }
+    }
+
+    static func wasRemoved(_ account: Account) -> Bool { removed.contains(Backup.fingerprint(account.id)) }
 
     func share(_ on: Bool, _ app: AppModel) {
         logins = on

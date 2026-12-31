@@ -400,6 +400,8 @@ final class AppModel {
         if first, !fromPhone { comeIn() }
         accounts = accounts.filter { $0.id != candidate.id } + [candidate]
         Keychain.save(accounts)
+        Sync.removed.remove(Backup.fingerprint(candidate.id))
+        Sync.touched = Date()
         infos[candidate.id] = fresh
         if preferences.together, let account, account.id != candidate.id {
             // It joins the ones already there.
@@ -484,6 +486,11 @@ final class AppModel {
         }
         accounts[at] = new
         Keychain.save(accounts)
+        if new.id != old.id {
+            Sync.removed.insert(Backup.fingerprint(old.id))
+            Sync.removed.remove(Backup.fingerprint(new.id))
+            Sync.touched = Date()
+        }
         infos[old.id] = nil
         infos[new.id] = fresh
         guard changed else { return }
@@ -516,8 +523,11 @@ final class AppModel {
             }
         }
         accounts = rest
+        testLog("Playlist removed, \(rest.count) left")
         infos[gone.id] = nil
         Keychain.save(accounts)
+        Sync.removed.insert(Backup.fingerprint(gone.id))
+        Sync.touched = Date()
         drawer = nil
         // Its guide can be a hundred megabytes. Another playlist's comes back by itself.
         Kept.lists.delete()
@@ -1628,7 +1638,7 @@ final class AppModel {
         }
         state["sports"] = sports
         state["shelves"] = shelves
-        let mine = accounts.filter { $0.server != Account.demo }.compactMap { Json($0) }, others = (old?["logins"]?.items ?? []).filter { !mine.contains($0) }
+        let mine = accounts.filter { $0.server != Account.demo }.compactMap { Json($0) }, others = (old?["logins"]?.items ?? []).filter { !mine.contains($0) && !($0.read(Account.self).map { Sync.wasRemoved($0) } ?? false) }
         state["logins"] = others.isEmpty && !logins ? nil : Json.list(others + (logins ? mine : []))
         return (state, own)
     }
@@ -1661,7 +1671,7 @@ final class AppModel {
             if next != preferences { setPreferences { $0 = next } }
         }
         if logins, let sent: [Account] = state["logins"]?.read() {
-            let new = sent.filter { one in !accounts.contains { $0.id == one.id } }
+            let new = sent.filter { one in !Sync.wasRemoved(one) && !accounts.contains { $0.id == one.id } }
             if !new.isEmpty {
                 accounts += new
                 Keychain.save(accounts)
@@ -2101,14 +2111,15 @@ enum Keychain {
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
         let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
-        guard let data = found ?? UserDefaults.standard.data(forKey: standby) else { return [] }
+        guard let data = UserDefaults.standard.data(forKey: standby) ?? found else { return [] }
         return (try? JSONDecoder().decode([Account].self, from: data)) ?? []
     }
 
     static func save(_ accounts: [Account]) {
         guard !accounts.isEmpty else {
-            SecItemDelete(query as CFDictionary)
-            UserDefaults.standard.removeObject(forKey: standby)
+            let status = SecItemDelete(query as CFDictionary)
+            if status == errSecSuccess || status == errSecItemNotFound { UserDefaults.standard.removeObject(forKey: standby) }
+            else { UserDefaults.standard.set(Data("[]".utf8), forKey: standby) }
             return
         }
         guard !Demo.isOn, let data = try? JSONEncoder().encode(accounts) else { return }
