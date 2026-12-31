@@ -599,13 +599,25 @@ final class PhoneModel {
         }
     }
 
-    /// The newest with a picture, for Home's big picture.
-    var newest: [Title] { profile.kids ? [] : made("newest") { latest } }
-
-    private var latest: [Title] {
-        if jelly.login != nil { return Array(titles(.movies).prefix(4) + titles(.series).prefix(4)) }
-        if !showMovies { return Array(titles(.series).prefix(8)) }
-        return Array(movies.filter { $0.art != nil && !library.isHidden(.movies, group: $0.group) }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(8)).map(Title.movie)
+    /// Home's big picture, picked as on the Apple TV: your lists and your first few categories, one from each in turn.
+    /// The newest of everything would be mostly the provider's copies in other languages.
+    var featured: [Title] {
+        guard !profile.kids else { return [] }
+        let own = [Catalogue.movies, .series].flatMap { shelves($0).prefix(jelly.login == nil ? 3 : 40) }
+        let all = lists.rows.map { (name: $0.name, titles: $0.titles) } + own.map { (name: $0.group.name, titles: $0.titles) }
+        let rows = all.filter { !Anime.names($0.name) }.map(\.titles)
+        let anime = Set(all.filter { Anime.names($0.name) }.flatMap { $0.titles.map(\.id) }).union(lists.anime).union(jelly.anime)
+        var out: [Title] = [], seen = Set<String>()
+        for place in 0..<(rows.map(\.count).max() ?? 0) {
+            for row in rows where row.indices.contains(place) && out.count < 8 {
+                let one = row[place]
+                // With Jellyfin signed in, nothing of the provider's, whatever a list still holds from before.
+                if jelly.login != nil, one.playable.remote == nil { continue }
+                if one.art != nil, !anime.contains(one.id), seen.insert(one.name.lowercased()).inserted { out.append(one) }
+            }
+            if out.count >= 8 { break }
+        }
+        return out
     }
 
     func glance(_ title: Title) -> TitleGlance? { jelly.login == nil ? nil : jelly.glance(title) }

@@ -22,7 +22,7 @@ PhoneTitles + PhoneDetail (movies, shows, seasons) · PhoneSearch · PhonePlayer
 
 ## Look
 The same as on the TV: black, white, Liquid Glass, the shield, the TV menu's icons and Home's order, the accent color.
-No live TV in Home's big picture. Motion: press spring, rows that settle in on scroll, posters that zoom into their page, the shield while loading.
+No live TV in Home's big picture, and it picks as the TV does: lists and the first categories in turn, never the newest of everything. With Jellyfin signed in, only Jellyfin titles (Kaden). Motion: press spring, rows that settle in on scroll, posters that zoom into their page, the shield while loading.
 
 ## Confirmed on the iPhone by Kaden
 Sign-in, launch, live playback (phone-3). Nothing since. Jellyfin, sync, trackers, reminders, catch-up: not tried. iPad: nothing.

@@ -16,7 +16,7 @@ struct PhoneHome: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    if !model.newest.isEmpty {
+                    if !model.featured.isEmpty {
                         hero
                     } else if !model.titlesReady {
                         // Its place is kept, so that the rows don't jump down when it arrives.
@@ -98,9 +98,9 @@ struct PhoneHome: View {
     /// Lower on a phone held sideways, where it would fill the screen.
     private var heroHeight: CGFloat { height == .compact ? 250 : width == .regular ? 560 : 430 }
 
-    /// The newest films, moving on by itself.
+    /// Films and shows, moving on by itself.
     private var hero: some View {
-        let shown = model.newest
+        let shown = model.featured
         return TabView(selection: $page) {
             ForEach(shown) { title in
                 NavigationLink(value: title) {
