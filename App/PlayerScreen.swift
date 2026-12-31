@@ -1040,7 +1040,6 @@ private struct Scrubber: View {
     var dots: [Double] = []
     /// Where a swipe is heading. The line itself stays at the picture.
     var aim: Double?
-    @Environment(\.rainbow) private var rainbow
 
     var body: some View {
         GeometryReader { box in
@@ -1080,8 +1079,6 @@ private struct Scrubber: View {
                         .frame(width: length, height: thick)
                         .offset(x: start)
                 }
-                // Never in a rainbow, which would be a lot of color right over the picture. The line and its marker grow anyway.
-                Color.clear.frame(width: width, height: thick).rainbow(grown && !rainbow, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
                     RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 11, height: 11)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black, lineWidth: 3).padding(-3))
