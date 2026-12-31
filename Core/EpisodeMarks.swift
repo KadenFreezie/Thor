@@ -103,7 +103,32 @@ struct EpisodeMarks: Equatable {
 }
 
 /// Which of a stream's sounds and subtitles fits what is set in Settings. Players only give them names, such as "Track 2 - [English]".
+/// The sound and subtitles kept for one show, by what the player called them. Empty subtitles are off.
+struct TrackMemory: Codable, Equatable {
+    var sound: String?
+    var text: String?
+}
+
 enum TrackChoice {
+    /// The one that was kept, in another episode. Its numbers and wording may differ there, but never its language.
+    static func again(_ kept: String, _ tracks: [(id: Int32, name: String)]) -> Int32? {
+        if kept.isEmpty { return tracks.first { $0.id == -1 }?.id }
+        let real = tracks.filter { $0.id >= 0 }
+        if let same = real.first(where: { $0.name == kept }) { return same.id }
+        let words = Set(TitleWords.of(kept))
+        guard let tongue = TitleWords.of(kept).first(where: tongues.contains) else { return nil }
+        let fitting = real.filter { TitleWords.of($0.name).contains(tongue) }
+        return fitting.max { words.intersection(TitleWords.of($0.name)).count < words.intersection(TitleWords.of($1.name)).count }?.id
+    }
+
+    /// The names of languages, as track names have them: in English and in the Apple TV's own language.
+    private static let tongues: Set<String> = {
+        let locales = [Locale(identifier: "en_US"), Locale.current]
+        return Set(Locale.LanguageCode.isoLanguageCodes.flatMap { code in
+            locales.compactMap { $0.localizedString(forLanguageCode: code.identifier) }.flatMap { TitleWords.of($0).prefix(1) }
+        })
+    }()
+
     /// The subtitles to start with. Nil when none are in the right language: the wrong ones would be worse than none.
     static func subtitles(_ tracks: [(id: Int32, name: String)], _ language: PlayerSettings.Language) -> Int32? {
         let real = tracks.filter { $0.id >= 0 }, fitting = language == .automatic ? real : real.filter { language.fits($0.name) }

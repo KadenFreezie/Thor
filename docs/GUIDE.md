@@ -210,6 +210,8 @@ Open the category list in the guide and choose **Reorder**, or hold the click on
 
 ## Player
 
+**Remember for this show**, under **Audio & Subtitles** in an episode, keeps the sound and subtitles for that show alone, such as Japanese sound with English subtitles for one anime. Every episode then starts with them, whatever Settings says; a change made while it is on is kept too.
+
 The first click brings up the time bar and the buttons, with the time bar selected.
 
 | On the time bar | Live TV | Movies and episodes |

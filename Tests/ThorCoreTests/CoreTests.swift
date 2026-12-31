@@ -638,6 +638,14 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(quick.held)
     }
 
+    func testTracksKeptForAShow() {
+        let sounds: [(id: Int32, name: String)] = [(1, "English · AAC 2.0"), (2, "Japanese · AAC 2.0"), (3, "Japanese · AC3 5.1")]
+        XCTAssertEqual(TrackChoice.again("Japanese · AAC 2.0", sounds), 2)
+        XCTAssertEqual(TrackChoice.again("Japanese · Opus 5.1", sounds), 3)
+        XCTAssertNil(TrackChoice.again("German · AAC 2.0", sounds))
+        XCTAssertEqual(TrackChoice.again("", [(-1, "Off"), (4, "English")]), -1)
+    }
+
     func testGuideSearch() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func stamp(_ minutes: Double) -> String {

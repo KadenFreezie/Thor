@@ -373,6 +373,8 @@ struct Preferences: Codable, Equatable {
     var leagueLook = LeagueLook.columns
     /// How the menu of a movie or an episode looks.
     var playerMenu = PlayerMenuStyle.buttons
+    /// The shows that keep their own sound and subtitles, picked in the player.
+    var showTracks: [String: TrackMemory] = [:]
     var calendarLook = CalendarLook.week
     /// How many minutes before the start a reminder comes.
     var remindEarly = 0
@@ -487,6 +489,7 @@ struct Preferences: Codable, Equatable {
         askProfile = (try? c.decode(Bool.self, forKey: .askProfile)) ?? false
         leagueLook = (try? c.decode(LeagueLook.self, forKey: .leagueLook)) ?? .columns
         playerMenu = (try? c.decode(PlayerMenuStyle.self, forKey: .playerMenu)) ?? .buttons
+        showTracks = (try? c.decode([String: TrackMemory].self, forKey: .showTracks)) ?? [:]
         calendarLook = (try? c.decode(CalendarLook.self, forKey: .calendarLook)) ?? .week
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false

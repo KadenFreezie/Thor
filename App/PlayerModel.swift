@@ -638,7 +638,50 @@ final class PlayerModel {
         }
     }
 
+    // MARK: Kept for a show
+
+    /// Only for episodes: what their show is filed under.
+    private var showKey: String? {
+        guard item.kind == .episode, let series = item.series else { return nil }
+        return "\(item.source ?? "")|\(series)"
+    }
+    private var kept: TrackMemory? { showKey.flatMap { app.preferences.showTracks[$0] } }
+
+    var canKeepTracks: Bool { showKey != nil }
+    var keepsTracks: Bool { kept != nil }
+
+    func toggleKeepTracks() {
+        guard let key = showKey else { return }
+        var now: TrackMemory?
+        if !keepsTracks {
+            let sound = audioTracks.first { $0.id == audioTrack }?.name
+            let text = subtitleTracks.first { $0.id == subtitleTrack && $0.id >= 0 }?.name
+            now = TrackMemory(sound: sound, text: subtitleTrack == -1 ? "" : text)
+        }
+        app.setPreferences { $0.showTracks[key] = now }
+    }
+
+    private func keep(_ edit: (inout TrackMemory) -> Void) {
+        guard let key = showKey, var memory = kept else { return }
+        edit(&memory)
+        app.setPreferences { $0.showTracks[key] = memory }
+    }
+
+    /// What was kept for the show counts like a pick of the viewer's, once the tracks are there.
+    private func recallSound() {
+        guard chosenSound == nil, let name = kept?.sound, let id = TrackChoice.again(name, audioTracks.map { (id: $0.id, name: $0.name) }) else { return }
+        chosenSound = id
+    }
+
+    private func recallText() {
+        guard !choseText, let name = kept?.text, subtitleTracks.contains(where: { $0.id >= 0 }),
+              let id = TrackChoice.again(name, subtitleTracks.map { (id: $0.id, name: $0.name) }) else { return }
+        choseText = true
+        chosenText = id
+    }
+
     func choose(audio track: Track) {
+        keep { $0.sound = track.name }
         audioTrack = track.id
         chosenSound = track.id
         if let aether { aether.choose(sound: Int(track.id)) } else if let cast { cast.choose(sound: Int(track.id)) } else { vlc.currentAudioTrackIndex = track.id }
@@ -684,6 +727,8 @@ final class PlayerModel {
     }
 
     func choose(subtitle track: Track) {
+        // One found online belongs to this episode alone.
+        if track.id != Self.foundText { keep { $0.text = track.id < 0 ? "" : track.name } }
         choseText = true
         chosenText = track.id
         put(text: track.id)
@@ -1268,6 +1313,7 @@ final class PlayerModel {
     private func pickSound(_ aether: EnginePlayer, _ status: EnginePlayer.Status) {
         guard soundIsNew, !audioTracks.isEmpty else { return }
         soundIsNew = false
+        recallSound()
         if let chosenSound, chosenSound != audioTrack, audioTracks.contains(where: { $0.id == chosenSound }) { aether.choose(sound: Int(chosenSound)) }
         if chosenSound == nil, app.preferences.player.surround,
            let wide = Surround.better(than: status.sound, in: status.sounds.filter { !$0.isCommentary }.map { Surround.Track(id: $0.id, language: $0.language, channels: $0.channels) }) {
@@ -1296,6 +1342,7 @@ final class PlayerModel {
         guard !status.texts.isEmpty else { return }
         if textIsNew {
             textIsNew = false
+            recallText()
             if let chosenText, chosenText != subtitleTrack, subtitleTracks.contains(where: { $0.id == chosenText }) { put(text: chosenText) }
         }
         guard !captioned, !choseText else { return }
@@ -2264,6 +2311,14 @@ final class PlayerModel {
     /// The languages in Settings, unless the viewer has picked something. VLC goes by them too, but only where a file is marked properly.
     private func speak() {
         let player = app.preferences.player
+        if chosenSound == nil, audioTrack >= 0 {
+            recallSound()
+            if let chosenSound { vlc.currentAudioTrackIndex = chosenSound; audioTrack = chosenSound }
+        }
+        if !choseText {
+            recallText()
+            if choseText, let chosenText { vlc.currentVideoSubTitleIndex = chosenText; subtitleTrack = chosenText }
+        }
         if !spoke, chosenSound == nil, audioTrack >= 0, !audioTracks.isEmpty {
             spoke = true
             if let better = TrackChoice.sound(audioTracks.map { (id: $0.id, name: $0.name) }, now: audioTrack, player.language) {
