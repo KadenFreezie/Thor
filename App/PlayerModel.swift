@@ -412,6 +412,8 @@ final class PlayerModel {
 
     func togglePause() {
         touched = Date()
+        // With the message up there is nothing to pause, and a channel must not start again behind it.
+        guard failure == nil, !finished else { return }
         if rewindable {
             if paused { resume() } else { hold() }
             return
@@ -422,7 +424,7 @@ final class PlayerModel {
             lastMove = Date()
             sourceSince = Date()
             // Still waiting for the server: it starts by itself.
-            if item.isLive { open(at: nil) } else if asking == nil { if let aether { aether.play() } else { vlc.play() } }
+            if item.isLive { open(at: nil) } else if asking == nil, retry == nil { if let aether { aether.play() } else { vlc.play() } }
         } else {
             paused = true
             if item.isLive { halt(); return }
@@ -937,6 +939,11 @@ final class PlayerModel {
         dressed = false
         captioned = false
         widened = false
+        heard = false
+        rescues = 0
+        pictureAt = nil
+        silentSounds = []
+        spoke = false
     }
 
     /// Gives the running channel to the guide, so that leaving doesn't end it.
@@ -970,6 +977,8 @@ final class PlayerModel {
 
     private func open(at start: Int?) {
         guard !closed, !handedOver else { return }
+        retry?.cancel()
+        retry = nil
         buffering = true
         lastTime = -1
         lastMove = Date()
@@ -987,6 +996,8 @@ final class PlayerModel {
         }
         if item.remote != nil { askServer(at: start); return }
         guard let url = app.streamURL(item, attempt: attempt, from: start ?? 0) else {
+            halt()
+            buffering = false
             failure = item.isRecording ? "This recording is gone. The Apple TV deletes files when it runs out of space." : "This stream's address isn't valid."
             return
         }
@@ -1972,14 +1983,14 @@ final class PlayerModel {
 
     private func tick() {
         // One more tick can come after closing. It must not bring the stream back.
-        guard !closed else { return }
+        guard !closed, !finished else { return }
         if let sleepAt, Date() > sleepAt { app.doze(); finished = true; return }
         let idle = app.preferences.idleHours
         if idle > 0, !paused, Date().timeIntervalSince(touched) > Double(idle) * 3600 { app.doze(); finished = true; return }
         guard !Demo.isOn, failure == nil else { return }
         follow()
         // A pause that came before there was anything to pause.
-        if paused, rewindable || item.remote != nil, cast == nil, vlc.isPlaying { vlc.pause() }
+        if paused, rewindable || !item.isLive, cast == nil, vlc.isPlaying { vlc.pause() }
         #if os(iOS)
         followPip()
         #endif
@@ -2147,13 +2158,15 @@ final class PlayerModel {
                 : "The stream isn't responding. It may be offline, or another device may be using your connection."
             return
         }
-        let resumeAt = item.isLive ? nil : seconds
         retry = Task { [weak self, attempt] in
             // Another version needn't wait for the first one to recover.
             try? await Task.sleep(for: .seconds(refused ? 0.4 : Reconnect.delay(attempt: attempt)))
+            // Paused meanwhile: the try waits for the viewer rather than being given up.
+            while self?.paused == true, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled, let self else { return }
             self.retry = nil
-            if !self.paused { self.open(at: resumeAt) }
+            // From where the viewer is now, who may have jumped meanwhile.
+            self.open(at: self.item.isLive ? nil : self.seconds)
         }
     }
 
@@ -2341,11 +2354,11 @@ final class PlayerModel {
         app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
 
-    /// Going back starts the stream anew, which would forget what the viewer picked.
+    /// Going back or connecting again starts the stream anew, which would forget what the viewer picked.
     private func choiceAgain() {
-        guard local != nil else { return }
         if let chosenSound, vlc.currentAudioTrackIndex != chosenSound { vlc.currentAudioTrackIndex = chosenSound }
-        if let chosenText { vlc.currentVideoSubTitleIndex = chosenText }
+        // One found online has a number of AetherEngine's that VLC doesn't know.
+        if let chosenText, chosenText >= -1 { vlc.currentVideoSubTitleIndex = chosenText }
         if soundDelay != 0 { vlc.currentAudioPlaybackDelay = soundDelay * 1000 }
         if textDelay != 0 { vlc.currentVideoSubTitleDelay = textDelay * 1000 }
     }

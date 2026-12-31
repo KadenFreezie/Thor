@@ -328,7 +328,8 @@ private struct PlayerControls: View {
         }
         .task(id: player.item.id) {
             wake()
-            guide = []
+            // What is known already names the show at once. The provider is asked after.
+            guide = live ? app.guideAtHand(player.item) ?? [] : []
             if player.sleep == .end { player.setSleep(.off, showEnds: nil) }
             guard live else { return }
             // Let quick channel hopping settle before asking for the guide.
