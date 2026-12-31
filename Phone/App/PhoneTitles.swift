@@ -18,7 +18,10 @@ struct PhoneTitles: View {
                         chip("TV Shows", .series)
                     }
                     .padding(.horizontal)
-                    ForEach(rows, id: \.id) { shelf in
+                    if model.preferences.titleLook != .shelves {
+                        PhoneFiltered(look: model.preferences.titleLook, kind: section == nil ? .all : section == .series ? .series : .movies)
+                    }
+                    ForEach(model.preferences.titleLook == .shelves ? rows : [], id: \.id) { shelf in
                         VStack(alignment: .leading, spacing: 10) {
                             NavigationLink { PhoneShelf(name: shelf.group.name, titles: shelf.titles) } label: {
                                 HStack(spacing: 6) {
@@ -71,7 +74,7 @@ struct PhoneTitles: View {
 
     @ViewBuilder private func chip(_ name: String, _ one: Catalogue?) -> some View {
         if section == one {
-            Button(name) { section = one }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+            Button(name) { section = one }.accented()
         } else {
             Button(name) { section = one }.buttonStyle(.glass)
         }

@@ -87,7 +87,7 @@ struct PhoneSources: View {
 
     @ViewBuilder private func chip(_ name: String, _ one: String?) -> some View {
         if filter == one {
-            Button(name) { filter = one }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+            Button(name) { filter = one }.accented()
         } else {
             Button(name) { filter = one }.buttonStyle(.glass)
         }

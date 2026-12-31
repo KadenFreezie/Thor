@@ -145,7 +145,9 @@ struct PhonePlayer: View {
                 fit(player)
                 sleep(player)
                 if item.isLive {
-                    round(model.isFavourite(item) ? "heart.fill" : "heart", "Favorite") { model.toggleFavourite(item) }
+                    Button { touched = Date(); model.toggleFavourite(item) } label: { PhoneHeart(on: model.isFavourite(item)).frame(width: 24, height: 24) }
+                        .buttonStyle(.glass)
+                        .accessibilityLabel("Favorite")
                 } else {
                     Menu {
                         ForEach([0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { speed in

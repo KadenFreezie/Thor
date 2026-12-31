@@ -70,7 +70,7 @@ struct PhoneLive: View {
 
     @ViewBuilder private func chip(_ name: String, _ id: String?) -> some View {
         if group == id {
-            Button(name) { group = id }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+            Button(name) { group = id }.accented()
         } else {
             Button(name) { group = id }.buttonStyle(.glass)
         }
@@ -111,7 +111,7 @@ struct PhoneChannelRow: View {
                 .contentShape(Rectangle())
             }
             Button { model.toggleFavourite(channel) } label: {
-                Image(systemName: model.isFavourite(channel) ? "heart.fill" : "heart").frame(width: 30, height: 40)
+                PhoneHeart(on: model.isFavourite(channel)).frame(width: 30, height: 40)
                     .foregroundStyle(model.isFavourite(channel) ? model.tint : .white)
                     .contentTransition(.symbolEffect(.replace))
             }

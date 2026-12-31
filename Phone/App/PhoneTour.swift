@@ -43,7 +43,7 @@ struct PhoneTour: View {
             } label: {
                 Text(step + 1 < Self.steps.count ? "Next" : "Start watching").font(.headline).frame(maxWidth: 420)
             }
-            .buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint).controlSize(.large)
+            .accented().controlSize(.large)
         }
         .padding()
         .phoneWash()

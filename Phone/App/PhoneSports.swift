@@ -68,7 +68,7 @@ struct PhoneSports: View {
                     let date = Calendar.current.date(byAdding: .day, value: n, to: Date()) ?? Date()
                     let name = n == 0 ? "Today" : n == -1 ? "Yesterday" : n == 1 ? "Tomorrow" : date.formatted(.dateTime.weekday(.abbreviated).day())
                     if n == offset {
-                        Button(name) { offset = n }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+                        Button(name) { offset = n }.accented()
                     } else {
                         Button(name) { offset = n }.buttonStyle(.glass)
                     }
@@ -278,9 +278,8 @@ struct PhoneGame: View {
                     .font(.headline).lineLimit(1)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .accented()
             .controlSize(.large)
-            .foregroundStyle(model.onTint)
         }
     }
 

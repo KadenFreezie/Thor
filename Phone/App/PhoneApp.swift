@@ -93,21 +93,31 @@ struct PhoneTabs: View {
     @AppStorage("phoneToured") private var toured = false
     /// The page that is up. Empty until the model has said which to open on.
     @State private var page = ""
+    /// Whether the page that is up was reached going right along the menu.
+    @State private var down = true
+
+    private static let order = ["home", "live", "sports", "titles", "discover", "favorites", "search"]
+
+    private func pageIn() -> PhonePageArrives { PhonePageArrives(down: down, moves: model.preferences.animations && !still) }
 
     var body: some View {
         @Bindable var model = model
-        TabView(selection: $page) {
-            Tab("Home", systemImage: "house.fill", value: "home") { PhoneHome(signOut: signOut) }
-            Tab("Live TV", systemImage: "tv", value: "live") { PhoneLive() }
-            Tab("Sports", systemImage: "trophy.fill", value: "sports") { PhoneSports() }
-            if model.offersTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles() } }
+        let picked = Binding(get: { page }, set: { next in
+            down = (Self.order.firstIndex(of: next) ?? 0) > (Self.order.firstIndex(of: page) ?? 0)
+            page = next
+        })
+        TabView(selection: picked) {
+            Tab("Home", systemImage: "house.fill", value: "home") { PhoneHome(signOut: signOut).modifier(pageIn()) }
+            Tab("Live TV", systemImage: "tv", value: "live") { PhoneLive().modifier(pageIn()) }
+            Tab("Sports", systemImage: "trophy.fill", value: "sports") { PhoneSports().modifier(pageIn()) }
+            if model.offersTitles { Tab("Movies & TV", systemImage: "film", value: "titles") { PhoneTitles().modifier(pageIn()) } }
             // In the iPad's sidebar, where there is room for the Apple TV's whole menu. An iPhone would put a "More" tab
             // in place of Search for them, so there they are on the Search page.
             if UIDevice.current.userInterfaceIdiom == .pad {
-                if model.hasTitles { Tab("Discover", systemImage: "safari", value: "discover") { PhoneDiscoverTab() }.defaultVisibility(.hidden, for: .tabBar) }
-                Tab("Favorites", systemImage: "heart.fill", value: "favorites") { PhoneFavorites() }.defaultVisibility(.hidden, for: .tabBar)
+                if model.hasTitles { Tab("Discover", systemImage: "safari", value: "discover") { PhoneDiscoverTab().modifier(pageIn()) }.defaultVisibility(.hidden, for: .tabBar) }
+                Tab("Favorites", systemImage: "heart.fill", value: "favorites") { PhoneFavorites().modifier(pageIn()) }.defaultVisibility(.hidden, for: .tabBar)
             }
-            Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { PhoneSearch() }
+            Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) { PhoneSearch().modifier(pageIn()) }
         }
         .task {
             // Asked every few seconds, and only now and then is there anything to do.
@@ -144,6 +154,7 @@ struct PhoneTabs: View {
                 if one.choosing { PhoneSources(watching: one) } else { PhonePlayer(watching: one) }
             }
             .environment(model)
+            .environment(\.motion, model.preferences.motion(still: still))
         }
         .onChange(of: PhoneTapped.shared.channel, initial: true) { _, _ in openReminded() }
         .onChange(of: model.loaded) { _, _ in openReminded() }

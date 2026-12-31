@@ -101,6 +101,8 @@ private struct PhoneGuideRow: View {
     let schedule: () -> Void
     @Environment(PhoneModel.self) private var model
 
+    private var height: CGFloat { model.preferences.compactGuide ? 50 : GuideSize.row }
+
     var body: some View {
         let end = origin.addingTimeInterval(Double(GuideSize.hours) * 3600)
         let on = model.guide(channel, count: 60).filter { $0.start < end }
@@ -117,11 +119,11 @@ private struct PhoneGuideRow: View {
                     }
                 }
                 Rectangle().fill(model.tint)
-                    .frame(width: 2, height: GuideSize.row)
+                    .frame(width: 2, height: height)
                     .offset(x: CGFloat(now.timeIntervalSince(origin) / 60) * GuideSize.minute)
                     .allowsHitTesting(false)
             }
-            .frame(width: GuideSize.width, height: GuideSize.row, alignment: .topLeading)
+            .frame(width: GuideSize.width, height: height, alignment: .topLeading)
         }
         .task { await model.askGuide(channel) }
     }
@@ -131,13 +133,13 @@ private struct PhoneGuideRow: View {
             HStack(spacing: 10) {
                 PhoneArt(address: channel.art)
                     .padding(5)
-                    .frame(width: 66, height: 48)
+                    .frame(width: 66, height: height - 18)
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                if side > 100 { Text(channel.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading) }
+                if side > 100 { Text(channel.title).font(.subheadline.bold()).lineLimit(model.preferences.compactGuide ? 1 : 2).multilineTextAlignment(.leading) }
                 Spacer(minLength: 0)
             }
             .padding(.leading, 8)
-            .frame(width: side, height: GuideSize.row)
+            .frame(width: side, height: height)
             .background(.black)
         }
         .buttonStyle(.plain)
@@ -163,7 +165,7 @@ private struct PhoneGuideRow: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(width: width, height: GuideSize.row, alignment: .leading)
+            .frame(width: width, height: height, alignment: .leading)
             .background(.white.opacity(playing && programme != nil ? 0.18 : 0.08))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }

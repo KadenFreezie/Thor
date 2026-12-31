@@ -83,9 +83,8 @@ struct PhoneDetail: View {
     }
 
     private func play(_ words: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Label(words, systemImage: "play.fill").font(.headline).foregroundStyle(model.onTint).frame(maxWidth: .infinity) }
-            .buttonStyle(.glassProminent)
-            .tint(model.tint)
+        Button(action: act) { Label(words, systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity) }
+            .accented()
     }
 
     private var all: [Episode] { detail?.seasons.flatMap(\.episodes) ?? [] }

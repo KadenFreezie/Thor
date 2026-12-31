@@ -16,7 +16,7 @@ struct PhoneHome: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    if !model.featured.isEmpty {
+                    if !model.featured.isEmpty || !leads.isEmpty {
                         hero
                     } else if !model.titlesReady {
                         // Its place is kept, so that the rows don't jump down when it arrives.
@@ -29,7 +29,9 @@ struct PhoneHome: View {
                 .padding(.bottom)
                 .animation(.snappy, value: model.loaded)
             }
+            .background { if model.preferences.rowArt { artwork } }
             .phoneWash()
+            .task(id: model.preferences.heroGames) { if model.preferences.heroGames { await model.sports.loadAhead() } }
             .overlay {
                 if let problem = model.problem {
                     ContentUnavailableView { Label(problem, systemImage: "wifi.slash") } actions: {
@@ -98,10 +100,44 @@ struct PhoneHome: View {
     /// Lower on a phone held sideways, where it would fill the screen.
     private var heroHeight: CGFloat { height == .compact ? 250 : width == .regular ? 560 : 430 }
 
+    /// The first game even when it is still to come, and up to two more that are on right now, as on the Apple TV.
+    private var leads: [Game] {
+        guard model.preferences.heroGames else { return [] }
+        let games = model.sports.ahead
+        return Array(games.prefix(1) + games.dropFirst().filter { $0.state == .live }.prefix(2))
+    }
+
+    /// The big picture again, faint behind the rows.
+    @ViewBuilder private var artwork: some View {
+        if let title = model.featured.first(where: { $0.id == page }) ?? model.featured.first {
+            Color.clear
+                .overlay { PhoneArt(address: model.glance(title)?.backdrop ?? title.art, symbol: "film", fill: true, pixels: 800) }
+                .clipped()
+                .opacity(0.22)
+                .mask { LinearGradient(colors: [.black, .clear], startPoint: .center, endPoint: .bottom) }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
     /// Films and shows, moving on by itself.
     private var hero: some View {
         let shown = model.featured
+        let games = leads
+        let tags = games.map { "game-\($0.id)" } + shown.map(\.id)
         return TabView(selection: $page) {
+            ForEach(games) { game in
+                NavigationLink(value: game) {
+                    ZStack {
+                        Color.white.opacity(0.08)
+                        PhoneGameCard(game: game).frame(maxWidth: 320)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .padding(.horizontal)
+                }
+                .buttonStyle(PhonePress())
+                .tag("game-\(game.id)")
+            }
             ForEach(shown) { title in
                 NavigationLink(value: title) {
                     ZStack(alignment: .bottomLeading) {
@@ -112,8 +148,8 @@ struct PhoneHome: View {
                         LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .center, endPoint: .bottom)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(title.name).font(.title2.bold()).lineLimit(2)
-                            Label("Details", systemImage: "play.fill").font(.headline).foregroundStyle(model.onTint)
-                                .padding(.horizontal, 22).padding(.vertical, 10).background(model.tint, in: PhoneShape.card)
+                            Label("Details", systemImage: "play.fill").font(.headline)
+                                .padding(.horizontal, 22).padding(.vertical, 10).marked()
                         }
                         .padding(18).padding(.bottom, 22)
                     }
@@ -129,9 +165,9 @@ struct PhoneHome: View {
         .task(id: page) {
             guard model.preferences.heroSeconds > 0 else { return }
             try? await Task.sleep(for: .seconds(model.preferences.heroSeconds))
-            guard !Task.isCancelled, shown.count > 1 else { return }
-            let next = ((shown.firstIndex { $0.id == page } ?? 0) + 1) % shown.count
-            withAnimation(.smooth(duration: 0.7)) { page = shown[next].id }
+            guard !Task.isCancelled, tags.count > 1 else { return }
+            let next = ((tags.firstIndex(of: page) ?? 0) + 1) % tags.count
+            withAnimation(.smooth(duration: 0.7)) { page = tags[next] }
         }
     }
 

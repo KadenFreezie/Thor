@@ -99,7 +99,8 @@ struct PhoneSettings: View {
         "Add another playlist": .playlist, "Remove a playlist": .playlist, "When the subscription ends": .playlist, "Update playlists": .playlist,
         "Hide groups and channels": .playlist,
         "Hide all scores": .sports,
-        "Accent color": .look, "24-hour clock": .look, "Animations": .look, "Which launch animation": .look, "Launch sound": .look,
+        "Accent color": .look, "Accent fill or outline": .look, "Rainbow outline": .look, "Changing pages": .look, "Moving icons": .look,
+        "Movies & TV layout": .look, "Compact guide": .look, "Games in the big picture": .home, "Artwork behind rows": .home, "24-hour clock": .look, "Animations": .look, "Which launch animation": .look, "Launch sound": .look,
         "Profiles": .profiles, "Always ask who's watching": .profiles,
         "Thor account": .account,
         "Test log": .log, "Report a problem": .log,
@@ -287,6 +288,31 @@ struct PhoneSettings: View {
                 Text("Accent color · \(model.preferences.accent)")
             }
             Section {
+                // Outline and rainbow as on the Apple TV: picking the outline switches the rainbow off.
+                Picker("Accent fill or outline", selection: Binding(get: { model.preferences.accentOutline }, set: { on in
+                    model.preferences.accentOutline = on
+                    if on { model.preferences.rainbow = false }
+                })) {
+                    Text("Fill").tag(false)
+                    Text("Outline").tag(true)
+                }
+                Toggle("Rainbow outline", isOn: $model.preferences.rainbow)
+            }
+            Section {
+                Picker("Changing pages", selection: $model.preferences.pageMotion) {
+                    ForEach(PageMotion.allCases.filter { $0 != .parts || model.preferences.pageMotion == .parts }, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Moving icons", selection: $model.preferences.iconMotion) {
+                    ForEach(IconMotion.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+            }
+            Section {
+                Picker("Movies & TV layout", selection: $model.preferences.titleLook) {
+                    ForEach(TitleLook.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Toggle("Compact guide", isOn: $model.preferences.compactGuide)
+            }
+            Section {
                 Toggle("24-hour clock", isOn: $model.preferences.fullClock)
                 Toggle("Animations", isOn: $model.preferences.animations)
             }
@@ -465,6 +491,8 @@ struct PhoneHomeSettings: View {
                     Text("Never").tag(0)
                     ForEach([6, 9, 15, 30], id: \.self) { Text("After \($0) s").tag($0) }
                 }
+                Toggle("Games in the big picture", isOn: $model.preferences.heroGames)
+                Toggle("Artwork behind rows", isOn: $model.preferences.rowArt)
             }
             Section("Rows") {
                 ForEach(rows, id: \.self) { part in

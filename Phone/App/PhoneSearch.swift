@@ -79,7 +79,7 @@ struct PhoneSearch: View {
                     HStack {
                         ForEach(Scope.allCases, id: \.self) { one in
                             if scope == one {
-                                Button(one.rawValue) { scope = one }.buttonStyle(.glassProminent).tint(model.tint).foregroundStyle(model.onTint)
+                                Button(one.rawValue) { scope = one }.accented()
                             } else {
                                 Button(one.rawValue) { scope = one }.buttonStyle(.glass)
                             }
