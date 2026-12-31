@@ -74,6 +74,8 @@ private struct PhoneGuideTimes: View {
                         .font(.caption.weight(hour ? .heavy : .semibold))
                         .foregroundStyle(hour ? Color.white : .secondary)
                         .fixedSize()
+                        // Makes way for the time now.
+                        .opacity((-90...40).contains(CGFloat(half) * 30 * GuideSize.minute - ahead) ? 0 : 1)
                         .offset(x: CGFloat(half) * 30 * GuideSize.minute + 8 - scroll.x)
                 }
                 Text(now.timeOfDay)

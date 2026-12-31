@@ -98,7 +98,7 @@ struct PlayerPanel: View {
                 close()
             }
         }
-        row("facts", "Stream info", value: player.showsFacts ? "ON" : "OFF") { player.showsFacts.toggle() }
+        row("facts", "Stream info", value: player.showsFacts ? "On" : "Off") { player.showsFacts.toggle() }
     }
 
     @ViewBuilder private var versions: some View {

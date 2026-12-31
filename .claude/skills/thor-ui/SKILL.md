@@ -4,7 +4,7 @@ description: "Thor's look, highlight, Back button, guide, left menu, motion and 
 ---
 
 # Screens
-- The accent (Core/Accent.swift) changes the highlight and the timeline,
+- The accent (Core/Accent.swift) changes only the highlight and the marker on the timeline,
   never the background.
 - Guide: left opens the sections, in one of four ways (Core/SectionStyle.swift). Back closes them,
   then goes to the top, then to the menu.

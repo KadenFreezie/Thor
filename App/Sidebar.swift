@@ -297,7 +297,7 @@ struct Sidebar: View {
                     .font(.system(size: 27, weight: .semibold)).frame(width: 40)
                     // A newer Thor is out: Settings says which.
                     .overlay(alignment: .topTrailing) {
-                        if item == .page(.settings), model.newVersion != nil { Circle().fill(Theme.accent).frame(width: 12, height: 12).offset(x: 2, y: -5) }
+                        if item == .page(.settings), model.newVersion != nil { Circle().fill(Color.white).frame(width: 12, height: 12).offset(x: 2, y: -5) }
                     }
                 label(name)
             }

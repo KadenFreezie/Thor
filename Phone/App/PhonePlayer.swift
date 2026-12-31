@@ -8,6 +8,8 @@ struct PhonePlayer: View {
     @Environment(PhoneModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var sideways
+    @Environment(\.verticalSizeClass) private var upright
     /// Made once the screen is up, so that no engine is set up at every redraw.
     @State private var player: PlayerModel?
     /// Thor is in the background.
@@ -132,13 +134,16 @@ struct PhonePlayer: View {
         let name = model.guide(item).first?.title ?? item.title
         // The channel is not said twice where there is no guide.
         let under = [name == item.title ? nil : item.title, player.range, player.sourceName].compactMap { $0 }.joined(separator: " · ")
+        // An iPhone held upright has no room for the name among the buttons: it goes under them.
+        let narrow = sideways == .compact && upright == .regular
+        let titles = VStack(alignment: .leading) {
+            Text(name).font(.headline).lineLimit(1)
+            if !under.isEmpty { Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        }
         return VStack {
             HStack(spacing: 10) {
                 round("xmark", "Close") { dismiss() }
-                VStack(alignment: .leading) {
-                    Text(name).font(.headline).lineLimit(1)
-                    if !under.isEmpty { Text(under).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                }
+                if !narrow { titles }
                 Spacer()
                 if player.onAether { round("pip.enter", "Picture in picture") { player.togglePip() } }
                 copies(player)
@@ -156,6 +161,7 @@ struct PhonePlayer: View {
                     } label: { Image(systemName: "speedometer").frame(width: 24, height: 24) }.buttonStyle(.glass)
                 }
             }
+            if narrow { titles.frame(maxWidth: .infinity, alignment: .leading) }
             Spacer()
             HStack(spacing: 44) {
                 let moves = !item.isLive || player.rewindable

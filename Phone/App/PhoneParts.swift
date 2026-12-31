@@ -200,6 +200,28 @@ enum PhoneShape {
     static let button: CGFloat = 12
 }
 
+/// A switch as the Apple TV draws it. The system's knob is white, and so vanishes on the white accent.
+struct PhoneSwitch: ToggleStyle {
+    /// The knob's colour on the accent.
+    let knob: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 12)
+            Capsule()
+                .fill(configuration.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.white.opacity(0.22)))
+                .frame(width: 51, height: 31)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(configuration.isOn ? knob : .white).padding(2)
+                }
+                .animation(.snappy(duration: 0.2), value: configuration.isOn)
+                .onTapGesture { configuration.isOn.toggle() }
+        }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+    }
+}
+
 extension View {
     /// A card as on the Apple TV: its corners, a hairline around it, and a shadow under it.
     func phoneCard(_ shape: RoundedRectangle = PhoneShape.card) -> some View {

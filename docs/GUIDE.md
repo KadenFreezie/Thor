@@ -133,7 +133,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 **Settings > Appearance** has how Thor looks and moves:
 
-- **Colors:** accent colors for the highlight and the timeline, filling the selection or outlining it, and a rainbow outline.
+- **Colors:** accent colors for the highlight and the marker on the timeline, filling the selection or outlining it, and a rainbow outline.
 - **Animations:** on or off.
 - **Launch animation:** off, on, or on with sound.
 - **Left menu:** out of the way until you go left, or its icons always on screen.
