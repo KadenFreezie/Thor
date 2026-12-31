@@ -1503,6 +1503,8 @@ final class AppModel {
         Sharpness.toggleStretched(item)
         matchCache = [:]
         sharpMarks += 1
+        // The copies come in a new order, which the player's Version list and its fallback go by.
+        Task { await findCopies() }
     }
 
     func saw(_ item: Playable, lines: Int) { if Sharpness.note(item, lines: lines) { matchCache = [:] } }
