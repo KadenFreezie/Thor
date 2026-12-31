@@ -19,7 +19,7 @@ struct SearchView: View {
     var body: some View {
         let movies = self.movies + beyond(self.movies, series: false), series = self.series + beyond(self.series, series: true)
         ZStack {
-            AmbientBackground(art: movies.first?.art ?? series.first?.art)
+            Theme.canvas.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 50) {
                     VStack(spacing: 30) {
