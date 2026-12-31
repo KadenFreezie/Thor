@@ -99,7 +99,7 @@ struct CalendarPage: View {
     }
 
     private func art(_ one: Coming) -> some View {
-        Art(url: one.show.art, maxPixel: 500) { Color.white.opacity(0.08) }
+        Art(url: one.show.art, maxPixel: 500, smart: true) { Color.white.opacity(0.08) }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
