@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import UIKit.UIGestureRecognizerSubclass
 
 /// A channel or a film on the whole screen. The playing is the Apple TV's (App/PlayerModel.swift): this is what you see and touch.
 struct PhonePlayer: View {
@@ -31,6 +32,8 @@ struct PhonePlayer: View {
         // White over the picture: the accent would be a lot of color there.
         .tint(.white)
         .statusBarHidden()
+        // Every touch keeps the buttons: on a button, a menu, the time bar or a row that scrolls.
+        .background(Touches { if Date().timeIntervalSince(touched) > 0.5 { touched = Date() } })
         .onAppear {
             turn(.landscape)
             if player == nil { player = PlayerModel(model.request(watching), app: model) }
@@ -43,7 +46,7 @@ struct PhonePlayer: View {
         .onChange(of: phase) { _, now in
             guard let player else { return }
             // With a picture in picture coming up it goes on: the loop below stops it if none did.
-            if now == .background, !UserDefaults.standard.bool(forKey: "phoneBackgroundSound"), !player.pipPossible { resting = true; player.suspend() } else if now == .active, resting {
+            if now == .background, !UserDefaults.standard.bool(forKey: "phoneBackgroundSound"), !player.pipPossible, !player.pipActive { resting = true; player.suspend() } else if now == .active, resting {
                 resting = false
                 // A film stays paused where it was. A channel is opened anew: its connection is long gone.
                 if player.item.isLive { player.goOn() }
@@ -55,6 +58,7 @@ struct PhonePlayer: View {
             var away = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
+                if let player, UIApplication.shared.applicationState == .background { player.logAway() }
                 // Left without a little window, or its window was closed: nothing plays on unseen.
                 if let player, !resting, UIApplication.shared.applicationState == .background, !player.pipActive,
                    !UserDefaults.standard.bool(forKey: "phoneBackgroundSound") {
@@ -63,6 +67,8 @@ struct PhonePlayer: View {
                 } else {
                     away = 0
                 }
+                // An open menu is being read: hiding the buttons would close it.
+                if Touches.menuOpen { touched = max(touched, Date()) }
                 if controls, let player, !player.paused, !player.buffering, scrub == nil, Date().timeIntervalSince(touched) > Double(model.preferences.controlsTime) { controls = false }
             }
         }
@@ -439,5 +445,48 @@ struct PhonePlayer: View {
         guard UIDevice.current.userInterfaceIdiom == .phone,
               let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: to))
+    }
+}
+
+/// Tells of every touch on the screen without taking any: it listens on the window, where the menus are too.
+private struct Touches: UIViewRepresentable {
+    let touched: () -> Void
+
+    func makeUIView(context: Context) -> Watch { Watch() }
+    func updateUIView(_ view: Watch, context: Context) { view.listener.touched = touched }
+    static func dismantleUIView(_ view: Watch, coordinator: ()) { view.listener.view?.removeGestureRecognizer(view.listener) }
+
+    /// A menu is a view of the system's own on top of the window.
+    static var menuOpen: Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window?.subviews.contains { String(describing: type(of: $0)).contains("ContextMenu") } ?? false
+    }
+
+    final class Watch: UIView {
+        let listener = Listener()
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            listener.view?.removeGestureRecognizer(listener)
+            window?.addGestureRecognizer(listener)
+        }
+    }
+
+    /// Never recognizes anything, so that whatever is under the finger works as before.
+    final class Listener: UIGestureRecognizer, UIGestureRecognizerDelegate {
+        var touched: () -> Void = {}
+
+        init() {
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesEnded = false
+            delegate = self
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { touched() }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { touched() }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { touched(); state = .failed }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+
+        func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }

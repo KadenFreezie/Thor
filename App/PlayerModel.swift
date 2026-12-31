@@ -154,6 +154,7 @@ final class PlayerModel {
     @ObservationIgnored private var aether: EnginePlayer?
     #if os(iOS)
     @ObservationIgnored private var pipState: EnginePlayer.State?
+    @ObservationIgnored private var awayLine = ""
     #endif
     /// The same one, kept for the next channel.
     @ObservationIgnored private var engine: EnginePlayer?
@@ -1274,9 +1275,18 @@ final class PlayerModel {
         guard let aether, aether.pipActive else { pipState = nil; return }
         let state = aether.status.state
         defer { pipState = state }
-        guard let last = pipState, last != state else { return }
-        if state == .paused, !paused { togglePause() }
-        if state == .playing, paused { togglePause() }
+        // Only from playing straight to paused or back: after a wait for the stream nobody pressed anything.
+        if pipState == .playing, state == .paused, !paused { togglePause() }
+        if pipState == .paused, state == .playing, paused { togglePause() }
+    }
+
+    /// For the test log: what the little window and the engine did while Thor was away.
+    func logAway() {
+        let now = "Away: window \(pipActive ? "open" : "closed"), \(aether.map { "\($0.status.state)" } ?? "VLC"), paused \(paused)"
+        guard now != awayLine else { return }
+        awayLine = now
+        testLog(now)
+        for one in aether?.notes.suffix(6) ?? [] { testLog("  \(one)") }
     }
     #endif
 
