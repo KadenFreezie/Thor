@@ -251,7 +251,7 @@ struct GameStatus: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            if game.state == .live { Circle().fill(Theme.accent).frame(width: 10, height: 10) }
+            if game.state == .live { Circle().fill(Color.white).frame(width: 10, height: 10) }
             Text(text).font(.system(size: 21, weight: .bold)).lineLimit(1)
         }
         .padding(.horizontal, 14)

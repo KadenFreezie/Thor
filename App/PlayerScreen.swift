@@ -1064,7 +1064,7 @@ private struct Scrubber: View {
                             }
                         }
                         .overlay(alignment: .leading) {
-                            Rectangle().fill(Theme.accent).frame(width: min(length, max(0, position - start)))
+                            Rectangle().fill(Color.white).frame(width: min(length, max(0, position - start)))
                         }
                         .overlay(alignment: .leading) {
                             ZStack(alignment: .leading) {
@@ -1083,7 +1083,7 @@ private struct Scrubber: View {
                 // Never in a rainbow, which would be a lot of color right over the picture. The line and its marker grow anyway.
                 Color.clear.frame(width: width, height: thick).rainbow(grown && !rainbow, Capsule())
                 ForEach(Array(dots.enumerated()), id: \.offset) { _, dot in
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.accent).frame(width: 11, height: 11)
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 11, height: 11)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black, lineWidth: 3).padding(-3))
                         .offset(x: min(width - 11, max(0, width * dot - 5.5)))
                         .transition(.scale.combined(with: .opacity))
