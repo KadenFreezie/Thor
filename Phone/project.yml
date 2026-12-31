@@ -99,7 +99,23 @@ targets:
         # Most Xtream servers answer over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  # Only for the Pictures job: taps through the app on the simulators.
+  Shots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Thor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.thor.shots
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Thor:
     build:
       targets: { Thor: all }
+  Shots:
+    build:
+      targets: { Thor: [test], Shots: [test] }
+    test:
+      targets: [Shots]

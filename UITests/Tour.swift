@@ -100,3 +100,25 @@ final class Tour: XCTestCase {
         shoot("x-launch-after")
     }
 }
+
+/// More pages, only photographed to look for what is cut off, overlapping or out of line.
+final class Checks: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "com.kadenfreezie.odintv")
+
+    override func setUp() { continueAfterFailure = true }
+
+    @MainActor func testPages() {
+        for page in ["search", "favorites", "recordings", "discover", "movies", "series", "detail", "game", "settings",
+                     "about", "arrange", "multi", "phone", "player", "film", "options"] {
+            app.launchArguments = ["-demo", "YES", "-page", page]
+            app.launch()
+            Thread.sleep(forTimeInterval: 10)
+            print("TOUR \(page): \(app.state == .runningForeground ? "running" : "NOT RUNNING")")
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/tour/check-\(page).png"))
+            if ["settings", "movies", "detail"].contains(page) {
+                for button in [XCUIRemote.Button.down, .down, .down] { XCUIRemote.shared.press(button); Thread.sleep(forTimeInterval: 0.8) }
+                try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/tour/check-\(page)-lower.png"))
+            }
+        }
+    }
+}

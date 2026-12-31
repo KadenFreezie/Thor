@@ -1,9 +1,15 @@
 name: Pictures
 
 # Runs the real app on Apple's Apple TV simulator, with its made-up channels and teams, and photographs its pages for the README.
-# Only when started by hand.
+# Only when started by hand. With "check", it keeps the README's pictures as they are and instead saves pictures of many more
+# pages, on Apple TV, iPhone and iPad, as files of the run: for looking for what is cut off, overlapping or out of line.
 on:
   workflow_dispatch:
+    inputs:
+      check:
+        description: Look for visual bugs instead of making new pictures
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,7 +38,9 @@ jobs:
           echo "TV=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
-          xcodebuild test -workspace Thor.xcworkspace -scheme Tour -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 \
+          skip=""
+          [ "${{ inputs.check }}" = true ] || skip="-skip-testing:Tour/Checks"
+          xcodebuild test -workspace Thor.xcworkspace -scheme Tour -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 $skip \
             CODE_SIGNING_ALLOWED=NO > build/tour.log 2>&1 && ok=yes || ok=no
           grep -E 'error:|TOUR|Test Case|\*\* ' build/tour.log || tail -40 build/tour.log
           echo "Passed: $ok"
@@ -51,11 +59,20 @@ jobs:
                   print("CRASH  ", images[f["imageIndex"]].get("name"), f.get("symbol", ""), f.get("sourceFile", ""), f.get("sourceLine", ""))
           PY
           python3 /tmp/crash.py
+          [ "${{ inputs.check }}" = true ] && exit 0
           for f in /tmp/tour/*.png; do
             sips -Z 640 -s format jpeg -s formatOptions 55 "$f" --out /tmp/small.jpg > /dev/null
             echo "PIC $(basename "$f" .png) $(base64 -i /tmp/small.jpg | tr -d '\n')"
           done
+      - name: Keep the pictures to look at
+        if: inputs.check && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-pictures
+          path: /tmp/tour/*.png
+          retention-days: 7
       - name: Save the pictures
+        if: ${{ !inputs.check }}
         run: |
           mkdir -p docs/tv
           for f in /tmp/tour/*.png; do
@@ -69,3 +86,43 @@ jobs:
           git commit -m "Internal: new pictures of the app [skip ci]"
           git pull --rebase origin dev
           git push origin HEAD:dev
+
+  phone:
+    if: inputs.check
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          bash tools/engine.sh 'generic/platform=iOS Simulator' ARCHS=arm64
+          xcodegen generate --spec Phone/project.yml
+          pod install --project-directory=Phone
+      - name: Walk through the app
+        run: |
+          set -o pipefail
+          mkdir -p build /tmp/shots
+          python3 - > /tmp/devices <<'PY'
+          import json, subprocess
+          found = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          phones = [d for r, l in found.items() if "iOS" in r for d in l]
+          for kind in ("iPhone", "iPad"):
+              print(next(d["udid"] for d in phones if d["name"].startswith(kind)))
+          PY
+          for id in $(cat /tmp/devices); do
+            xcrun simctl boot "$id"
+            xcrun simctl bootstatus "$id" -b
+            xcodebuild test -workspace Phone/ThorPhone.xcworkspace -scheme Shots -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 \
+              CODE_SIGNING_ALLOWED=NO > "build/$id.log" 2>&1 && ok=yes || ok=no
+            grep -E 'error:|TOUR|Test Case|\*\* ' "build/$id.log" || tail -40 "build/$id.log"
+            echo "Passed: $ok"
+            xcrun simctl shutdown "$id"
+          done
+      - name: Keep the pictures to look at
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-pictures
+          path: /tmp/shots/*.png
+          retention-days: 7
