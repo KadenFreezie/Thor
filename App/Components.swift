@@ -218,8 +218,11 @@ struct Rail<Content: View>: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 34) { content() }
+                    .scrollTargetLayout()
             }
             // Margins rather than padding: a card scrolled into view stops beside the sidebar, never under it.
+            // The alignment is what holds it there: by itself the highlight only keeps a card clear of the screen's edge.
+            .scrollTargetBehavior(.viewAligned)
             .contentMargins(.leading, inset, for: .scrollContent)
             .contentMargins(.trailing, Theme.edge, for: .scrollContent)
             .scrollClipDisabled()
