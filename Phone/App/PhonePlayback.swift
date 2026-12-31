@@ -81,14 +81,66 @@ extension PhoneModel {
 enum Going: Equatable { case title(Title) }
 
 /// Everything there is to watch, for finding what a list names.
-@MainActor final class TitleStore {
+@MainActor @Observable final class TitleStore {
+    /// A category, marked as App/TitleStore.swift marks it.
+    struct Group: Equatable, Sendable {
+        let id: String
+        let name: String
+        let series: Bool
+    }
+
     private(set) var titles: [Title] = []
+    /// What each title can be filtered and sorted by, in the same order. For the Movies & TV layouts.
+    private(set) var facts: [TitleFacts] = []
+    private(set) var groups: [Group] = []
     private(set) var anime: Set<String> = []
     private(set) var stamp = ""
 
     func load(_ model: PhoneModel) async {
-        titles = model.titles(.movies) + model.titles(.series)
-        stamp = "\(model.titleSource)|\(titles.count)"
+        let raw = model.titles(.movies) + model.titles(.series)
+        let next = "\(model.titleSource)|\(raw.count)"
+        guard next != stamp else { return }
+        var found: [Group] = [], spots: [String: [String: Int]] = [:]
+        for section in [Catalogue.movies, .series] {
+            for shelf in model.shelves(section) {
+                let mark = TitleFilter.mark(shelf.group.id, series: section == .series)
+                found.append(Group(id: mark, name: shelf.group.name, series: section == .series))
+                for (place, title) in shelf.titles.enumerated() { spots[title.id, default: [:]][mark] = place }
+            }
+        }
+        let known = found, places = spots, now = Calendar.current.component(.year, from: Date())
+        let made = await Task.detached(priority: .userInitiated) { Self.sift(raw, known, places, now) }.value
+        guard !Task.isCancelled else { return }
+        titles = made.titles
+        facts = made.facts
+        anime = made.anime
+        groups = known
+        stamp = next
+    }
+
+    private nonisolated static func sift(_ raw: [Title], _ groups: [Group], _ spots: [String: [String: Int]], _ now: Int) -> (titles: [Title], facts: [TitleFacts], anime: Set<String>) {
+        let names = Dictionary(groups.map { ($0.id, $0.name) }) { a, _ in a }
+        var titles: [Title] = [], facts: [TitleFacts] = [], seen = Set<String>(), anime = Set<String>()
+        for title in raw where seen.insert(title.id).inserted {
+            var one: TitleFacts, said: String?
+            switch title {
+            case .movie(let m):
+                said = m.genre
+                let group = m.group.map { TitleFilter.mark($0, series: false) }
+                one = TitleFacts(id: title.id, title: m.title, year: m.year, genre: m.genre, rating: m.rating, added: m.added, isSeries: false,
+                                 group: group, groupName: group.flatMap { names[$0] }, now: now)
+            case .series(let s):
+                said = s.genre
+                let group = s.group.map { TitleFilter.mark($0, series: true) }
+                one = TitleFacts(id: title.id, title: s.title, year: s.year, genre: s.genre, rating: s.rating, added: s.added, isSeries: true,
+                                 group: group, groupName: group.flatMap { names[$0] }, now: now)
+            }
+            one.spots = spots[title.id] ?? [:]
+            if Anime.names(one.group.flatMap { names[$0] }) || Anime.names(said) { anime.insert(title.id) }
+            titles.append(title)
+            facts.append(one)
+        }
+        return (titles, facts, anime)
     }
 }
 

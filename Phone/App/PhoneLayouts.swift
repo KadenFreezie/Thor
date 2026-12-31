@@ -39,7 +39,7 @@ struct PhoneFiltered: View {
                 .padding(.horizontal)
             }
         }
-        .task(id: model.lists.stamp(model)) { await store.load(model) }
+        .task(id: "\(model.titleSource)|\(model.titles(.movies).count + model.titles(.series).count)") { await store.load(model) }
         .task(id: key) { pick() }
     }
 
@@ -50,6 +50,13 @@ struct PhoneFiltered: View {
             }
         }
     }
+
+    /// The categories of what is shown.
+    private var fitting: [TitleStore.Group] {
+        kind == .all ? store.groups : store.groups.filter { $0.series == (kind == .series) }
+    }
+
+    private var chosen: String { store.groups.first { $0.id == filter.group }?.name ?? "Category" }
 
     @ViewBuilder private var filters: some View {
         menu(filter.sort.name) {
@@ -69,10 +76,10 @@ struct PhoneFiltered: View {
                 ForEach(YearSpan.choices(now: Calendar.current.component(.year, from: Date())), id: \.self) { Text($0.name).tag(Optional($0)) }
             }
         }
-        menu(store.groups.first { $0.id == filter.group }?.name ?? "Category") {
+        menu(chosen) {
             Picker("Category", selection: $filter.group) {
                 Text("Every category").tag(String?.none)
-                ForEach(store.groups.filter { kind == .all || $0.series == (kind == .series) }, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                ForEach(fitting, id: \.id) { group in Text(group.name).tag(String?.some(group.id)) }
             }
         }
     }
@@ -100,7 +107,7 @@ struct PhoneFiltered: View {
         if kind != .all, one.group?.hasPrefix(kind == .series ? "series|" : "movies|") == false { one.group = nil }
         func list(_ one: TitleFilter) -> [Title] { one.pick(facts).filter { one.keeps(facts[$0], anime) }.map { titles[$0] } }
         if look == .tiles {
-            tiles = Genre.allCases.compactMap { genre in
+            tiles = Genre.allCases.compactMap { (genre: Genre) -> (genre: Genre, titles: [Title])? in
                 let all = list(TitleFilter(kind: kind, sort: .rated, genre: genre))
                 return all.isEmpty ? nil : (genre: genre, titles: all)
             }
