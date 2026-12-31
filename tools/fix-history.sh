@@ -24,7 +24,7 @@ export GIT_AUTHOR_NAME="$ME" GIT_AUTHOR_EMAIL="$MAIL" GIT_COMMITTER_NAME="$ME" G
 # The same commit takes this script out of the files.
 export GIT_INDEX_FILE="$work/index"
 git read-tree refs/heads/dev
-git --work-tree="$work" update-index --force-remove tools/fix-history.sh
+git --work-tree=. update-index --force-remove tools/fix-history.sh
 tree=$(git write-tree)
 unset GIT_INDEX_FILE
 git update-ref refs/heads/dev "$(git commit-tree "$tree" -p refs/heads/dev -m 'Internal: history lists Kaden as the only author [skip ci]')"
