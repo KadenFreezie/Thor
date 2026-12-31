@@ -1529,7 +1529,7 @@ final class PlayerModel {
         let still = Date().timeIntervalSince(lastMove)
         if still > 1.5 {
             note(\.buffering, true)
-            if steadySince != nil, hasPicture { stops += 1 }
+            if steadySince != nil, hasPicture { stops += 1; testLog("Player: \(item.title), the picture stood still") }
             steadySince = nil
         }
         // The provider stopped sending without hanging up. By itself the engine would wait 20 seconds for more.
@@ -2055,6 +2055,7 @@ final class PlayerModel {
                 let playing = steadySince.map { lastMove.timeIntervalSince($0) > 3 } ?? false
                 note(\.buffering, true)
                 steadySince = nil
+                if playing { testLog("Player: \(item.title), the picture stood still") }
                 if playing, !item.isLive { stalls.append(Date()) }
                 if playing, stalled() { return }
             }
