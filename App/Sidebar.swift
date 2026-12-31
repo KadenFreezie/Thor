@@ -42,7 +42,7 @@ private extension Page {
 
 /// Open while it has the highlight. The rest of the time it is gone, or folded to icons, whichever is picked in Settings.
 struct Sidebar: View {
-    enum Item: Hashable { case page(Page), playlist(String), update, profile, exit, door }
+    enum Item: Hashable { case page(Page), playlist(String), profile, exit, door }
 
     var focus: FocusState<Item?>.Binding
     let style: MenuStyle
@@ -130,7 +130,6 @@ struct Sidebar: View {
                         }
                     }
                     separator
-                    updateRow
                     row(.settings)
                     // While the menu is folded, the picture is at the top instead.
                     Button { model.choosingProfile = true } label: {
@@ -310,28 +309,6 @@ struct Sidebar: View {
         .accessibilityLabel(name)
     }
 
-    /// Fetches channels and guide again. Says how it is going in its own place, and its arrow turns meanwhile.
-    private var updateRow: some View {
-        let state = model.update
-        let name = state == .working ? "Updating…" : state == .done ? "Up to date" : state == .failed ? "Couldn't update" : "Update"
-        let icon = state == .done ? "checkmark" : state == .failed ? "exclamationmark.triangle" : "arrow.clockwise"
-        return Button { Task { await model.updateAll() } } label: {
-            HStack(spacing: 20) {
-                Group { if motion.icons.hasMove { MovingIcon(icon, on: focus.wrappedValue == .update) } else { Image(systemName: icon) } }
-                    .font(.system(size: 27, weight: .semibold)).frame(width: 40)
-                    .contentTransition(motion.icons == .still ? .identity : .symbolEffect(.replace))
-                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: motion.icons != .still && state == .working)
-                    .flourish(.jump, on: state == .done)
-                label(name)
-            }
-        }
-        .buttonStyle(SideStyle(selected: false, width: inner))
-        .focused(focus, equals: .update)
-        .disabled(closed(.update))
-        .modifier(inTurn(9))
-        .animation(Theme.menu, value: state)
-        .accessibilityLabel(name)
-    }
 }
 
 /// Comes and goes without leaving its place: quickly in, and out even quicker.

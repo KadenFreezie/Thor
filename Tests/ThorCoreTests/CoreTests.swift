@@ -786,6 +786,12 @@ final class CoreTests: XCTestCase {
         new.textLanguage = .spanish; new.textStyle = .boldYellow; new.pieces = .saver
         XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
         XCTAssertTrue(new.isTuned)
+        var louder = PlayerSettings()
+        XCTAssertFalse(louder.wantsVLC)
+        louder.loudness = .louder
+        XCTAssertTrue(louder.wantsVLC)
+        louder.passthrough = true
+        XCTAssertFalse(louder.wantsVLC)
         new.resetPicture()
         XCTAssertFalse(new.isTuned)
         XCTAssertEqual((0..<5).reduce(into: [0]) { list, _ in list.append(PlayerSettings.after(list.last!)) }, [0, 1, 2, -2, -1, 0])
@@ -1654,11 +1660,11 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(names("GIF").contains("Profiles"))
         XCTAssertEqual(names("whos watching"), ["Always ask who's watching"])
         XCTAssertEqual(names("who\u{2019}s watching"), names("who's watching"))
-        XCTAssertTrue(names("launch sound").first == "Launch sound")
+        XCTAssertTrue(names("launch sound").first == "Launch animation")
         XCTAssertEqual(names("  "), [])
         XCTAssertEqual(names("zebra"), [])
         XCTAssertTrue(names("outline").contains("Accent fill or outline"))
-        XCTAssertTrue(names("logo").contains("Thor's name in the menu"))
+        XCTAssertTrue(names("left menu").contains("Left menu"))
         XCTAssertEqual(names("simkl"), ["Trakt and Simkl"])
         XCTAssertEqual(Set(SettingsIndex.all.map(\.id)).count, SettingsIndex.all.count)
     }
@@ -2177,7 +2183,15 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(Preferences().accentOutline)
         XCTAssertEqual(Preferences().nameLook, .white)
         XCTAssertEqual((try? decode(#"{"shieldLook":"round"}"#) as Preferences)?.shieldLook, .edge)
-        XCTAssertEqual(SettingsIndex.find("shield").map(\.target), [ShieldLook.behind.name])
+        var chosen = Preferences()
+        chosen.titleLook = .tiles; chosen.menuStyle = .pill; chosen.shieldLook = .behind
+        chosen.oneLook()
+        XCTAssertEqual(chosen.titleLook, .shelves)
+        XCTAssertEqual(chosen.menuStyle, .drop)
+        XCTAssertEqual(chosen.shieldLook, .edge)
+        chosen.menuStyle = .strip
+        chosen.oneLook()
+        XCTAssertEqual(chosen.menuStyle, .strip)
         XCTAssertEqual((try? decode(#"{"nameLook":"plaid"}"#) as Preferences)?.nameLook, .white)
     }
 

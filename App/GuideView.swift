@@ -1040,10 +1040,12 @@ extension GuideView {
                                 Button { Task { await model.unsplit(channel) } } label: { Label("Fold its copies again", systemImage: "square.stack.3d.up") }
                             }
                             Button { model.multiview(page.channels, at: page.channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
-                            Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
-                            if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
-                            if !model.profile.kids { Button { page.ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
-                            if !model.profile.kids { Button { page.hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
+                            Menu {
+                                Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
+                                if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }
+                                if !model.profile.kids { Button { page.ask(.channel(channel), channel.title) } label: { Label("Rename this channel", systemImage: "pencil") } }
+                                if !model.profile.kids { Button { page.hide(channel) } label: { Label("Hide this channel", systemImage: "eye.slash") } }
+                            } label: { Label("Edit channel", systemImage: "pencil") }
                         }
                         .padding(.trailing, 8)
                         .frame(width: width, height: rowHeight)

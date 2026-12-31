@@ -1,5 +1,19 @@
 # To do
 
+## Simpler Thor (2026-12-31): done, not yet tried on a TV
+
+- [x] VLC by itself for picture looks, tone and volume boost (not for HDR or Dolby Vision, or with a receiver set up)
+- [x] HDR row only with VLC picked for live channels
+- [x] Animations: one switch. Left menu: hidden or icon strip. One shield, name, layout and launch look
+- [x] Ten accent colors, plus the one already picked
+- [x] Discover into Movies & TV; Recordings and Update out of the left menu
+- [x] One row each: ask before leaving, auto play source, start with, launch, scores
+- [x] Only people with a sync code see it: no new codes are made
+- [x] Guide hold menu: "Edit channel"
+- [x] Time corrections, reminder test, OpenSubtitles key and extra guide link under Advanced; Picture and Sound in three pages
+- Later: the engine choices and Clear failovers go once everything plays through AetherEngine (docs/AETHER_PLAN.md).
+- Later, Internal: take out what only Discover used in App/TitlesView.swift, and the unused layouts and motion kinds.
+
 ## Waiting for Kaden
 
 - Whether the lists moved to `LongList` (App/Drawer.swift) look and move right: "Edit this list", Reorder, Hide groups, past

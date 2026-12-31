@@ -98,7 +98,7 @@ struct TitlesView: View {
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
         .task(id: genreKey) { await loadGenre() }
-        .task(id: discover ? model.lists.stamp(model) : "") { if discover { await model.lists.keepFresh(model) } }
+        .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .task(id: onShelves ? lit?.id : nil) { await learn() }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
@@ -219,12 +219,14 @@ struct TitlesView: View {
     }
 
     private static let goingRow = "continue"
+    private static let genreRow = "genres"
 
     /// The row the highlight is in, on the shelves.
     private var litRow: String? {
         switch spot {
         case .resume?: return Self.goingRow
         case .title(let shelf, _)?: return shelf
+        case .tile?: return Self.genreRow
         default: return nil
         }
     }
@@ -241,6 +243,13 @@ struct TitlesView: View {
                     LazyVStack(alignment: .leading, spacing: 46) {
                         continuing.id(Self.goingRow)
                         if !saved.isEmpty { rail("saved", "Saved to watch", saved).id("saved") }
+                        if !answer.tiles.isEmpty { byGenre.id(Self.genreRow) }
+                        ForEach(model.lists.rows) { row in
+                            Rail(title: row.name) {
+                                ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
+                            }
+                            .id(row.id)
+                        }
                         ForEach(answer.shelves) { shelf in
                             rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
                         }
@@ -271,16 +280,7 @@ struct TitlesView: View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 46) {
                 if !picks.isEmpty { Spotlight(picks: picks, scene: $scene, focus: $leading) }
-                if !answer.tiles.isEmpty {
-                    Rail(title: "Browse by genre") {
-                        ForEach(Array(answer.tiles.enumerated()), id: \.element.id) { turn, tile in
-                            Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                                .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: answer.tiles.count))
-                                .frame(width: 330)
-                                .focused($spot, equals: .tile(tile.id))
-                        }
-                    }
-                }
+                if !answer.tiles.isEmpty { byGenre }
                 ForEach(model.lists.rows) { ListRail(row: $0) }
                 ForEach(answer.shelves) { shelf in
                     rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
@@ -295,6 +295,17 @@ struct TitlesView: View {
             VStack(spacing: 0) {
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
                 Color.black
+            }
+        }
+    }
+
+    private var byGenre: some View {
+        Rail(title: "Browse by genre") {
+            ForEach(Array(answer.tiles.enumerated()), id: \.element.id) { turn, tile in
+                Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
+                    .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: answer.tiles.count))
+                    .frame(width: 330)
+                    .focused($spot, equals: .tile(tile.id))
             }
         }
     }
@@ -607,6 +618,8 @@ struct TitlesView: View {
         case .title(let shelf, let id)?:
             let list = shelf == "saved" ? saved : answer.shelves.first { $0.id == shelf }?.titles ?? []
             if let one = list.first(where: { $0.id == id }) { lit = .title(one) }
+            // A row from one of the lists.
+            else if case .title(let one)? = model.lists.rows.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
         default: break
         }
     }
@@ -886,123 +899,5 @@ private struct TitleTileStyle: ButtonStyle {
                 try? await Task.sleep(for: .seconds(round))
             }
         }
-    }
-}
-
-// MARK: Settings
-
-/// The four layouts. The one with the highlight is drawn beside them.
-struct LayoutRows: View {
-    @Binding var shown: TitleLook?
-    @Environment(AppModel.self) private var model
-    @FocusState private var focus: TitleLook?
-
-    var body: some View {
-        PanelHeading(text: "Layout of Movies & TV")
-        ForEach(TitleLook.allCases, id: \.self) { one in
-            PanelRow(title: one.name, note: one.note, icon: radio(model.preferences.titleLook == one)) { model.setPreferences { $0.titleLook = one } }
-                .focused($focus, equals: one)
-        }
-        .onChange(of: focus) { _, now in if let now { shown = now } }
-        Text("The search field and Continue watching are at the top of each.")
-            .font(.system(size: 22)).foregroundStyle(Theme.faint).padding(.horizontal, 34).padding(.top, 10)
-    }
-}
-
-/// A small copy of the page in the highlighted layout.
-struct LayoutStage: View {
-    let look: TitleLook
-    @Environment(\.moves) private var moves
-
-    private static let colors = [Color(red: 0.55, green: 0.29, blue: 0.20), Color(red: 0.25, green: 0.22, blue: 0.45), Color(red: 0.72, green: 0.42, blue: 0.24), Color(red: 0.42, green: 0.12, blue: 0.10),
-                                 Color(red: 0.25, green: 0.47, blue: 0.54), Color(red: 0.62, green: 0.53, blue: 0.36), Color(red: 0.12, green: 0.36, blue: 0.35), Color(red: 0.33, green: 0.22, blue: 0.30)]
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Theme.canvas
-            if look == .shelves {
-                LinearGradient(colors: [.clear, Self.colors[0]], startPoint: .leading, endPoint: .trailing)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)).frame(width: 400, height: 210).frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 210, height: 26)
-                    ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(i == 0 ? 0.25 : 0.08)).frame(width: 60, height: 22) }
-                }
-                layout
-            }
-            .padding(24)
-        }
-        .id(look)
-        .transition(.opacity)
-        .frame(width: 640, height: 400)
-        .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 2))
-        .animation(moves ? Animation.easeOut(duration: 0.2) : nil, value: look)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var layout: some View {
-        switch look {
-        case .shelves:
-            VStack(alignment: .leading, spacing: 8) { line(240, 20, 0.8); line(180, 9, 0.35); line(260, 9, 0.35) }
-            going(128, 4)
-            posters(7, 70, from: 0)
-        case .bar:
-            going(128, 4)
-            HStack(spacing: 10) { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.14)).frame(width: 88, height: 26) } }
-            posters(7, 70, from: 0)
-            posters(7, 70, from: 3)
-        case .side:
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(0..<9, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(i == 3 ? 0.85 : 0.1)).frame(width: 126, height: 24)
-                    }
-                }
-                .padding(10)
-                .background(Color(white: 0.086), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                VStack(alignment: .leading, spacing: 16) {
-                    going(128, 3)
-                    posters(5, 72, from: 0)
-                    posters(5, 72, from: 3)
-                }
-            }
-        case .tiles:
-            going(128, 4)
-            VStack(spacing: 10) {
-                ForEach(0..<4, id: \.self) { row in
-                    HStack(spacing: 10) {
-                        ForEach(0..<4, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: row == 0 && i == 0 ? 0.9 : 0.12))
-                                .overlay(alignment: .bottomTrailing) { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.colors[(row * 3 + i) % 8]).frame(width: 34, height: 48).rotationEffect(.degrees(7)).offset(x: -10, y: 10) }
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .frame(height: 64)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func line(_ width: CGFloat, _ height: CGFloat, _ light: Double) -> some View { Capsule().fill(Color.white.opacity(light)).frame(width: width, height: height) }
-
-    /// Continue watching: wide cards with how far each has got.
-    private func going(_ width: CGFloat, _ count: Int) -> some View {
-        HStack(spacing: 12) {
-            ForEach(0..<count, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Self.colors[(i + 4) % 8]).frame(width: width, height: 72)
-                    .overlay(alignment: .bottomLeading) { Capsule().fill(Color.white).frame(width: width * [0.6, 0.3, 0.7, 0.45][i % 4], height: 4).padding(8) }
-            }
-        }
-        .fixedSize()
-    }
-
-    private func posters(_ count: Int, _ width: CGFloat, from first: Int) -> some View {
-        HStack(spacing: 12) {
-            ForEach(0..<count, id: \.self) { i in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Self.colors[(i + first) % 8]).frame(width: width, height: width * 1.5) }
-        }
-        .fixedSize()
     }
 }

@@ -57,7 +57,6 @@ struct SettingsTiles: View {
         let p = model.preferences
         func on(_ yes: Bool) -> String { yes ? "On" : "Off" }
         switch title {
-        case "Open on the last channel": return on(p.openLast)
         case "Pause and rewind live TV": return on(p.rewind)
         case "Start over and past shows": return on(p.catchUp)
         case "Past shows time correction": return SettingsView.offset(p.archiveShift)
@@ -71,8 +70,6 @@ struct SettingsTiles: View {
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
         case "True HDR and Dolby Vision": return on(p.hdr)
-        case "Ask before leaving a movie or show": return on(p.askExit)
-        case "Ask before leaving a pause": return on(p.rewind && p.askPause)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name
         case "Lossless surround": return on(p.player.lossless)
@@ -119,39 +116,26 @@ struct SettingsTiles: View {
         case "Past shows": return GuideSpan.name(p.guidePast)
         case "Upcoming shows": return GuideSpan.name(p.guideAhead)
         case "Reminders change the channel": return on(p.remindSwitch)
-        case "Hide all scores": return on(sports.hidesScores)
-        case "Live scores in the player": return sports.hidesScores ? "Hidden" : p.scores.title
         case "Remind me": return p.remindSwitch || p.remindEarly == 0 ? "When it starts" : "\(p.remindEarly) minutes before"
         case "Show movies": return on(p.movies)
         case "Show TV shows": return on(p.series)
-        case "Movies & TV layout": return p.titleLook.name
         case "Search in": return p.searchScope.name
         case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
-        case "Auto play first source": return model.jellyfin?.catalogs == true ? on(!p.pickSource) : "Needs Jellyfin"
-        case "Auto play previous source": return model.jellyfin?.catalogs == true ? on(p.previousSource) : "Needs Jellyfin"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)
-        case "Start with": return p.startPage.name
+        case "Start with": return p.openLast ? "Last channel" : p.startPage.name
         case "Accent color": return Accent.named(p.accent).name
         case "Accent fill or outline": return p.accentOutline ? "Outline" : "Fill"
-        case "Thor's name in the menu": return p.nameLook.name
         case "24-hour clock": return on(p.fullClock)
         case "Animations": return on(p.animations)
-        case "Changing pages": return p.pageMotion.name
-        case "Moving the highlight": return p.highlightMotion.name
-        case "Moving icons": return p.iconMotion.name
         case "Rainbow outline": return on(p.rainbow)
-        case "Launch animation": return on(p.intro)
-        case "Which launch animation": return p.launchLook.name
-        case "Launch sound": return on(p.intro && p.introSound)
-        case "Leagues in Sports": return p.leagueLook.name
-        case "Player menu": return p.playerMenu.name
-        case "Calendar layout": return p.calendarLook.name
-        case "Sections in the guide": return p.guideSections.name
+        case "Launch animation": return SettingsView.launches[!p.intro ? 0 : p.introSound ? 2 : 1]
+        case "Ask before leaving": return SettingsView.asks[p.askPause ? 2 : p.askExit ? 1 : 0]
+        case "Scores": return SettingsView.scores(sports.hidesScores ? nil : p.scores)
+        case "Left menu": return p.menuStyle == .strip ? "Icon strip" : "Hidden"
+        case "Auto play source": return model.jellyfin?.catalogs == true ? p.previousSource ? "The one used last" : p.pickSource ? "Ask me" : "The first" : "Needs Jellyfin"
         case "Compact guide": return on(p.compactGuide)
-        case "How the left menu opens and closes": return p.menuStyle.name
-        case "Shield in the left menu": return p.shieldLook.name
         case "Games": return on(p.homeGames)
         case "Favorite channels": return on(p.homeFavorites)
         case "Recent channels": return on(p.homeRecent)
@@ -161,8 +145,6 @@ struct SettingsTiles: View {
         case "Games in the big picture": return on(p.heroGames)
         case "Artwork behind rows": return on(p.rowArt)
         case "Order of the left menu": return MenuPart.whole(p.menuOrder).prefix(3).map(\.name).joined(separator: ", ")
-        case "Discover in the left menu": return on(!p.menuOff.contains(Page.discover.rawValue))
-        case "Recordings in the left menu": return on(!p.menuOff.contains(Page.recordings.rawValue))
         case "Apple TV home screen row": return on(p.homeRow)
         case "Profiles": return model.profile.name
         case "Thor account": return on(model.sync.code != nil)

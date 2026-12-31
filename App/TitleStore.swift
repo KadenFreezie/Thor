@@ -175,7 +175,7 @@ struct TitleAnswer: Sendable {
             out.titles = (near + far).prefix(120).map { titles[$0] }
             return out
         }
-        if query.look == .tiles || query.discover {
+        if query.look == .tiles || query.look == .shelves || query.discover {
             // The best rated title with a picture stands for each.
             let best = TitleFilter(kind: filter.kind, sort: .rated).pick(facts).filter { titles[$0].art != nil }
             func tile(_ name: String, _ change: (inout TitleFilter) -> Void) -> Tile? {

@@ -775,9 +775,10 @@ final class AppModel {
     private func needsChannels(_ page: Page) -> Bool { account == nil && (page == .live || page == .recordings) }
 
     /// Whether a page is in the menu. The one that is open always is, or there would be no way back to it.
-    func inMenu(_ page: Page) -> Bool { page == self.page || !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
+    /// Discover is part of Movies & TV now, and recordings are on Home and in Settings.
+    func inMenu(_ page: Page) -> Bool { page == self.page || page != .discover && page != .recordings && !preferences.menuOff.contains(page.rawValue) && !needsChannels(page) }
 
-    /// The pages in the menu above Update and Settings, in the viewer's order.
+    /// The pages in the menu above Settings, in the viewer's order.
     var menuParts: [MenuPart] {
         MenuPart.whole(preferences.menuOrder).filter { part in
             switch part {

@@ -494,6 +494,25 @@ struct Preferences: Codable, Equatable {
         remindEarly = (try? c.decode(Int.self, forKey: .remindEarly)) ?? 0
         remindSwitch = (try? c.decode(Bool.self, forKey: .remindSwitch)) ?? false
         player = (try? c.decode(PlayerSettings.self, forKey: .player)) ?? PlayerSettings()
+#if os(tvOS)
+        oneLook()
+#endif
+    }
+
+    /// The Apple TV no longer asks about these, so what an older version saved gives way to Thor's own.
+    mutating func oneLook() {
+        pageMotion = .follow
+        highlightMotion = .lift
+        iconMotion = .quiet
+        shieldLook = .edge
+        nameLook = .white
+        titleLook = .shelves
+        guideSections = .unfold
+        playerMenu = .buttons
+        calendarLook = .week
+        leagueLook = .columns
+        launchLook = .behind
+        if menuStyle != .strip { menuStyle = .drop }
     }
 }
 

@@ -32,11 +32,7 @@ struct SyncRows: View {
                     }
                 }
                 .task { await sync.pair(model) }
-                PanelHeading(text: "Without an account")
-                PanelRow(title: "Make a sync code", note: "Makes a code for your other devices. No password", value: sync.busy ? "One moment" : nil, icon: "arrow.triangle.2.circlepath") {
-                    model.rearrange()
-                    Task { await sync.start(model) }
-                }
+                PanelHeading(text: "Have a sync code already?")
                 TextField("Type a sync code", text: $typed)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()

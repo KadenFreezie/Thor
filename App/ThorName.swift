@@ -66,50 +66,6 @@ struct Letters: Shape {
     }
 }
 
-/// The four looks side by side, each as it will be.
-struct ThorNamePicker: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: 18) {
-            ForEach(NameLook.allCases, id: \.self) { look in
-                Button { model.setPreferences { $0.nameLook = look } } label: { Tile(look: look, chosen: model.preferences.nameLook == look) }
-                    .buttonStyle(UnseenStyle())
-                    .modifier(Sought(title: look.row))
-                    .accessibilityLabel("\(look.name)\(model.preferences.nameLook == look ? ", chosen" : "")")
-            }
-        }
-        .padding(.top, 14)
-        .padding(.horizontal, 10)
-        .focusSection()
-    }
-
-    private struct Tile: View {
-        let look: NameLook
-        let chosen: Bool
-        @Environment(\.isFocused) private var focused
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-            VStack(spacing: 14) {
-                ThorName(look: look, size: 46)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 104)
-                    .background(Color.white.opacity(0.07), in: shape)
-                    .overlay(shape.strokeBorder(Color.white, lineWidth: 4).padding(-8).opacity(focused ? 1 : 0))
-                    .scaleEffect(focused ? 1.04 : 1)
-                HStack(spacing: 8) {
-                    if chosen { Image(systemName: "checkmark").font(.system(size: 19, weight: .heavy)) }
-                    Text(look.name).font(.system(size: 23, weight: .semibold)).lineLimit(1)
-                }
-                .foregroundStyle(focused || chosen ? Color.white : Theme.secondary)
-            }
-            .padding(.vertical, 12)
-            .animation(Theme.lift, value: focused)
-        }
-    }
-}
-
 /// Takes the highlight when the search in Settings leads here, as a row does.
 struct Sought: ViewModifier {
     let title: String

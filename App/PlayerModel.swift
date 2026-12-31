@@ -296,6 +296,7 @@ final class PlayerModel {
         let live = request.queue.indices.contains(request.index) && request.queue[request.index].isLive
         // AetherEngine opens the channel itself.
         let own = live && app.preferences.engine.usesAether && !EngineMemory.needsVLC(request.queue[request.index].id)
+            && !PlayerModel.betterOnVLC(request.queue[request.index], app.preferences.player)
         let found = live && !own ? app.collect(request.queue[request.index]) : nil
         if let picture = found?.vlc, let view = found?.surface {
             vlc = picture
@@ -1145,7 +1146,14 @@ final class PlayerModel {
         if !item.isLive, stream?.converted == true { return false }
         if let pickedEngine { return pickedEngine.usesAether }
         guard !EngineMemory.needsVLC(memory) else { return false }
+        if Self.betterOnVLC(item, app.preferences.player, badges: item.remote != nil ? stream?.source.badges ?? [] : []) { return false }
         return (item.isLive ? app.preferences.engine : app.preferences.filmEngine).usesAether
+    }
+
+    /// A picture look, tone or volume boost is VLC's to do. HDR and Dolby Vision are worth more than those, and stay.
+    private static func betterOnVLC(_ item: Playable, _ settings: PlayerSettings, badges: [String] = []) -> Bool {
+        guard settings.wantsVLC, !(HDRMemory.isHDR(item) ?? HDRMemory.hints(item)) else { return false }
+        return !badges.contains { $0.hasPrefix("HDR") || $0 == "HLG" || $0 == "Dolby Vision" }
     }
 
     /// What the server converts plays with VLC alone.
@@ -1436,6 +1444,8 @@ final class PlayerModel {
             tell(.playing)
             note(\.range, status.range)
             captions?.hdr = status.range != nil
+            // So that it stays on AetherEngine next time, whatever is set for the picture.
+            if status.range != nil { HDRMemory.note(item, true) }
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 let kind = "\(StreamFacts.codec(named: sound.codec)) \(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels))"
                 return Track(id: Int32(sound.id), name: TrackChoice.label(sound.name, language: sound.language, extras: [kind] + (sound.isCommentary ? ["Commentary"] : []), number: i + 1))

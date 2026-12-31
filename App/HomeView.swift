@@ -84,7 +84,7 @@ struct HomeView: View {
             if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
         case .recordings:
             if wanted.homeRecordings, !model.recordings.watchable.isEmpty {
-                Rail(title: "Recordings", viewAll: model.inMenu(.recordings) ? { model.page = .recordings } : nil) {
+                Rail(title: "Recordings", viewAll: { model.page = .recordings }) {
                     ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
                 }
                 .entrance(5)
