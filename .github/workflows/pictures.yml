@@ -1,14 +1,9 @@
 name: Pictures
 
 # Runs the real app on Apple's Apple TV simulator, with its made-up channels and teams, and photographs its pages for the README.
-# With "film" on, it records the screen for the feature video instead. Only when started by hand.
+# Only when started by hand.
 on:
   workflow_dispatch:
-    inputs:
-      film:
-        description: Record the screen for the feature video
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -26,7 +21,6 @@ jobs:
           xcodegen generate
           pod install
       - name: Walk through the app
-        if: ${{ !inputs.film }}
         run: |
           set -o pipefail
           mkdir -p build /tmp/tour
@@ -39,41 +33,11 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           xcodebuild test -workspace Thor.xcworkspace -scheme Tour -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO -only-testing:Tour/Tour > build/tour.log 2>&1 && ok=yes || ok=no
+            CODE_SIGNING_ALLOWED=NO > build/tour.log 2>&1 && ok=yes || ok=no
           grep -E 'error:|TOUR|Test Case|\*\* ' build/tour.log || tail -40 build/tour.log
           echo "Passed: $ok"
-      - name: Record the app
-        if: ${{ inputs.film }}
-        run: |
-          set -eo pipefail
-          set -m  # so that the recorder can be interrupted, which is how it finishes its file
-          mkdir -p build/film
-          id=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          tvs = [d for r, l in json.load(sys.stdin)["devices"].items() if "tvOS" in r for d in l if "4K" in d["name"]]
-          tvs.sort(key=lambda d: "1080p" not in d["name"])  # a quarter of the pixels of 4K, so fewer frames are lost
-          print(tvs[0]["udid"])')
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b
-          args=(-workspace Thor.xcworkspace -scheme Tour -destination "id=$id" -derivedDataPath build/sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO)
-          xcodebuild build-for-testing "${args[@]}" > build/tour.log 2>&1 || { grep -E 'error:|\*\* ' build/tour.log; exit 1; }
-          python3 -c 'import time; print("FILM recording", time.time())'
-          xcrun simctl io "$id" recordVideo --codec=h264 --force build/film/raw.mp4 &
-          recorder=$!
-          xcodebuild test-without-building "${args[@]}" -only-testing:Tour/Film > build/film/test.log 2>&1 && ok=yes || ok=no
-          kill -INT "$recorder"
-          wait "$recorder" || true
-          grep -E 'error:|FILM|Test Case|\*\* ' build/film/test.log || tail -40 build/film/test.log
-          ls -l build/film
-          [ "$ok" = yes ]
-      - name: Keep the recording
-        if: ${{ always() && inputs.film }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: film
-          path: build/film
       - name: What went on
-        if: ${{ always() && !inputs.film }}
+        if: always()
         run: |
           home=$(xcrun simctl get_app_container "$TV" com.kadenfreezie.odintv data)
           sed 's/^/LOG /' "$home/Library/Caches/testlog.txt" || true
@@ -92,7 +56,6 @@ jobs:
             echo "PIC $(basename "$f" .png) $(base64 -i /tmp/small.jpg | tr -d '\n')"
           done
       - name: Save the pictures
-        if: ${{ !inputs.film }}
         run: |
           mkdir -p docs/tv
           for f in /tmp/tour/*.png; do
