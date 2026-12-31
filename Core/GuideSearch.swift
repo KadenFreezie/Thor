@@ -55,7 +55,7 @@ struct GuideSearch {
     }
 
     func find(_ query: String, now: Date = Date(), shift: Int = 0, favourites: Set<String> = [], limit: Int = 40,
-              only: ((Playable) -> Bool)? = nil) -> Result {
+              only: ((Playable) -> Bool)? = nil, measured: Measured = Measured()) -> Result {
         let words = GuideFile.plain(query).split(separator: " ").map { Array($0.utf8) }
         guard !words.isEmpty else { return Result() }
         var result = Result()
