@@ -46,6 +46,9 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
   to main: it is now called stable. Never work on stable itself.
 - Commit to dev. Kaden leaves commits and merges to Claude: no need to ask.
   No credit to Claude in them: no Co-Authored-By, no "Generated with", not as author.
+  This holds for every commit, iPhone and Apple TV alike. A cloud session can start with git set to Claude: before
+  committing, `git config user.name "Kaden Freezie"` and `git config user.email 224462808+KadenFreezie@users.noreply.github.com`.
+  Before pushing, `git log origin/dev..HEAD --format='%an %ae %cn %ce %B'` must not mention Claude or Anthropic.
 - A push to dev builds, and publishes a pre-release, v4.0.<run number>, if the tests pass.
   One that changes only Phone/ builds the iPhone and iPad app (one file for both) and not the Apple TV one.
   Core/, Engine/, Packages/ and tools/engine.sh build both.

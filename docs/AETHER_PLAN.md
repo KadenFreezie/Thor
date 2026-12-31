@@ -1,6 +1,6 @@
 # Plan: movies and episodes with AetherEngine
 
-Written 2026-12-29 for whoever works on this next, also from another Claude account. Read `CLAUDE.md` first: it has how to build, commit and
+Written 2026-12-29 for whoever works on this next, also from another account. Read `CLAUDE.md` first: it has how to build, commit and
 name things. Tick off steps here as they are done, in the same commit. Nothing below is started unless it is ticked.
 
 **Steps 1 to 4 are done (2026-12-29).** Kaden says that movies play well with 4.0.144. He didn't go through the list at the bottom point by point.
