@@ -96,22 +96,16 @@ struct SettingsTiles: View {
         case "Read subtitles aloud": return on(p.player.readAloud)
         case "Show what's playing": return on(p.player.showBadges)
         case "Sources first": return p.firstSharpness.isEmpty ? "Server's order" : p.firstSharpness
-        case "HLS quality": return p.player.pieces.name
-        case "Reconnect": return p.patience == 0 ? "Automatic" : "After \(p.patience) s"
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
         case "Engine for movies and episodes": return p.filmEngine.name
-        case "Buffer": return p.buffer.name
-        case "Live stream format": return p.format.name
         case "Controls stay up for": return "\(p.controlsTime) seconds"
         case "Leaving a channel goes to": return p.toGuide ? "The guide" : "Where you were"
         case "Subtitles by default": return on(p.captions)
         case "Stop when nobody presses anything": return p.idleHours == 0 ? "Never" : "After \(p.idleHours) hours"
         case "Play channels as you highlight them": return on(p.preview)
         case "Sound for every channel": return on(p.preview && p.previewAllSound)
-        case "Update TV guide": return p.guideRefresh.name
-        case "Update playlists": return p.listRefresh.name
         case "Time offset": return SettingsView.offset(p.guideShift)
         case "Past shows": return GuideSpan.name(p.guidePast)
         case "Upcoming shows": return GuideSpan.name(p.guideAhead)

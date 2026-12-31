@@ -14,9 +14,6 @@ struct PhoneGuideSettings: View {
                 Text("When it starts").tag(0)
                 ForEach([1, 5, 10, 15, 30], id: \.self) { Text("\($0) minutes before").tag($0) }
             }
-            Picker("Update TV guide", selection: $model.preferences.guideRefresh) {
-                ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
             NavigationLink("Arrange channel groups") { PhoneGroups(section: .live) }
             Toggle("One entry per channel", isOn: $model.preferences.fold)
             Section {
@@ -131,7 +128,6 @@ struct PhoneGuideChoice: View {
 /// Settings > Connection.
 struct PhoneConnection: View {
     @Environment(PhoneModel.self) private var model
-    @State private var cleared = false
 
     var body: some View {
         @Bindable var model = model
@@ -140,21 +136,6 @@ struct PhoneConnection: View {
                 ForEach(PlayEngine.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .onChange(of: model.preferences.filmEngine) { _, _ in EngineMemory.forget() }
-            Picker("Buffer", selection: $model.preferences.buffer) {
-                ForEach(Buffer.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
-            Picker("Reconnect", selection: $model.preferences.patience) {
-                Text("Automatic").tag(0)
-                ForEach([5, 10, 20, 30], id: \.self) { Text("After \($0) s").tag($0) }
-            }
-            Picker("Live stream format", selection: $model.preferences.format) {
-                ForEach(StreamFormat.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
-            Picker("HLS quality", selection: $model.preferences.player.pieces) {
-                ForEach(PlayerSettings.Pieces.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
-            Button(cleared ? "Failovers cleared" : "Clear failovers (\(EngineMemory.count))") { EngineMemory.forget(); cleared = true }
-                .disabled(cleared)
             Section {
                 Picker("User-Agent", selection: $model.preferences.agent) {
                     ForEach(Agent.known, id: \.value) { Text($0.name).tag($0.value) }

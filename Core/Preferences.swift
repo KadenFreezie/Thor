@@ -269,8 +269,9 @@ struct Preferences: Codable, Equatable {
     var askPause = false
     /// Before Back closes a movie or an episode.
     var askExit = true
+    // The connection and the updates look after themselves: what was once picked for them is no longer read.
     /// Seconds without a picture before a channel is opened again. 0 leaves it to Thor.
-    var patience = 0
+    let patience = 0
     /// What providers are told Thor is. Empty is the usual.
     var agent = ""
     /// Tenths of a second the highlight rests on a channel in the guide before it plays. 0 leaves it to Thor.
@@ -318,8 +319,8 @@ struct Preferences: Codable, Equatable {
     /// The sound that goes with it.
     var introSound = true
     var launchLook = LaunchLook.behind
-    var format = StreamFormat.automatic
-    var buffer = Buffer.normal
+    let format = StreamFormat.automatic
+    let buffer = Buffer.normal
     var autoplayNext = true
     var skipIntros = SkipIntros.button
     /// Shows what a Jellyfin server made of catalogs found before it plays.
@@ -331,8 +332,8 @@ struct Preferences: Codable, Equatable {
     /// For providers whose guide runs early or late.
     var guideShift = 0
     /// When the guide and the playlists are fetched again by themselves.
-    var guideRefresh = Refresh.halfDay
-    var listRefresh = Refresh.opening
+    let guideRefresh = Refresh.halfDay
+    let listRefresh = Refresh.opening
     /// Hours of the guide to go back, and to look ahead.
     var guidePast = 0
     var guideAhead = 36
@@ -423,7 +424,6 @@ struct Preferences: Codable, Equatable {
         idleHours = max(0, (try? c.decode(Int.self, forKey: .idleHours)) ?? 0)
         askExit = (try? c.decode(Bool.self, forKey: .askExit)) ?? true
         askPause = (try? c.decode(Bool.self, forKey: .askPause)) ?? false
-        patience = min(60, max(0, (try? c.decode(Int.self, forKey: .patience)) ?? 0))
         agent = Agent.clean((try? c.decode(String.self, forKey: .agent)) ?? "")
         previewWait = min(100, max(0, (try? c.decode(Int.self, forKey: .previewWait)) ?? 0))
         menuOrder = MenuPart.whole((try? c.decode([MenuPart].self, forKey: .menuOrder)) ?? [])
@@ -455,16 +455,12 @@ struct Preferences: Codable, Equatable {
         intro = (try? c.decode(Bool.self, forKey: .intro)) ?? true
         introSound = (try? c.decode(Bool.self, forKey: .introSound)) ?? true
         launchLook = (try? c.decode(LaunchLook.self, forKey: .launchLook)) ?? .behind
-        format = (try? c.decode(StreamFormat.self, forKey: .format)) ?? .automatic
-        buffer = (try? c.decode(Buffer.self, forKey: .buffer)) ?? .normal
         autoplayNext = (try? c.decode(Bool.self, forKey: .autoplayNext)) ?? true
         skipIntros = (try? c.decode(SkipIntros.self, forKey: .skipIntros)) ?? .button
         pickSource = (try? c.decode(Bool.self, forKey: .pickSource)) ?? true
         previousSource = (try? c.decode(Bool.self, forKey: .previousSource)) ?? false
         firstSharpness = (try? c.decode(String.self, forKey: .firstSharpness)) ?? ""
         guideShift = (try? c.decode(Int.self, forKey: .guideShift)) ?? 0
-        guideRefresh = (try? c.decode(Refresh.self, forKey: .guideRefresh)) ?? .halfDay
-        listRefresh = (try? c.decode(Refresh.self, forKey: .listRefresh)) ?? .opening
         guidePast = min(48, max(0, (try? c.decode(Int.self, forKey: .guidePast)) ?? 0))
         guideAhead = min(72, max(12, (try? c.decode(Int.self, forKey: .guideAhead)) ?? 36))
         preview = (try? c.decode(Bool.self, forKey: .preview)) ?? true

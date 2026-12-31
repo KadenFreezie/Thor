@@ -33,8 +33,6 @@ struct SettingsView: View {
     @State private var link = ""
     @State private var agent = ""
     @State private var subtitleKey = ""
-    /// The failovers were just cleared.
-    @State private var cleared = false
     @State private var clearing = false
     @State private var query = ""
     /// What was opened from the search.
@@ -416,7 +414,7 @@ struct SettingsView: View {
         toggle("Show what's playing", note: "Resolution, HDR and sound for a few seconds as a movie or episode starts.", \.player.showBadges)
         pick("Skip intros and recaps", note: "Where TheIntroDB or the file says when they are.", named: { $0.name }, \.skipIntros) { $0.note }
         PanelHeading(text: "When something doesn't play")
-        link("Connection", .connection, note: "Engines, buffer, reconnecting, stream format and what your provider is told.")
+        link("Connection", .connection, note: "Engines and what your provider is told.")
     }
 
     /// Movies and shows, and paused channels, in one row.
@@ -443,16 +441,7 @@ struct SettingsView: View {
                 model.setPreferences { $0.filmEngine = one }
             }
         })
-        pick("Buffer", note: "Longer is steadier. Shorter changes channels faster.", named: { $0.name }, \.buffer) { $0.note }
-        pick("Reconnect", note: "How long the picture may stand still before Thor asks for the channel again.",
-             [("Automatic", 0), ("After 5 s", 5), ("After 10 s", 10), ("After 20 s", 20), ("After 30 s", 30)], \.patience)
-        pick("Live stream format", note: "Only change this if channels don't start.", named: { $0.name }, \.format)
-        pick("HLS quality", note: "For HLS channels that come in several sizes.", named: { $0.name }, \.player.pieces)
         link("User-Agent", .agent, note: "What your provider is told Thor is. For providers that only let certain apps in.", value: preferences.agent.isEmpty ? "Default" : Agent.name(preferences.agent))
-        PanelRow(title: "Clear failovers", note: "Channels and titles that went over to VLC try AetherEngine again.", value: cleared ? "Cleared" : "\(EngineMemory.count)", icon: "arrow.counterclockwise") {
-            EngineMemory.forget()
-            cleared = true
-        }
     }
 
     @ViewBuilder private var agents: some View {
@@ -823,9 +812,8 @@ struct SettingsView: View {
                  model.accounts.map { one in Asking.Choice(name: model.title(of: one), on: one.id == model.defaultAccount?.id) { model.setDefault(one) } })
         }
         PanelHeading(text: "Updates")
-        pick("Update playlists", note: (model.listsUpdated.map { "Last updated \(AppModel.moment($0)). " } ?? "") + "Happens while Thor is open.", named: { $0.name }, \.listRefresh)
-        pick("Update TV guide", note: model.guideStatus, named: { $0.name }, \.guideRefresh)
-        PanelRow(title: "Update everything now", note: model.updateTrouble ?? "Channels, titles and the guide.", value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
+        PanelRow(title: "Update", note: model.updateTrouble ?? (model.listsUpdated.map { "Channels, titles and the guide. Last updated \(AppModel.moment($0))." } ?? "Channels, titles and the guide."),
+                 value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
                  icon: "arrow.clockwise") { Task { await model.updateAll() } }
         link("Storage", .storage, note: "What Thor keeps to load faster.")
         PanelHeading(text: "Advanced")
@@ -843,7 +831,6 @@ struct SettingsView: View {
                 model.setPreferences { $0.extraGuide = link.trimmingCharacters(in: .whitespaces) }
                 Task { await model.loadGuide(force: true) }
             }
-        PanelRow(title: "Update TV guide now", note: model.guideStatus, icon: "arrow.clockwise") { Task { await model.loadGuide(force: true) } }
         hint("Used for channels your provider has no guide for.")
     }
 

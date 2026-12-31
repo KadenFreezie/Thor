@@ -33,12 +33,7 @@ enum SettingsIndex {
         Entry("Stop when nobody presses anything", "player", "Player", "sleep timer idle hours asleep off"),
         Entry("Engine for live channels", "connection", "Player", "vlc aether aetherengine atmos playback"),
         Entry("Engine for movies and episodes", "connection", "Player", "vlc aether aetherengine truehd dts surround hdr playback films shows series"),
-        Entry("Buffer", "connection", "Player", "buffering loading stutter slow internet lag"),
-        Entry("Reconnect", "connection", "Player", "stream fails freeze frozen retry seconds failover"),
-        Entry("Live stream format", "connection", "Player", "hls ts mpeg m3u8"),
-        Entry("HLS quality", "connection", "Player", "resolution data saver 720p 1080p size limit"),
         Entry("User-Agent", "connection", "Player", "provider blocked browser app name"),
-        Entry("Clear failovers", "connection", "Player", "vlc aetherengine fallback forget reset"),
 
         Entry("Your recordings", "recordings", "TV Guide", "recorded shows play delete planned dvr record", row: "Space left"),
         Entry("Start early", "recordings", "TV Guide", "record minutes before padding"),
@@ -122,9 +117,7 @@ enum SettingsIndex {
         Entry("Use all playlists as one", "lists", "Playlists", "together combine several"),
         Entry("Default playlist", "lists", "Playlists", "first main start primary favorite"),
         Entry("Name a playlist", "playlist", "Playlists", "rename title label address hide", row: "Remove this playlist"),
-        Entry("Update playlists", "lists", "Playlists", "automatic auto refresh reload channels lists m3u xtream hours interval"),
-        Entry("Update TV guide", "lists", "Playlists", "epg automatic auto refresh reload schedule hours interval"),
-        Entry("Update everything now", "lists", "Playlists", "refresh reload channels titles guide epg provider"),
+        Entry("Update", "lists", "Playlists", "refresh reload channels titles guide epg provider playlists m3u xtream"),
         Entry("Extra guide link", "lists", "Playlists", "xmltv epg url source"),
         Entry("Storage", "storage", "Playlists", "cache delete clear space size logos", row: "Delete all of it"),
 

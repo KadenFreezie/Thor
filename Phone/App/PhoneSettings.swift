@@ -90,13 +90,13 @@ struct PhoneSettings: View {
         "Surround by default": .media, "Clearer voices": .media, "Volume leveling": .media, "Volume boost": .media, "Tone": .media, "Audio delay": .media,
         "Subtitles by default": .media, "Preferred subtitle language": .media, "Subtitle size": .media, "Subtitle style": .media,
         "Softer subtitles in HDR": .media, "Read subtitles aloud": .media, "OpenSubtitles key": .media,
-        "Time offset": .guide, "Past shows time correction": .guide, "Remind me": .guide, "Update TV guide": .guide, "Order of the groups": .guide,
+        "Time offset": .guide, "Past shows time correction": .guide, "Remind me": .guide, "Order of the groups": .guide,
         "One entry per channel": .guide, "Extra guide link": .guide,
-        "Engine for movies and episodes": .connection, "Buffer": .connection, "Reconnect": .connection, "Live stream format": .connection,
-        "HLS quality": .connection, "User-Agent": .connection, "Clear failovers": .connection,
+        "Engine for movies and episodes": .connection,
+        "User-Agent": .connection,
         "Show movies": .titles, "Show TV shows": .titles, "Jellyfin": .titles, "Trakt and Simkl": .titles, "Lists": .titles,
         "Auto play first source": .titles, "Auto play previous source": .titles, "Sources first": .titles,
-        "Add another playlist": .playlist, "Remove a playlist": .playlist, "When the subscription ends": .playlist, "Update playlists": .playlist,
+        "Add another playlist": .playlist, "Remove a playlist": .playlist, "When the subscription ends": .playlist, "Update": .playlist,
         "Hide groups and channels": .playlist,
         "Hide all scores": .sports,
         "Accent color": .look, "Accent fill or outline": .look, "Rainbow outline": .look, "Changing pages": .look, "Moving icons": .look,
@@ -229,10 +229,7 @@ struct PhoneSettings: View {
                     if let ends = info.expires { LabeledContent("Ends", value: ends.formatted(date: .long, time: .omitted)) }
                     if let most = info.maxConnections { LabeledContent("Streams at once", value: "\(most)") }
                 }
-                Picker("Update channels", selection: Binding(get: { model.preferences.listRefresh }, set: { model.preferences.listRefresh = $0 })) {
-                    ForEach(Refresh.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-                Button("Update Now") { dismiss(); Task { await model.updateNow() } }
+                Button("Update") { dismiss(); Task { await model.updateNow() } }
                 Button("Edit Login") { editing = true }
             }
             ForEach(others, id: \.id) { other in

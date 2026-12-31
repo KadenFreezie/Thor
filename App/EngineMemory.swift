@@ -6,12 +6,18 @@ import Foundation
 @MainActor
 enum EngineMemory {
     private static let key = "vlcStrikes"
-    private static var strikes = UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:]
+    /// A new version of Thor gives everything another chance.
+    private static var strikes: [String: Int] = {
+        let store = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        guard store.string(forKey: key + "For") == version else {
+            store.set(version, forKey: key + "For")
+            store.removeObject(forKey: key)
+            return [:]
+        }
+        return store.dictionary(forKey: key) as? [String: Int] ?? [:]
+    }()
 
     static func needsVLC(_ id: String) -> Bool { strikes[id, default: 0] >= 2 }
-
-    /// How many go straight to VLC by now.
-    static var count: Int { strikes.values.filter { $0 >= 2 }.count }
 
     static func failed(_ id: String) {
         // Small on purpose: tvOS limits what an app may keep.

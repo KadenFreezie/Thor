@@ -10,7 +10,7 @@
 
 **Settings > Playlists** says when it is fetched:
 
-- **Update TV guide** and **Update playlists:** every time Thor opens, every 4, 8, 12 or 24 hours, or only by hand. The guide starts at every 12 hours, the playlists at every time Thor opens. New channels appear in place, without the page reloading. Thor can't update while it is closed, so a missed update happens when you open it. Coming back within ten minutes doesn't count as opening. An M3U list is always read when Thor starts, because its links can change.
+- **Updates** happen by themselves: the playlists every time Thor opens, the guide every 12 hours.
 
 **Settings > TV Guide** has the rest:
 
@@ -52,7 +52,7 @@ With **VLC** picked for live channels, **Settings > Picture and Sound > Picture 
 - **Home theater** (under Picture and Sound): Atmos speakers, pass-through, lossless surround, audio delay and the full Dolby Vision layer are on this page of their own.
 - **Sound:** the preferred language, 5.1 by default where a channel has stereo too, clearer voices, and an audio delay for every channel. Volume leveling needs AetherEngine. **Even** brings quiet channels up, **Night** also brings loud moments down. Tone and volume boost work on both players. On AetherEngine these all turn Dolby Atmos into ordinary surround.
 - **Subtitles:** on by default or not, the preferred language, size and style. **Softer subtitles in HDR** turns them down over an HDR picture. **Read subtitles aloud** has the Apple TV's own voice speak them over a movie or episode, with the film turned down meanwhile; it needs subtitles that are text, not pictures. **Line up with the speech**, in the player's subtitle settings, listens for a minute and moves subtitles that run early or late, by up to ten seconds. **Search online**, under **Audio & Subtitles** in a movie or episode, finds them at OpenSubtitles: it needs a free API key from opensubtitles.com, typed in once at **Settings > Picture and Sound > OpenSubtitles key**. With Jellyfin, the server's own subtitle plugin is asked first, without a key, where your account may manage subtitles. With them off, AetherEngine still shows those for a few foreign words, where a title marks them. If a stream has none in that language, none come on.
-- **Connection:** the buffer, how long a picture may stand still before Thor reconnects, a size limit for HLS channels, and the User-Agent, for providers that only let certain apps in. **Clear failovers** lets channels and titles that went over to VLC try AetherEngine again.
+- **Connection:** the engines, and the User-Agent, for providers that only let certain apps in. Buffering, reconnecting and the stream format look after themselves.
 - **Ask before leaving**, in **Settings > Player**: a question before Back closes a movie or an episode, and a paused channel too if you like.
 
 These start switched off or on automatic, and take effect when the next channel opens.
@@ -145,7 +145,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 The left menu opens when you press left at the edge of a page, or Back. All but the icon strip leave the whole screen to the page.
 
-**Settings > Playlists > Update everything now** fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Playlists > Storage** shows how much that takes and deletes it.
+**Settings > Playlists > Update** fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Playlists > Storage** shows how much that takes and deletes it.
 
 Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > Profiles and Help > What's New** says what changed.
 

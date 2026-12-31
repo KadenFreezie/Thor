@@ -296,8 +296,9 @@ final class CoreTests: XCTestCase {
     }
 
     func testOldPreferencesStillLoad() throws {
-        let p: Preferences = try decode(#"{"buffer":"long"}"#)
-        XCTAssertEqual(p.buffer, .long)
+        let p: Preferences = try decode(#"{"buffer":"long","captions":true}"#)
+        XCTAssertEqual(p.buffer, .normal)
+        XCTAssertTrue(p.captions)
         XCTAssertTrue(p.autoplayNext)
     }
 
@@ -563,10 +564,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(old.listRefresh, .opening)
         XCTAssertEqual(old.remindLead, 5)
         var new = old
-        new.guidePast = 24; new.guideAhead = 72; new.guideRefresh = .daily; new.listRefresh = .never; new.remindSwitch = true
+        new.guidePast = 24; new.guideAhead = 72; new.remindSwitch = true
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(new)), new)
         XCTAssertEqual(new.remindLead, 0, "Not before it starts")
-        XCTAssertTrue(SettingsIndex.find("epg").contains { $0.title == "Update TV guide" })
+        XCTAssertTrue(SettingsIndex.find("epg").contains { $0.title == "Update" })
     }
 
     func testMoviesAndSeriesStartHidden() throws {
@@ -783,7 +784,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(PlayerSettings().tuning.contrast, 1)
         var new = old
         new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true; new.fullLayer = true; new.lossless = true; new.speakers = .l514; new.passthrough = true
-        new.textLanguage = .spanish; new.textStyle = .boldYellow; new.pieces = .saver
+        new.textLanguage = .spanish; new.textStyle = .boldYellow;
         XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
         XCTAssertTrue(new.isTuned)
         var louder = PlayerSettings()
@@ -823,7 +824,7 @@ final class CoreTests: XCTestCase {
         Agent.use(" ")
         XCTAssertEqual(Agent.current, Agent.standard)
         var prefs = Preferences()
-        prefs.askPause = true; prefs.patience = 10; prefs.agent = "VLC"; prefs.previewWait = 20
+        prefs.askPause = true; prefs.agent = "VLC"; prefs.previewWait = 20
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs)), prefs)
     }
 
@@ -1656,8 +1657,8 @@ final class CoreTests: XCTestCase {
 
     func testSettingsSearch() {
         func names(_ query: String) -> [String] { SettingsIndex.find(query).map(\.title) }
-        XCTAssertEqual(names("buff").first, "Buffer")
-        XCTAssertTrue(names("buffering").contains("Buffer"))
+        XCTAssertEqual(names("user").first, "User-Agent")
+        XCTAssertTrue(names("blocked").contains("User-Agent"))
         XCTAssertEqual(names("discord"), ["Community"])
         XCTAssertTrue(names("GIF").contains("Profiles"))
         XCTAssertEqual(names("whos watching"), ["Always ask who's watching"])

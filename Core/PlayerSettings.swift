@@ -48,7 +48,7 @@ struct PlayerSettings: Codable, Equatable {
     /// Automatic is the language of the sound.
     var textLanguage = Language.automatic
     var textStyle = TextStyle.white
-    var pieces = Pieces.best
+    let pieces = Pieces.best
 
     /// Up from off, then around from the bottom.
     static func after(_ step: Int) -> Int { step >= 2 ? -2 : step + 1 }
@@ -292,7 +292,6 @@ struct PlayerSettings: Codable, Equatable {
         passthrough = (try? c.decode(Bool.self, forKey: .passthrough)) ?? false
         textLanguage = (try? c.decode(Language.self, forKey: .textLanguage)) ?? .automatic
         textStyle = (try? c.decode(TextStyle.self, forKey: .textStyle)) ?? .white
-        pieces = (try? c.decode(Pieces.self, forKey: .pieces)) ?? .best
     }
 }
 
