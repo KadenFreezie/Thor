@@ -160,6 +160,7 @@ struct PhoneTabs: View {
         .onChange(of: model.loaded) { _, _ in openReminded() }
         // Outermost, so that sheets and the player take the accent and the shape of the buttons too.
         .tint(model.tint)
+        .toggleStyle(PhoneSwitch(knob: model.onTint))
         .buttonBorderShape(.roundedRectangle(radius: PhoneShape.button))
         .task {
             model.brought = use

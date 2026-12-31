@@ -36,8 +36,8 @@ struct PhoneLive: View {
                 }
                 .navigationTitle("Live TV")
                 .phoneWash()
-                // The large title doesn't draw over a guide that scrolls both ways.
-                .navigationBarTitleDisplayMode(grid && !list.isEmpty ? .inline : .large)
+                // The large title doesn't draw, over the guide or under the chips of the list: it only left a gap.
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.black, for: .navigationBar)
                 .toolbarBackgroundVisibility(grid && !list.isEmpty ? .visible : .automatic, for: .navigationBar)
                 .refreshable { await model.load() }

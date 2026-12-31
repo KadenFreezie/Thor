@@ -86,3 +86,6 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 - [x] Customization and animations (PhoneMark.swift, PhoneLayouts.swift): accent outline and rainbow, page changes, moving icons (hearts only: the tab bar's icons are the system's), games and artwork in the big picture, compact guide, Movies & TV layouts. Not on a device yet.
       "One after another" has no page-building version on the phone, so it isn't offered. Guide sections are still missing.
 - [ ] Not on the phone yet either: backup and restore, past and upcoming days in the guide, ask before leaving, what's playing badges.
+
+- 2026-12-31: screenshot check of iPhone and iPad (Phone/UITests/PhoneShots.swift; run: gh workflow run pictures.yml --ref dev -f check=true). Fixed from it: switches
+  were solid white (PhoneSwitch), the player had no room for the name upright, the guide drew a time over "now", Live TV had a gap for its title.
