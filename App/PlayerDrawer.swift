@@ -252,7 +252,8 @@ struct PlayerDrawer: View {
         trackList("Subtitles", "subtitle", player.onAether || player.range == nil ? "No subtitles in this stream" : "No subtitles while in \(player.range ?? "HDR")",
                   player.subtitleTracks, player.subtitleTrack) { player.choose(subtitle: $0) }
         Divider().padding(.vertical, 8)
-        if player.canKeepTracks { line("keep", "Remember for this show", note: "Every episode starts with this sound and these subtitles", on: player.keepsTracks) { player.toggleKeepTracks() } }
+        if player.canKeepTracks { line("keep", player.item.kind == .movie ? "Remember for this movie" : "Remember for this show",
+                                            note: player.item.kind == .movie ? "It starts with this sound and these subtitles" : "Every episode starts with this sound and these subtitles", on: player.keepsTracks) { player.toggleKeepTracks() } }
         if player.canFindText { line("find", "Search online") { panel(.find) } }
         line("style", "Subtitle settings") { panel(.subtitles) }
         line("sound", "Sound settings") { panel(.sound) }

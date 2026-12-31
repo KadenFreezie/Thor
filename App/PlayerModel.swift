@@ -640,8 +640,10 @@ final class PlayerModel {
 
     // MARK: Kept for a show
 
-    /// Only for episodes: what their show is filed under.
+    /// What an episode's show or a movie is filed under. Nothing for live TV.
     private var showKey: String? {
+        guard !item.isRecording, item.past == nil else { return nil }
+        if item.kind == .movie { return "\(item.source ?? "")|movie|\(item.streamID)" }
         guard item.kind == .episode, let series = item.series else { return nil }
         return "\(item.source ?? "")|\(series)"
     }
