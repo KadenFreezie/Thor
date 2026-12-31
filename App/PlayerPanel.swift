@@ -76,7 +76,7 @@ struct PlayerPanel: View {
         }
         let copies = app.versions(of: item).count
         if copies > 1 {
-            row("versions", "Version", value: Quality.of(item.title) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
+            row("versions", "Version", value: Sharpness.label(item) ?? "1 of \(copies)", icon: "chevron.right") { show(.versions, from: "versions") }
         }
         if item.remote != nil {
             row("source", "Source", note: player.sourceName, icon: "chevron.right") {
@@ -105,7 +105,7 @@ struct PlayerPanel: View {
         PanelHeading(text: "Version")
         let all = app.versions(of: player.item)
         ForEach(all.indices, id: \.self) { i in
-            row(i == 0 ? "first" : all[i].id, all[i].title, note: app.place(of: all[i]), value: Quality.of(all[i].title), icon: radio(all[i].id == player.item.id)) {
+            row(i == 0 ? "first" : all[i].id, all[i].title, note: app.place(of: all[i]), value: Sharpness.label(all[i]), icon: radio(all[i].id == player.item.id)) {
                 app.pick(all[i], of: player.item)
                 player.swap(to: all[i])
             }

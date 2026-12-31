@@ -233,7 +233,7 @@ struct PlayerDrawer: View {
         let all = app.versions(of: player.item)
         if all.count > 1 {
             ForEach(Array(all.enumerated()), id: \.offset) { i, copy in
-                line("source\(i)", copy.title, note: [Quality.of(copy.title), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
+                line("source\(i)", copy.title, note: [Sharpness.label(copy), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
                     app.pick(copy, of: player.item)
                     player.swap(to: copy)
                 }

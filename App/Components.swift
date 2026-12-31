@@ -150,7 +150,7 @@ struct ChannelCard: View {
             }
             .frame(height: 164)
             .overlay(alignment: .topTrailing) {
-                if let quality = Quality.of(item.title) {
+                if let quality = Sharpness.label(item) {
                     Text(quality)
                         .font(.system(size: 17, weight: .heavy))
                         .padding(.horizontal, 9)
