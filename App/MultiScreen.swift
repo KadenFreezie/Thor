@@ -146,6 +146,8 @@ struct MultiScreen: View {
     private func start() {
         guard tiles.isEmpty, request.queue.indices.contains(request.index) else { return }
         UIApplication.shared.isIdleTimerDisabled = true
+        // Before the first picture: the TV only gets its own mode back once the player has let go.
+        app.player?.close()
         let first = MultiTile(request.queue[request.index], sound: true, app: app)
         tiles = [first]
         if Demo.isOn {

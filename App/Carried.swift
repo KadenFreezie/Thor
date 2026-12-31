@@ -1,4 +1,5 @@
 import SwiftUI
+import ThorEngine
 #if os(tvOS)
 import TVVLCKit
 #else
@@ -18,6 +19,8 @@ final class Carried {
     fileprivate(set) var local: LocalStream?
     let place: LivePlace
     let log: BigPlays
+    /// AetherEngine with the channel running, in place of VLC's picture. Its view goes where the next screen puts it.
+    var engine: EnginePlayer?
     fileprivate var taken = false
 
     init(_ item: Playable, recorder: LiveRecorder?, local: LocalStream?, place: LivePlace, log: BigPlays, picture: (vlc: VLCMediaPlayer, surface: UIView)?) {
@@ -31,7 +34,14 @@ final class Carried {
         surface = picture?.surface
     }
 
+    convenience init(_ item: Playable, engine: EnginePlayer) {
+        self.init(item, recorder: nil, local: nil, place: LivePlace(), log: BigPlays(), picture: nil)
+        engine.view.removeFromSuperview()
+        self.engine = engine
+    }
+
     deinit {
+        if let engine { Task { @MainActor in engine.stop() } }
         guard !taken else { return }
         if let vlc, let surface { VLCDisposal.free(vlc, drawingIn: surface) }
         local?.stop()
@@ -40,6 +50,9 @@ final class Carried {
 
     /// Keeps recording, without a picture nobody sees.
     func dropPicture() {
+        // At once, for the provider's sake: a plan may allow one stream only.
+        engine?.stop()
+        engine = nil
         if let vlc, let surface { VLCDisposal.free(vlc, drawingIn: surface) }
         vlc = nil
         surface = nil
@@ -80,6 +93,12 @@ extension AppModel {
     /// Many plans allow one stream at a time, so what was kept has to end before another channel opens.
     func makeRoom(for item: Playable) {
         guard let kept = carried, !kept.matches(item), !hasRoom(item) else { return }
+        dropCarried()
+    }
+
+    /// Ends what was handed over, and its stream with it, right away.
+    func dropCarried() {
+        carried?.dropPicture()
         carried = nil
     }
 

@@ -902,8 +902,14 @@ final class PlayerModel {
         took = nil
         if item.isLive { app.watched(item) }
         if item.isLive, wantsAether {
+            // The guide's picture goes on as it is, unless the TV is to change its mode for the channel: that
+            // takes opening it again.
+            if !canMatch, let next = app.carried, next.engine != nil, next.matches(item), let found = app.collect(item) {
+                adopt(found)
+                return
+            }
             // What the guide was playing ends here, because a plan may allow one stream only.
-            if app.carries(item) { app.carried = nil }
+            if app.carries(item) { app.dropCarried() }
             open(at: nil)
             return
         }
@@ -948,11 +954,61 @@ final class PlayerModel {
         spoke = false
     }
 
+    /// Picks up the guide's AetherEngine with the channel running, without connecting again.
+    private func adopt(_ found: Carried) {
+        guard let player = found.engine else { open(at: nil); return }
+        found.engine = nil
+        if found.item.id != item.id { queue[index] = found.item }
+        vlc.stop()
+        endCast()
+        endRecording()
+        endAether()
+        engine?.stop()
+        engine = player
+        buffering = true
+        lastTime = -1
+        lastMove = Date()
+        openedAt = Date()
+        steadySince = nil
+        nudged = .distantPast
+        Trail.mark(.opening)
+        mount(player, .aether)
+        player.shift(sound: Double(soundDelay) / 1000)
+        let status = player.status
+        hasPicture = status.hasPicture
+        buffering = !hasPicture
+        if hasPicture { asked = nil }
+    }
+
     /// Gives the running channel to the guide, so that leaving doesn't end it.
     func handOver() {
         guard !closed, !handedOver, item.isLive, failure == nil, !finished, !app.dozing, hasPicture, !Demo.isOn, retry == nil else { return }
         // Without the small picture in the guide nothing plays, or holds on to a stream, once the player is closed.
         guard app.preferences.preview else { return }
+        #if os(tvOS)
+        // AetherEngine goes over whole. Not where the TV may have changed its mode for it, which the guide shouldn't be left in.
+        // A paused channel that can't be gone back in was let go of, and has nothing to hand over.
+        if let aether, !canMatch, !paused || rewindable, app.leavesToGuide || app.page == .live {
+            dropAim()
+            if paused { paused = false; aether.play() }
+            aether.choose(text: nil)
+            aether.volume = 1
+            let next = Carried(item, engine: aether)
+            captions?.removeFromSuperview()
+            captions = nil
+            syncing?.cancel()
+            if let risk { Trail.release(risk) }
+            risk = nil
+            self.aether = nil
+            engine = nil
+            onAether = false
+            handedOver = true
+            ticker?.cancel()
+            waiting?.cancel()
+            app.carry(next)
+            return
+        }
+        #endif
         // Only the guide has a place for the picture. On any other page it would just be heard for a moment.
         let running = cast == nil && aether == nil && (app.leavesToGuide || app.page == .live)
         guard running || recorder != nil else { return }
@@ -1205,6 +1261,31 @@ final class PlayerModel {
     private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
         let now: Trail.Risk = item.isLive ? .aether : Self.titleRisk(app.preferences.player)
+        mount(player, now)
+        player.volume = 1
+        let settings = app.preferences.player
+        var plan = Self.plan(item, app, matching: canMatch, soundDelay: soundDelay)
+        if !item.isLive {
+            plan.live = false
+            plan.fullLayer = settings.fullLayer
+            plan.lossless = settings.lossless
+            plan.speakers = settings.speakers == .off ? nil : settings.speakers.rawValue
+            // A receiver that gets the sound as it is can't turn it down for a voice.
+            plan.passthrough = settings.passthrough && !settings.readAloud
+            plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
+            // How many streams there may be at once is about the provider's plan.
+            if item.remote != nil { plan.alone = false }
+            plan.headers = stream?.source.headers ?? [:]
+            plan.texts = stream?.texts ?? []
+        }
+        player.open(url, plan)
+        if speed != 1 { player.setRate(speed) }
+        if textDelay != 0 { player.shift(text: Double(textDelay) / 1000) }
+        return true
+    }
+
+    /// Puts the engine's picture and subtitles on the screen.
+    private func mount(_ player: EnginePlayer, _ now: Trail.Risk) {
         if let risk, risk != now { Trail.release(risk) }
         risk = now
         Trail.hold(now)
@@ -1235,32 +1316,25 @@ final class PlayerModel {
         soundIsNew = true
         textIsNew = true
         captioned = false
-        let codes = app.preferences.player.language.codes?.split(separator: ",").map(String.init) ?? []
+    }
+
+    /// How a channel is played, in the player and in the guide's small picture.
+    static func plan(_ item: Playable, _ app: AppModel, matching: Bool, soundDelay: Int) -> EnginePlayer.Plan {
         let settings = app.preferences.player
+        let codes = settings.language.codes?.split(separator: ",").map(String.init) ?? []
         var plan = EnginePlayer.Plan(rewind: app.preferences.rewind ? 3600 : nil, steady: app.preferences.buffer == .long,
-                                     alone: !app.hasRoom(item), matching: canMatch, languages: codes, soundDelay: Double(soundDelay) / 1000)
+                                     alone: !app.hasRoom(item), matching: matching, languages: codes, soundDelay: Double(soundDelay) / 1000)
         plan.agent = Agent.current
-        plan.mix = Self.mix(settings)
+        plan.mix = mix(settings)
         plan.upscale = settings.upscale
         plan.smooth = settings.smoothing != .off
         plan.lines = settings.pieces.height
-        if !item.isLive {
-            plan.live = false
-            plan.fullLayer = settings.fullLayer
-            plan.lossless = settings.lossless
-            plan.speakers = settings.speakers == .off ? nil : settings.speakers.rawValue
-            // A receiver that gets the sound as it is can't turn it down for a voice.
-            plan.passthrough = settings.passthrough && !settings.readAloud
-            plan.start = start.flatMap { $0 > 0 ? Double($0) : nil }
-            // How many streams there may be at once is about the provider's plan.
-            if item.remote != nil { plan.alone = false }
-            plan.headers = stream?.source.headers ?? [:]
-            plan.texts = stream?.texts ?? []
-        }
-        player.open(url, plan)
-        if speed != 1 { player.setRate(speed) }
-        if textDelay != 0 { player.shift(text: Double(textDelay) / 1000) }
-        return true
+        return plan
+    }
+
+    /// Whether AetherEngine is the one for this channel.
+    static func usesAether(_ item: Playable, _ app: AppModel) -> Bool {
+        app.preferences.engine.usesAether && !EngineMemory.needsVLC(item.id) && !betterOnVLC(item, app.preferences.player)
     }
 
     /// What is blamed for a crash in a movie. The extras come first: with them off, a crash that stays is AetherEngine's.

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import ThorEngine
 import TVVLCKit
 
 /// The small picture in the guide's corner. It becomes the player's when its channel is opened, and gets the player's back afterwards.
@@ -15,6 +16,9 @@ final class GuidePreview {
 
     /// Made when first needed: SwiftUI makes and drops this object every time the page around the guide is redrawn.
     @ObservationIgnored private var vlc: VLCMediaPlayer?
+    /// AetherEngine, where Settings picks it for live channels. `onAether` says that it has the channel.
+    @ObservationIgnored private var engine: EnginePlayer?
+    @ObservationIgnored private var onAether = false
     @ObservationIgnored private var muted = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
     /// The entry in the guide, and the copy of the channel that plays for it.
@@ -35,6 +39,7 @@ final class GuidePreview {
 
     deinit {
         watcher?.cancel()
+        if let engine, onAether { Task { @MainActor in engine.stop(); Trail.release(.aether) } }
         if let vlc { VLCDisposal.free(vlc, drawingIn: canvas) }
         local?.stop()
         recorder?.letGo()
@@ -50,7 +55,7 @@ final class GuidePreview {
     func measured(for entry: Playable) -> String? { channel == entry.id ? quality : nil }
 
     /// The channel that has a stream open for this.
-    var entry: Playable? { recorder != nil || vlc?.media != nil && channel != nil ? item : nil }
+    var entry: Playable? { recorder != nil || (vlc?.media != nil || onAether) && channel != nil ? item : nil }
 
     // MARK: Commands
 
@@ -70,6 +75,14 @@ final class GuidePreview {
         Trail.mark(.preview)
         if let found {
             kept = true
+            if let running = found.engine {
+                found.engine = nil
+                engine = running
+                show(running)
+                running.volume = muted ? 0 : 1
+                watch(running, again: app.streamURL(item ?? entry, attempt: 0), app)
+                return
+            }
             recorder = found.recorder
             place = found.place
             log = found.log
@@ -92,6 +105,12 @@ final class GuidePreview {
             return
         }
         guard app.recordingInTheWay(of: entry) == nil, let url = app.streamURL(entry, attempt: 0) else { return }
+        if PlayerModel.usesAether(item ?? entry, app), open(url, app) { return }
+        plain(url, entry, app)
+    }
+
+    /// With VLC, keeping what comes where it can be.
+    private func plain(_ url: URL, _ entry: Playable, _ app: AppModel) {
         if app.canKeep(entry, url), let new = LiveRecorder(url) {
             recorder = new
             listen(to: new, app)
@@ -111,6 +130,17 @@ final class GuidePreview {
     /// Always called before the full player opens: the channel goes over as it is, or ends to free its stream.
     func handOver(_ entry: Playable, to app: AppModel) {
         guard channel == entry.id, let item, !Demo.isOn else { stop(app, keep: app.hasRoom(entry)); return }
+        if onAether, let engine {
+            // Still opening is fine too: the player waits for it.
+            let next = Carried(item, engine: engine)
+            next.entry = entry.id
+            Trail.release(.aether)
+            onAether = false
+            self.engine = nil
+            end()
+            app.carry(next)
+            return
+        }
         let running = vlc != nil && quality != nil
         guard running || recorder != nil else { end(); return }
         let next = Carried(item, recorder: recorder, local: local, place: place, log: log, picture: running ? (vlc!, surface) : nil)
@@ -128,6 +158,7 @@ final class GuidePreview {
     func end() {
         watcher?.cancel()
         watcher = nil
+        dropAether()
         if channel != nil { vlc?.stop(); Trail.mark(.browsing, after: 3) }
         local?.stop()
         local = nil
@@ -154,6 +185,80 @@ final class GuidePreview {
         let audio: VLCAudio? = vlc.audio
         audio?.isMuted = muted
     }
+
+    // MARK: AetherEngine
+
+    private func show(_ engine: EnginePlayer) {
+        engine.view.frame = surface.bounds
+        engine.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.addSubview(engine.view)
+        onAether = true
+        Trail.hold(.aether)
+    }
+
+    private func dropAether() {
+        guard onAether, let engine else { return }
+        engine.stop()
+        engine.view.removeFromSuperview()
+        onAether = false
+        Trail.release(.aether)
+    }
+
+    /// False if the engine can't be had at all.
+    private func open(_ url: URL, _ app: AppModel) -> Bool {
+        guard let item, let player = engine ?? EnginePlayer() else { return false }
+        engine = player
+        show(player)
+        // Or it would hear that the TV has two channels.
+        StereoSound.use(false)
+        var plan = PlayerModel.plan(item, app, matching: false, soundDelay: app.preferences.player.soundDelay)
+        plan.secondary = true
+        player.volume = muted ? 0 : 1
+        player.open(url, plan)
+        watch(player, again: url, app)
+        return true
+    }
+
+    private func watch(_ player: EnginePlayer, again url: URL?, _ app: AppModel) {
+        watcher?.cancel()
+        watcher = Task { [weak self] in
+            var moved = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, let self else { return }
+                let status = player.status
+                switch status.state {
+                case .playing: moved = Date()
+                case .paused: player.play()
+                case .failed(let reason): self.lost(url, app, reason); return
+                case .opening, .waiting, .ended: break
+                }
+                if status.hasPicture, status.height > 0 {
+                    let next = Self.label(status.height)
+                    if next != self.quality { self.quality = next }
+                    if let item = self.item { app.saw(item, lines: status.height) }
+                }
+                if Date().timeIntervalSince(moved) > 15 { self.lost(url, app, "nothing came for 15 s"); return }
+            }
+        }
+    }
+
+    /// Once more, since the provider may still be busy with the last channel. After that it is VLC's turn.
+    private func lost(_ url: URL?, _ app: AppModel, _ reason: String) {
+        testLog("Guide: \(item?.title ?? "a channel"), AetherEngine stopped: \(reason). \(tries == 0 ? "Once more" : "VLC takes over")")
+        dropAether()
+        quality = nil
+        guard let item, let url else { return }
+        guard tries == 0 else { plain(url, item, app); return }
+        tries = 1
+        watcher = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self else { return }
+            if !self.open(url, app) { self.plain(url, item, app) }
+        }
+    }
+
+    // MARK: VLC
 
     private func listen(to recorder: LiveRecorder, _ app: AppModel) {
         watcher = Task { [weak self] in

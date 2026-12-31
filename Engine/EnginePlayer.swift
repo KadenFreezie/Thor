@@ -50,6 +50,8 @@ public final class EnginePlayer {
         public var lines = 0
         /// A broadcast, rather than a film with a beginning and an end.
         public var live = true
+        /// A small picture, or one of several: it leaves the TV's mode alone, and what is being told about what plays.
+        public var secondary = false
         /// Where a film starts, in seconds.
         public var start: Double?
         /// What the place that has the film wants to hear. Goes before `agent`.
@@ -374,6 +376,7 @@ private final class Core {
             audioDelaySeconds: plan.soundDelay
         )
         wanted.audioShaping = Self.shaping(plan.mix)
+        wanted.sharedOutputRole = plan.secondary ? .secondary : .primary
         wanted.upscalesLowResolutionVideo = plan.upscale
         wanted.deinterlaceFieldRate = plan.smooth ? .field : .frame
         if !plan.live {

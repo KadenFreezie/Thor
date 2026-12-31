@@ -16,7 +16,8 @@
 - [x] The Look row in the player on AetherEngine too (not in HDR)
 - [x] iPhone and iPad: no more choices of page change, icons, layout or launch look; ten accent colors
 - [x] Took out what only Discover and the two unused Movies & TV layouts used
-- Next: the guide preview on AetherEngine, then multiview (docs/AETHER_PLAN.md step 5), in a build of their own. Then the engine choices and Clear failovers go.
+- [x] The guide preview and multiview on AetherEngine (docs/AETHER_PLAN.md step 5): not yet tried on a TV
+- Next, once they are tried: the engine choices and Clear failovers go.
 
 ## Waiting for Kaden
 

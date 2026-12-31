@@ -196,7 +196,7 @@ final class Recordings {
         // Several pictures at once: there is no telling which of them should go.
         if app.playing?.multi == true { fail(one.id, "Multiview was using all of your plan's streams"); return }
         let shown = app.preview?.entry
-        app.carried = nil
+        app.dropCarried()
         app.preview?.end()
         open(one, app) { if let shown, shown.id == channel.id, app.playing == nil { app.preview?.play(shown, app: app) } }
     }

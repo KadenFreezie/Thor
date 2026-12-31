@@ -241,6 +241,8 @@ final class AppModel {
         case .hdr?: preferences.hdr = false
         case .aether?: preferences.engine = .vlc
         case .aetherTitles?: preferences.filmEngine = .vlc
+        // Only Multiview goes back to VLC, until the next version or until an engine is picked in Settings.
+        case .aetherMultiview?: EngineMemory.failed("multiview"); EngineMemory.failed("multiview")
         case .fullLayer?: preferences.player.fullLayer = false
         case .speakers?: preferences.player.speakers = .off
         case .passthrough?: preferences.player.passthrough = false
@@ -2068,7 +2070,7 @@ final class AppModel {
     }
 
     func multiview(_ queue: [Playable], at index: Int) {
-        carried = nil
+        dropCarried()
         guard queue.indices.contains(index) else { return }
         Trail.mark(.multiview)
         playing = PlayRequest(queue: queue, index: index, multi: true)
