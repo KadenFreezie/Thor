@@ -861,6 +861,8 @@ final class PlayerModel {
         chapters = []
         chapterNames = [:]
         speed = 1
+        // The last channel's "HDR10" says nothing about this one.
+        range = nil
         soundDelay = app.preferences.player.soundDelay
         textDelay = 0
         found = nil

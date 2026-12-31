@@ -54,6 +54,12 @@ struct DetailView: View {
             guard !Task.isCancelled else { return }
             await findFaces()
         }
+        .task {
+            // A movie's sources are asked for while its page is being read, so that Play has less to wait for.
+            guard case .movie(let movie) = title, movie.remote != nil, !model.isDemo else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { model.jelly.prepare(movie) }
+        }
         .task { await findKin() }
         .task(id: detail?.imdb) { await findStills() }
     }

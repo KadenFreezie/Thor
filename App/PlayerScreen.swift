@@ -339,7 +339,8 @@ private struct PlayerControls: View {
                 if Task.isCancelled { return }
                 // What is over stays, for going back to.
                 if let first = found.first { guide = guide.filter { $0.end <= first.start } + found }
-                try? await Task.sleep(for: .seconds(600))
+                // A guide that didn't come is asked for again sooner.
+                try? await Task.sleep(for: .seconds(found.isEmpty ? 150 : 600))
             }
         }
     }
@@ -1020,6 +1021,8 @@ struct ChannelLine: View {
         }
         .lineLimit(1)
         .task {
+            // What is known already shows at once.
+            if let known = app.guideAtHand(channel) { now = known.first { $0.isOn(at: Date()) }?.title; return }
             // Rows flying past during a fast scroll ask for nothing.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }

@@ -21,6 +21,7 @@ final class MultiTile: Identifiable {
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var lastTime: Int32 = -1
     @ObservationIgnored private var lastMove = Date()
+    @ObservationIgnored private var steadySince: Date?
 
     init(_ item: Playable, sound: Bool, app: AppModel) {
         self.item = item
@@ -42,11 +43,12 @@ final class MultiTile: Identifiable {
     deinit { VLCDisposal.free(vlc, drawingIn: surface) }
 
     func open() {
-        guard let url = app.streamURL(item, attempt: attempt) else { failed = true; return }
+        guard let url = app.streamURL(item, attempt: attempt) else { failed = true; waiting = false; return }
         failed = false
         waiting = true
         lastTime = -1
         lastMove = Date()
+        steadySince = nil
         vlc.stop()
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=\(max(app.preferences.buffer.milliseconds, 1500))")
@@ -72,11 +74,14 @@ final class MultiTile: Identifiable {
             lastTime = time
             lastMove = Date()
             if waiting, vlc.hasVideoOut { waiting = false }
+            // Hiccups hours apart mustn't add up to giving up.
+            if steadySince == nil { steadySince = Date() }
+            if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             mix()
             return
         }
         let still = Date().timeIntervalSince(lastMove)
-        if still > 2 { waiting = true }
+        if still > 2 { waiting = true; steadySince = nil }
         guard still > (vlc.state == .error || vlc.state == .ended ? 3 : 14) else { return }
         attempt += 1
         if attempt > 4 {
