@@ -8,7 +8,7 @@ struct FavoritesView: View {
         let favourites = model.favourites.filter { model.shows($0.kind) }
         let channels = model.favouriteChannels
         ZStack {
-            AmbientBackground(art: favourites.first { !$0.isLive }?.art)
+            Theme.canvas.ignoresSafeArea()
             if favourites.isEmpty {
                 Notice(icon: "heart", title: "No favorites yet",
                        message: "Hold the click on any channel to add it here.")

@@ -19,7 +19,7 @@ struct DetailView: View {
 
     var body: some View {
         ZStack {
-            AmbientBackground(art: title.art)
+            Theme.canvas.ignoresSafeArea()
             backdrop
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
