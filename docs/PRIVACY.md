@@ -28,7 +28,9 @@ Addresses in your playlist, such as those of the TV guide and channel logos.
 
 Scores. Thor asks its scores server for games, teams and tables. The request doesn't say who you are or what you watch, and the server keeps no record of it. The connection goes through Cloudflare, which handles it under its own privacy policy.
 
-Your Jellyfin server, only if you sign in to one under Settings, Movies and TV. Thor then loads your movies and shows from it and plays them. It tells the server what you play, how far you are, when you start, pause and stop, what you search for there, and what you add to your favorites. Some servers send Thor on to another address for the video itself, and that address then sees yours. What the server keeps is up to whoever runs it. Many servers at home use connections without encryption. Sign out in the same place to stop it.
+An add-on, only if you add one under Settings, Connections: Thor asks its address for its page about itself, so whoever runs it sees your address and what is in the link you added. The link stays on this Apple TV, in no backup and not synced.
+
+Your Jellyfin server, only if you sign in to one under Settings, Connections. Thor then loads your movies and shows from it and plays them. It tells the server what you play, how far you are, when you start, pause and stop, what you search for there, and what you add to your favorites. Some servers send Thor on to another address for the video itself, and that address then sees yours. What the server keeps is up to whoever runs it. Many servers at home use connections without encryption. Sign out in the same place to stop it.
 
 Trakt and Simkl, only if you connect your account there under Settings, Movies and TV. While you play a movie or an episode, Thor then sends its title, year, season and episode number, how far you are, and when you start, pause and stop. The service adds it to your profile and handles it under its own privacy policy. Live TV is never sent. It goes from your Apple TV straight to the service, and Kaden Ward doesn't receive it. Disconnect in the same place to stop it. What is already in your profile can be deleted there.
 

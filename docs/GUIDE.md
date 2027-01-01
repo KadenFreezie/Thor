@@ -8,7 +8,7 @@
 2. the provider's listing for that one channel, when the file doesn't cover it
 3. an extra XMLTV link of your own (`.xml` or `.xml.gz`), set in **Settings**
 
-**Settings > Playlists** says when it is fetched:
+**Settings > Connections** says when it is fetched:
 
 - **Updates** happen by themselves: the playlists every time Thor opens, the guide every 12 hours.
 
@@ -62,7 +62,7 @@ These start switched off or on automatic, and take effect when the next channel 
 
 After the launch animation Thor asks what to add: a TV provider, your own [Jellyfin](#jellyfin) server, or both. Scan the code in the shield to paste the logins on your phone, or type them with the remote. Either one alone is enough: choose **Continue without Jellyfin** or **Continue without live TV**, and add the other later in Settings.
 
-Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Playlists**.
+Without Jellyfin, the movies and TV shows come from your provider, if it has any. Without a provider, Live TV and Recordings are left out of the menu until you add one in **Settings > Connections**.
 
 After a first start, a guided tour greys the screen and lights up what is easy to miss, with **Next** and **Back**. The Back button leaves it, and **Settings > Profiles and Help > Tutorial** runs it again.
 
@@ -70,7 +70,7 @@ After a first start, a guided tour greys the screen and lights up what is easy t
 
 Sign in with an Xtream login, or put a plain M3U link in the server box on its own. For an M3U list, Thor reads the groups, logos and the guide it names. To look around without a provider, type `demo` in the server box: it adds a few free films, a guide and made-up games in Sports.
 
-With more than one playlist, **Settings > Playlists > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
+With more than one playlist, **Settings > Connections > Use all playlists as one** gives one guide, one search and one set of favorites. It is on by default. Switched off, the menu lists the playlists and uses one at a time.
 
 Used as one, the guide's list of groups has a button at the top that names the playlist on show. Click it and pick **All** or one playlist. All lists each playlist's groups under its name. Favorites, search and games still use all of them.
 
@@ -103,17 +103,21 @@ Back asks before it closes a movie or an episode, which waits meanwhile. Your pl
 
 **Settings > Player > Skip intros and recaps** shows a button during an intro or recap, or jumps over it by itself. **Play the next episode** counts down during the credits. Press the button to go on at once, or Back to watch the credits. When they start comes from [TheIntroDB](https://theintrodb.org), which its users fill in, or from chapters in the file. It needs the show's number from your provider, so not every episode has it. Without it, the next episode starts at the very end.
 
-**Settings > Movies and TV > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
+**Settings > Connections > Trakt and Simkl** adds what you watch to your profile there. Pick a service, scan the code with your phone and allow Thor. From then on it shows what you're playing, and marks it as watched once you stop after 80 percent. Nothing is sent in the first 20 seconds. Each of Thor's profiles connects its own accounts. Live TV is never sent.
 
 Films are recognized by the number your provider sends along, or else by name and year. When neither is clear, Thor leaves it out rather than add the wrong one, and the line under the service says so.
 
 Thor uses Trakt but is not endorsed or certified by Trakt.
 
+## Add-ons
+
+**Settings > Connections > Add-ons** takes Stremio-style add-ons, for the profile in use: scan the code there and paste the add-on's link on your phone, or type it. One that has to be set up first is set up on its own web page, which your phone can open, and gives you a new link to add. Click an add-on to switch it off, move or remove it. Their links stay on the Apple TV, and out of backups. Thor can add them now; what they offer shows up in the next updates. Torrents aren't supported.
+
 ## Jellyfin
 
 If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows can take the place of your provider's. Live TV and sports stay with your provider. Without a server, nothing changes.
 
-**Settings > Movies and TV > Jellyfin** signs in, for the profile you're using:
+**Settings > Connections > Jellyfin** signs in, for the profile you're using:
 
 1. Type the server's address, such as `jellyfin.example.com` or `mynas.local:8096`. For a long one, scan the code and paste it on your phone.
 2. Pick your name and type your password. If your server uses a PIN, type it as the password. Or choose **Quick Connect** and type the code in a Jellyfin app that is signed in already.
@@ -147,7 +151,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 
 The left menu opens when you press left at the edge of a page, or Back. All but the icon strip leave the whole screen to the page.
 
-**Settings > Playlists > Update** fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Playlists > Storage** shows how much that takes and deletes it.
+**Settings > Connections > Update** fetches the channels and the guide again. Thor keeps both on the Apple TV, so it starts with them and refreshes behind the scenes. **Settings > Connections > Storage** shows how much that takes and deletes it.
 
 Thor checks this repository for a newer version. A dot on **Settings** means there is one, and **Settings > Profiles and Help > What's New** says what changed.
 

@@ -47,7 +47,7 @@ struct ListRows: View {
             PanelHeading(text: "From Trakt")
             ForEach(TraktList.allCases.filter { !$0.isOwn || own }, id: \.self) { row($0.name, $0.key) }
             if own { ForEach(model.lists.mine[model.profile.id] ?? [], id: \.key) { row($0.name, $0.key) } }
-            words("They update by themselves\(own ? "" : ". Connect Trakt in Settings > Movies and TV to see your watchlist and your own lists too"). Thor uses Trakt but is not endorsed or certified by Trakt.")
+            words("They update by themselves\(own ? "" : ". Connect Trakt in Settings > Connections to see your watchlist and your own lists too"). Thor uses Trakt but is not endorsed or certified by Trakt.")
         }
         if model.tracker.isOn(.simkl, model.profile.id) {
             PanelHeading(text: "From Simkl")

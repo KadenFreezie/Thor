@@ -116,6 +116,7 @@ struct SettingsTiles: View {
         case "Show TV shows": return on(p.series)
         case "Search in": return p.searchScope.name
         case "Order of the search results": return SearchPart.whole(p.searchOrder).map(\.name).joined(separator: ", ")
+        case "Add-ons": let n = model.addons.list(for: model.profile.id).filter(\.on).count; return n == 0 ? "None" : "\(n) on"
         case "Jellyfin": return model.jellyfin?.serverName ?? "Off"
         case "Trakt and Simkl": return model.tracker.summary(model.profile.id)
         case "Always ask who's watching": return on(p.askProfile)

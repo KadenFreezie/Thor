@@ -433,7 +433,7 @@ enum JellyfinError: LocalizedError, Equatable {
         case .unreachable: return "Your Jellyfin server doesn't answer. Check that it is on, and that this Apple TV can reach it."
         case .stranger: return "Something answers there, but it isn't a Jellyfin server."
         case .password: return "The name or password isn't right."
-        case .signedOut: return "Your Jellyfin server has signed Thor out. Sign in again in Settings > Movies and TV > Jellyfin."
+        case .signedOut: return "Your Jellyfin server has signed Thor out. Sign in again in Settings > Connections > Jellyfin."
         case .noCode: return "Quick Connect is switched off on this server. Sign in with your name and password."
         case .http(let code): return "Your Jellyfin server answered with error \(code)."
         }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Movies and TV > Trakt and Simkl.
+/// Settings > Connections > Trakt and Simkl.
 struct TrackingRows: View {
     @Environment(AppModel.self) private var model
     @State private var asked = false

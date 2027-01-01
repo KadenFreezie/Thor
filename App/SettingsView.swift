@@ -50,7 +50,7 @@ struct SettingsView: View {
         case connection, colors, theater, agent
         case order, groups, reminders, recordings
         case accent, menuOrder, home, homeRows, search
-        case playlist, link, storage
+        case playlist, link, storage, addons, addonAdd
         case movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
@@ -67,7 +67,7 @@ struct SettingsView: View {
             case .guide: return "TV Guide"
             case .sports: return "Sports"
             case .look: return "Appearance"
-            case .lists: return "Playlists"
+            case .lists: return "Connections"
             case .titles: return "Movies and TV"
             case .help: return "Profiles and Help"
             case .shown: return "Menus and Home"
@@ -95,6 +95,8 @@ struct SettingsView: View {
             case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
             case .jellyfin: return "Jellyfin"
+            case .addons: return "Add-ons"
+            case .addonAdd: return "Add an Add-on"
             case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Thor account"
@@ -115,7 +117,7 @@ struct SettingsView: View {
             case .guide: return "calendar"
             case .sports: return "trophy.fill"
             case .look: return "paintbrush.fill"
-            case .lists: return "list.bullet"
+            case .lists: return "link"
             case .titles, .movies, .series: return "film"
             case .help: return "person.crop.circle"
             case .shown: return "house.fill"
@@ -138,6 +140,7 @@ struct SettingsView: View {
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
             case .jellyfin: return "server.rack"
+            case .addons, .addonAdd: return "puzzlepiece.extension.fill"
             case .rows: return "list.star"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
@@ -161,8 +164,9 @@ struct SettingsView: View {
             case .order, .groups, .reminders, .recordings: return .guide
             case .menuOrder, .home, .homeRows, .search: return .shown
             case .accent: return .look
-            case .playlist, .link, .storage: return .lists
-            case .movieOrder, .seriesOrder, .movies, .series, .tracking, .jellyfin, .rows: return .titles
+            case .playlist, .link, .storage, .jellyfin, .tracking, .addons: return .lists
+            case .addonAdd: return .addons
+            case .movieOrder, .seriesOrder, .movies, .series, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
             default: return nil
@@ -232,7 +236,7 @@ struct SettingsView: View {
                     .opacity(asking == nil ? 1 : 0.35)
             } else {
                 HStack(spacing: 0) {
-                    emblem
+                    Group { if section == .addonAdd { AddonCode() } else { emblem } }
                         .frame(maxWidth: .infinity)
                         .opacity(menuOpen ? 0 : 1)
                     list
@@ -812,6 +816,12 @@ struct SettingsView: View {
             pick("Default playlist", note: "Comes first, and the guide's list opens on it.", model.defaultAccount.map { model.title(of: $0) } ?? "",
                  model.accounts.map { one in Asking.Choice(name: model.title(of: one), on: one.id == model.defaultAccount?.id) { model.setDefault(one) } })
         }
+        PanelHeading(text: "Add-ons and servers")
+        link("Add-ons", .addons, note: "Lists, details, streams and subtitles that you add.", value: addonCount)
+        link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
+        if !TrackService.offered.isEmpty {
+            link("Trakt and Simkl", .tracking, note: "Adds what you watch to your profile there.", value: model.tracker.summary(model.profile.id))
+        }
         PanelHeading(text: "Updates")
         PanelRow(title: "Update", note: model.updateTrouble ?? (model.listsUpdated.map { "Channels, titles and the guide. Last updated \(AppModel.moment($0))." } ?? "Channels, titles and the guide."),
                  value: model.update == .working ? "Updating" : model.update == .done ? "Up to date" : model.update == .failed ? "Didn't work" : nil,
@@ -873,10 +883,8 @@ struct SettingsView: View {
     // MARK: Movies and series
 
     @ViewBuilder private var titles: some View {
-        // First, because it decides what all the rest is about.
-        PanelHeading(text: "Your own server")
-        link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
         if model.jellyfin?.catalogs == true {
+            PanelHeading(text: "Your own server")
             sourcing
             PanelRow(title: "Sources first", note: "Where there are several, Play takes the first of this sharpness.", value: model.preferences.firstSharpness.isEmpty ? "Server's order" : model.preferences.firstSharpness) {
                 let all = ["", "4K", "1080p", "720p"]
@@ -897,10 +905,11 @@ struct SettingsView: View {
             link("TV show categories", .series, note: "Pick the ones to show.")
             link("Order of the TV show categories", .seriesOrder, note: "Move them up and down.")
         }
-        if !TrackService.offered.isEmpty {
-            PanelHeading(text: "What you've watched")
-            link("Trakt and Simkl", .tracking, note: "Adds what you watch to your profile there.", value: model.tracker.summary(model.profile.id))
-        }
+    }
+
+    private var addonCount: String {
+        let on = model.addons.list(for: model.profile.id).filter(\.on).count
+        return on == 0 ? "None" : "\(on) on"
     }
 
     private var sourcing: some View {
@@ -990,6 +999,8 @@ struct SettingsView: View {
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
                     case .jellyfin: JellyfinRows()
+                    case .addons: AddonRows(add: { open(.addonAdd) }, ask: { asking = $0 }, row: $row)
+                    case .addonAdd: AddonAddRows()
                     case .rows: ListRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()

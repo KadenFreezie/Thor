@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > Movies and TV > Jellyfin: signing in to one's own server, for the profile in use.
+/// Settings > Connections > Jellyfin: signing in to one's own server, for the profile in use.
 struct JellyfinRows: View {
     /// In the first setup, which shows the code for the phone itself.
     var first = false
