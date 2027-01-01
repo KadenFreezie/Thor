@@ -2,7 +2,7 @@ import SwiftUI
 import ThorEngine
 
 /// Goes through channels and looks what they hold: those that promise 4K, or every one of them.
-/// As many at once as the plan allows, up to three, and one by one on a plan that allows no more.
+/// Each playlist has streams of its own: one on a plan that allows one, so two such playlists are checked side by side.
 @MainActor @Observable
 final class Check4K {
     enum Stage: Equatable { case ready, running, over(String) }
@@ -15,7 +15,30 @@ final class Check4K {
         fileprivate(set) var now: Playable?
         fileprivate(set) var showsPicture = false
         @ObservationIgnored fileprivate let watch = DetailWatch()
-        init(_ player: EnginePlayer) { self.player = player }
+        /// The playlist it goes through, and which of that playlist's streams it is.
+        @ObservationIgnored fileprivate let feed: String
+        @ObservationIgnored fileprivate let place: Int
+        init(_ player: EnginePlayer, feed: String, place: Int) {
+            self.player = player
+            self.feed = feed
+            self.place = place
+        }
+    }
+
+    /// One playlist: what is still to go, and how its provider takes it.
+    private struct Feed {
+        var waiting: [Playable] = []
+        /// Without a picture while its other streams were open: the provider may have refused them.
+        var crowded: [Playable] = []
+        /// Without a picture since the last channel that had one. Not written down as dead until another one answers:
+        /// a provider that wants a break refuses good channels too.
+        var doubted: [Playable] = []
+        var quiet = 0, answered = 0
+        var streams = 1
+        /// Seconds between one channel closing and the next opening.
+        var gap = 1.5
+        var stalled = false
+        var pending: Bool { !stalled && !(waiting.isEmpty && crowded.isEmpty) }
     }
 
     private(set) var stage = Stage.ready
@@ -32,13 +55,7 @@ final class Check4K {
     private(set) var width = 1
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var began = Date()
-    @ObservationIgnored private var waiting: [Playable] = []
-    /// Those without a picture while others were open too: the provider may have refused them.
-    @ObservationIgnored private var crowded: [Playable] = []
-    @ObservationIgnored private var quiet = 0
-    /// Without a picture since the last channel that had one. Not written down as dead until another one answers:
-    /// a provider that wants a break refuses good channels too.
-    @ObservationIgnored private var doubted: [Playable] = []
+    @ObservationIgnored private var feeds: [String: Feed] = [:]
     @ObservationIgnored private var retried: Set<String> = []
     @ObservationIgnored private var seen: [String: Date] = [:]
     @ObservationIgnored private var done = 0
@@ -72,35 +89,31 @@ final class Check4K {
             return (open.filter { liked.contains($0.id) } + open.filter { !liked.contains($0.id) }, open.count(where: says4K))
         }.value
         let usable = found.list.filter { !EngineMemory.needsVLC($0.id) }
-        width = Self.room(for: usable, app)
+        width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
         guess = (Double(found.promising) * Self.each + Double(max(0, usable.count - found.promising)) * Self.plain) / Double(width)
         channels = usable
     }
 
-    /// The fewest streams any of the playlists has to spare, and no more than three: the Apple TV has to decode them all.
-    private static func room(for list: [Playable], _ app: AppModel) -> Int {
-        var samples: [String: Playable] = [:]
-        for one in list where samples[one.source ?? ""] == nil { samples[one.source ?? ""] = one }
-        return min(max(samples.values.map { app.streamsLeft($0) }.min() ?? 1, 1), 3)
+    /// The streams each playlist has to spare, at least one.
+    private static func streams(for list: [Playable], _ app: AppModel) -> [String: Int] {
+        var all: [String: Int] = [:]
+        for one in list where all[one.source ?? ""] == nil { all[one.source ?? ""] = max(app.streamsLeft(one), 1) }
+        return all
     }
 
     func start(_ app: AppModel) {
         guard stage == .ready, let list = channels, !list.isEmpty else { return }
-        var made: [Lane] = []
-        for _ in 0..<min(width, list.count) { if let player = EnginePlayer() { made.append(Lane(player)) } }
-        guard !made.isEmpty else { stage = .over("AetherEngine didn't start."); return }
-        lanes = made
-        width = made.count
+        feeds = Self.streams(for: list, app).mapValues { Feed(streams: min($0, 3)) }
+        for one in list { feeds[one.source ?? "", default: Feed()].waiting.append(one) }
+        guard open() else { stage = .over("AetherEngine didn't start."); return }
         stage = .running
         began = Date()
-        waiting = list
         // Whatever still runs takes up the plan's stream.
         app.preview?.end()
         app.dropCarried()
         StereoSound.use(false)
-        for lane in made { lane.player.volume = 0 }
         UIApplication.shared.isIdleTimerDisabled = true
-        testLog("Check: \(list.count) channels, \(width) at a time")
+        testLog("Check: \(list.count) channels, \(feeds.count) playlists, \(width) at a time")
         work = Task { [weak self] in
             do {
                 try await self?.go(app)
@@ -137,93 +150,131 @@ final class Check4K {
         lanes = []
     }
 
+    /// New players for what is still to go: every playlist gets a stream before any gets a second, three at once at most.
+    private func open() -> Bool {
+        close()
+        let keys = feeds.keys.filter { feeds[$0]?.pending == true }.sorted()
+        var spots = keys.prefix(3).map { ($0, 0) }
+        for key in keys {
+            for place in 1..<max(1, feeds[key]?.streams ?? 1) where spots.count < 3 { spots.append((key, place)) }
+        }
+        for (key, place) in spots {
+            guard let player = EnginePlayer() else { continue }
+            player.volume = 0
+            lanes.append(Lane(player, feed: key, place: place))
+        }
+        width = max(1, lanes.count)
+        return !lanes.isEmpty
+    }
+
     private func go(_ app: AppModel) async throws {
-        let list = waiting
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for (i, lane) in lanes.enumerated() {
-                group.addTask { @MainActor [weak self] in
-                    guard let self else { return }
-                    try await self.work(lane, at: i, app)
+        let list = feeds.values.flatMap(\.waiting)
+        // Once more for those that may have been refused, one stream to a playlist then, and for playlists that had to wait.
+        while !lanes.isEmpty {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for lane in lanes {
+                    group.addTask { @MainActor [weak self] in
+                        guard let self else { return }
+                        try await self.work(lane, app)
+                    }
                 }
+                // The first to give up takes the others with it.
+                for try await _ in group {}
             }
-            // The first to give up takes the others with it.
-            for try await _ in group {}
+            for key in Array(feeds.keys) {
+                guard let feed = feeds[key], !feed.crowded.isEmpty else { continue }
+                feeds[key]?.waiting += feed.crowded
+                feeds[key]?.crowded = []
+                feeds[key]?.streams = 1
+            }
+            guard feeds.values.contains(where: { $0.pending }) else { break }
+            guard open() else { break }
         }
-        // One at a time from here: those that may have been refused, and those to look at again.
-        waiting += crowded
-        crowded = []
-        width = 1
-        for lane in lanes.dropFirst() {
-            lane.player.stop()
-            lane.player.view.removeFromSuperview()
+        // Those at the very end, where the playlist answered at all.
+        for feed in feeds.values where feed.answered > 0 && !feed.stalled {
+            for dead in feed.doubted { record(dead, .silent) }
         }
-        lanes = Array(lanes.prefix(1))
-        guard let lane = lanes.first else { return }
-        quiet = 0
-        try await work(lane, at: 0, app)
-        // Those at the very end, if anything answered at all.
-        if outcomes.values.contains(where: { $0 != .silent }) { for dead in doubted { record(dead, .silent) } }
-        doubted = []
+        let stalled = feeds.values.count(where: { $0.stalled })
         // A stretched picture may have been an advertisement, so those are looked at twice before Thor says so.
         let twice = list.filter(doubtful)
-        again = true
-        for (i, one) in twice.enumerated() {
-            left = Double(twice.count - i) * Self.each
-            while let first = seen[one.id], Date().timeIntervalSince(first) < Self.apart {
-                lane.now = nil
-                lane.showsPicture = false
-                note = "A second look follows in \(Int(Self.apart - Date().timeIntervalSince(first)) / 60 + 1) min, in case it was an advertisement"
-                try await Task.sleep(for: .seconds(5))
+        if !twice.isEmpty, let lane = lanes.first {
+            for extra in lanes.dropFirst() {
+                extra.player.stop()
+                extra.player.view.removeFromSuperview()
             }
-            note = nil
-            let second = try await visit(one, lane, app)
-            if second != .silent { outcomes[one.id] = second }
+            lanes = [lane]
+            again = true
+            for (i, one) in twice.enumerated() {
+                left = Double(twice.count - i) * Self.each
+                while let first = seen[one.id], Date().timeIntervalSince(first) < Self.apart {
+                    lane.now = nil
+                    lane.showsPicture = false
+                    note = "A second look follows in \(Int(Self.apart - Date().timeIntervalSince(first)) / 60 + 1) min, in case it was an advertisement"
+                    try await Task.sleep(for: .seconds(5))
+                }
+                note = nil
+                let second = try await visit(one, lane, app)
+                if second != .silent { outcomes[one.id] = second }
+            }
+        }
+        if stalled > 0 {
+            throw Halt(words: stalled == feeds.count ? "Many channels in a row sent no picture, so Thor stopped. Your provider may want a break: try again later."
+                                                     : "One playlist kept sending no picture, so Thor left the rest of it for later. The others are done.")
         }
     }
 
-    private func work(_ lane: Lane, at place: Int, _ app: AppModel) async throws {
-        while place < width, !waiting.isEmpty {
+    private func work(_ lane: Lane, _ app: AppModel) async throws {
+        let key = lane.feed
+        while let feed = feeds[key], lane.place < feed.streams, !feed.stalled, !feed.waiting.isEmpty {
             try Task.checkCancellation()
-            let one = waiting.removeFirst()
+            let one = feeds[key, default: Feed()].waiting.removeFirst()
             let outcome = try await visit(one, lane, app)
             guard outcome == .silent else {
-                quiet = 0
+                feeds[key]?.quiet = 0
+                feeds[key]?.answered += 1
                 // The connection works, so those before it really had nothing to show.
-                if width == 1 {
-                    for dead in doubted { record(dead, .silent) }
-                    doubted = []
+                if feeds[key]?.streams == 1 {
+                    for dead in feeds[key]?.doubted ?? [] { record(dead, .silent) }
+                    feeds[key]?.doubted = []
                 }
                 record(one, outcome)
                 continue
             }
-            quiet += 1
-            if width > 1 {
-                crowded.append(one)
+            feeds[key]?.quiet += 1
+            let quiet = feeds[key]?.quiet ?? 0
+            if (feeds[key]?.streams ?? 1) > 1 {
+                feeds[key]?.crowded.append(one)
+                let crowded = feeds[key]?.crowded ?? []
                 // The plan allows fewer than it says. Dead channels alone don't come to this.
-                if quiet >= 5 || crowded.count >= 4 && crowded.count > done {
+                if quiet >= 5 || crowded.count >= 4 && crowded.count > (feeds[key]?.answered ?? 0) {
                     testLog("Check: one at a time from here")
-                    width = 1
-                    quiet = 0
-                    waiting.insert(contentsOf: crowded, at: 0)
-                    crowded = []
+                    feeds[key]?.streams = 1
+                    feeds[key]?.quiet = 0
+                    feeds[key]?.waiting.insert(contentsOf: crowded, at: 0)
+                    feeds[key]?.crowded = []
                 }
                 continue
             }
-            doubted.append(one)
+            feeds[key]?.doubted.append(one)
             guard quiet % 5 == 0 else { continue }
-            if quiet >= 40 { throw Halt(words: "Many channels in a row sent no picture, so Thor stopped. Your provider may want a break: try again later.") }
+            if quiet >= 40 {
+                feeds[key]?.stalled = true
+                break
+            }
             try await rest(lane, quiet == 5 ? 20 : 60)
-            let again = doubted.filter { retried.insert($0.id).inserted }
-            doubted.removeAll { one in again.contains { $0.id == one.id } }
-            waiting.insert(contentsOf: again, at: 0)
+            let again = (feeds[key]?.doubted ?? []).filter { retried.insert($0.id).inserted }
+            let ids = Set(again.map(\.id))
+            feeds[key]?.doubted.removeAll { ids.contains($0.id) }
+            feeds[key]?.waiting.insert(contentsOf: again, at: 0)
         }
         lane.now = nil
         lane.showsPicture = false
     }
 
-    /// Gives the provider a break, and starts over with a new player in case the old one is what's stuck.
+    /// Gives the provider a break, leaves it longer between channels from now on, and starts over with a new player in case the old one is what's stuck.
     private func rest(_ lane: Lane, _ seconds: Int) async throws {
         testLog("Check: no picture from several in a row, waiting \(seconds) s")
+        feeds[lane.feed]?.gap = min((feeds[lane.feed]?.gap ?? 1.5) + 2, 8)
         lane.now = nil
         lane.showsPicture = false
         lane.player.stop()
@@ -261,8 +312,8 @@ final class Check4K {
         let outcome = try await judge(one, lane, app)
         lane.player.rest()
         lane.showsPicture = false
-        // Some providers count a stream for a moment after it ended.
-        try await Task.sleep(for: .seconds(1))
+        // Providers count a stream for a moment after it ended, and one that allows one refuses the next until then.
+        try await Task.sleep(for: .seconds(feeds[one.source ?? ""]?.gap ?? 1.5))
         return outcome
     }
 
@@ -396,7 +447,7 @@ struct Check4KScreen: View {
             if channels.isEmpty { return whole ? "There is nothing to check: every channel's resolution is known." : "There is nothing to check. Every channel that says 4K was looked at in the last 30 days, or you have none." }
             let which = channels.count == 1 ? "the one channel" : "each of the \(channels.count) channels"
             let what = whole ? "for a moment and notes its true resolution. 4K ones get a closer look, for stretched pictures" : "that should be 4K for a few seconds, and looks whether the picture has more detail than HD"
-            let at = check.width > 1 ? " \(check.width) at a time, as your plan allows." : ""
+            let at = check.width > 1 ? " \(check.width) at a time, as your playlists allow." : ""
             return "Thor opens \(which) \(what).\(at) Your favorites come first. It takes about \(minutes(check.guess)), and longer where a second look is needed. You can stop at any time."
         case .running: return check.again ? "Looking once more at those that seem stretched." : "Nothing else plays from your provider meanwhile. Keep Thor open."
         case .over(let words): return words

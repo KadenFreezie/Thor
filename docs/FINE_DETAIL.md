@@ -27,7 +27,7 @@ Stretching adds size, never detail. Thor measures how much fine detail a picture
 Games (`GameFinder.channels`): among channels equally sure to show the game, those checked and known to hold 1080p or more come first.
 A stretched one counts as what it was made from, so under 1080p it gets no head start.
 
-`App/Check4K.swift` (Settings > Picture and Sound > Picture > Check 4K channels, or Check all channels) plays up to three at once where the plan allows,
+`App/Check4K.swift` (Settings > Picture and Sound > Picture > Check 4K channels, or Check all channels) gives each playlist only the streams its plan allows (three at once at most),
 4K ones for up to 13 s, and those that seem stretched a second time after 4 minutes. Of others only the size is noted: 1080p needs minutes per channel.
 Check resolution (player, Info) looks anew at the channel that is on and doesn't wait the 4 minutes (`Evidence.lines(asked:)`), `DetailWatch.ask`.
 Verdicts are kept packed (`Packed`, Core/ChannelFold.swift, 24,000 channels) in `sharpness.all`, apart from the looks.
