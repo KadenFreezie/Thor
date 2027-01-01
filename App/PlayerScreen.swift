@@ -178,6 +178,7 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: drawer)
         .animation(Theme.spring, value: popped)
         .animation(.easeInOut(duration: 0.3), value: resting)
+        .onChange(of: resting) { _, up in player.cardUp = up }
         .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
         .alert("Leave this channel?", isPresented: $asking) {

@@ -162,6 +162,8 @@ final class PlayerModel {
     @ObservationIgnored private var captions: CaptionView?
     /// Whether the controls are up, for the subtitles to stay clear of them. They can be up before there are any subtitles.
     @ObservationIgnored var controlsUp = false { didSet { captions?.lifted = controlsUp } }
+    /// The card over a paused movie or episode is up: its words go out of the way.
+    @ObservationIgnored var cardUp = false { didSet { captions?.isHidden = cardUp } }
     /// What to blame if Thor closes by itself while AetherEngine plays.
     @ObservationIgnored private var risk: Trail.Risk?
     /// What tvOS says about the sound while the player is open.
