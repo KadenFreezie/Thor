@@ -56,6 +56,13 @@ final class DetailWatch {
         guard lines >= 1000 else {
             return Verdict(real: true, title: Sharpness.label(item) ?? "SD", note: "This channel is sent in \(lines) lines")
         }
+        guard let holds = await count(player) else { return nil }
+        app.settle(item, lines: lines, holds: holds)
+        return Verdict(item)
+    }
+
+    /// The lines there are in the picture that is on, from scene after scene of it. Nil when it can't tell.
+    func count(_ player: EnginePlayer) async -> Int? {
         var evidence = FineDetail.Evidence(), seen: [Float] = []
         for _ in 0..<24 {
             Trail.risk(.detail, for: 2)
@@ -68,12 +75,8 @@ final class DetailWatch {
             if let found {
                 seen = found.sketch
                 if let look = found.look { evidence.add(look) }
-                if let holds = evidence.lines(asked: true) {
-                    // Another channel may be on by now.
-                    guard !Task.isCancelled else { return nil }
-                    app.settle(item, lines: lines, holds: holds)
-                    return Verdict(item)
-                }
+                // Another channel may be on by now.
+                if let holds = evidence.lines(asked: true) { return Task.isCancelled ? nil : holds }
             }
             try? await Task.sleep(for: .milliseconds(1200))
         }

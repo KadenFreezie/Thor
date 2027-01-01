@@ -486,7 +486,7 @@ struct GameFinder {
         var ranks: [String: (size: Int, looks: Int, name: Int)] = [:]
         for i in found.keys {
             let one = entries[i].channel
-            ranks[one.id] = (measured.tier(one) + (measured.isChecked(one) ? 100 : 0), measured.looks(one.id), measured.rank(one))
+            ranks[one.id] = (measured.tier(one) + (measured.isChecked(one) && !measured.upscaled(one.id) ? 100 : 0), measured.looks(one.id), measured.rank(one))
         }
         // Among those that may have it, first its own network, and that one's American channel before one from abroad.
         var close: [String: Int] = [:]

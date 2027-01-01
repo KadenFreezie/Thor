@@ -8,6 +8,8 @@ struct Flow: Codable, Equatable, Sendable {
     let rate: Double
     var hevc = false
     var interlaced = false
+    /// The lines a game's check found in a 1080p picture: 1080, or fewer where it was stretched. Nil when it wasn't looked into.
+    var holds: Int?
 
     /// Nil when either number is missing.
     init?(frames: Double?, rate: Double?, codec: String? = nil, interlaced: Bool = false) {
@@ -79,7 +81,10 @@ struct Measured: Sendable {
 
     /// Returns whether that was news.
     @discardableResult
-    mutating func note(_ item: Playable, flow: Flow) -> Bool {
+    mutating func note(_ item: Playable, flow new: Flow) -> Bool {
+        var flow = new
+        // Watching measures it again without looking into the picture.
+        flow.holds = flow.holds ?? flows[item.id]?.holds
         guard item.isLive, flows[item.id] != flow else { return false }
         if flows.count >= 2000, flows[item.id] == nil {
             for id in Array(flows.keys.prefix(200)) { flows[id] = nil }
@@ -201,9 +206,17 @@ struct Measured: Sendable {
         return ChannelFold.rank(item.title) - (claims && doubts(item) ? 3 : 0)
     }
 
+    /// A game's check found a 1080p picture to be stretched, and nothing surer says otherwise. It orders a game's channels,
+    /// and doesn't rename one: an advertisement can look like that too.
+    func upscaled(_ id: String) -> Bool {
+        guard truth(id) == nil, let holds = flows[id]?.holds, let sent = lines[id] else { return false }
+        return (1000..<2000).contains(sent) && holds < 1080
+    }
+
     /// The resolution alone, once the size is known, so that the name doesn't settle between two of the same. Else as `rank`.
     func tier(_ item: Playable) -> Int {
-        guard let count = held(item.id) else { return rank(item) }
+        guard var count = held(item.id) else { return rank(item) }
+        if upscaled(item.id) { count = flows[item.id]?.holds ?? count }
         return ChannelFold.rank("", lines: count) + (isReal(item.id) == true && count >= 2000 ? 1 : 0)
     }
 

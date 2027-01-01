@@ -345,6 +345,11 @@ final class CoreTests: XCTestCase {
         note(3, 59.94, 5, "hevc")
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: moving).map(\.channel.streamID).prefix(3)), [4, 3, 2])
         XCTAssertNil(Flow(frames: 59.94, rate: nil))
+        // A stretched 1080p goes after the real ones, and watching it again doesn't forget that.
+        if var flow = Flow(frames: 59.94, rate: 9) { flow.holds = 720; moving.note(channels[3], flow: flow) }
+        note(3, 59.94, 8)
+        XCTAssertTrue(moving.upscaled("live-4"))
+        XCTAssertEqual(finder.channels(for: try game(), measured: moving).prefix(2).map(\.channel.streamID), [3, 2])
 
         var measured = Measured(lines: ["live-2": 2160, "live-3": 1080, "live-4": 2160])
         for i in 0..<8 { measured.note(channels[1], .coarse(), at: now + Double(i) * 60); measured.note(channels[3], .fine, at: now + Double(i) * 60) }

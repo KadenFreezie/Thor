@@ -114,7 +114,7 @@ struct GameView: View {
                             if match.id == matches.first?.id { Text("Best").font(.system(size: 20, weight: .heavy)) }
                             Text(flow.words).font(.system(size: 20, weight: .medium)).opacity(0.65)
                         }
-                        if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
+                        if let quality = Sharpness.measured.upscaled(match.channel.id) ? "Upscaled" : Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
                         Text(match.certainty == .showing ? "Showing it" : match.network != nil ? "Its network" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
                     }
                 }

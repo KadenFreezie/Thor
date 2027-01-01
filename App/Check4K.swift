@@ -86,7 +86,8 @@ final class Check4K {
             game = true
             let usable = these.filter { $0.isLive && !EngineMemory.needsVLC($0.id) }
             width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
-            guess = Double(usable.count) * Self.each / Double(width)
+            // 1080p ones are looked into as well, which takes a while.
+            guess = Double(usable.count) * Self.each * 2.5 / Double(width)
             channels = usable
             return
         }
@@ -371,7 +372,14 @@ final class Check4K {
             // A few seconds of it, or the number says little.
             if Date().timeIntervalSince(from) >= 7, flow != nil { break }
         }
-        if let flow { app.saw(one, flow: flow) }
+        guard var flow else { return }
+        let lines = player.status.height
+        // Whether a 1080p picture is a stretched 720p one. What is known for sure already isn't asked again.
+        if (1000..<2000).contains(lines), player.status.hasPicture, Sharpness.measured.isReal(one.id) == nil, !Sharpness.stretched.contains(one.id) {
+            flow.holds = await lane.watch.count(player)
+            try Task.checkCancellation()
+        }
+        app.saw(one, flow: flow)
     }
 
     private func judge(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws -> Outcome {
@@ -591,7 +599,7 @@ struct Check4KScreen: View {
             if model.checkingThese != nil {
                 guard let channels = check.channels else { return "Looking for the channels…" }
                 if channels.isEmpty { return "None of these channels can be checked." }
-                return "Thor plays each of the \(channels.count) channels for a few seconds and notes its resolution, frames and data a second. The best-looking comes first on the game's page. It takes about \(minutes(check.guess)). You can stop at any time."
+                return "Thor plays each of the \(channels.count) channels for a few seconds and notes its resolution, frames and data a second, and whether a 1080p picture is only a stretched one. The best-looking comes first on the game's page. It takes about \(minutes(check.guess)). You can stop at any time."
             }
             let whole = model.checkingAll
             guard let channels = check.channels else { return whole ? "Looking for your channels…" : "Looking for your 4K channels…" }
