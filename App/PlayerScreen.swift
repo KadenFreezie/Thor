@@ -169,6 +169,7 @@ private struct PlayerControls: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: overlay)
+        .onChange(of: showing, initial: true) { _, up in player.controlsUp = up }
         .animation(.easeOut(duration: 0.5), value: player.hasPicture)
         .animation(.easeInOut(duration: 0.3), value: player.item.id)
         .animation(Theme.spring, value: listing)

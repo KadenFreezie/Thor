@@ -18,6 +18,9 @@ final class CaptionView: UIView {
     var tongue: String?
     private var narrator: Narrator?
 
+    /// The controls are up, so what sits low goes above the title and the timeline.
+    var lifted = false { didSet { if lifted != oldValue { lay() } } }
+
     private func soften() { alpha = hdr && settings.softText ? 0.62 : 1 }
 
     init(_ player: EnginePlayer) {
@@ -85,13 +88,15 @@ final class CaptionView: UIView {
         guard bounds.height > 0 else { return }
         let picture = self.picture, edge = bounds.height * 0.05
         // How far the ones at the top, in the middle and at the bottom reach by now, so that two at once don't cover each other.
-        var top = edge, middle: CGFloat = 0, bottom = bounds.height - edge
+        let floor = lifted ? bounds.height * 0.68 : bounds.height - edge, rise = bounds.height - edge - floor
+        var top = edge, middle: CGFloat = 0, bottom = floor
         // The later one goes nearest to the edge, as on a disc.
         for caption in shown.reversed() {
             if let image = caption.image {
                 let view = UIImageView(image: UIImage(cgImage: image))
                 view.frame = CGRect(x: picture.minX + caption.box.minX * picture.width, y: picture.minY + caption.box.minY * picture.height,
                                     width: caption.box.width * picture.width, height: caption.box.height * picture.height)
+                if view.frame.midY > bounds.height / 2 { view.frame.origin.y -= rise }
                 addSubview(view)
                 continue
             }
@@ -104,6 +109,7 @@ final class CaptionView: UIView {
                 at = CGPoint(x: x - size.width * [0, 0.5, 1][column], y: y - size.height * [1, 0.5, 0][row])
                 at.x = max(0, min(bounds.width - size.width, at.x))
                 at.y = max(0, min(bounds.height - size.height, at.y))
+                if at.y > bounds.height / 2 { at.y -= rise }
             } else if row == 0 {
                 bottom -= size.height
                 at.y = bottom
