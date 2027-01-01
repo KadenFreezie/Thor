@@ -100,6 +100,12 @@ struct PlayerPanel: View {
             }
         }
         row("facts", "Stream info", value: player.showsFacts ? "On" : "Off") { player.showsFacts.toggle() }
+        // Dolby Vision can't be looked into, and VLC hands over no picture.
+        if item.isLive, item.past == nil, player.onAether, player.range != "Dolby Vision" {
+            let asked = player.checked.flatMap { $0.id == item.id ? $0 : nil }
+            row("resolution", "Check resolution", note: "Whether this channel is as sharp as it says.",
+                value: asked.map { $0.words ?? "Looking…" } ?? Sharpness.label(item), icon: "viewfinder") { player.checkPicture() }
+        }
     }
 
     @ViewBuilder private var versions: some View {
