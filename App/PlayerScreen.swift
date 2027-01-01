@@ -1045,10 +1045,13 @@ private struct Scrubber: View {
     var dots: [Double] = []
     /// Where a swipe is heading. The line itself stays at the picture.
     var aim: Double?
+    @Environment(\.rainbow) private var rainbow
 
     var body: some View {
         GeometryReader { box in
             let width = box.size.width
+            // Beside the rainbow outline the marker is plain white.
+            let marker = rainbow ? Color.white : Theme.accent
             let position = width * min(1, max(0, fraction))
             let grown = lit && aim == nil
             let thick: CGFloat = grown ? 17 : 9
@@ -1090,12 +1093,12 @@ private struct Scrubber: View {
                         .offset(x: min(width - 11, max(0, width * dot - 5.5)))
                         .transition(.scale.combined(with: .opacity))
                 }
-                Capsule().fill(Theme.accent).frame(width: knob.width, height: knob.height)
+                Capsule().fill(marker).frame(width: knob.width, height: knob.height)
                     .shadow(color: .black.opacity(lit ? 0.6 : 0), radius: 6)
                     .opacity(aim == nil ? 1 : 0.45)
                     .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
                 if let aim {
-                    Capsule().fill(Theme.accent).frame(width: 6, height: 26)
+                    Capsule().fill(marker).frame(width: 6, height: 26)
                         .shadow(color: .black.opacity(0.7), radius: 6)
                         .offset(x: min(width - 8, max(0, width * aim - 4)))
                 }
