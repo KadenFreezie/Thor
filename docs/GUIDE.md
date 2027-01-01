@@ -109,10 +109,6 @@ Films are recognized by the number your provider sends along, or else by name an
 
 Thor uses Trakt but is not endorsed or certified by Trakt.
 
-## Add-ons
-
-**Settings > Connections > Add-ons** takes Stremio-style add-ons, for the profile in use: scan the code there and paste the add-on's link on your phone, or type it. One that has to be set up first is set up on its own web page, which your phone can open, and gives you a new link to add. Click an add-on to switch it off, move or remove it. Their links stay on the Apple TV, and out of backups. Thor can add them now; what they offer shows up in the next updates. Torrents aren't supported.
-
 ## Jellyfin
 
 If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows can take the place of your provider's. Live TV and sports stay with your provider. Without a server, nothing changes.

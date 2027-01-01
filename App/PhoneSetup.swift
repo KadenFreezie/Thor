@@ -142,7 +142,7 @@ final class PhoneSetup {
         let fields = request.type.hasPrefix("application/json")
             ? (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:] : [:]
         switch (request.method, parts.dropFirst().first) {
-        case ("GET", nil), ("GET", "jellyfin"), ("GET", "lists"), ("GET", "addons"):
+        case ("GET", nil), ("GET", "jellyfin"), ("GET", "lists"):
             // Relative links on the page need the slash. Under one of the other names, the page shows only that part.
             guard parts.count > 1 || request.path.hasSuffix("/"), let page = Bundle.main.url(forResource: "setup", withExtension: "html"),
                   let html = try? Data(contentsOf: page) else { return .problem("Scan the code on the TV again.", code: 404) }
@@ -169,7 +169,6 @@ final class PhoneSetup {
         case ("POST", "login"): return await login(fields, model)
         case ("POST", "jellyfin"): return await jellyfin(fields, model)
         case ("POST", "lists"): return await lists(fields, model)
-        case ("POST", "addons"): return await addon(fields, model)
         case ("POST", "profile"):
             let groups = fields["groups"] as? [String]
             guard let id = model.saveProfile(fields["id"] as? String, name: fields["name"] as? String ?? "", color: fields["color"] as? Int ?? 0,
@@ -255,32 +254,6 @@ final class PhoneSetup {
         return .json(await state(model))
     }
 
-    /// Adds a Stremio-style add-on for the profile on the TV.
-    private func addon(_ fields: [String: Any], _ model: AppModel) async -> WebReply {
-        guard model.ready else { return .problem("Sign in to your TV login first.") }
-        guard !model.profile.kids else { return .problem("The TV is on a kids profile, which has no add-ons. Change the profile there first.") }
-        if let problem = await model.addons.add(fields["link"] as? String ?? "", for: model.profile.id) { return .problem(problem) }
-        note = "Add-on added"
-        changes += 1
-        return .json(await state(model))
-    }
-
-    /// The add-ons by name. The setup page is the site's own, without the part of the address that can hold keys.
-    private func addons(_ model: AppModel) -> [[String: Any]] {
-        model.addons.list(for: model.profile.id).compactMap { one in
-            guard let manifest = one.manifest else { return nil }
-            var setup = ""
-            if manifest.configurable, var parts = URLComponents(string: one.address) {
-                parts.path = "/configure"
-                parts.query = nil
-                parts.user = nil
-                parts.password = nil
-                setup = parts.string ?? ""
-            }
-            return ["name": manifest.name, "offers": manifest.offers.joined(separator: ", "), "setup": setup]
-        }
-    }
-
     /// Never holds the TV login or the Jellyfin one: only whether they are there.
     private func state(_ model: AppModel) async -> [String: Any] {
         let groups = model.account == nil ? [] : (try? await model.categories(.live)) ?? []
@@ -289,7 +262,6 @@ final class PhoneSetup {
             "person": model.profile.name, "kids": model.profile.kids, "jellyfin": model.jellyfin != nil,
             // By name only: the addresses can hold keys.
             "lists": model.lists.links(for: model.profile.id).map(\.name),
-            "addons": addons(model),
             "groups": groups.map { ["id": $0.id, "name": $0.name, "likely": Household.looksForKids($0.name)] as [String: Any] },
             "profiles": model.household.profiles.map { p -> [String: Any] in
                 ["id": p.id, "name": p.name, "color": p.color, "kids": p.kids, "photo": p.photo != nil, "stamp": p.stamp,

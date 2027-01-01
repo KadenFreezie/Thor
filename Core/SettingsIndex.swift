@@ -112,7 +112,6 @@ enum SettingsIndex {
         Entry("Start with", "shown", "Menus and Home", "first page home open on the last channel resume autoplay opens startup launch"),
         Entry("Always ask who's watching", "shown", "Menus and Home", "profiles account choose picker start"),
 
-        Entry("Add-ons", "lists", "Connections", "addon stremio plugin extension manifest catalogs streams subtitles metadata posters"),
         Entry("Add another playlist", "lists", "Connections", "xtream m3u login provider account server"),
         Entry("Remove a playlist", "playlist", "Connections", "delete logout sign out login account provider", row: "Remove this playlist"),
         Entry("When the subscription ends", "playlist", "Connections", "expires expiry status connections streams username", row: "Remove this playlist"),

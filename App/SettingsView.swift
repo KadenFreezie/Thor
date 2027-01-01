@@ -50,7 +50,7 @@ struct SettingsView: View {
         case connection, colors, theater, agent
         case order, groups, reminders, recordings
         case accent, menuOrder, home, homeRows, search
-        case playlist, link, storage, addons, addonAdd
+        case playlist, link, storage
         case movieOrder, seriesOrder, movies, series, tracking, jellyfin, rows
         case people, sync, news, log, community, about, privacy, licenses
 
@@ -95,8 +95,6 @@ struct SettingsView: View {
             case .series: return "TV Show Categories"
             case .tracking: return "Trakt and Simkl"
             case .jellyfin: return "Jellyfin"
-            case .addons: return "Add-ons"
-            case .addonAdd: return "Add an Add-on"
             case .rows: return "Lists on Home and Discover"
             case .people: return "Profiles and Phone Setup"
             case .sync: return "Thor account"
@@ -140,7 +138,6 @@ struct SettingsView: View {
             case .storage: return "internaldrive"
             case .tracking: return "checkmark"
             case .jellyfin: return "server.rack"
-            case .addons, .addonAdd: return "puzzlepiece.extension.fill"
             case .rows: return "list.star"
             case .people: return "iphone"
             case .sync: return "arrow.triangle.2.circlepath"
@@ -164,8 +161,7 @@ struct SettingsView: View {
             case .order, .groups, .reminders, .recordings: return .guide
             case .menuOrder, .home, .homeRows, .search: return .shown
             case .accent: return .look
-            case .playlist, .link, .storage, .jellyfin, .tracking, .addons: return .lists
-            case .addonAdd: return .addons
+            case .playlist, .link, .storage, .jellyfin, .tracking: return .lists
             case .movieOrder, .seriesOrder, .movies, .series, .rows: return .titles
             case .people, .sync, .news, .log, .community, .about: return .help
             case .privacy, .licenses: return .about
@@ -236,7 +232,7 @@ struct SettingsView: View {
                     .opacity(asking == nil ? 1 : 0.35)
             } else {
                 HStack(spacing: 0) {
-                    Group { if section == .addonAdd { AddonCode() } else { emblem } }
+                    emblem
                         .frame(maxWidth: .infinity)
                         .opacity(menuOpen ? 0 : 1)
                     list
@@ -816,8 +812,7 @@ struct SettingsView: View {
             pick("Default playlist", note: "Comes first, and the guide's list opens on it.", model.defaultAccount.map { model.title(of: $0) } ?? "",
                  model.accounts.map { one in Asking.Choice(name: model.title(of: one), on: one.id == model.defaultAccount?.id) { model.setDefault(one) } })
         }
-        PanelHeading(text: "Add-ons and servers")
-        link("Add-ons", .addons, note: "Lists, details, streams and subtitles that you add.", value: addonCount)
+        PanelHeading(text: "Servers and accounts")
         link("Jellyfin", .jellyfin, note: "Sign in, and its movies and TV shows are in Thor, in place of your provider's.", value: model.jellyfin?.serverName ?? "Off")
         if !TrackService.offered.isEmpty {
             link("Trakt and Simkl", .tracking, note: "Adds what you watch to your profile there.", value: model.tracker.summary(model.profile.id))
@@ -907,11 +902,6 @@ struct SettingsView: View {
         }
     }
 
-    private var addonCount: String {
-        let on = model.addons.list(for: model.profile.id).filter(\.on).count
-        return on == 0 ? "None" : "\(on) on"
-    }
-
     private var sourcing: some View {
         let p = model.preferences, now = p.previousSource ? 1 : p.pickSource ? 0 : 2
         let names = ["Ask me", "The one used last", "The first"]
@@ -999,8 +989,6 @@ struct SettingsView: View {
                     case .storage: StorageRows()
                     case .tracking: TrackingRows()
                     case .jellyfin: JellyfinRows()
-                    case .addons: AddonRows(add: { open(.addonAdd) }, ask: { asking = $0 }, row: $row)
-                    case .addonAdd: AddonAddRows()
                     case .rows: ListRows()
                     case .sync: SyncRows()
                     case .news: NewVersionRows()

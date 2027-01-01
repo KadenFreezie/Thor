@@ -120,24 +120,12 @@ input[type=file] { color:transparent; } input[type=file]::file-selector-button {
     <div class="note" role="status"></div>
   </form>
 
-  <form class="card" id="addons" hidden>
-    <h2>Add-ons</h2>
-    <p id="addonsState"></p>
-    <label class="field">Add-on link<input type="text" id="addonLink" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="https://…/manifest.json"></label>
-    <button class="main">Add on the TV</button>
-    <p id="addonSetup" hidden><a target="_blank" rel="noopener noreferrer">Open this add-on's setup page</a></p>
-    <div class="note" role="status"></div>
-    <div id="addonList"></div>
-    <button type="button" class="plain back">Back</button>
-  </form>
-
   <section class="card" id="more" hidden>
     <h2>Add more</h2>
-    <p>Another playlist, your Jellyfin server, add-ons or lists from a link.</p>
+    <p>Another playlist, your Jellyfin server or lists from a link.</p>
     <button id="another" hidden>Add another TV login</button>
     <button id="toJellyfin" hidden>Connect a Jellyfin server</button>
     <button id="toLists" hidden>Add lists with a link</button>
-    <button id="toAddons" hidden>Add add-ons</button>
   </section>
 
   <form class="card" id="edit" hidden>
@@ -167,7 +155,7 @@ const $ = s => document.querySelector(s);
 const COLORS = ["#3f6f8f", "#7b4f8c", "#a8583a", "#3f7a57", "#9a3f4c", "#8a7233", "#4b55a0", "#5e6468"];
 let state = null, editing = null, photo = null, color = 0;
 /** The code in Settings for Jellyfin leads to that part alone. */
-const only = ["jellyfin", "lists", "addons"].find(name => location.pathname.endsWith("/" + name));
+const only = ["jellyfin", "lists"].find(name => location.pathname.endsWith("/" + name));
 /** Moving pictures sent from this phone, by profile: the TV only hands back a still one. */
 const sentMoving = {};
 
@@ -207,8 +195,8 @@ function paint(face, person, source) {
 }
 
 function show(...ids) {
-  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "toJellyfin", "lists", "toLists", "addons", "toAddons"]) $("#" + id).hidden = !ids.includes(id);
-  $("#more").hidden = !["another", "toJellyfin", "toLists", "toAddons"].some(id => ids.includes(id));
+  for (const id of ["login", "people", "lock", "backup", "another", "edit", "jellyfin", "toJellyfin", "lists", "toLists"]) $("#" + id).hidden = !ids.includes(id);
+  $("#more").hidden = !["another", "toJellyfin", "toLists"].some(id => ids.includes(id));
   scrollTo(0, 0);
 }
 
@@ -253,7 +241,7 @@ function home() {
   $("#pinState").textContent = state.pin ? "One is set." : "None is set.";
   $("#pinOff").hidden = !state.pin;
   $("#more p").hidden = state.kids;   // A kids profile only has the TV login to add.
-  show("people", "backup", "another", ...(state.kids ? [] : ["toLists", "toJellyfin", "toAddons"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
+  show("people", "backup", "another", ...(state.kids ? [] : ["toLists", "toJellyfin"]), ...(state.pin || state.profiles.some(p => p.kids) ? ["lock"] : []));
 }
 
 /** What is saved on the TV never comes back here: only whether there is something. */
@@ -268,53 +256,8 @@ function extra(name) {
     : "Movies and shows for " + state.person + " then come from this server. Live TV and sports stay as they are.";
   $("#listsState").textContent = (state.lists.length ? "Added already: " + state.lists.join(", ") + ". " : "")
     + "Paste the link your list service gives you. The lists show up for " + state.person + " on Home and Discover.";
-  $("#addonsState").textContent = "For " + state.person + ". If an add-on needs setting up, paste its link, open its setup page, then paste the new link it gives you.";
-  addonRows();
   show(name);
 }
-
-function addonRows() {
-  const list = $("#addonList");
-  list.replaceChildren();
-  if (state.addons.length) {
-    const title = document.createElement("h2");
-    title.textContent = "On the TV";
-    list.append(title);
-  }
-  for (const one of state.addons) {
-    const row = document.createElement("p"), name = document.createElement("b");
-    name.textContent = one.name;
-    row.append(name, document.createElement("br"), one.offers);
-    if (one.setup) {
-      const link = document.createElement("a");
-      link.href = one.setup; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Set up";
-      row.append(" · ", link);
-    }
-    list.append(row);
-  }
-}
-
-/** The setup page of what was pasted, before it is added: some can't be added until they are set up. */
-$("#addonLink").oninput = () => {
-  const typed = $("#addonLink").value.trim().replace(/^stremio:/i, "https:").replace(/\/(manifest\.json|configure)\/?$/, "").replace(/\/+$/, "");
-  const ok = /^https?:\/\/[^\s]+\.[^\s]+/i.test(typed);
-  $("#addonSetup").hidden = !ok;
-  if (ok) $("#addonSetup a").href = typed + "/configure";
-};
-
-$("#addons").onsubmit = e => {
-  e.preventDefault();
-  const form = $("#addons");
-  busy(form, async () => {
-    if (!$("#addonLink").value.trim()) throw new Error("Paste a link first.");
-    say(form, "Looking…");
-    state = await ask("addons", { link: $("#addonLink").value });
-    form.reset();
-    $("#addonSetup").hidden = true;
-    extra("addons");
-    say(form, "Added. It's on the TV.");
-  });
-};
 
 function edit(person) {
   editing = person || { id: null, name: "", color: state.profiles.length % COLORS.length, kids: false, groups: null };
@@ -462,7 +405,6 @@ $("#lists").onsubmit = e => {
   });
 };
 
-$("#toAddons").onclick = () => { say($("#addons"), ""); extra("addons"); };
 $("#toLists").onclick = () => { say($("#lists"), ""); extra("lists"); };
 $("#toJellyfin").onclick = () => { say($("#jellyfin"), ""); extra("jellyfin"); };
 document.querySelectorAll(".back").forEach(b => b.onclick = home);
