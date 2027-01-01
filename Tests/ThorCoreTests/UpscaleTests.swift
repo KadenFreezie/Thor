@@ -39,6 +39,7 @@ final class UpscaleTests: XCTestCase {
         XCTAssertNil(Upscale.refusal(onAether: true, range: nil, width: 0, lines: 0), "Nothing is known while it opens")
         XCTAssertNotNil(Upscale.refusal(onAether: true, range: nil, width: 3840, lines: 2160))
         XCTAssertNotNil(Upscale.refusal(onAether: true, range: nil, width: 2560, lines: 1080))
+        XCTAssertTrue(Upscale.refusal(onAether: true, range: nil, width: 1280, lines: 720, atmos: true)?.contains("Atmos") == true)
         XCTAssertNotNil(Upscale.refusal(onAether: false, range: nil, width: 1280, lines: 720))
         for range in ["HDR10", "HLG", "Dolby Vision"] {
             XCTAssertTrue(Upscale.refusal(onAether: true, range: range, width: 1920, lines: 1080)?.contains(range) == true)
@@ -65,6 +66,9 @@ final class UpscaleTests: XCTestCase {
             Upscale.words(asked: asked, running: running, refusal: refusal, settled: settled)
         }
         XCTAssertEqual(words(.strong, 3, "No"), "No")
+        // From off, a channel that was opened without it starts again, and the row says so before it is clicked.
+        XCTAssertTrue(Upscale.words(asked: .off, running: nil, refusal: nil, settled: true, restarts: true).contains("again"))
+        XCTAssertFalse(words(.off, nil).contains("again"))
         XCTAssertEqual(words(.strong, nil, settled: false), "Starts in a moment")
         XCTAssertEqual(words(.strong, nil), "Can't be done on this channel")
         XCTAssertTrue(words(.strong, 1).hasPrefix("Light"))

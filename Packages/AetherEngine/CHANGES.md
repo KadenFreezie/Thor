@@ -14,7 +14,7 @@ LGPL 3 with an app store exception (see LICENSE). Changed for Thor since 2026-12
 - `AudioShaping.gainDB` and `bandsDB`, with `Audio/Shaping/ToneShaper.swift`: volume boost and tone, as Thor has
   them with VLC.
 - `setPictureEnhancement(_:bypassed:again:)` and `runningPictureEnhancement`, in `Video/PictureEnhancement.swift` with the
-  shaders in `Video/Metal/PictureEnhancer.swift` (2027-01-01): the upscale stage can clean and sharpen the picture before its
+  shaders in `Video/Metal/PictureEnhancer.swift` (2027-01-01): the upscale stage can measure the grain, clean and sharpen the picture before its
   Lanczos pass, step that down when the GPU can't keep up, and be passed by without a reload. It goes through
   `FrameUpscaler.swift`, `LanczosPlaneScaler.encode(enhancer:)`, `SoftwarePlaybackHost.swift`, `AetherEngine.swift`,
   `AetherEngine+Loading.swift`, `AetherEngine+Upscale.swift` and `UpscaleCostMemories`. Off unless asked for. Each place says

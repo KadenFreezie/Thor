@@ -10,8 +10,8 @@ extension PlayerSettings {
         var note: String {
             switch self {
             case .off: return "As it is sent"
-            case .light: return "Sharper"
-            case .balanced: return "Sharper, with less noise"
+            case .light: return "A little cleaner and sharper"
+            case .balanced: return "For grainy sports channels"
             case .strong: return "For the worst channels"
             }
         }
@@ -24,18 +24,19 @@ extension PlayerSettings {
         static func < (a: Self, b: Self) -> Bool { a.step < b.step }
 
         /// Why a picture is left as it is, in the player's own words. Nil where there is something to gain, or while nothing is known of it.
-        /// `lines` is 0 until then.
-        static func refusal(onAether: Bool, range: String?, width: Int, lines: Int) -> String? {
+        /// `lines` is 0 until then. `atmos` is a channel whose Dolby Atmos would be lost.
+        static func refusal(onAether: Bool, range: String?, width: Int, lines: Int, atmos: Bool = false) -> String? {
             guard onAether else { return "Only with AetherEngine" }
             if let range { return "Not for \(range), which is left as it is" }
-            return width > 1920 || lines > 1080 ? "This channel is 4K already" : nil
+            if width > 1920 || lines > 1080 { return "This channel is 4K already" }
+            return atmos ? "Not here, it would cost the Dolby Atmos" : nil
         }
 
         /// What came of it, for the row in the player. `running` is the engine's own number, nil while it does nothing.
-        /// `settled` means it had time enough to begin.
-        static func words(asked: Self, running: Int?, refusal: String?, settled: Bool) -> String {
+        /// `settled` means it had time enough to begin, and `restarts` that the channel has to be opened again for it.
+        static func words(asked: Self, running: Int?, refusal: String?, settled: Bool, restarts: Bool = false) -> String {
             if let refusal { return refusal }
-            guard asked != .off else { return "Sharper and cleaner picture" }
+            guard asked != .off else { return restarts ? "Less grain. Starts the channel again, once" : "Less grain, sharper edges" }
             guard let running else { return settled ? "Can't be done on this channel" : "Starts in a moment" }
             let now = Self(step: running)
             guard now < asked else { return "On for every channel up to 1080p" }

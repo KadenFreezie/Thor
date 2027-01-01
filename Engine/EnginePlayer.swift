@@ -274,6 +274,9 @@ public final class EnginePlayer {
     public func glance() async -> Glance? { await core.glance() }
     /// The last things the engine said about itself, for finding out why a channel didn't play. Without addresses and logins.
     public var notes: [String] { Notes.shared.last }
+    /// What it said about `Plan.upscale` since this was last asked: whether it runs, why not, how long it takes and when it does less.
+    /// At most a few lines for each channel.
+    public func upscaleNews() -> [String] { Notes.shared.news() }
 }
 
 /// Listens to the engine's own log and keeps the end of it.
@@ -283,11 +286,14 @@ private final class Notes: @unchecked Sendable {
     private var lines: [String] = []
     /// What a film's address is made of, for the parts that are too short for the engine to look for.
     private var hidden: [String] = []
+    /// The lines about upscaling that weren't passed on yet, how many there were for this channel, and whether the last was a timing.
+    private var fresh: [String] = [], told = 0, timed = false
 
     private init() { EngineLog.handler = { [weak self] in self?.add($0) } }
 
     var last: [String] { lock.withLock { lines } }
-    func clear() { lock.withLock { lines = [] } }
+    func clear() { lock.withLock { lines = []; fresh = []; told = 0; timed = false } }
+    func news() -> [String] { lock.withLock { defer { fresh = [] }; return fresh } }
 
     /// Without addresses, whoever they belong to.
     func clean(_ line: String) -> String {
@@ -302,6 +308,11 @@ private final class Notes: @unchecked Sendable {
         lock.withLock {
             lines.append(String(line.prefix(240)))
             if lines.count > 60 { lines.removeFirst(lines.count - 40) }
+            guard line.contains("[Upscale]") else { return }
+            // One timing after each change will do.
+            let isTiming = line.contains("timing:")
+            if told < 24, !(isTiming && timed) { fresh.append(String(line.prefix(220))); told += 1 }
+            timed = isTiming
         }
     }
 

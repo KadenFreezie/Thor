@@ -314,9 +314,14 @@ final class FrameUpscaler: @unchecked Sendable {
             let built = Result {
                 UncheckedSendable(try Stage(plan: plan, gpu: gpuBox.value))
             }
-            // Added for Thor: compiled here, or the first enhanced frame would do it on the decoder's thread. A
-            // failure comes up again, and is logged, where the stage asks for them.
-            _ = try? PictureEnhancerKernels.shared(for: gpuBox.value.device)
+            // Added for Thor: compiled here, or the first enhanced frame would do it on the decoder's thread. Without
+            // them the picture is only scaled.
+            do {
+                _ = try PictureEnhancerKernels.shared(for: gpuBox.value.device)
+                EngineLog.emit("[Upscale] enhancement shaders ready", category: .swPlayback)
+            } catch {
+                EngineLog.emit("[Upscale] enhancement shaders not built: \(String("\(error)".prefix(160)))", category: .swPlayback)
+            }
             self?.install(built, ms: elapsedMs(since: start), generation: generation)
             Self.warmLineArtLadder(plan, gpu: gpuBox.value)
         }
@@ -814,7 +819,9 @@ final class FrameUpscaler: @unchecked Sendable {
         stageFrames += 1
         if stageFrames % Self.budgetWindow == 0, timingLines < Self.timingLinesPerStage {
             timingLines += 1
-            EngineLog.emit("[Upscale] timing: " + windowMean.logLine(frames: recentTimes.count, intervalMs: frameInterval * 1000),
+            let grain = enhancement == .off ? nil : stage.grain
+            EngineLog.emit("[Upscale] timing: " + windowMean.logLine(frames: recentTimes.count, intervalMs: frameInterval * 1000)
+                           + (grain.map { String(format: ", \(enhancement), grain %.1f, color %.1f", $0.luma, $0.chroma) } ?? ""),
                            category: .swPlayback)
         }
         let budgetMs = Self.budgetFraction * frameInterval * 1000
@@ -1400,6 +1407,8 @@ private final class Stage {
     /// Only the separable Lanczos takes enhanced planes. It is what every source below 4K gets here, but for an
     /// ML output that already is the target.
     var enhances: Bool { (lanczos != nil || afterMLScaler != nil) && !enhancerFailed }
+    /// How grainy the picture was found to be, for the log.
+    var grain: (luma: Float, chroma: Float)? { enhancer?.grain }
     /// What a windowed stage attaches to its frames; nil for a whole-frame stage.
     private let windowTag: UpscaleWindowTag?
 
@@ -1510,7 +1519,7 @@ private final class Stage {
                 enhancer = try PictureEnhancer(io: gpu.io, width: scaler.sourceWidth, height: scaler.sourceHeight, afterML: afterML)
             } catch {
                 enhancerFailed = true
-                EngineLog.emit("[Upscale] no enhancement: \(error)", category: .swPlayback)
+                EngineLog.emit("[Upscale] no enhancement: \(String("\(error)".prefix(160)))", category: .swPlayback)
             }
         }
         enhancer?.level = enhancement

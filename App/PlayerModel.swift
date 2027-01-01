@@ -248,9 +248,9 @@ final class PlayerModel {
     @ObservationIgnored private var stalls: [Date] = []
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var nudged = Date.distantPast
-    /// Upscale as the engine last heard of it from Settings, and what it then did: nothing, or a level's number.
+    /// Upscale as the engine last heard of it from Settings, and what the log last said about it.
     @ObservationIgnored private var upscaleAsked = PlayerSettings.Upscale.off
-    @ObservationIgnored private var upscaleRuns: Int?
+    @ObservationIgnored private var upscaleLine: String?
     @ObservationIgnored private var upscalePace = UpscalePace()
 #if os(tvOS)
     /// Whether a 4K or 1080p channel really is.
@@ -1302,11 +1302,15 @@ final class PlayerModel {
         return true
     }
 
-    /// Puts the engine's picture and subtitles on the screen.
-    private func mount(_ player: EnginePlayer, _ now: Trail.Risk) {
+    private func blame(_ now: Trail.Risk) {
         if let risk, risk != now { Trail.release(risk) }
         risk = now
         Trail.hold(now)
+    }
+
+    /// Puts the engine's picture and subtitles on the screen.
+    private func mount(_ player: EnginePlayer, _ now: Trail.Risk) {
+        blame(now)
         // Or it would hear that the TV has two channels.
         StereoSound.use(false)
         engine = player
@@ -1332,7 +1336,7 @@ final class PlayerModel {
         castShown = false
         screenRate = nil
         upscaleAsked = item.upscale(app.preferences.player.upscale)
-        upscaleRuns = nil
+        upscaleLine = nil
         upscalePace = UpscalePace()
         dress()
         soundIsNew = true
@@ -2036,11 +2040,13 @@ final class PlayerModel {
         upscalePace = UpscalePace()
         let status = aether.status
         guard next != .off, !aether.canUpscale, retry == nil, failure == nil,
-              PlayerSettings.Upscale.refusal(onAether: true, range: status.range, width: status.width, lines: status.height) == nil else {
+              refusal(status) == nil else {
+            // The guide may have opened it before Upscale was on.
+            blame(Self.channelRisk(item, app.preferences.player))
             aether.upscale(Self.level(next), again: true)
             return
         }
-        testLog("Player: opening \(item.title) again, for upscale")
+        testLog("Player: opening \(item.title) again, for upscale \(next.name)")
         dropAim()
         paused = false
         hasPicture = false
@@ -2048,16 +2054,27 @@ final class PlayerModel {
         open(at: nil)
     }
 
+    /// Why this channel is left as it is, if it is.
+    private func refusal(_ status: EnginePlayer.Status) -> String? {
+        // Apple's decoders alone play Dolby Atmos, and only while nothing is done to the sound.
+        let atmos = status.native && Self.mix(app.preferences.player) == EnginePlayer.Mix()
+            && status.sounds.first { $0.id == status.sound }?.isAtmos == true
+        return PlayerSettings.Upscale.refusal(onAether: true, range: status.range, width: status.width, lines: status.height, atmos: atmos)
+    }
+
     /// Read on every tick while it plays: says what Upscale comes to here, and does with less where the picture can't keep up.
     private func followUpscale(_ aether: EnginePlayer, _ status: EnginePlayer.Status) {
         typealias Upscale = PlayerSettings.Upscale
         let steady = steadySince.map { Date().timeIntervalSince($0) } ?? 0, runs = status.upscale?.rawValue
-        let refusal = Upscale.refusal(onAether: true, range: status.range, width: status.width, lines: status.height)
-        note(\.upscaleNote, Upscale.words(asked: upscaleAsked, running: runs, refusal: refusal, settled: steady > 8))
-        if runs != upscaleRuns {
-            upscaleRuns = runs
-            let now = runs.map { $0 == 0 ? "only scaled up" : Upscale(step: $0).name } ?? "not running"
-            testLog("Player: upscale \(now), set to \(upscaleAsked.name), \(status.width)x\(status.height)\(status.interlaced ? "i" : "")")
+        let why = refusal(status)
+        note(\.upscaleNote, Upscale.words(asked: upscaleAsked, running: runs, refusal: why, settled: steady > 8, restarts: !aether.canUpscale))
+        for one in aether.upscaleNews() { testLog("Player: \(one)") }
+        let now = runs.map { $0 == 0 ? "only scaled up" : Upscale(step: $0).name } ?? why ?? "not running"
+        let line = "Player: upscale \(now), set to \(upscaleAsked.name), \(status.width)x\(status.height)\(status.interlaced ? "i" : "")"
+        // Nothing for those who don't use it, and nothing while it is still starting.
+        if line != upscaleLine, runs != nil || steady > 8, upscaleAsked != .off || upscaleLine != nil {
+            upscaleLine = line
+            testLog(line)
         }
         guard let runs, steady > 5 else { upscalePace = UpscalePace(); return }
         guard upscalePace.falls(at: Date().timeIntervalSinceReferenceDate, dropped: status.dropped, frames: status.frames) else { return }
