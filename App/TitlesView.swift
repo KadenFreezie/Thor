@@ -147,7 +147,6 @@ struct TitlesView: View {
                 }
             }
             .focusSection()
-            .swipeLocked()
     }
 
     private var prompt: String {
@@ -200,7 +199,6 @@ struct TitlesView: View {
     }
 
     private static let headroom: CGFloat = 36
-    @State private var tops = RowTops()
 
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
@@ -212,25 +210,24 @@ struct TitlesView: View {
             ScrollView(showsIndicators: false) {
                 // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    if steps.isEmpty, !points.isEmpty { continuing.pageRow("continue", tops, room: Self.headroom) }
-                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", tops, room: Self.headroom) }
-                    if !answer.tiles.isEmpty { byGenre.pageRow("genres", tops, room: Self.headroom) }
+                    if steps.isEmpty, !points.isEmpty { continuing.pageRow("continue", room: Self.headroom) }
+                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", room: Self.headroom) }
+                    if !answer.tiles.isEmpty { byGenre.pageRow("genres", room: Self.headroom) }
                     ForEach(model.lists.rows) { row in
                         Rail(title: row.name) {
                             ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
                         }
-                        .pageRow(row.id, tops, room: Self.headroom)
+                        .pageRow(row.id, room: Self.headroom)
                     }
                     ForEach(answer.shelves) { shelf in
                         rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
-                            .pageRow(shelf.id, tops, room: Self.headroom)
+                            .pageRow(shelf.id, room: Self.headroom)
                     }
                     waiting(answer.shelves.isEmpty)
                 }
-                .coordinateSpace(.named(RowTops.space))
+                .rowStack()
             }
-            .scrollTargetBehavior(RowSnap(tops: tops))
-            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minY } action: { _, now in tops.offset = now }
+            .rowPage()
             .contentMargins(.top, 0, for: .scrollContent)
             .contentMargins(.bottom, 80, for: .scrollContent)
             // The row above fades out: a hard edge would cut through the picture.
@@ -269,7 +266,6 @@ struct TitlesView: View {
         .padding(.leading, inset)
         .padding(.trailing, Theme.edge)
         .focusSection()
-        .swipeRow()
     }
 
     /// The genres there are, the fullest first, and the picked one even when nothing fits it any more.
@@ -328,7 +324,7 @@ struct TitlesView: View {
     @ViewBuilder private func waiting(_ empty: Bool) -> some View {
         if empty {
             if let error = store.error {
-                Notice(icon: "wifi.exclamationmark", title: "Movies & TV didn't load", message: error) { Task { await store.load(model) } }
+                Notice(icon: "wifi.exclamationmark", title: "Movies & TV didn't load", message: error) { Task { await store.load(model) } }.pageRow("notice", room: 0)
             } else if store.stamp.isEmpty || store.loading || answer.query != query {
                 ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
             } else {
@@ -782,6 +778,7 @@ private struct TitleTileStyle: ButtonStyle {
                 .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
                 .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
                 .animation(Theme.lift, value: focused)
+                .tellsRow(focused)
                 .task(id: arts) { await turnOver() }
         }
 

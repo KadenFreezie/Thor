@@ -175,59 +175,7 @@ extension ChannelCard {
     }
 }
 
-/// Remembers for a moment which row a swipe along it is in. The Siri remote's touch surface often adds a little up or down
-/// to a sideways swipe, and that carried the highlight to another row, and the page with it. Until the swipe is over, only its
-/// own row takes the highlight: every other row and button is switched off. A swipe has gaps, so it is over only a little
-/// after its last step.
-@MainActor @Observable final class Sideways {
-    static let shared = Sideways()
-    private(set) var rail: UUID?
-    private var release: Task<Void, Never>?
-
-    func swipe(in rail: UUID) {
-        if self.rail != rail { self.rail = rail }
-        RowTops.sideways = true
-        release?.cancel()
-        release = Task {
-            try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled else { return }
-            self.rail = nil
-            // The rows waking up again asks the page to scroll too: it stays put a moment longer.
-            try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { RowTops.sideways = false }
-        }
-    }
-}
-
-/// Its own view, so that only this reads the swipe and the row's cards aren't made again with it.
-private struct Lockout: ViewModifier {
-    /// Nil for what isn't a row: it is switched off during every swipe.
-    let id: UUID?
-    private let sideways = Sideways.shared
-
-    func body(content: Content) -> some View {
-        content.disabled(sideways.rail != nil && sideways.rail != id)
-    }
-}
-
-/// A row the highlight goes along sideways: a swipe in it keeps the highlight in it, and a swipe in another row keeps it out.
-private struct SwipeRow: ViewModifier {
-    @State private var id = UUID()
-
-    func body(content: Content) -> some View {
-        content
-            .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } else { RowTops.sideways = false } }
-            .modifier(Lockout(id: id))
-    }
-}
-
-extension View {
-    /// For a row of cards or buttons with the highlight moving along it.
-    func swipeRow() -> some View { modifier(SwipeRow()) }
-    /// For a button or field that is no row, above or below one: it can't take the highlight while a row is being swiped.
-    func swipeLocked() -> some View { modifier(Lockout(id: nil)) }
-}
-
+/// A row of cards. It is one section for the highlight, as wide as the screen, so there is nothing of another row beside it.
 struct Rail<Content: View>: View {
     /// Nil where the cards say enough by themselves.
     let title: String?
@@ -259,7 +207,6 @@ struct Rail<Content: View>: View {
             .scrollClipDisabled()
         }
         .focusSection()
-        .swipeRow()
     }
 }
 
@@ -282,43 +229,165 @@ private struct ViewAllCard: View {
     }
 }
 
-/// Where each row of a page begins. Not watched by any view: a scroll reads it as it sets off.
-final class RowTops: @unchecked Sendable {
-    static let space = "rows"
-    var all: [String: CGFloat] = ["": 0]
-    /// Where the page is scrolled to right now, kept up to date by the page.
-    var offset: CGFloat = 0
-    /// True during and just after a sideways swipe along a row: the page holds still then.
-    nonisolated(unsafe) static var sideways = false
+/// What the heights of a page's rows are measured in.
+private let rowSpace = "rows"
+
+/// Scrolls a page of rows, and is the only one that does. tvOS scrolls a page with every step of the highlight, sideways too, to
+/// bring the card closer to the middle. With rows that stop at the top that went wrong: a step along the row sent the page to the
+/// next row, and the step after it back again. So here the page has one place for each row, and goes there only when the
+/// highlight comes to another row. Which card of the row has it makes no difference.
+@MainActor @Observable final class RowScroll {
+    /// The top of the page, for what comes before the rows.
+    nonisolated static let top = ""
+
+    struct Move: Equatable {
+        let to: CGFloat
+        let glides: Bool
+    }
+
+    /// The last scroll that was asked for. The page carries it out, see RowPage.
+    private(set) var move: Move?
+    /// Where the page is, where it can go at most, and where it belongs. Read by RowHold, outside the main actor as far as Swift knows.
+    @ObservationIgnored nonisolated(unsafe) var offset: CGFloat = 0
+    @ObservationIgnored nonisolated(unsafe) var limit: CGFloat = .infinity
+    @ObservationIgnored nonisolated(unsafe) private(set) var aim: CGFloat = 0
+    @ObservationIgnored private var tops: [String: CGFloat] = [:]
+    /// The row that has the highlight, or had it last.
+    @ObservationIgnored private var row: String?
+    /// There while the page is on its way.
+    @ObservationIgnored private var watch: Task<Void, Never>?
+
+    /// A card or button of this row has the highlight now.
+    func enter(_ id: String) {
+        if id == row {
+            guard watch == nil, abs(offset - aim) > 1 else { return }
+        }
+        row = id
+        go(glides: true)
+    }
+
+    /// Where a row begins. It moves when rows above it load, and the page goes along if the highlight is in it.
+    func place(_ id: String, at top: CGFloat) {
+        guard tops[id] != top else { return }
+        tops[id] = top
+        if id == row { go(glides: watch != nil) }
+    }
+
+    private func go(glides: Bool) {
+        guard let row, let top = row == Self.top ? 0 : tops[row] else { return }
+        // The first row has only the page's margin above it, which stays on screen.
+        aim = min(limit, top < 60 ? 0 : top)
+        // On its way it may be passing that very place, bound for another row.
+        guard watch != nil || abs(offset - aim) > 1 else { return }
+        watch?.cancel()
+        ask(glides)
+        watch = Task {
+            var last = offset
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+                let still = abs(offset - last) < 0.5, there = abs(offset - aim) <= 1
+                last = offset
+                guard still else { continue }
+                if there { break }
+                // tvOS was scrolling itself at that moment, which can swallow a scroll that is asked for.
+                ask(glides)
+            }
+            // As far as it gets, when the page ends sooner than its rows said. From here on nothing but another row moves it.
+            if abs(offset - last) < 0.5 { aim = offset }
+            watch = nil
+        }
+    }
+
+    private func ask(_ glides: Bool) {
+        // Half a point off the second time: the same place twice would be no change, and nothing would happen.
+        move = Move(to: move?.to != aim ? aim : aim > 0 ? aim - 0.5 : 0.5, glides: glides)
+    }
 }
 
-/// The highlight alone only brings the cards into view, which leaves names and posters cut off. This sends that same movement
-/// on to where the next row begins: one move, and the row is whole.
-struct RowSnap: ScrollTargetBehavior {
-    let tops: RowTops
+/// Whatever scroll tvOS comes up with for the highlight ends where the page belongs already.
+private struct RowHold: ScrollTargetBehavior {
+    let rows: RowScroll
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        // A step sideways never moves the page up or down: the page went up and down with every step (each time the
-        // highlight, or the rows switching off and on around it, asked it to scroll).
-        if RowTops.sideways {
-            target.rect.origin.y = max(0, min(tops.offset, context.contentSize.height - context.containerSize.height))
-            return
-        }
-        let from = context.originalTarget.rect.minY, to = target.rect.minY
-        guard abs(to - from) > 1 else { return }
-        let all = tops.all.values.sorted()
-        // Some room either way, for a highlight that asks for a little more than the row's own start.
-        let row = to > from ? all.first { $0 >= to - 150 && $0 > from + 1 } : all.last { $0 <= to + 150 && $0 < from - 1 }
-        if let row { target.rect.origin.y = max(0, min(row, context.contentSize.height - context.containerSize.height)) }
+        target.rect.origin.y = min(rows.aim, rows.limit)
+    }
+}
+
+/// Keeps the scrolling in a view of its own, so that the page and its rows aren't made again with every move.
+private struct RowPage: ViewModifier {
+    @Environment(\.moves) private var moves
+    /// As old as the scroll view: one that is made again starts at the top, and knows no rows.
+    @State private var rows = RowScroll()
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .scrollTargetBehavior(RowHold(rows: rows))
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, now in rows.offset = now }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height } action: { _, now in rows.limit = max(0, now) }
+            .onChange(of: rows.move) { _, now in
+                guard let now else { return }
+                withAnimation(now.glides && moves ? Animation.smooth(duration: 0.32) : nil) { position.scrollTo(y: now.to) }
+            }
+            .environment(\.rowScroll, rows)
+    }
+}
+
+/// The room above a row is part of it, so that its name stays whole.
+private struct PageRow: ViewModifier {
+    let id: String
+    let room: CGFloat
+    @Environment(\.rowScroll) private var rows
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.rowMark, rows.map { RowMark(rows: $0, id: id) })
+            .padding(.top, room)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(rowSpace)).minY.rounded() } action: { rows?.place(id, at: $0) }
+    }
+}
+
+/// Which row something is in. Comparable, so that the cards aren't drawn again with the page.
+private struct RowMark: Equatable {
+    let rows: RowScroll
+    let id: String
+
+    static func == (a: RowMark, b: RowMark) -> Bool { a.rows === b.rows && a.id == b.id }
+}
+
+private struct RowTeller: ViewModifier {
+    let focused: Bool
+    @Environment(\.rowMark) private var mark
+
+    func body(content: Content) -> some View {
+        content.onChange(of: focused, initial: true) { _, now in if now, let mark { mark.rows.enter(mark.id) } }
+    }
+}
+
+private struct RowScrollKey: EnvironmentKey { static let defaultValue: RowScroll? = nil }
+private struct RowMarkKey: EnvironmentKey { static let defaultValue: RowMark? = nil }
+
+private extension EnvironmentValues {
+    var rowScroll: RowScroll? {
+        get { self[RowScrollKey.self] }
+        set { self[RowScrollKey.self] = newValue }
+    }
+    var rowMark: RowMark? {
+        get { self[RowMarkKey.self] }
+        set { self[RowMarkKey.self] = newValue }
     }
 }
 
 extension View {
-    /// One row of a page that scrolls by rows. The room above it is part of it, so that its name stays whole.
-    func pageRow(_ id: String, _ tops: RowTops, room: CGFloat) -> some View {
-        padding(.top, room)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(RowTops.space)).minY.rounded() } action: { tops.all[id] = $0 }
-    }
+    /// On the ScrollView of a page that goes from row to row. Its stack needs rowStack(), and each row pageRow().
+    func rowPage() -> some View { modifier(RowPage()) }
+    func rowStack() -> some View { coordinateSpace(.named(rowSpace)) }
+    func pageRow(_ id: String, room: CGFloat) -> some View { modifier(PageRow(id: id, room: room)) }
+    /// In the style of every button that can be in such a row: says that the highlight is there. Without it the page won't scroll to it.
+    /// Does nothing on other pages.
+    func tellsRow(_ focused: Bool) -> some View { modifier(RowTeller(focused: focused)) }
 }
 
 /// The page's own name steps aside while the menu's pill says it in the same place.

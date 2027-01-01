@@ -9,7 +9,6 @@ struct HomeView: View {
     @State private var liveNow: [Playable] = []
     /// Kept apart, so that a new picture doesn't draw the whole page again while it scrolls.
     @State private var behind = Behind()
-    @State private var tops = RowTops()
     /// Search above the picture opens up once the highlight has a place, or a fresh page would start on it.
     @State private var settled = false
     @FocusState private var leading: Bool
@@ -67,15 +66,15 @@ struct HomeView: View {
                             Spotlight(picks: picks, scene: Bindable(behind).scene, focus: $leading)
                         }
                         .entrance(0)
+                        .pageRow(RowScroll.top, room: 0)
                     }
                     ForEach(HomePart.whole(model.preferences.homeOrder), id: \.self) { row($0, more: more, hero: !leads.isEmpty, starred: starred, recent: recent) }
                 }
                 .padding(.top, 54)
                 .padding(.bottom, 100)
-                .coordinateSpace(.named(RowTops.space))
+                .rowStack()
             }
-            .scrollTargetBehavior(RowSnap(tops: tops))
-            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minY } action: { _, now in tops.offset = now }
+            .rowPage()
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in behind.lower = now }
             .ignoresSafeArea()
             .besideMenu()
@@ -103,25 +102,25 @@ struct HomeView: View {
         switch part {
         case .resume:
             let points = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
-            if !points.isEmpty { resumeRail(points).entrance(1).pageRow("resume", tops, room: 56) }
+            if !points.isEmpty { resumeRail(points).entrance(1).pageRow("resume", room: 56) }
         case .favorites:
             if wanted.homeFavorites, !starred.isEmpty {
-                channelRail("Favorite channels", starred) { model.page = .favorites }.entrance(2).pageRow("favorites", tops, room: 56)
+                channelRail("Favorite channels", starred) { model.page = .favorites }.entrance(2).pageRow("favorites", room: 56)
             }
         case .recent:
-            if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4).pageRow("recent", tops, room: 56) }
+            if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4).pageRow("recent", room: 56) }
         case .recordings:
             if wanted.homeRecordings, !model.recordings.watchable.isEmpty {
                 Rail(title: "Recordings", viewAll: { model.page = .recordings }, card: Self.channelCard) {
                     ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
                 }
                 .entrance(5)
-                .pageRow("recordings", tops, room: 56)
+                .pageRow("recordings", room: 56)
             }
         case .live:
             // Something live to start with, until there is a history to show.
             if (starred.isEmpty || !wanted.homeFavorites) && (recent.isEmpty || !wanted.homeRecent) && !liveNow.isEmpty {
-                channelRail("Live TV", liveNow) { model.page = .live }.entrance(2).pageRow("live", tops, room: 56)
+                channelRail("Live TV", liveNow) { model.page = .live }.entrance(2).pageRow("live", room: 56)
             }
         case .games:
             if wanted.homeGames, !more.isEmpty {
@@ -129,16 +128,16 @@ struct HomeView: View {
                     ForEach(more.prefix(24)) { GameLink(game: $0) }
                 }
                 .entrance(6)
-                .pageRow("games", tops, room: 56)
+                .pageRow("games", room: 56)
             }
         case .saved:
             let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
-            if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8).pageRow("saved", tops, room: 56) }
+            if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8).pageRow("saved", room: 56) }
         // A server made of catalogs can have dozens of rows.
         case .lists:
-            ForEach(model.lists.rows) { ListRail(row: $0).pageRow("list-\($0.id)", tops, room: 56) }
+            ForEach(model.lists.rows) { ListRail(row: $0).pageRow("list-\($0.id)", room: 56) }
         case .titles:
-            ForEach(shelves) { posterRail($0.name, $0.titles).pageRow("shelf-\($0.id)", tops, room: 56) }
+            ForEach(shelves) { posterRail($0.name, $0.titles).pageRow("shelf-\($0.id)", room: 56) }
         }
     }
 

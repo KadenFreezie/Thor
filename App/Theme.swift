@@ -114,6 +114,7 @@ struct PillStyle: ButtonStyle {
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 14)
                 .animation(Theme.spring, value: focused)
                 .animation(Theme.spring, value: configuration.isPressed)
+                .tellsRow(focused)
         }
 
         private var glass: Glass {
@@ -156,6 +157,7 @@ struct CardStyle: ButtonStyle {
             configuration.label
                 .environment(\.cardFocused, focused)
                 .modifier(CardMotion(focused: focused, pressed: configuration.isPressed))
+                .tellsRow(focused)
                 .zIndex(focused ? 1 : 0)
         }
     }
