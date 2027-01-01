@@ -198,26 +198,3 @@ final class JellyfinTests: XCTestCase {
         XCTAssertNil(beat.next("a", .stopped, now: start + 43))
     }
 }
-
-final class ServerLiveTests: XCTestCase {
-    func testGroupsAndChannels() {
-        let groups = ServerLive.groups(["Sports", "News"])
-        XCTAssertEqual(groups.map(\.name), ["Server · All channels", "Server · Sports", "Server · News"])
-        XCTAssertNil(ServerLive.genre(of: groups[0].id))
-        XCTAssertEqual(ServerLive.genre(of: groups[1].id), "Sports")
-        XCTAssertTrue(ServerLive.owns(groups[2].id))
-        XCTAssertFalse(ServerLive.owns("~1a2b3c4d/12"))
-        XCTAssertEqual(ServerLive.id("server:abc"), "abc")
-        XCTAssertNil(ServerLive.id("https://example.com/server:abc"))
-    }
-
-    func testProgrammes() {
-        let list = ServerLive.programmes(Data("""
-        {"Items": [{"Name": "Later", "StartDate": "2027-01-01T11:00:00.000Z", "EndDate": "2027-01-01T12:00:00.000Z"},
-                   {"Name": "Now", "Overview": "x", "StartDate": "2027-01-01T10:00:00.0000000Z", "EndDate": "2027-01-01T11:00:00Z"},
-                   {"Name": "No end", "StartDate": "2027-01-01T10:00:00Z"}]}
-        """.utf8))
-        XCTAssertEqual(list.map(\.title), ["Now", "Later"])
-        XCTAssertEqual(list[0].end, list[1].start)
-    }
-}

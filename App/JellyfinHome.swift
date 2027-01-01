@@ -64,25 +64,6 @@ final class JellyfinHome {
     }
     /// The lists on the server are not what they were.
     @ObservationIgnored var changed: () -> Void = {}
-    /// The server's live channel groups, and when they were asked for. Empty also where it didn't answer, which is asked again sooner.
-    @ObservationIgnored private var live: (mark: String, groups: [Category], at: Date)?
-
-    func liveGroups() async -> [Category] {
-        guard let client, let login, login.catalogs else { return [] }
-        if let live, live.mark == login.mark, Date().timeIntervalSince(live.at) < (live.groups.isEmpty ? 120 : 3600) { return live.groups }
-        var groups: [Category] = []
-        do { if let genres = try await client.liveGenres() { groups = ServerLive.groups(genres) } } catch { testLog("Jellyfin: live channels didn't answer, \(error.localizedDescription)") }
-        guard self.login?.mark == login.mark else { return [] }
-        live = (login.mark, groups, Date())
-        return groups
-    }
-
-    func liveChannels(_ group: String) async throws -> [Playable] {
-        guard let client, let login else { return [] }
-        let items = try await client.liveChannels(genre: ServerLive.genre(of: group))
-        testLog("Jellyfin: \(items.count) live channels in a group")
-        return items.map { ServerLive.channel($0, group: group, mark: login.mark) }
-    }
 
     struct Shelf {
         var made = Date()

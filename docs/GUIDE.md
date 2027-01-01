@@ -111,7 +111,7 @@ Thor uses Trakt but is not endorsed or certified by Trakt.
 
 ## Jellyfin
 
-A server made of catalogs that has live channels adds them to the guide, after your provider's, in groups named **Server**. This needs a TV provider in Thor as well. They can't be recorded, search doesn't look through them yet, and streams of theirs that need special request headers are left out. A catalog that asks for a genre or a year gets a row for each of its first twenty.
+On a server made of catalogs, a catalog that asks for a genre or a year gets a row for each of its first twenty.
 
 If you have a [Jellyfin](https://jellyfin.org) server, its movies and TV shows can take the place of your provider's. Live TV and sports stay with your provider. Without a server, nothing changes.
 
