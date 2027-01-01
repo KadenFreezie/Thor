@@ -15,6 +15,7 @@ description: "Thor's look, highlight, Back button, guide, left menu, motion and 
 - A list that scrolls needs room around its rows, or it cuts off the outline.
 - Home and the shelves of Movies & TV go from row to row: rowPage(), rowStack() and pageRow() in App/Components.swift. The page moves only
   when the highlight comes to another row. A button style that is new on such a page needs .tellsRow(focused), or the page won't scroll to it.
+  The test log says why it moved, in lines that begin with "Scroll:".
 - An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
   withAnimation also takes along everything else that changes in that moment.
 - How pages change, the highlight moves and icons move are each a choice (Core/Motion.swift). Everything that moves

@@ -248,61 +248,136 @@ private let rowSpace = "rows"
     /// The last scroll that was asked for. The page carries it out, see RowPage.
     private(set) var move: Move?
     /// Where the page is, where it can go at most, and where it belongs. Read by RowHold, outside the main actor as far as Swift knows.
-    @ObservationIgnored nonisolated(unsafe) var offset: CGFloat = 0
-    @ObservationIgnored nonisolated(unsafe) var limit: CGFloat = .infinity
+    @ObservationIgnored nonisolated(unsafe) private(set) var offset: CGFloat = 0
+    @ObservationIgnored nonisolated(unsafe) private(set) var limit: CGFloat = .infinity
     @ObservationIgnored nonisolated(unsafe) private(set) var aim: CGFloat = 0
+    /// How much of the page is on screen.
+    @ObservationIgnored private var view: CGFloat = 0
+    /// The page is on its way to a row it can't bring all the way up yet.
+    @ObservationIgnored private var short = false
     @ObservationIgnored private var tops: [String: CGFloat] = [:]
     /// The row that has the highlight, or had it last.
     @ObservationIgnored private var row: String?
     /// There while the page is on its way.
     @ObservationIgnored private var watch: Task<Void, Never>?
+    /// For the test log: when RowHold last wrote a line, and how often it has stepped in since.
+    @ObservationIgnored nonisolated(unsafe) private var heldAt: TimeInterval = 0
+    @ObservationIgnored nonisolated(unsafe) private var held = 0
+
+    /// Where the page belongs, as far as it can get there.
+    nonisolated var goal: CGFloat { max(0, min(aim, limit)) }
 
     /// A card or button of this row has the highlight now.
     func enter(_ id: String) {
         if id == row {
-            guard watch == nil, abs(offset - aim) > 1 else { return }
+            guard watch == nil, abs(offset - goal) > 1 else { return }
+            go("same row, but the page is off", glides: true)
+        } else {
+            row = id
+            go("highlight", glides: true)
         }
-        row = id
-        go(glides: true)
     }
 
     /// Where a row begins. It moves when rows above it load, and the page goes along if the highlight is in it.
-    func place(_ id: String, at top: CGFloat) {
-        guard tops[id] != top else { return }
-        tops[id] = top
-        if id == row { go(glides: watch != nil) }
+    func place(_ id: String, at top: CGFloat, height: CGFloat) {
+        let old = tops.updateValue(top, forKey: id)
+        guard old != top, id == row else { return }
+        // Home's big picture often loads after the first row, and comes in above it. The page stays at its top then, as the row is still
+        // in sight: only the names under its posters may hang over the edge.
+        if old != nil, watch == nil, aim == 0, offset <= 1, top + height <= view + 120 { return }
+        go("rows moved", glides: watch != nil || old == nil)
     }
 
-    private func go(glides: Bool) {
-        guard let row, let top = row == Self.top ? 0 : tops[row] else { return }
-        // The first row has only the page's margin above it, which stays on screen.
-        aim = min(limit, top < 60 ? 0 : top)
+    /// The page is here now.
+    func moved(to now: CGFloat) {
+        offset = now
+        // Nobody asked for this one: tvOS scrolled past RowHold.
+        guard watch == nil, row != nil, abs(now - goal) > 1 else { return }
+        short = false
+        settle(strayed: true)
+    }
+
+    /// The page can go this far. Rows that load make it longer, maybe while it is on its way to one it couldn't reach yet.
+    func reaches(_ now: CGFloat, view: CGFloat) {
+        limit = now
+        self.view = view
+        if watch != nil, short, let spot, min(limit, spot) > aim { go("more room", glides: true) }
+    }
+
+    /// Where the row with the highlight wants the page. The first row has only the page's margin above it, which stays on screen.
+    private var spot: CGFloat? {
+        guard let row, let top = row == Self.top ? 0 : tops[row] else { return nil }
+        return top < 60 ? 0 : top
+    }
+
+    private func go(_ why: String, glides: Bool) {
+        guard let spot else { testLog("Scroll: \(why), row \(label) has no place yet"); return }
+        aim = min(limit, spot)
+        short = aim < spot
         // On its way it may be passing that very place, bound for another row.
-        guard watch != nil || abs(offset - aim) > 1 else { return }
+        guard watch != nil || abs(offset - aim) > 1 else { testLog("Scroll: \(why), row \(label), stays at \(Self.points(offset))"); return }
+        ask(why, glides: glides)
+        settle(strayed: false)
+    }
+
+    /// Looks after the page until it is where it belongs.
+    private func settle(strayed: Bool) {
         watch?.cancel()
-        ask(glides)
         watch = Task {
-            var last = offset
-            for _ in 0..<12 {
+            if strayed {
+                // A moment, as a page that got shorter or rows that moved are heard of just after this.
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled else { return }
+                if abs(offset - goal) > 1 { ask("tvOS moved the page, back", glides: false) }
+            }
+            var last = offset, quiet = 0, tries = 0
+            for _ in 0..<14 {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
-                let still = abs(offset - last) < 0.5, there = abs(offset - aim) <= 1
+                quiet = abs(offset - last) < 0.5 ? quiet + 1 : 0
                 last = offset
-                guard still else { continue }
-                if there { break }
-                // tvOS was scrolling itself at that moment, which can swallow a scroll that is asked for.
-                ask(glides)
+                if quiet > 0, abs(offset - goal) <= 1 { break }
+                // Twice, as a glide can take a moment to set off.
+                guard quiet > 1 else { continue }
+                if tries == 4 { break }
+                // tvOS was scrolling itself at that moment, which can swallow a scroll that is asked for. Without a glide it is surer.
+                tries += 1
+                quiet = 0
+                ask("again", glides: tries == 1 && !strayed)
             }
+            let there = abs(offset - goal) <= 1
+            if !there { testLog("Scroll: gave up, row \(label), page at \(Self.points(offset)), aim \(Self.points(aim)), end \(Self.points(limit))") }
             // As far as it gets, when the page ends sooner than its rows said. From here on nothing but another row moves it.
-            if abs(offset - last) < 0.5 { aim = offset }
+            if there || quiet > 0 && !strayed { aim = offset }
             watch = nil
         }
     }
 
-    private func ask(_ glides: Bool) {
+    private func ask(_ why: String, glides: Bool) {
+        let to = goal
+        testLog("Scroll: \(why), row \(label), from \(Self.points(offset)) to \(Self.points(to))\(glides ? ", glides" : "")")
         // Half a point off the second time: the same place twice would be no change, and nothing would happen.
-        move = Move(to: move?.to != aim ? aim : aim > 0 ? aim - 0.5 : 0.5, glides: glides)
+        move = Move(to: move?.to != to ? to : to > 0 ? to - 0.5 : 0.5, glides: glides)
     }
+
+    /// For the test log. Only now and then, as tvOS can ask with every step of the highlight.
+    nonisolated func note(_ target: ScrollTarget) {
+        guard abs(target.rect.minY - goal) > 1 else { return }
+        held += 1
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - heldAt > 0.5 else { return }
+        testLog("Scroll: held, tvOS wanted \(Self.points(target.rect.minY)) (\(Self.points(target.rect.height)) high\(target.anchor == nil ? "" : ", anchored")), page at \(Self.points(offset)), aim \(Self.points(aim)), \(held)x")
+        heldAt = now
+        held = 0
+    }
+
+    /// The kind of row. Not all of its id: that can name a list and whose it is.
+    private var label: String {
+        guard let row else { return "none" }
+        return row == Self.top ? "top" : String(row.prefix(while: { $0.isLetter }).prefix(12))
+    }
+
+    nonisolated private static func points(_ value: CGFloat) -> String { abs(value) < 1_000_000 ? String(Int(value.rounded())) : "?" }
 }
 
 /// Whatever scroll tvOS comes up with for the highlight ends where the page belongs already.
@@ -310,7 +385,12 @@ private struct RowHold: ScrollTargetBehavior {
     let rows: RowScroll
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        target.rect.origin.y = min(rows.aim, rows.limit)
+        // Never for a row's own scrolling, in case it gets here too.
+        guard context.axes.contains(.vertical) else { return }
+        rows.note(target)
+        target.rect.origin.y = rows.goal
+        // A target can ask for its middle to come to the middle of the screen. This one is about the top.
+        if target.anchor != nil { target.anchor = .topLeading }
     }
 }
 
@@ -325,8 +405,11 @@ private struct RowPage: ViewModifier {
         content
             .scrollPosition($position)
             .scrollTargetBehavior(RowHold(rows: rows))
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, now in rows.offset = now }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height } action: { _, now in rows.limit = max(0, now) }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, now in rows.moved(to: now) }
+            // Two heights: how far the page can go, and how much of it is on screen.
+            .onScrollGeometryChange(for: [CGFloat].self) {
+                [max(0, $0.contentSize.height + $0.contentInsets.bottom - $0.containerSize.height), $0.containerSize.height]
+            } action: { _, now in rows.reaches(now[0], view: now[1]) }
             .onChange(of: rows.move) { _, now in
                 guard let now else { return }
                 withAnimation(now.glides && moves ? Animation.smooth(duration: 0.32) : nil) { position.scrollTo(y: now.to) }
@@ -345,7 +428,10 @@ private struct PageRow: ViewModifier {
         content
             .environment(\.rowMark, rows.map { RowMark(rows: $0, id: id) })
             .padding(.top, room)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(rowSpace)).minY.rounded() } action: { rows?.place(id, at: $0) }
+            .onGeometryChange(for: [CGFloat].self) {
+                let frame = $0.frame(in: .named(rowSpace))
+                return [frame.minY.rounded(), frame.height.rounded()]
+            } action: { rows?.place(id, at: $0[0], height: $0[1]) }
     }
 }
 
