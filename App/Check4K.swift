@@ -99,9 +99,12 @@ final class Check4K {
         }.value
         // Another playlist may have been picked meanwhile.
         guard !Task.isCancelled else { return }
-        // Those that had no picture last time go last, so that they don't hold up the rest.
+        // A check goes on where the last one stopped: what was never looked at comes first, then the 4K ones still in
+        // doubt, and last those that had no picture.
         let silent = Sharpness.silent, able = found.list.filter { !EngineMemory.needsVLC($0.id) }
-        let usable = able.filter { !silent.contains($0.id) } + able.filter { silent.contains($0.id) }
+        let heard = able.filter { !silent.contains($0.id) }
+        let usable = heard.filter { measured.lines[$0.id] == nil } + heard.filter { measured.lines[$0.id] != nil }
+            + able.filter { silent.contains($0.id) }
         width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
         guess = (Double(found.promising) * Self.each + Double(max(0, usable.count - found.promising)) * Self.plain) / Double(width)
         channels = usable
