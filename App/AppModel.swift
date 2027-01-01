@@ -850,12 +850,14 @@ final class AppModel {
     /// Every category, hidden ones included.
     func categories(_ section: Catalogue) async throws -> [Category] {
         if section != .live, jellyfin != nil { return try await jelly.lists().groups[section] ?? [] }
+        // A server's own channels come after the provider's.
+        let server = await section == .live ? jelly.liveGroups() : []
         func named(_ list: [Category]) -> [Category] { list.map { library.name(section, $0) } }
-        if let hit = categoryCache[section] { return named(hit) }
+        if let hit = categoryCache[section] { return named(hit + server) }
         let names: [[String]] = try await kept(groupsKey(section), isEmpty: \.isEmpty) {
             try await self.askGroups(section)
         } remember: { self.categoryCache[section] = $0.map { Category(id: $0[0], name: $0[1]) } }
-        return named(names.map { Category(id: $0[0], name: $0[1]) })
+        return named(names.map { Category(id: $0[0], name: $0[1]) } + server)
     }
 
     private func groupsKey(_ section: Catalogue) -> String {
@@ -908,11 +910,13 @@ final class AppModel {
     func channels(_ category: String?) async throws -> [Playable] {
         if category == Self.favoritesGroup.id { return favouriteChannels }
         var whole: [Playable] = []
+        let onServer = category.map(ServerLive.owns) == true
+        if onServer, let category { whole = try await jelly.liveChannels(category) }
         // A group is picked out of the full list once that is there, so going through them asks nobody.
-        if let category, let all = channelCache["all"] {
+        if !onServer, let category, let all = channelCache["all"] {
             whole = await Task.detached(priority: .userInitiated) { all.filter { $0.group == category || $0.also?.contains(category) == true } }.value
         }
-        if whole.isEmpty {
+        if !onServer, whole.isEmpty {
             if let hit = channelCache[category ?? "all"] { whole = hit } else if category == nil { whole = try await everyChannel() } else { whole = try await fetchChannels(category) }
         }
         // A full list can be tens of thousands long, so going through it is kept off the main thread.
@@ -1806,7 +1810,9 @@ final class AppModel {
         if listing == nil, !missed(channel, now) {
             let round = generation
             do {
-                listing = try await client(channel.source).guide(channel: channel.streamID, limit: 40)
+                if let id = ServerLive.id(channel.link) { listing = try await jelly.client?.programmes(of: id) } else {
+                    listing = try await client(channel.source).guide(channel: channel.streamID, limit: 40)
+                }
                 if round == generation { guideMissed[channel.id] = nil }
             } catch { if !Task.isCancelled, round == generation { guideMissed[channel.id] = Date() } }
             // Remember empty answers too, so a channel without a guide is asked once, not on every pass.
@@ -1960,6 +1966,7 @@ final class AppModel {
         if item.isRecording { return recordings.file(for: item) }
         // Has to be asked for, see PlayerModel.askServer.
         if item.remote != nil { return nil }
+        if let channel = ServerLive.id(item.link) { return jelly.client?.liveAddress(of: channel) }
         if let past = item.past { return archiveURL(item, past, from: from, attempt: attempt) }
         return try? client(item.source).streamURL(item, attempt: attempt, format: preferences.format)
     }
