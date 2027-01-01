@@ -332,6 +332,74 @@ final class CoreTests: XCTestCase {
         // What the picture turned out to be counts for more than the name.
         XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-2": 720, "live-4": 720, "live-5": 720])).first?.channel.streamID, 3)
         XCTAssertEqual(finder.channels(for: try game(), favourites: ["live-5"], measured: Measured(lines: ["live-2": 720, "live-4": 720, "live-5": 1080])).first?.channel.streamID, 5)
+        // One that was checked goes before one that only says 4K, and among those real 4K before stretched.
+        XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-3": 1080])).first?.channel.streamID, 3)
+        XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-3": 720])).first?.channel.streamID, 2)
+        let now = Date()
+        var measured = Measured(lines: ["live-2": 2160, "live-3": 1080, "live-4": 2160])
+        for i in 0..<8 { measured.note(channels[1], .coarse, at: now + Double(i) * 60); measured.note(channels[3], .fine, at: now + Double(i) * 60) }
+        XCTAssertEqual(Array(finder.channels(for: try game(), measured: measured).map(\.channel.streamID).prefix(3)), [4, 2, 3])
+    }
+
+    func testRealAndStretched4K() {
+        func channel(_ n: Int, _ title: String) -> Playable { Playable(kind: .live, streamID: n, title: title, fileExtension: "ts", group: "Ultra") }
+        let one = channel(1, "ABC 4K"), plain = channel(2, "ABC FHD"), now = Date()
+        var measured = Measured(lines: [one.id: 2160, plain.id: 1080])
+        XCTAssertEqual(measured.label(one), "4K")
+        for i in 0..<7 { measured.note(one, .coarse, at: now + Double(i) * 10) }
+        XCTAssertEqual(measured.label(one), "4K", "All of that may have been one advertisement")
+        XCTAssertTrue(measured.note(one, .coarse, at: now + 300))
+        XCTAssertEqual(measured.label(one), "Upscaled")
+        XCTAssertEqual(measured.rank(one), measured.rank(plain))
+        XCTAssertTrue(measured.isDenied(one.id))
+        measured.toggle(one)
+        XCTAssertEqual(measured.label(one), "True 4K", "The viewer knows better")
+        for i in 0..<20 { measured.note(one, .coarse, at: now + 400 + Double(i) * 60) }
+        XCTAssertEqual(measured.label(one), "True 4K")
+        measured.toggle(one)
+        XCTAssertEqual(measured.label(one), "HD")
+
+        var evidence = FineDetail.Evidence(at: now)
+        for i in 0..<3 { evidence.add(.fine, at: now + Double(i)) }
+        XCTAssertEqual(evidence.isReal, true)
+        XCTAssertFalse(evidence.isOpen(at: now))
+        XCTAssertTrue(evidence.isOpen(at: now + 40 * 86400))
+        evidence.add(.coarse, at: now + 40 * 86400)
+        XCTAssertEqual(evidence.isReal, true, "Stands until the new looks say something")
+        for i in 0..<6 { evidence.add(.coarse, at: now + 40 * 86400 + 300 + Double(i)) }
+        XCTAssertEqual(evidence.isReal, false)
+        XCTAssertEqual(try JSONDecoder().decode(FineDetail.Evidence.self, from: JSONEncoder().encode(evidence)), evidence)
+    }
+
+    func testDetailInAPicture() {
+        // Texture as a camera sees it, at its own size and stretched to twice that.
+        var state: UInt64 = 7
+        func texture(_ w: Int, _ h: Int) -> [Double] {
+            var all = (0..<w * h).map { _ -> Double in state = state &* 6364136223846793005 &+ 1442695040888963407; return Double((state >> 40) % 800) - 272 }
+            for i in all.indices where i % w > 0 { all[i] = all[i - 1] * 0.6 + all[i] * 0.4 }
+            for i in all.indices where i >= w { all[i] = all[i - w] * 0.6 + all[i] * 0.4 }
+            return all
+        }
+        func bytes(_ all: [Double]) -> [UInt8] { all.map { UInt8(min(max($0, 0), 255)) } }
+        let w = 1024, h = 512, small = texture(w / 2, h / 2)
+        func between(_ v: [Double]) -> Double { (150 * (v[2] + v[3]) - 25 * (v[1] + v[4]) + 3 * (v[0] + v[5])) / 256 }
+        func wide(_ x: Int, _ y: Int) -> Double {
+            func at(_ i: Int) -> Double { small[min(max(y, 0), h / 2 - 1) * (w / 2) + min(max(i, 0), w / 2 - 1)] }
+            let i = x / 2
+            return x % 2 == 0 ? at(i) : between((-2...3).map { at(i + $0) })
+        }
+        let fine = bytes(texture(w, h))
+        let soft = bytes((0..<w * h).map { i in
+            let x = i % w, y = i / w, j = y / 2
+            return y % 2 == 0 ? wide(x, j) : between((-2...3).map { wide(x, j + $0) })
+        })
+        XCTAssertEqual(FineDetail.look(.init(width: w, height: h, luma: fine)), .fine)
+        XCTAssertNil(FineDetail.look(.init(width: w, height: h, luma: [UInt8](repeating: 90, count: w * h))))
+        XCTAssertEqual(FineDetail.look(.init(width: w, height: h, luma: soft)), .coarse)
+        let sketch = FineDetail.sketch(.init(width: w, height: h, luma: fine))
+        XCTAssertEqual(sketch.count, 144)
+        XCTAssertFalse(FineDetail.isNew(sketch, after: sketch))
+        XCTAssertTrue(FineDetail.isNew(sketch.map { $0 + 5 }, after: sketch))
     }
 
     func testLocalStationsAndExactNetworks() {

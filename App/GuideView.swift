@@ -436,7 +436,7 @@ struct GuideView: View {
             if let shown {
                 HStack(spacing: 14) {
                     SectionName.text(shown.title, size: 27, weight: .semibold).foregroundStyle(Theme.secondary).lineLimit(1)
-                    if let quality = preview.measured(for: shown) { chip(quality).transition(.opacity) }
+                    if let quality = preview.measured(for: shown) { chip(quality == "4K" && model.sharpMarks >= 0 ? Sharpness.label(shown) ?? quality : quality).transition(.opacity) }
                     if let badge = cell?.programme?.badge { chip(badge) }
                     if model.isFavourite(shown) { Image(systemName: "heart.fill").font(.system(size: 22)) }
                 }
@@ -1045,7 +1045,7 @@ extension GuideView {
                             Button { model.multiview(page.channels, at: page.channels.firstIndex(of: channel) ?? 0) } label: { Label("Multiview", systemImage: "rectangle.split.2x2") }
                             Menu {
                                 if Sharpness.canMark(channel) {
-                                    Button { model.toggleStretched(channel) } label: { Label(Sharpness.stretched.contains(channel.id) ? "Real 4K after all" : "Not real 4K", systemImage: "4k.tv") }
+                                    Button { model.toggleStretched(channel) } label: { Label(Sharpness.isDenied(channel) ? "Real 4K after all" : "Not real 4K", systemImage: "4k.tv") }
                                 }
                                 Button { model.drawer = .arrange(.live, page.groups.first { $0.id == page.groupID }, at: channel.id) } label: { Label("Move this channel", systemImage: "arrow.up.arrow.down") }
                                 if !model.profile.kids { Button { model.drawer = .guide(channel) } label: { Label("Fix the guide", systemImage: "wand.and.stars") } }

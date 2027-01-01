@@ -246,6 +246,10 @@ final class PlayerModel {
     @ObservationIgnored private var stalls: [Date] = []
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var nudged = Date.distantPast
+#if os(tvOS)
+    /// Whether a 4K channel really is.
+    @ObservationIgnored private let detail = DetailWatch()
+#endif
     /// The TV's own picture mode, and what was asked of it.
 #if os(tvOS)
     @ObservationIgnored private var screen: AVDisplayManager?
@@ -1415,6 +1419,10 @@ final class PlayerModel {
             note(\.range, status.range)
             captions?.hdr = status.range != nil
             if status.height > 0 { app.saw(item, lines: status.height) }
+#if os(tvOS)
+            // Not in the first seconds, when a channel may still be settling.
+            if item.isLive, item.past == nil, status.height >= 2000, let steadySince, Date().timeIntervalSince(steadySince) > 6 { detail.tick(aether, item, app) }
+#endif
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 Track(id: Int32(sound.id), name: sound.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
             })

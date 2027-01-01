@@ -98,6 +98,8 @@ final class AppModel {
     var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
+    /// The check of the 4K channels is open.
+    var checking4K = false
     /// The guided tour of what nobody would guess is on.
     var tutorial = false
     var pinAsk: PinAsk?
@@ -247,6 +249,7 @@ final class AppModel {
         case .speakers?: preferences.player.speakers = .off
         case .passthrough?: preferences.player.passthrough = false
         case .readAloud?: preferences.player.readAloud = false
+        case .detail?: preferences.checks4K = false
         case .rewind?: preferences.rewind = false
         case nil: break
         }
@@ -1512,6 +1515,15 @@ final class AppModel {
         matchCache = [:]
         sharpMarks += 1
         // The copies come in a new order, which the player's Version list and its fallback go by.
+        Task { await findCopies() }
+    }
+
+    /// What a look into the picture of a 4K channel showed.
+    func saw(_ item: Playable, _ look: FineDetail.Look) {
+        guard Sharpness.note(item, look) else { return }
+        testLog("4K: \(item.title) is \(Sharpness.label(item) ?? "unknown")")
+        matchCache = [:]
+        sharpMarks += 1
         Task { await findCopies() }
     }
 

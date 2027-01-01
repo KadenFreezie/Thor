@@ -442,7 +442,8 @@ struct GameFinder {
         }
     }
 
-    /// The sharpest first, with `favourites` ahead among equals. `measured` is what channels held when they played.
+    /// The sharpest first, with `favourites` ahead among equals. `measured` is what channels held when they played:
+    /// those known to hold 1080p or more come before any that only say so.
     func channels(for game: Game, favourites: Set<String> = [], measured: Measured = Measured()) -> [ChannelMatch] {
         var found: [Int: ChannelMatch.Certainty] = [:]
         let wanted = Self.wanted(game)
@@ -482,7 +483,7 @@ struct GameFinder {
         }
 
         var ranks: [String: Int] = [:]
-        for i in found.keys { let one = entries[i].channel; ranks[one.id] = measured.rank(one) }
+        for i in found.keys { let one = entries[i].channel; ranks[one.id] = measured.rank(one) + (measured.isChecked(one) ? 100 : 0) }
         // Among those that may have it, first its own network, and that one's American channel before one from abroad.
         var close: [String: Int] = [:]
         let all = found.map { i, certainty -> ChannelMatch in

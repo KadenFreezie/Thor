@@ -352,6 +352,8 @@ struct Preferences: Codable, Equatable {
     var homeRow = true
     /// Switch the TV to the stream's own frame rate while it plays. Off until it has proven itself on a real Apple TV.
     var matchRate = false
+    /// Looks into the picture of 4K channels now and then, to tell real 4K from a stretched picture.
+    var checks4K = true
     /// Keep what is being watched, so that live channels can be paused and gone back in.
     var rewind = true
     /// Mark scores on the timeline of a game.
@@ -472,6 +474,7 @@ struct Preferences: Codable, Equatable {
         scores = (try? c.decode(ScoresBar.self, forKey: .scores)) ?? .controls
         homeRow = (try? c.decode(Bool.self, forKey: .homeRow)) ?? true
         matchRate = (try? c.decode(Bool.self, forKey: .matchRate)) ?? false
+        checks4K = (try? c.decode(Bool.self, forKey: .checks4K)) ?? true
         rewind = (try? c.decode(Bool.self, forKey: .rewind)) ?? true
         bigPlays = (try? c.decode(Bool.self, forKey: .bigPlays)) ?? true
         hdr = (try? c.decode(Bool.self, forKey: .hdr)) ?? false

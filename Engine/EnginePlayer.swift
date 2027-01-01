@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import UIKit
+import VideoToolbox
 // Internal, so that Thor itself never has to know the engine or the libraries behind it.
 internal import AetherEngine
 
@@ -119,6 +120,13 @@ public final class EnginePlayer {
         public let name: String
         /// On the same clock as `seek`.
         public let start: Double
+    }
+
+    /// The middle of the picture, see `glance()`.
+    public struct Glance: Sendable {
+        public let width, height: Int
+        /// Brightness only, one byte each, row by row.
+        public let luma: [UInt8]
     }
 
     /// One subtitle that belongs on the picture now: words, or a picture of them.
@@ -249,6 +257,9 @@ public final class EnginePlayer {
     public func mix(_ mix: Mix) { core.engine.setAudioShaping(Core.shaping(mix)) }
     public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
     public var status: Status { core.status }
+    /// The middle of the picture on screen at its own size, for a look at how much detail is in it. It opens no connection.
+    /// Nil where it can't be had, as with Dolby Vision, or while another channel opens.
+    public func glance() async -> Glance? { await core.glance() }
     /// The last things the engine said about itself, for finding out why a channel didn't play. Without addresses and logins.
     public var notes: [String] { Notes.shared.last }
 }
@@ -560,6 +571,32 @@ private final class Core {
             }
             return EnginePlayer.Caption(id: cue.id, runs: runs, image: image, box: box, corner: cue.placement?.alignment, point: cue.placement?.position)
         }
+    }
+
+    func glance() async -> EnginePlayer.Glance? {
+        guard !asked, let frame = await engine.captureDisplayedFrame() else { return nil }
+        return await Task.detached(priority: .utility) { frame.pixelBuffer.flatMap(Self.middle) }.value
+    }
+
+    /// Without the edges, where logos, scores and tickers are drawn sharp on any picture.
+    nonisolated private static func middle(of picture: CVPixelBuffer) -> EnginePlayer.Glance? {
+        let width = CVPixelBufferGetWidth(picture), height = CVPixelBufferGetHeight(picture)
+        var copy: CVPixelBuffer?, session: VTPixelTransferSession?
+        // The decoder's own formats can be packed, which only this knows how to read.
+        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                                  [kCVPixelBufferIOSurfacePropertiesKey as String: [String: String]()] as CFDictionary, &copy) == kCVReturnSuccess, let copy,
+              VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session) == noErr, let session else { return nil }
+        defer { VTPixelTransferSessionInvalidate(session) }
+        guard VTPixelTransferSessionTransferImage(session, from: picture, to: copy) == noErr,
+              CVPixelBufferLockBaseAddress(copy, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(copy, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(copy, 0) else { return nil }
+        let row = CVPixelBufferGetBytesPerRowOfPlane(copy, 0)
+        let left = width * 15 / 100, top = height * 20 / 100, across = width * 70 / 100, down = height * 58 / 100
+        var luma: [UInt8] = []
+        luma.reserveCapacity(across * down)
+        for y in top..<top + down { luma.append(contentsOf: UnsafeRawBufferPointer(start: base + y * row + left, count: across)) }
+        return EnginePlayer.Glance(width: across, height: down, luma: luma)
     }
 
     var status: EnginePlayer.Status {
