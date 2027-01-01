@@ -96,6 +96,20 @@ final class JellyfinHome {
 
     private static let droppedKey = "jellyfinDropped"
 
+    /// The episode after one that was just finished. A server made of catalogs may not name it, or not for a while,
+    /// and the show would be gone from "Continue watching". So Thor keeps it until the server says something itself.
+    private struct UpNext: Codable { let after: String; let item: Playable }
+
+    private var upNext: [UpNext] {
+        get { login.flatMap { UserDefaults.standard.data(forKey: "jellyfinNext-\($0.mark)") }.flatMap { try? JSONDecoder().decode([UpNext].self, from: $0) } ?? [] }
+        set { if let login { UserDefaults.standard.set(try? JSONEncoder().encode(Array(newValue.suffix(20))), forKey: "jellyfinNext-\(login.mark)") } }
+    }
+
+    private func dropNext(_ item: Playable) {
+        let show = Library.watchedID(item)
+        upNext.removeAll { Library.watchedID($0.item) == show }
+    }
+
     init() { links = Demo.isOn ? [:] : Vault.load([String: JellyfinLogin].self, "jellyfin") ?? [:] }
 
     /// Made up once, so that the server lists this Apple TV once.
@@ -346,7 +360,15 @@ final class JellyfinHome {
             if let favorites { copy.take(favourites: self.take(favorites, mark).map(\.playable)) }
             if let resume {
                 let dropped = Set(UserDefaults.standard.stringArray(forKey: Self.droppedKey) ?? [])
-                copy.take(resume: JellyfinItem.points(resume: resume, next: next ?? [], mark).filter { $0.seconds > 0 || !dropped.contains($0.id) })
+                var points = JellyfinItem.points(resume: resume, next: next ?? [], mark).filter { $0.seconds > 0 || !dropped.contains($0.id) }
+                for kept in self.upNext {
+                    let show = Library.watchedID(kept.item), point = ResumePoint(item: kept.item, seconds: 0, duration: 0)
+                    if let i = points.firstIndex(where: { Library.watchedID($0.item) == show }) {
+                        // Still the one that was finished: the server hasn't caught up.
+                        if points[i].id == kept.after { points[i] = point }
+                    } else { points.insert(point, at: 0) }
+                }
+                copy.take(resume: points)
                 for item in resume { self.place(item, mark) }
             }
             if copy != self.own { self.own = copy }
@@ -375,6 +397,11 @@ final class JellyfinHome {
         places[item.id] = nil
         done.insert(item.id)
         marked[item.id] = nil
+        // Without a next one this may still be the same ending, reported again, so what was kept stays.
+        if let next {
+            dropNext(item)
+            upNext.append(UpNext(after: item.id, item: next))
+        } else if upNext.contains(where: { $0.item.id == item.id }) { dropNext(item) }
     }
 
     /// Episodes marked by hand, as seen or not. They show at once, and the server is told one after the other.
@@ -387,6 +414,7 @@ final class JellyfinHome {
             if !watched { done.remove(item.id) }
             own.forget(item)
             places[item.id] = nil
+            dropNext(item)
         }
         let last = line, stay = Stay(), was = before
         line = Task {
@@ -413,6 +441,7 @@ final class JellyfinHome {
         let started = own.resume.contains { $0.id == item.id && $0.seconds > 0 }
         own.forget(item)
         places[item.id] = nil
+        dropNext(item)
         guard let client, let id = item.remote else { return }
         if started { Task { try? await client.unwatch(id) } } else {
             let old = UserDefaults.standard.stringArray(forKey: Self.droppedKey) ?? []

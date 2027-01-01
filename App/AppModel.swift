@@ -2059,13 +2059,11 @@ final class AppModel {
 
     /// Watched to the end. An episode that was played alone has to look up what comes after it.
     func finish(_ item: Playable, next: Playable?) {
-        // The server knows by itself what comes next.
-        if item.remote != nil { jelly.finish(item, next: next); return }
-        change { $0.finish(item, next: next) }
+        if item.remote != nil { jelly.finish(item, next: next) } else { change { $0.finish(item, next: next) } }
         guard next == nil, item.kind == .episode, item.series != nil else { return }
         Task {
             guard let queue = await episodes(around: item), let i = queue.firstIndex(where: { $0.id == item.id }), queue.indices.contains(i + 1) else { return }
-            change { $0.finish(item, next: queue[i + 1]) }
+            if item.remote != nil { jelly.finish(item, next: queue[i + 1]) } else { change { $0.finish(item, next: queue[i + 1]) } }
         }
     }
 

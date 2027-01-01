@@ -2432,8 +2432,9 @@ final class PlayerModel {
     private func save() {
         lastSave = Date()
         guard item.past == nil else { return }
-        // Leaving during the credits counts as the end.
-        if duration > 0, !item.isLive, Double(seconds) >= Double(duration) * 0.95 { app.finish(item, next: nextEpisode) } else { app.progress(item, seconds: seconds, duration: duration) }
+        // Leaving during the credits counts as the end. A Jellyfin server says so from 90 percent, and an anime's credits start about there.
+        let end = item.remote != nil ? 0.9 : 0.95
+        if duration > 0, !item.isLive, Double(seconds) >= Double(duration) * end { app.finish(item, next: nextEpisode) } else { app.progress(item, seconds: seconds, duration: duration) }
     }
 
     private var nextEpisode: Playable? { hasNext && item.kind == .episode ? queue[index + 1] : nil }
