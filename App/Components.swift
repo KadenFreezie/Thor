@@ -178,24 +178,25 @@ extension ChannelCard {
 struct Rail<Content: View>: View {
     /// Nil where the cards say enough by themselves.
     let title: String?
+    /// A last card that leads to all of it, the size of the row's own cards.
     var viewAll: (() -> Void)?
+    var card = CGSize(width: 232, height: 348)
     @ViewBuilder var content: () -> Content
     @Environment(\.pageInset) private var inset
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             if let title {
-                HStack {
-                    Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
-                    Spacer()
-                    if let viewAll { Button("View all", action: viewAll).buttonStyle(LinkStyle()) }
-                }
+                Text(title).font(.system(size: 32, weight: .bold)).foregroundStyle(.white.opacity(0.85))
                 .padding(.leading, inset)
                 .padding(.trailing, Theme.edge)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 34) { content() }
-                    .scrollTargetLayout()
+                LazyHStack(alignment: .top, spacing: 34) {
+                    content()
+                    if let viewAll { ViewAllCard(size: card, action: viewAll) }
+                }
+                .scrollTargetLayout()
             }
             // Margins rather than padding: a card scrolled into view stops beside the sidebar, never under it.
             // The alignment is what holds it there: by itself the highlight only keeps a card clear of the screen's edge.
@@ -205,6 +206,54 @@ struct Rail<Content: View>: View {
             .scrollClipDisabled()
         }
         .focusSection()
+    }
+}
+
+private struct ViewAllCard: View {
+    let size: CGSize
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 18) {
+                Image(systemName: "arrow.right").font(.system(size: 52, weight: .bold))
+                Text("View all").font(.system(size: 28, weight: .semibold))
+            }
+            .frame(width: size.width, height: size.height)
+            .background(Color(white: 0.12))
+            .cardFrame()
+        }
+        .buttonStyle(CardStyle())
+        .passing()
+    }
+}
+
+/// Where each row of a page begins. Not watched by any view: a scroll reads it as it sets off.
+final class RowTops: @unchecked Sendable {
+    static let space = "rows"
+    var all: [String: CGFloat] = ["": 0]
+}
+
+/// The highlight alone only brings the cards into view, which leaves names and posters cut off. This sends that same movement
+/// on to where the next row begins: one move, and the row is whole.
+struct RowSnap: ScrollTargetBehavior {
+    let tops: RowTops
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let from = context.originalTarget.rect.minY, to = target.rect.minY
+        guard abs(to - from) > 1 else { return }
+        let all = tops.all.values.sorted()
+        // Some room either way, for a highlight that asks for a little more than the row's own start.
+        let row = to > from ? all.first { $0 >= to - 150 && $0 > from + 1 } : all.last { $0 <= to + 150 && $0 < from - 1 }
+        if let row { target.rect.origin.y = max(0, min(row, context.contentSize.height - context.containerSize.height)) }
+    }
+}
+
+extension View {
+    /// One row of a page that scrolls by rows. The room above it is part of it, so that its name stays whole.
+    func pageRow(_ id: String, _ tops: RowTops, room: CGFloat) -> some View {
+        padding(.top, room)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(RowTops.space)).minY.rounded() } action: { tops.all[id] = $0 }
     }
 }
 

@@ -198,20 +198,8 @@ struct TitlesView: View {
         }
     }
 
-    private static let goingRow = "continue"
-    private static let genreRow = "genres"
-
-    /// The row the highlight is in, on the shelves.
-    private var litRow: String? {
-        switch spot {
-        case .resume?: return Self.goingRow
-        case .title(let shelf, _)?: return shelf
-        case .tile?: return Self.genreRow
-        default: return nil
-        }
-    }
-
     private static let headroom: CGFloat = 36
+    @State private var tops = RowTops()
 
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
@@ -220,42 +208,29 @@ struct TitlesView: View {
                 .frame(height: 344, alignment: .topLeading)
                 .padding(.leading, inset)
                 .padding(.top, 112)
-            ScrollViewReader { scroll in
-                ScrollView(showsIndicators: false) {
-                    // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        continuing.padding(.top, Self.headroom).id(Self.goingRow)
-                        if !saved.isEmpty { rail("saved", "Saved to watch", saved).padding(.top, Self.headroom).id("saved") }
-                        if !answer.tiles.isEmpty { byGenre.padding(.top, Self.headroom).id(Self.genreRow) }
-                        ForEach(model.lists.rows) { row in
-                            Rail(title: row.name) {
-                                ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
-                            }
-                            .padding(.top, Self.headroom)
-                            .id(row.id)
+            ScrollView(showsIndicators: false) {
+                // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if steps.isEmpty, !points.isEmpty { continuing.pageRow("continue", tops, room: Self.headroom) }
+                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", tops, room: Self.headroom) }
+                    if !answer.tiles.isEmpty { byGenre.pageRow("genres", tops, room: Self.headroom) }
+                    ForEach(model.lists.rows) { row in
+                        Rail(title: row.name) {
+                            ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
                         }
-                        ForEach(answer.shelves) { shelf in
-                            rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
-                                .padding(.top, Self.headroom)
-                        }
-                        waiting(answer.shelves.isEmpty)
+                        .pageRow(row.id, tops, room: Self.headroom)
                     }
-                }
-                .contentMargins(.top, 0, for: .scrollContent)
-                .contentMargins(.bottom, 80, for: .scrollContent)
-                // The highlight alone only brings the posters into view. The row it lands on comes to the top whole, with its name.
-                .onChange(of: litRow) { _, row in
-                    guard let row else { return }
-                    // After the highlight's own scrolling has started, which would otherwise win.
-                    Task {
-                        withAnimation(moves ? .easeOut(duration: 0.25) : nil) { scroll.scrollTo(row, anchor: .top) }
-                        // Now and then the highlight's scrolling ends last all the same, with the name cut off.
-                        try? await Task.sleep(for: .milliseconds(400))
-                        guard litRow == row else { return }
-                        withAnimation(moves ? .easeOut(duration: 0.2) : nil) { scroll.scrollTo(row, anchor: .top) }
+                    ForEach(answer.shelves) { shelf in
+                        rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
+                            .pageRow(shelf.id, tops, room: Self.headroom)
                     }
+                    waiting(answer.shelves.isEmpty)
                 }
+                .coordinateSpace(.named(RowTops.space))
             }
+            .scrollTargetBehavior(RowSnap(tops: tops))
+            .contentMargins(.top, 0, for: .scrollContent)
+            .contentMargins(.bottom, 80, for: .scrollContent)
             // The row above fades out: a hard edge would cut through the picture.
             .mask {
                 VStack(spacing: 0) {

@@ -7,16 +7,36 @@ struct HomeView: View {
     @Environment(\.pageInset) private var inset
     @State private var shelves: [Shelf] = []
     @State private var liveNow: [Playable] = []
-    @State private var scene = Spotlight.Stage()
-    /// The rows have come up over the big picture.
-    @State private var lower = false
-    /// The picture of the highlighted card, once the page has gone down to the rows.
-    @State private var lit: Spotlight.Stage?
+    /// Kept apart, so that a new picture doesn't draw the whole page again while it scrolls.
+    @State private var behind = Behind()
+    @State private var tops = RowTops()
     /// Search above the picture opens up once the highlight has a place, or a fresh page would start on it.
     @State private var settled = false
     @FocusState private var leading: Bool
     /// Whose lists these are.
     @State private var loaded: String?
+
+    @Observable final class Behind {
+        var scene = Spotlight.Stage()
+        /// The rows have come up over the big picture.
+        var lower = false
+        /// The picture of the highlighted card, once the page has gone down to the rows.
+        var lit: Spotlight.Stage?
+    }
+
+    private struct Backdrop: View {
+        let behind: Behind
+        let picks: Bool
+        @Environment(AppModel.self) private var model
+
+        var body: some View {
+            let lower = behind.lower, under = lower && model.preferences.rowArt ? behind.lit : nil
+            if picks || under != nil {
+                let stage = under ?? behind.scene
+                HeroBackdrop(wide: stage.wide, poster: stage.poster).opacity(!lower ? 1 : under != nil ? 0.8 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.2), value: lower)
+            }
+        }
+    }
 
     struct Shelf: Identifiable {
         let id: String
@@ -36,18 +56,15 @@ struct HomeView: View {
         let recent = model.recentChannels.filter { !model.isFavourite($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            let under = lower && model.preferences.rowArt ? lit : nil
-            if !picks.isEmpty || under != nil {
-                let stage = under ?? scene
-                HeroBackdrop(wide: stage.wide, poster: stage.poster).opacity(!lower ? 1 : under != nil ? 0.8 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.2), value: lower)
-            }
+            Backdrop(behind: behind, picks: !picks.isEmpty)
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 56) {
-                    if sports.samples, model.preferences.homeGames { SportsNews() }
+                // Every row is a child of this one stack, made as it comes up.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if sports.samples, model.preferences.homeGames { SportsNews().padding(.bottom, 56) }
                     if !picks.isEmpty {
                         VStack(alignment: .leading, spacing: 46) {
                             SearchDoor().disabled(!settled)
-                            Spotlight(picks: picks, scene: $scene, focus: $leading)
+                            Spotlight(picks: picks, scene: Bindable(behind).scene, focus: $leading)
                         }
                         .entrance(0)
                     }
@@ -55,12 +72,14 @@ struct HomeView: View {
                 }
                 .padding(.top, 54)
                 .padding(.bottom, 100)
+                .coordinateSpace(.named(RowTops.space))
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in lower = now }
+            .scrollTargetBehavior(RowSnap(tops: tops))
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in behind.lower = now }
             .ignoresSafeArea()
             .besideMenu()
             // The last card keeps its picture while the highlight is on something without one.
-            .environment(\.light, { stage, on in if on { lit = stage } })
+            .environment(\.light, { stage, on in if on { behind.lit = stage } })
         }
         .defaultFocus($leading, true)
         .task {
@@ -83,44 +102,42 @@ struct HomeView: View {
         switch part {
         case .resume:
             let points = model.resumePoints.filter { model.shows($0.item.kind) && !$0.item.isRecording }
-            if !points.isEmpty { resumeRail(points).entrance(1) }
+            if !points.isEmpty { resumeRail(points).entrance(1).pageRow("resume", tops, room: 56) }
         case .favorites:
             if wanted.homeFavorites, !starred.isEmpty {
-                channelRail("Favorite channels", starred) { model.page = .favorites }.entrance(2)
+                channelRail("Favorite channels", starred) { model.page = .favorites }.entrance(2).pageRow("favorites", tops, room: 56)
             }
         case .recent:
-            if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4) }
+            if wanted.homeRecent, !recent.isEmpty { channelRail("Recent channels", recent, viewAll: nil).entrance(4).pageRow("recent", tops, room: 56) }
         case .recordings:
             if wanted.homeRecordings, !model.recordings.watchable.isEmpty {
-                Rail(title: "Recordings", viewAll: { model.page = .recordings }) {
+                Rail(title: "Recordings", viewAll: { model.page = .recordings }, card: Self.channelCard) {
                     ForEach(model.recordings.watchable.prefix(20)) { RecordedCard(one: $0) }
                 }
                 .entrance(5)
+                .pageRow("recordings", tops, room: 56)
             }
         case .live:
             // Something live to start with, until there is a history to show.
             if (starred.isEmpty || !wanted.homeFavorites) && (recent.isEmpty || !wanted.homeRecent) && !liveNow.isEmpty {
-                channelRail("Live TV", liveNow) { model.page = .live }.entrance(2)
+                channelRail("Live TV", liveNow) { model.page = .live }.entrance(2).pageRow("live", tops, room: 56)
             }
         case .games:
             if wanted.homeGames, !more.isEmpty {
-                Rail(title: hero ? "More games" : "Games", viewAll: { model.page = .sports }) {
+                Rail(title: hero ? "More games" : "Games", viewAll: { model.page = .sports }, card: CGSize(width: 420, height: 262)) {
                     ForEach(more.prefix(24)) { GameLink(game: $0) }
                 }
                 .entrance(6)
+                .pageRow("games", tops, room: 56)
             }
         case .saved:
             let titles = model.favourites.filter { model.shows($0.kind) }.compactMap(Title.init)
-            if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8) }
-        // A server made of catalogs can have dozens of rows, so they are only made as they come up.
+            if !titles.isEmpty { posterRail("Saved to watch", titles).entrance(8).pageRow("saved", tops, room: 56) }
+        // A server made of catalogs can have dozens of rows.
         case .lists:
-            if !model.lists.rows.isEmpty {
-                LazyVStack(alignment: .leading, spacing: 56) { ForEach(model.lists.rows) { ListRail(row: $0) } }
-            }
+            ForEach(model.lists.rows) { ListRail(row: $0).pageRow("list-\($0.id)", tops, room: 56) }
         case .titles:
-            if !shelves.isEmpty {
-                LazyVStack(alignment: .leading, spacing: 56) { ForEach(shelves) { posterRail($0.name, $0.titles) } }
-            }
+            ForEach(shelves) { posterRail($0.name, $0.titles).pageRow("shelf-\($0.id)", tops, room: 56) }
         }
     }
 
@@ -132,8 +149,10 @@ struct HomeView: View {
         }
     }
 
+    private static let channelCard = CGSize(width: ChannelCard.width, height: 246)
+
     private func channelRail(_ name: String, _ channels: [Playable], viewAll: (() -> Void)?) -> some View {
-        Rail(title: name, viewAll: viewAll) {
+        Rail(title: name, viewAll: viewAll, card: Self.channelCard) {
             ForEach(channels.indices, id: \.self) { ChannelButton(channels: channels, index: $0) }
         }
     }
