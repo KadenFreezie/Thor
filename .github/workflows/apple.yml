@@ -66,7 +66,7 @@ jobs:
             for name in KEY_ID ISSUER KEY TEAM; do
               [ -n "${!name}" ] || { echo "::error::A secret is missing ($name). See store/APP_STORE.md, under Uploading."; exit 1; }
             done
-            gh release view "v$version" > /dev/null || { echo "::error::v$version was never published (a build started with Publish off?)."; exit 1; }
+            gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null || { echo "::error::v$version was never published (a build started with Publish off?)."; exit 1; }
             upload=true
           else upload=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
