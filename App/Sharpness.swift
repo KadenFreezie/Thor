@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 enum Sharpness {
     private static let key = "sharpness", claimsKey = "sharpness.claims", detailKey = "sharpness.detail", packedKey = "sharpness.all"
+    private static let flowKey = "sharpness.flow"
     private(set) static var measured = read()
 
     /// Kept in the app's settings, which a new playlist, a reload and an update all leave alone.
@@ -14,8 +15,9 @@ enum Sharpness {
         let detail = store.data(forKey: detailKey).flatMap { try? JSONDecoder().decode([String: FineDetail.Evidence].self, from: $0) } ?? [:]
         // What was found before there was a place of its own for it.
         for (id, one) in detail where found[id] == nil { found[id] = one.lines }
+        let flows = store.data(forKey: flowKey).flatMap { try? JSONDecoder().decode([String: Flow].self, from: $0) } ?? [:]
         return Measured(lines: lines, claims: store.dictionary(forKey: claimsKey) as? [String: String] ?? [:],
-                        stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found)
+                        stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found, flows: flows)
     }
 
     private static func saveLines() {
@@ -88,6 +90,14 @@ enum Sharpness {
         saveLines()
         return true
     }
+
+    static func note(_ item: Playable, flow: Flow) -> Bool {
+        guard measured.note(item, flow: flow) else { return false }
+        UserDefaults.standard.set(try? JSONEncoder().encode(measured.flows), forKey: flowKey)
+        return true
+    }
+
+    static func flow(_ item: Playable) -> Flow? { measured.flows[item.id] }
 
     /// "True 4K", "Upscaled", "4K", "1080p", or what the name says. Nil when neither tells.
     static func label(_ item: Playable) -> String? { measured.label(item) }

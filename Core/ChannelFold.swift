@@ -1,5 +1,33 @@
 import Foundation
 
+/// How a channel's picture moves, and how much of it arrives: what tells two of the same sharpness apart.
+struct Flow: Codable, Equatable, Sendable {
+    /// Pictures a second, as sent.
+    let frames: Int
+    /// Megabits a second.
+    let rate: Double
+    var hevc = false
+    var interlaced = false
+
+    /// Nil when either number is missing.
+    init?(frames: Double?, rate: Double?, codec: String? = nil, interlaced: Bool = false) {
+        guard let frames, let rate, frames >= 10, frames <= 240, rate > 0.1, rate < 500 else { return nil }
+        self.frames = Int(frames.rounded())
+        self.rate = (rate * 10).rounded() / 10
+        let codec = codec?.lowercased() ?? ""
+        self.hevc = codec.contains("hevc") || codec.contains("265")
+        self.interlaced = interlaced
+    }
+
+    /// An interlaced picture is shown at twice its rate, a field at a time.
+    var shown: Int { interlaced ? frames * 2 : frames }
+
+    /// Higher looks better: smooth before not, then the fuller picture. HEVC does as much with two thirds of the data.
+    var score: Int { (shown >= 48 ? 20_000 : 0) + min(9_999, Int(rate * (hevc ? 15 : 10))) }
+
+    var words: String { "\(shown) fps · \(rate < 10 ? String(format: "%.1f", rate) : String(Int(rate.rounded()))) Mbps" }
+}
+
 /// What channels turned out to hold once they played. A name that says 4K counts for less where the picture, or most of its category, said otherwise.
 struct Measured: Sendable {
     /// Lines of picture, by channel.
@@ -14,11 +42,14 @@ struct Measured: Sendable {
     private(set) var detail: [String: FineDetail.Evidence]
     /// The lines each picture turned out to hold. Small, so it stays when the looks it came from have made room.
     private(set) var found: [String: Int]
+    /// Frames and data, for the channels they were measured on.
+    private(set) var flows: [String: Flow]
     /// As many channels as fit in what tvOS lets an app keep: whole playlists get checked.
     static let room = 24_000
 
     init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = [], detail: [String: FineDetail.Evidence] = [:],
-         found: [String: Int] = [:]) {
+         found: [String: Int] = [:], flows: [String: Flow] = [:]) {
+        self.flows = flows
         self.detail = detail
         self.found = found
         self.lines = lines
@@ -45,6 +76,20 @@ struct Measured: Sendable {
         judge()
         return true
     }
+
+    /// Returns whether that was news.
+    @discardableResult
+    mutating func note(_ item: Playable, flow: Flow) -> Bool {
+        guard item.isLive, flows[item.id] != flow else { return false }
+        if flows.count >= 2000, flows[item.id] == nil {
+            for id in Array(flows.keys.prefix(200)) { flows[id] = nil }
+        }
+        flows[item.id] = flow
+        return true
+    }
+
+    /// For choosing between channels of the same sharpness. One that wasn't measured stands between the smooth and the rest.
+    func looks(_ id: String) -> Int { flows[id]?.score ?? 10_000 }
 
     /// Adds a look into a channel's picture. Returns whether it changed what the channel counts as.
     @discardableResult
@@ -154,6 +199,12 @@ struct Measured: Sendable {
         }
         // Most likely 1080p: after a real FHD, before HD.
         return ChannelFold.rank(item.title) - (claims && doubts(item) ? 3 : 0)
+    }
+
+    /// The resolution alone, once the size is known, so that the name doesn't settle between two of the same. Else as `rank`.
+    func tier(_ item: Playable) -> Int {
+        guard let count = held(item.id) else { return rank(item) }
+        return ChannelFold.rank("", lines: count) + (isReal(item.id) == true && count >= 2000 ? 1 : 0)
     }
 
     /// A marked one counts as plain HD, however many lines it has.

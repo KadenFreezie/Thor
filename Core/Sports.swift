@@ -482,8 +482,12 @@ struct GameFinder {
             if sure.contains(where: { $0.name == mark.name && ($0.region == mark.region || $0.region == nil || mark.region == nil) }) { found[i] = .showing }
         }
 
-        var ranks: [String: Int] = [:]
-        for i in found.keys { let one = entries[i].channel; ranks[one.id] = measured.rank(one) + (measured.isChecked(one) ? 100 : 0) }
+        // The resolution first, then how the picture moves, and the name last.
+        var ranks: [String: (size: Int, looks: Int, name: Int)] = [:]
+        for i in found.keys {
+            let one = entries[i].channel
+            ranks[one.id] = (measured.tier(one) + (measured.isChecked(one) ? 100 : 0), measured.looks(one.id), measured.rank(one))
+        }
         // Among those that may have it, first its own network, and that one's American channel before one from abroad.
         var close: [String: Int] = [:]
         let all = found.map { i, certainty -> ChannelMatch in
@@ -496,7 +500,7 @@ struct GameFinder {
                 if $0.certainty != $1.certainty { return $0.certainty.rawValue > $1.certainty.rawValue }
                 let near = close[$0.id] ?? 0, far = close[$1.id] ?? 0
                 if near != far { return near > far }
-                let q = ranks[$0.id] ?? 0, r = ranks[$1.id] ?? 0
+                let q = ranks[$0.id] ?? (0, 0, 0), r = ranks[$1.id] ?? (0, 0, 0)
                 if q != r { return q > r }
                 let a = favourites.contains($0.id), b = favourites.contains($1.id)
                 return a != b ? a : $0.channel.title < $1.channel.title

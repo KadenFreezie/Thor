@@ -85,7 +85,19 @@ struct GameView: View {
 
     private var channels: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20).padding(.bottom, 10)
+            HStack {
+                Text("On your channels").font(.system(size: 32, weight: .bold)).padding(.leading, 20)
+                Spacer()
+                if matches.count > 1, game.state != .final, !Demo.isOn {
+                    Button {
+                        model.checkingThese = matches.map(\.channel)
+                        model.checkingAll = false
+                        model.checking4K = true
+                    } label: { Label("Find the best picture", systemImage: "4k.tv") }
+                    .buttonStyle(LinkStyle())
+                }
+            }
+            .padding(.bottom, 10)
             if matches.isEmpty {
                 Text(nothing)
                     .font(.system(size: 26))
@@ -98,6 +110,10 @@ struct GameView: View {
                         ChannelLogo(item: match.channel)
                         Text(Sharpness.title(match.channel)).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
+                        if let flow = Sharpness.flow(match.channel) {
+                            if match.id == matches.first?.id { Text("Best").font(.system(size: 20, weight: .heavy)) }
+                            Text(flow.words).font(.system(size: 20, weight: .medium)).opacity(0.65)
+                        }
                         if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
                         Text(match.certainty == .showing ? "Showing it" : match.network != nil ? "Its network" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)
                     }

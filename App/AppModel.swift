@@ -102,6 +102,8 @@ final class AppModel {
     var checking4K = false
     /// Every channel is checked, rather than the 4K ones.
     var checkingAll = false
+    /// A game's channels, to find the best-looking one. Nil for the checks in Settings.
+    var checkingThese: [Playable]?
     /// The list of what was checked is up.
     var checkedList = false
     /// The guided tour of what nobody would guess is on.
@@ -1540,6 +1542,13 @@ final class AppModel {
         guard Sharpness.note(item, lines: lines) else { return }
         matchCache = [:]
         // Names and markers are drawn again.
+        sharpMarks += 1
+    }
+
+    /// Frames and data a second, for choosing between channels with the same game.
+    func saw(_ item: Playable, flow: Flow) {
+        guard Sharpness.note(item, flow: flow) else { return }
+        matchCache = [:]
         sharpMarks += 1
     }
 

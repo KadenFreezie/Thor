@@ -336,6 +336,16 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-3": 1080])).first?.channel.streamID, 3)
         XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-3": 720])).first?.channel.streamID, 2)
         let now = Date()
+        var moving = Measured(lines: ["live-2": 1080, "live-3": 1080, "live-4": 1080])
+        func note(_ index: Int, _ frames: Double, _ rate: Double, _ codec: String = "h264") {
+            if let flow = Flow(frames: frames, rate: rate, codec: codec) { moving.note(channels[index], flow: flow) }
+        }
+        note(1, 29.97, 12)
+        note(2, 59.94, 6)
+        note(3, 59.94, 5, "hevc")
+        XCTAssertEqual(Array(finder.channels(for: try game(), measured: moving).map(\.channel.streamID).prefix(3)), [4, 3, 2])
+        XCTAssertNil(Flow(frames: 59.94, rate: nil))
+
         var measured = Measured(lines: ["live-2": 2160, "live-3": 1080, "live-4": 2160])
         for i in 0..<8 { measured.note(channels[1], .coarse(), at: now + Double(i) * 60); measured.note(channels[3], .fine, at: now + Double(i) * 60) }
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: measured).map(\.channel.streamID).prefix(3)), [4, 2, 3])

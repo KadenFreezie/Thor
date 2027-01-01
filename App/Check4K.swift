@@ -62,6 +62,8 @@ final class Check4K {
     @ObservationIgnored private var seen: [String: Date] = [:]
     @ObservationIgnored private var done = 0
     @ObservationIgnored private var all = false
+    /// One game's channels: every one is looked at again, and played long enough to see how its picture moves.
+    @ObservationIgnored private var game = false
 
     /// Seconds for a channel, give or take: one that says 4K, and any other.
     private static let each = 12.0, plain = 4.0
@@ -78,8 +80,16 @@ final class Check4K {
 
     /// For 4K: those that say so by their name or their group, or were seen to be sent that large.
     /// For all: every channel whose size isn't known yet, and the 4K ones still in doubt. What is known already is left out.
-    func gather(_ app: AppModel, all everything: Bool, only playlist: String?) async {
+    func gather(_ app: AppModel, all everything: Bool, only playlist: String?, these: [Playable]? = nil) async {
         guard stage == .ready, channels == nil || playlist != only else { return }
+        if let these {
+            game = true
+            let usable = these.filter { $0.isLive && !EngineMemory.needsVLC($0.id) }
+            width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
+            guess = Double(usable.count) * Self.each / Double(width)
+            channels = usable
+            return
+        }
         all = everything
         only = playlist
         channels = nil
@@ -133,7 +143,7 @@ final class Check4K {
         work = Task { [weak self] in
             do {
                 try await self?.go(app)
-                self?.finish("That's all of them.", app)
+                self?.finish(self?.game == true ? "That's all of them. The game's channels are in order now, best first." : "That's all of them.", app)
             } catch let halt as Halt {
                 self?.finish(halt.words, app)
             } catch {}
@@ -212,7 +222,7 @@ final class Check4K {
         }
         let stalled = feeds.values.count(where: { $0.stalled })
         // A stretched picture may have been an advertisement, so those are looked at twice before Thor says so.
-        let twice = list.filter { doubtful($0) && feeds[$0.source ?? ""]?.stalled != true }
+        let twice = game ? [] : list.filter { doubtful($0) && feeds[$0.source ?? ""]?.stalled != true }
         if !twice.isEmpty, let lane = lanes.first {
             for extra in lanes.dropFirst() {
                 extra.player.stop()
@@ -340,11 +350,28 @@ final class Check4K {
         if lanes.count > 1 { plan.alone = false }
         lane.player.open(url, plan)
         let outcome = try await judge(one, lane, app)
+        if game, outcome != .silent, outcome != .noVideo { try await measure(one, lane, app) }
         lane.player.rest()
         lane.showsPicture = false
         // Providers count a stream for a moment after it ended, and one that allows one refuses the next until then.
         try await Task.sleep(for: .seconds(feeds[one.source ?? ""]?.gap ?? 1.5))
         return outcome
+    }
+
+    /// Plays on until the player can tell how many pictures and how much data a second it gets.
+    private func measure(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws {
+        let player = lane.player, from = Date()
+        var flow: Flow?
+        while Date().timeIntervalSince(from) < 12 {
+            try await Task.sleep(for: .milliseconds(500))
+            let status = player.status
+            if status.state == .paused { player.play() }
+            if status.hasPicture { lane.showsPicture = true }
+            flow = Flow(status) ?? flow
+            // A few seconds of it, or the number says little.
+            if Date().timeIntervalSince(from) >= 7, flow != nil { break }
+        }
+        if let flow { app.saw(one, flow: flow) }
     }
 
     private func judge(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws -> Outcome {
@@ -413,9 +440,9 @@ struct Check4KScreen: View {
             Theme.canvas.ignoresSafeArea()
             VStack(spacing: 35) {
                 HStack {
-                    Text(model.checkingAll ? "Check all channels" : "Check 4K channels").font(.system(size: 54, weight: .bold))
+                    Text(model.checkingThese != nil ? "Check this game's channels" : model.checkingAll ? "Check all channels" : "Check 4K channels").font(.system(size: 54, weight: .bold))
                     Spacer()
-                    if check.stage == .ready, playlists.count > 1 { choice }
+                    if check.stage == .ready, playlists.count > 1, model.checkingThese == nil { choice }
                 }
                 .frame(height: 74)
                 .focusSection()
@@ -432,7 +459,7 @@ struct Check4KScreen: View {
         }
         .defaultFocus($onButton, true)
         .onExitCommand(perform: close)
-        .task(id: mark) { await check.gather(model, all: model.checkingAll, only: mark) }
+        .task(id: mark) { await check.gather(model, all: model.checkingAll, only: mark, these: model.checkingThese) }
         .onDisappear { check.stop(model) }
         .onChange(of: phase) { _, now in if now == .background { check.stop(model) } }
     }
@@ -561,6 +588,11 @@ struct Check4KScreen: View {
         switch check.stage {
         case .ready:
             if Demo.isOn { return "The demo has no channels to check." }
+            if model.checkingThese != nil {
+                guard let channels = check.channels else { return "Looking for the channels…" }
+                if channels.isEmpty { return "None of these channels can be checked." }
+                return "Thor plays each of the \(channels.count) channels for a few seconds and notes its resolution, frames and data a second. The best-looking comes first on the game's page. It takes about \(minutes(check.guess)). You can stop at any time."
+            }
             let whole = model.checkingAll
             guard let channels = check.channels else { return whole ? "Looking for your channels…" : "Looking for your 4K channels…" }
             if channels.isEmpty { return whole ? "There is nothing to check: every channel's resolution is known." : "There is nothing to check. Every channel that says 4K was looked at in the last 30 days, or you have none." }
@@ -605,6 +637,7 @@ struct Check4KScreen: View {
     private func close() {
         check.stop(model)
         model.checking4K = false
+        model.checkingThese = nil
     }
 }
 

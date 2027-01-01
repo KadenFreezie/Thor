@@ -88,6 +88,13 @@ final class DetailWatch {
     }
 }
 
+extension Flow {
+    /// What a playing channel sends. Nil until the player has measured it.
+    init?(_ status: EnginePlayer.Status) {
+        self.init(frames: status.frames, rate: status.rate, codec: status.codec, interlaced: status.interlaced)
+    }
+}
+
 extension Verdict {
     /// Nil while it isn't sure.
     @MainActor

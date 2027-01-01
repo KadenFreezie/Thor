@@ -79,6 +79,8 @@ Used as one, the guide's list of groups has a button at the top that names the p
 
 Copies of a channel, such as "ABC HD" and "ABC FHD", are listed as one. It plays the sharpest, or the version you pick: hold the click on it in the guide and choose **Versions**, or use **More > Version** in the player, or the **Sources** button in a movie. If a version stops working, Thor tries the next. Channels that only look alike, such as two cities' ABC, stay apart. **Settings > TV Guide > One entry per channel** switches this off, and **Split this channel** undoes a single one.
 
+A game's page lists your channels with the sharpest first. **Find the best picture** plays each of them for a few seconds, and among those of the same resolution puts the smoothest and fullest first, marked **Best**. Channels you watch for a while are measured too.
+
 If a channel shows no guide or the wrong one, hold the click on it in the guide and choose **Fix the guide**.
 
 ## Sports

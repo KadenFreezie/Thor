@@ -249,6 +249,8 @@ final class PlayerModel {
 #if os(tvOS)
     /// Whether a 4K or 1080p channel really is.
     @ObservationIgnored private let detail = DetailWatch()
+    /// The channel whose frames and data were last noted, so that it is done once.
+    @ObservationIgnored private var flowNoted: String?
 #endif
     /// The TV's own picture mode, and what was asked of it.
 #if os(tvOS)
@@ -1448,6 +1450,12 @@ final class PlayerModel {
                 let id = item.id
                 detail.decided = { [weak self] in if let self, self.item.id == id { self.verdict = $0 } }
                 detail.tick(aether, item, app)
+            }
+            // Measured over what was played, so it takes a while to mean something.
+            if item.isLive, item.past == nil, status.height >= 700, flowNoted != item.id, let steadySince, Date().timeIntervalSince(steadySince) > 20,
+               let flow = Flow(status) {
+                flowNoted = item.id
+                app.saw(item, flow: flow)
             }
 #endif
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
