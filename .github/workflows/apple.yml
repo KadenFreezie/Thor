@@ -241,8 +241,8 @@ jobs:
           chmod -R u+w "$app"
           # The iPhone library can carry more than arm64 (and the tool reads only a thin one), and the app runs on arm64 only.
           vlc="$app/Frameworks/MobileVLCKit.framework/MobileVLCKit"
-          lipo -archs "$vlc"
-          if [ "$(lipo -archs "$vlc" | wc -w)" -gt 1 ]; then lipo -thin arm64 "$vlc" -output "$vlc.thin" && mv "$vlc.thin" "$vlc"; fi
+          lipo -info "$vlc"; file "$vlc"
+          if lipo -info "$vlc" | grep -q 'Architectures in the fat file'; then lipo -thin arm64 "$vlc" -output "$vlc.thin" && mv "$vlc.thin" "$vlc"; fi
           python3 tools/vlc-lgpl.py "$app/Frameworks/MobileVLCKit.framework/MobileVLCKit"
           for text in Licenses/*.txt; do [ -s "$app/$text" ] || { echo "::error::$text is missing in the app"; exit 1; }; done
           cp store/VLC.xcprivacy "$app/Frameworks/MobileVLCKit.framework/PrivacyInfo.xcprivacy"
