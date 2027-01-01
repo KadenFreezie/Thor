@@ -374,6 +374,32 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: measured).map(\.channel.streamID).prefix(3)), [4, 2, 3])
     }
 
+    func testBitratesAreWeighedByCodec() throws {
+        func score(_ rate: Double, _ codec: String, range: String? = nil) -> Int { Flow(frames: 59.94, rate: rate, codec: codec, range: range)?.score ?? 0 }
+        // Within one codec, more data is better.
+        XCTAssertGreaterThan(score(8, "h264"), score(5, "h264"))
+        XCTAssertGreaterThan(score(8, "hevc"), score(5, "hevc"))
+        // Across codecs a bitrate says less: 5 Mbps of HEVC holds about what 7.5 of H.264 does, and MPEG-2 needs far more.
+        XCTAssertGreaterThan(score(5, "hevc"), score(6, "h264"))
+        XCTAssertLessThan(score(5, "hevc"), score(8, "h264"))
+        XCTAssertLessThan(score(10, "mpeg2video"), score(8, "h264"))
+        XCTAssertGreaterThan(score(5, "av1"), score(5, "hevc"))
+        // Smooth motion still comes before any bitrate.
+        XCTAssertGreaterThan(Flow(frames: 59.94, rate: 3, codec: "h264")?.score ?? 0, Flow(frames: 29.97, rate: 20, codec: "h264")?.score ?? 0)
+        // HLG is a good sign only where the TV shows it, and only with a real bitrate behind it.
+        Flow.screenHDR = false
+        XCTAssertEqual(score(10, "hevc", range: "HLG"), score(10, "hevc"))
+        Flow.screenHDR = true
+        defer { Flow.screenHDR = false }
+        XCTAssertGreaterThan(score(10, "hevc", range: "HLG"), score(10, "hevc"))
+        XCTAssertLessThan(score(3, "hevc", range: "HLG"), score(10, "hevc"))
+        XCTAssertEqual(score(10, "hevc", range: "HDR10"), score(10, "hevc"))
+        // What was saved before the codec and range were kept still reads, and ranks as it did.
+        let old = Data(#"{"frames":60,"rate":8,"hevc":true,"interlaced":false}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(Flow.self, from: old).score, 20_000 + 120)
+        XCTAssertEqual(Flow(frames: 59.94, rate: 8, codec: "hevc", range: "HLG")?.words, "60 fps · 8.0 Mbps · HEVC · HLG")
+    }
+
     func testRealAndStretched4K() {
         func channel(_ n: Int, _ title: String) -> Playable { Playable(kind: .live, streamID: n, title: title, fileExtension: "ts", group: "Ultra") }
         let one = channel(1, "ABC 4K"), plain = channel(2, "ABC FHD"), now = Date()

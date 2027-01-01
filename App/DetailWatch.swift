@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import ThorEngine
 
@@ -96,8 +97,12 @@ final class DetailWatch {
 extension Flow {
     /// What a playing channel sends. Nil until the player has measured it.
     init?(_ status: EnginePlayer.Status) {
-        self.init(frames: status.frames, rate: status.rate, codec: status.codec, interlaced: status.interlaced)
+        Self.lookAtScreen()
+        self.init(frames: status.frames, rate: status.rate, codec: status.codec, interlaced: status.interlaced, range: status.range)
     }
+
+    /// Asks the TV whether it shows HDR, for how HLG channels are ranked.
+    static func lookAtScreen() { screenHDR = AVPlayer.eligibleForHDRPlayback }
 }
 
 extension Verdict {

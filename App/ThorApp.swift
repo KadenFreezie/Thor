@@ -50,6 +50,7 @@ struct RootView: View {
             Tint.shared.use(model.preferences.accent, outline: model.preferences.accentOutline)
         }
         .onAppear {
+            Flow.lookAtScreen()
             testLog("Thor \(AppModel.version) started, tvOS \(UIDevice.current.systemVersion), \(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height)) at \(UIScreen.main.scale)")
             testLog("At the start: \(facts), to be shown \(model.opening && introduces)")
         }

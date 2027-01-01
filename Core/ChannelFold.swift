@@ -8,6 +8,10 @@ struct Flow: Codable, Equatable, Sendable {
     let rate: Double
     var hevc = false
     var interlaced = false
+    /// The codec as it was sent ("h264", "mpeg2video"), and "HDR10", "HLG" or "Dolby Vision" when the picture carries it. Nil for
+    /// pictures measured before these were kept: every new line here is optional, or the saved ones could no longer be read.
+    var codec: String?
+    var range: String?
     /// The lines a game's check found in a 1080p picture: 1080, or fewer where it was stretched. Nil when it wasn't looked into.
     var holds: Int?
     /// The channel's playlist and name, scrambled, and the lines it was sent in: how it is known again once renumbered.
@@ -17,22 +21,54 @@ struct Flow: Codable, Equatable, Sendable {
     var upscaled: Bool { holds.map { $0 < 1080 } ?? false }
 
     /// Nil when either number is missing.
-    init?(frames: Double?, rate: Double?, codec: String? = nil, interlaced: Bool = false) {
+    init?(frames: Double?, rate: Double?, codec: String? = nil, interlaced: Bool = false, range: String? = nil) {
         guard let frames, let rate, frames >= 10, frames <= 240, rate > 0.1, rate < 500 else { return nil }
         self.frames = Int(frames.rounded())
         self.rate = (rate * 10).rounded() / 10
         let codec = codec?.lowercased() ?? ""
         self.hevc = codec.contains("hevc") || codec.contains("265")
+        self.codec = codec.isEmpty ? nil : codec
         self.interlaced = interlaced
+        self.range = range
     }
 
     /// An interlaced picture is shown at twice its rate, a field at a time.
     var shown: Int { interlaced ? frames * 2 : frames }
 
-    /// Higher looks better: smooth before not, then the fuller picture. HEVC does as much with two thirds of the data.
-    var score: Int { (shown >= 48 ? 20_000 : 0) + min(9_999, Int(rate * (hevc ? 15 : 10))) }
+    /// Whether the TV can show HDR, set by the app. HLG only counts for a channel where it can.
+    nonisolated(unsafe) static var screenHDR = false
 
-    var words: String { "\(shown) fps · \(rate < 10 ? String(format: "%.1f", rate) : String(Int(rate.rounded()))) Mbps" }
+    /// How much picture a megabit holds, against H.264 as 1. A bitrate only means something within one codec: the same picture
+    /// takes about two thirds of the data in HEVC, and twice as much in MPEG-2, so each is weighed by its own codec.
+    var efficiency: Double {
+        let name = codec ?? (hevc ? "hevc" : "")
+        if name.contains("av1") { return 1.8 }
+        if name.contains("hevc") || name.contains("265") { return 1.5 }
+        if name.contains("mpeg2") { return 0.6 }
+        return 1
+    }
+
+    /// Higher looks better: smooth before not, then the fuller picture, by what each codec does with its data. HLG was made for
+    /// live sport: with a real bitrate behind it and a TV that shows it, it is a good sign, so it counts a quarter more.
+    var score: Int {
+        let hlg = range == "HLG" && Self.screenHDR ? 1.25 : 1
+        return (shown >= 48 ? 20_000 : 0) + min(9_999, Int(rate * 10 * efficiency * hlg))
+    }
+
+    /// "H.264", "HEVC", "MPEG-2" or "AV1", when the codec is known and one of those.
+    var codecName: String? {
+        let name = codec ?? (hevc ? "hevc" : "")
+        if name.contains("av1") { return "AV1" }
+        if name.contains("hevc") || name.contains("265") { return "HEVC" }
+        if name.contains("264") || name.contains("avc") { return "H.264" }
+        if name.contains("mpeg2") { return "MPEG-2" }
+        return nil
+    }
+
+    var words: String {
+        let rate = self.rate < 10 ? String(format: "%.1f", self.rate) : String(Int(self.rate.rounded()))
+        return ["\(shown) fps", "\(rate) Mbps", codecName, range].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 /// What channels turned out to hold once they played. A name that says 4K counts for less where the picture, or most of its category, said otherwise.
