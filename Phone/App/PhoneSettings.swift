@@ -89,7 +89,7 @@ struct PhoneSettings: View {
         "Look": .media, "Brightness": .media, "Contrast": .media, "Color": .media, "Reset picture": .media, "Preferred audio language": .media,
         "Surround by default": .media, "Clearer voices": .media, "Volume leveling": .media, "Volume boost": .media, "Tone": .media, "Audio delay": .media,
         "Subtitles by default": .media, "Preferred subtitle language": .media, "Subtitle size": .media, "Subtitle style": .media,
-        "Softer subtitles in HDR": .media, "Read subtitles aloud": .media, "OpenSubtitles key": .media,
+        "Softer subtitles in HDR": .media, "Read subtitles aloud": .media,
         "Time offset": .guide, "Past shows time correction": .guide, "Remind me": .guide, "Order of the groups": .guide,
         "One entry per channel": .guide, "Extra guide link": .guide,
         "Engine for movies and episodes": .connection, "Buffer": .connection,

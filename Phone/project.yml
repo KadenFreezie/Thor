@@ -45,7 +45,6 @@ targets:
       - ../App/StereoSound.swift
       - ../App/VLCDisposal.swift
       - ../App/Trail.swift
-      - ../App/OnlineSubtitles.swift
       - ../App/Recordings.swift
       - ../App/ListStore.swift
       - ../App/MultiTile.swift

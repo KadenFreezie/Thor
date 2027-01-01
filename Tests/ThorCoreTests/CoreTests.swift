@@ -14,20 +14,6 @@ final class TrailerTests: XCTestCase {
     }
 }
 
-final class SubtitleSearchTests: XCTestCase {
-    func testAddressAndAnswer() throws {
-        let show = try XCTUnwrap(SubtitleSearch.address(title: "The Wire", year: 2002, season: 1, episode: 3, tmdb: nil, language: "en"))
-        XCTAssertEqual(show.query, "episode_number=3&languages=en&query=the%20wire&season_number=1")
-        let movie = try XCTUnwrap(SubtitleSearch.address(title: "Heat", year: 1995, season: nil, episode: nil, tmdb: 949, language: "de"))
-        XCTAssertEqual(movie.query, "languages=de&tmdb_id=949")
-        XCTAssertEqual(SubtitleSearch.language("fra,fre,fr"), "fr")
-        XCTAssertEqual(SubtitleSearch.language("por,pt"), "pt-br")
-        XCTAssertEqual(SubtitleSearch.language(nil), "en")
-        let answer = #"{"data":[{"attributes":{"release":"A","download_count":2,"files":[{"file_id":1}]}},{"attributes":{"release":"","download_count":9,"hearing_impaired":true,"files":[{"file_id":2,"file_name":"B"}]}},{"attributes":{"files":[{"file_id":3},{"file_id":4}]}}]}"#
-        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.read(Data(answer.utf8))), [.init(id: 2, name: "B", downloads: 9, forDeaf: true), .init(id: 1, name: "A", downloads: 2, forDeaf: false)])
-    }
-}
-
 final class SpokenTests: XCTestCase {
     func testLines() {
         XCTAssertEqual(Spoken.line("<i>JOHN: Wait!</i>\n- [door slams] Who's there?"), "Wait! Who's there?")
@@ -58,16 +44,6 @@ final class SubtitleSyncTests: XCTestCase {
         }
         XCTAssertEqual(try XCTUnwrap(SubtitleSync.delay(loudness: loudness, lines: lines)), 2.3, accuracy: 0.15)
         XCTAssertNil(SubtitleSync.delay(loudness: loudness, lines: []))
-    }
-}
-
-final class ServerSubtitleTests: XCTestCase {
-    func testAnswer() throws {
-        let answer = #"[{"Id":"a","Name":"One","Format":"SRT","DownloadCount":1},{"Id":"b","Format":"../x","DownloadCount":5,"HearingImpaired":true},{"Name":"no id"}]"#
-        XCTAssertEqual(try XCTUnwrap(SubtitleSearch.readServer(Data(answer.utf8))), [
-            .init(id: 1, name: "Subtitles", downloads: 5, forDeaf: true, server: "b", format: "srt"),
-            .init(id: 0, name: "One", downloads: 1, forDeaf: false, server: "a", format: "srt"),
-        ])
     }
 }
 

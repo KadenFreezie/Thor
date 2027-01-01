@@ -607,20 +607,6 @@ struct JellyfinClient {
         return try await page("/Items", query + Self.listed).items
     }
 
-    /// Subtitles the server's own plugin finds. `language` in three letters, such as "eng". The account has to be allowed to manage subtitles.
-    func remoteSubtitles(_ item: String, language: String) async throws -> [SubtitleSearch.Found] {
-        let data = try await ask("/Items/\(item)/RemoteSearch/Subtitles/\(language)", patience: 20)
-        guard let found = SubtitleSearch.readServer(data) else { throw JellyfinError.stranger }
-        return found
-    }
-
-    /// The file of one of them. Nothing is saved on the server.
-    func remoteSubtitle(_ id: String) async throws -> Data {
-        var allowed = CharacterSet.urlPathAllowed
-        allowed.remove("/")
-        return try await ask("/Providers/Subtitles/Subtitles/\(id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id)")
-    }
-
     /// What has this actor in it, or is from this studio.
     func works(_ name: String, studio: Bool) async throws -> [JellyfinItem] {
         let query: [(String, String?)] = [(studio ? "Studios" : "Person", name), ("IncludeItemTypes", "Movie,Series"), ("Recursive", "true"),

@@ -704,46 +704,8 @@ final class PlayerModel {
     /// Somebody is there.
     func touch() { touched = Date() }
 
-    // MARK: Subtitles from OpenSubtitles
-
-    /// Its number in the list of subtitles.
-    private static let foundText: Int32 = -2
-    @ObservationIgnored private var found: (name: String, file: URL, language: String)?
-
-    /// Not for live TV, and not where the HDR player can't take a file.
-    var canFindText: Bool { !item.isLive && item.past == nil && !item.isRecording && cast == nil }
-
-    /// What to ask for, for the movie or episode on screen.
-    func subtitleSearch(language: String) -> URL? {
-        let name = Watched.name(item.title)
-        let place = item.kind == .episode ? Watched.place(item.subtitle) : nil
-        return SubtitleSearch.address(title: name.title, year: name.year ?? item.year, season: place?.season, episode: place?.number,
-                                      tmdb: item.tmdb, language: language)
-    }
-
-    var subtitleLanguage: String { SubtitleSearch.language(textLanguage.codes) }
-
-    func show(found one: SubtitleSearch.Found, at file: URL, language: String) {
-        found = (one.name, file, String(language.prefix(2)))
-        captions?.tongue = String(language.prefix(2))
-        choseText = true
-        chosenText = nil
-        if aether == nil {
-            // VLC lists it itself, and switches it on.
-            vlc.addPlaybackSlave(file, type: .subtitle, enforce: true)
-            found = nil
-            return
-        }
-        if !subtitleTracks.contains(where: { $0.id == Self.foundText }) {
-            if subtitleTracks.isEmpty { subtitleTracks = [Track(id: -1, name: "Off")] }
-            subtitleTracks.append(Track(id: Self.foundText, name: "Online: " + one.name))
-        }
-        put(text: Self.foundText)
-    }
-
     func choose(subtitle track: Track) {
-        // One found online belongs to this episode alone.
-        if track.id != Self.foundText { keep { $0.text = track.id < 0 ? "" : track.name } }
+        keep { $0.text = track.id < 0 ? "" : track.name }
         choseText = true
         chosenText = track.id
         put(text: track.id)
@@ -752,7 +714,7 @@ final class PlayerModel {
     /// Below 0 is none.
     private func put(text id: Int32) {
         if let aether {
-            if id == Self.foundText, let found { aether.add(text: found.file) } else { aether.choose(text: id < 0 ? nil : Int(id)) }
+            aether.choose(text: id < 0 ? nil : Int(id))
         } else { vlc.currentVideoSubTitleIndex = id }
         subtitleTrack = id
     }
@@ -884,7 +846,6 @@ final class PlayerModel {
         range = nil
         soundDelay = app.preferences.player.soundDelay
         textDelay = 0
-        found = nil
         choseText = false
         chosenSound = nil
         chosenText = nil
@@ -1493,12 +1454,10 @@ final class PlayerModel {
         let heard = status.texts.first { $0.id == status.text }?.language
         captions?.tongue = heard.flatMap { code in
             PlayerSettings.Language.allCases.compactMap(\.codes).map { $0.split(separator: ",").map(String.init) }.first { $0.contains(code) }?.last
-        } ?? heard ?? (subtitleTrack == Self.foundText ? found?.language : nil)
-        var list = names(.current).map { Track(id: $0.id, name: $0.name) }
-        if let found { list.append(Track(id: Self.foundText, name: "Online: " + found.name)) }
+        } ?? heard
+        let list = names(.current).map { Track(id: $0.id, name: $0.name) }
         note(\.subtitleTracks, list.isEmpty ? [] : [Track(id: -1, name: "Off")] + list)
-        // The engine has no number for one that was added: it stays marked while it was the last pick.
-        note(\.subtitleTrack, status.text.map(Int32.init) ?? (found != nil && subtitleTrack == Self.foundText ? Self.foundText : -1))
+        note(\.subtitleTrack, status.text.map(Int32.init) ?? -1)
         // Some channels only show later that they have any.
         guard !status.texts.isEmpty else { return }
         if textIsNew {

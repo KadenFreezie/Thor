@@ -32,7 +32,6 @@ struct SettingsView: View {
     @State private var editing: Account?
     @State private var link = ""
     @State private var agent = ""
-    @State private var subtitleKey = ""
     @State private var clearing = false
     @State private var query = ""
     /// What was opened from the search.
@@ -545,14 +544,6 @@ struct SettingsView: View {
         pick("Subtitle style", named: { $0.name }, \.player.textStyle)
         toggle("Softer subtitles in HDR", note: "With AetherEngine. White letters are very bright over an HDR picture.", \.player.softText)
         toggle("Read subtitles aloud", note: "Movies and episodes with AetherEngine, in the Apple TV's own voice. Not picture subtitles, as most discs have.", \.player.readAloud)
-        PanelHeading(text: "Advanced")
-        TextField("OpenSubtitles key", text: $subtitleKey)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .fieldBase("OpenSubtitles key", subtitleKey)
-            .onSubmit { OnlineSubtitles.key = subtitleKey }
-            .onAppear { subtitleKey = OnlineSubtitles.key }
-        hint("To search subtitles online from the player. Make a free account at opensubtitles.com, create an API key there, and type it here: the iPhone's keyboard can paste it.")
     }
 
     /// What only matters with a receiver, a soundbar or discs copied whole.

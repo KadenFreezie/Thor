@@ -17,7 +17,6 @@ struct PhonePlayer: View {
     @State private var controls = true
     @State private var info = false
     @State private var scores = false
-    @State private var finding = false
     /// Where the finger has the time bar.
     @State private var scrub: Double?
     @State private var touched = Date()
@@ -126,7 +125,6 @@ struct PhonePlayer: View {
         if info { panel(player) }
         if scores { strip }
         offer(player)
-        Color.clear.frame(width: 0, height: 0).sheet(isPresented: $finding) { PhoneSubtitleSearch(player: player).environment(model) }
     }
 
     private func buttons(_ player: PlayerModel) -> some View {
@@ -237,10 +235,9 @@ struct PhonePlayer: View {
     }
 
     @ViewBuilder private func tracks(_ player: PlayerModel) -> some View {
-        if !player.subtitleTracks.isEmpty || player.canFindText {
+        if !player.subtitleTracks.isEmpty {
             Menu {
                 ForEach(player.subtitleTracks) { one in Button(mark(one, player.subtitleTrack)) { player.choose(subtitle: one) } }
-                if player.canFindText { Button("Find Subtitles", systemImage: "magnifyingglass") { finding = true } }
             } label: { Image(systemName: "captions.bubble").frame(width: 24, height: 24) }.buttonStyle(.glass)
         }
         if player.audioTracks.count > 1 {

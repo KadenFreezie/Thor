@@ -254,7 +254,6 @@ struct PlayerDrawer: View {
         Divider().padding(.vertical, 8)
         if player.canKeepTracks { line("keep", player.item.kind == .movie ? "Remember for this movie" : "Remember for this show",
                                             note: player.item.kind == .movie ? "It starts with this sound and these subtitles" : "Every episode starts with this sound and these subtitles", on: player.keepsTracks) { player.toggleKeepTracks() } }
-        if player.canFindText { line("find", "Search online") { panel(.find) } }
         line("style", "Subtitle settings") { panel(.subtitles) }
         line("sound", "Sound settings") { panel(.sound) }
         if player.canSwitchEngine {
