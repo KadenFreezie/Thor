@@ -230,6 +230,7 @@ struct TitlesView: View {
                 .coordinateSpace(.named(RowTops.space))
             }
             .scrollTargetBehavior(RowSnap(tops: tops))
+            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minY } action: { _, now in tops.offset = now }
             .contentMargins(.top, 0, for: .scrollContent)
             .contentMargins(.bottom, 80, for: .scrollContent)
             // The row above fades out: a hard edge would cut through the picture.

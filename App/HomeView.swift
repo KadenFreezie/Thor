@@ -75,6 +75,7 @@ struct HomeView: View {
                 .coordinateSpace(.named(RowTops.space))
             }
             .scrollTargetBehavior(RowSnap(tops: tops))
+            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minY } action: { _, now in tops.offset = now }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in behind.lower = now }
             .ignoresSafeArea()
             .besideMenu()

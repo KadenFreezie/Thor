@@ -186,10 +186,15 @@ extension ChannelCard {
 
     func swipe(in rail: UUID) {
         if self.rail != rail { self.rail = rail }
+        RowTops.sideways = true
         release?.cancel()
         release = Task {
             try? await Task.sleep(for: .milliseconds(650))
-            if !Task.isCancelled { self.rail = nil }
+            guard !Task.isCancelled else { return }
+            self.rail = nil
+            // The rows waking up again asks the page to scroll too: it stays put a moment longer.
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { RowTops.sideways = false }
         }
     }
 }
@@ -211,7 +216,7 @@ private struct SwipeRow: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } }
+            .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } else { RowTops.sideways = false } }
             .modifier(Lockout(id: id))
     }
 }
@@ -281,6 +286,10 @@ private struct ViewAllCard: View {
 final class RowTops: @unchecked Sendable {
     static let space = "rows"
     var all: [String: CGFloat] = ["": 0]
+    /// Where the page is scrolled to right now, kept up to date by the page.
+    var offset: CGFloat = 0
+    /// True during and just after a sideways swipe along a row: the page holds still then.
+    nonisolated(unsafe) static var sideways = false
 }
 
 /// The highlight alone only brings the cards into view, which leaves names and posters cut off. This sends that same movement
@@ -289,6 +298,12 @@ struct RowSnap: ScrollTargetBehavior {
     let tops: RowTops
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        // A step sideways never moves the page up or down: the page went up and down with every step (each time the
+        // highlight, or the rows switching off and on around it, asked it to scroll).
+        if RowTops.sideways {
+            target.rect.origin.y = max(0, min(tops.offset, context.contentSize.height - context.containerSize.height))
+            return
+        }
         let from = context.originalTarget.rect.minY, to = target.rect.minY
         guard abs(to - from) > 1 else { return }
         let all = tops.all.values.sorted()
