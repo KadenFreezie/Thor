@@ -1,5 +1,11 @@
 import Foundation
 
+/// What the player says for a moment once it is clear whether a channel's 4K or 1080p is real.
+struct Verdict: Equatable, Sendable {
+    let real: Bool
+    let title, note: String
+}
+
 /// Tells a real 4K or 1080p picture from a smaller one that was stretched to that size.
 ///
 /// Stretching adds size, never detail: what 1080p can't hold simply isn't there. So where the picture has texture, this compares the
@@ -8,7 +14,8 @@ import Foundation
 enum FineDetail {
     enum Look: Equatable, Sendable {
         /// More, or no more, than 1080p holds.
-        case fine, coarse
+        /// Above zero, `low` leans to no more than 720p holds.
+        case fine, coarse(low: Float? = nil)
         /// For a picture sent as 1080p: above zero leans to stretched, `hd` from 720p or less, `sd` from less than that.
         case scored(hd: Float, sd: Float)
     }
@@ -34,13 +41,17 @@ enum FineDetail {
     }
 
     private static func look4K(_ picture: Picture) -> Look? {
+        func low() -> Float? { slope(of: picture, every: side, texture: 10..<14, coarse: 2).map { score($0, lowWeights, lowBase) } }
         let drops = drops(in: picture).sorted()
-        guard drops.count >= least else { return nil }
+        guard drops.count >= least else {
+            // Made from SD, hardly anything is left near 1080p. A soft scene looks a little like that too, so it takes a clear score.
+            return low().flatMap { $0 > 1 ? .coarse(low: $0) : nil }
+        }
         func at(_ share: Double) -> Float { drops[Int(Double(drops.count - 1) * share)] }
         // A quarter is enough, for only part of a picture is in focus. But it takes more than a logo.
         if at(0.25) < 0.85 { return .fine }
         // Hardly any of it reaches beyond 1080p.
-        return at(0.1) > 0.95 ? .coarse : nil
+        return at(0.1) > 0.95 ? .coarse(low: low()) : nil
     }
 
     /// How far detail falls beyond 1080p, in powers of ten, for each patch with texture, along its rows and its columns.
@@ -59,22 +70,31 @@ enum FineDetail {
     /// 720p is two thirds of 1080p, too close for a single drop to show it. So this weighs the whole slope from coarse to fine, along rows and
     /// along columns. The weights were learned from photos shrunk, stretched and compressed in many ways, 1080i among them, and tried on others.
     private static func lookHD(_ picture: Picture) -> Look? {
+        guard let slope = slope(of: picture, every: side / 2, texture: 22..<26, coarse: 3) else { return nil }
+        return .scored(hd: score(slope, hdWeights, hdBase), sd: score(slope, sdWeights, sdBase))
+    }
+
+    /// How detail falls from coarse to fine in 14 steps, along rows and then along columns, where there is texture of a certain size.
+    /// Measured from the first `coarse` steps, whose own level comes last.
+    private static func slope(of picture: Picture, every step: Int, texture: Range<Int>, coarse: Int) -> [Float]? {
         let bands = 14
         var sums = [[Float]](repeating: [Float](repeating: 0, count: bands + 1), count: 2), counts = [0, 0]
-        spectra(of: picture, every: side / 2) { down, level in
-            guard level(22..<26) > 0.7 else { return }
-            let levels = (0..<bands).map { level(6 + 4 * $0..<10 + 4 * $0) }, coarse = (levels[0] + levels[1] + levels[2]) / 3
+        spectra(of: picture, every: step) { down, level in
+            guard level(texture) > 0.7 else { return }
+            let levels = (0..<bands).map { level(6 + 4 * $0..<10 + 4 * $0) }, ground = levels[..<coarse].reduce(0, +) / Float(coarse)
             let i = down ? 1 : 0
-            for k in 0..<bands { sums[i][k] += levels[k] - coarse }
-            sums[i][bands] += coarse
+            for k in 0..<bands { sums[i][k] += levels[k] - ground }
+            sums[i][bands] += ground
             counts[i] += 1
         }
         guard counts[0] >= 8, counts[1] >= 8 else { return nil }
-        let slope = sums[0].map { $0 / Float(counts[0]) } + sums[1].map { $0 / Float(counts[1]) }
-        func score(_ weights: [Float], _ base: Float) -> Float { zip(slope, weights).reduce(base) { $0 + $1.0 * $1.1 } }
-        return .scored(hd: score(hdWeights, hdBase), sd: score(sdWeights, sdBase))
+        return sums[0].map { $0 / Float(counts[0]) } + sums[1].map { $0 / Float(counts[1]) }
     }
 
+    private static func score(_ slope: [Float], _ weights: [Float], _ base: Float) -> Float { zip(slope, weights).reduce(base) { $0 + $1.0 * $1.1 } }
+
+    private static let lowWeights: [Float] = [-2.5889, 2.5889, 0.2464, -0.7382, -1.6274, -0.7353, -0.3079, -2.3424, -4.2057, -3.1344, 0.0398, 3.2574, 2.3126, 2.2398, -0.9256, -9.2525, 9.2525, -3.0327, -4.8286, -2.3565, 1.0983, 0.4367, -1.9638, -3.6507, -2.9170, -0.6259, 2.0219, 3.9926, 4.8203, -0.1612]
+    private static let lowBase: Float = -2.5947
     private static let hdWeights: [Float] = [-3.4992, -7.9441, 4.7626, 2.5749, 1.4823, 0.0969, -2.1046, -2.2669, -3.8675, -2.4246, 1.9542, 2.8264, -0.7505, -3.3696, -1.8964, -3.0906, 5.8022, 3.0340, -0.1009, 4.0438, 1.6469, 0.2527, -0.9689, -3.0936, -2.2749, 0.3921, 0.6300, 0.6676, -1.0771, 0.8298]
     private static let hdBase: Float = -10.0375
     private static let sdWeights: [Float] = [-7.1148, -6.6113, 9.0223, 7.4318, -2.2986, -5.7343, -7.8854, -7.1069, -1.4961, -0.7473, 0.1546, 3.3597, 4.5364, -1.0661, -1.9598, -6.9798, 3.4626, 7.4125, 2.0299, 2.3397, -1.9305, -3.3049, -1.8532, 0.6883, 1.3675, 0.6179, 1.4665, -0.6051, -3.6420, 1.0836]
@@ -178,6 +198,8 @@ enum FineDetail {
 
         private(set) var fine = 0, coarse = 0
         private(set) var scores: Scores?
+        /// The coarse looks' scores for 720p and less, together.
+        private(set) var low: Float?
         private(set) var first: Date, last: Date
         /// What it came to before it was looked at anew. It stands until the new looks say something.
         private(set) var stood: Int?
@@ -213,7 +235,9 @@ enum FineDetail {
             if now.timeIntervalSince(last) > Self.keeps { let old = lines; self = Evidence(at: now); stood = old }
             switch look {
             case .fine: fine += 1
-            case .coarse: coarse += 1
+            case .coarse(let low):
+                coarse += 1
+                self.low = (self.low ?? 0) + (low ?? 0)
             case .scored(let hd, let sd):
                 var all = scores ?? Scores()
                 all.count += 1
@@ -236,7 +260,7 @@ enum FineDetail {
             }
             // Soft scenes don't speak against fine ones. Full-screen graphics do show up sharp on a stretched channel, now and then.
             if fine >= 3, fine * 2 >= coarse { return 2160 }
-            if coarse >= 6, fine * 8 <= coarse, long { return 1080 }
+            if coarse >= 6, fine * 8 <= coarse, long { return (low ?? 0) / Float(coarse) > 0.5 ? 720 : 1080 }
             return stood
         }
 

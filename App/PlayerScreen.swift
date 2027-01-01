@@ -70,6 +70,8 @@ private struct PlayerControls: View {
         guard live, showing, !sports.hidesScores, app.preferences.scores != .off else { return nil }
         return GameFinder.game(on: player.item, showing: guide.first { $0.isOn(at: Date()) }, of: sports.ahead)
     }
+    /// Whether the channel's 4K or 1080p is real, for a moment once Thor knows.
+    private var verdict: Verdict? { live && !busy && !(sideMenu && drawer != nil && showing) && player.hasPicture && player.failure == nil ? player.verdict : nil }
     /// The card with what it is about, once a paused movie has been left alone for a few seconds.
     private var resting: Bool { !live && player.paused && !overlay && !busy && !exiting && !gone && player.hasPicture && player.failure == nil }
     /// Something to jump over, or the next episode.
@@ -143,16 +145,7 @@ private struct PlayerControls: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .allowsHitTesting(false)
             }
-            if let here {
-                ScoreBox(game: here)
-                    // Below the strip of other games, where there is one.
-                    .padding(.top, games.isEmpty ? 50 : 130)
-                    .padding(.trailing, 60)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
+            corner
             if listing {
                 channelList.transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -178,6 +171,7 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: drawer)
         .animation(Theme.spring, value: popped)
         .animation(.easeInOut(duration: 0.3), value: resting)
+        .animation(Theme.spring, value: verdict)
         .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
         .alert("Leave this channel?", isPresented: $asking) {
@@ -377,6 +371,31 @@ private struct PlayerControls: View {
         .onChange(of: gliding) { _, now in if !now, overlay { touched = Date() } }
         .onChange(of: offer) { _, now in
             if now == nil { if focus == .offer || focus == .decline || focus == nil { focus = .bar } } else if drawer == nil { reachOffer() }
+        }
+    }
+
+    /// Top right: the score, and below it what Thor found out about the picture.
+    @ViewBuilder private var corner: some View {
+        if here != nil || verdict != nil {
+            VStack(alignment: .trailing, spacing: 20) {
+                if let here { ScoreBox(game: here).transition(.opacity) }
+                if let verdict {
+                    VerdictCard(verdict: verdict)
+                        .transition(moves ? .move(edge: .trailing).combined(with: .opacity) : .opacity)
+                        // Only while it is seen: with a panel open, it waits for that to close.
+                        .task(id: verdict) {
+                            try? await Task.sleep(for: .seconds(7))
+                            if !Task.isCancelled { player.verdict = nil }
+                        }
+                }
+            }
+            // Below the strip of other games, where there is one.
+            .padding(.top, games.isEmpty ? 50 : 130)
+            .padding(.trailing, 60)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .transition(.opacity)
         }
     }
 
@@ -929,6 +948,26 @@ private struct PauseCard: View {
         // Here and not on the player, whose body is as long as the compiler can take.
         .onAppear { player.cardUp = true }
         .onDisappear { player.cardUp = false }
+    }
+}
+
+/// Real 4K or not, or real 1080p or not.
+private struct VerdictCard: View {
+    let verdict: Verdict
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Image(systemName: verdict.real ? "checkmark.seal.fill" : "arrow.up.left.and.arrow.down.right").font(.system(size: 34, weight: .semibold))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verdict.title).font(.system(size: 28, weight: .bold))
+                Text(verdict.note).font(.system(size: 22, weight: .medium)).foregroundStyle(Theme.secondary)
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .glassPanel(radius: 28)
+        .accessibilityElement(children: .combine)
     }
 }
 

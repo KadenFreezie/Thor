@@ -1,4 +1,5 @@
 import SwiftUI
+import ThorEngine
 
 /// Goes through the channels that promise 4K, one after the other, and looks whether they hold it.
 /// One stream at a time, so that it works on a plan that allows no more.

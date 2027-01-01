@@ -337,7 +337,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(finder.channels(for: try game(), measured: Measured(lines: ["live-3": 720])).first?.channel.streamID, 2)
         let now = Date()
         var measured = Measured(lines: ["live-2": 2160, "live-3": 1080, "live-4": 2160])
-        for i in 0..<8 { measured.note(channels[1], .coarse, at: now + Double(i) * 60); measured.note(channels[3], .fine, at: now + Double(i) * 60) }
+        for i in 0..<8 { measured.note(channels[1], .coarse(), at: now + Double(i) * 60); measured.note(channels[3], .fine, at: now + Double(i) * 60) }
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: measured).map(\.channel.streamID).prefix(3)), [4, 2, 3])
     }
 
@@ -346,27 +346,36 @@ final class CoreTests: XCTestCase {
         let one = channel(1, "ABC 4K"), plain = channel(2, "ABC FHD"), now = Date()
         var measured = Measured(lines: [one.id: 2160, plain.id: 1080])
         XCTAssertEqual(measured.label(one), "4K")
-        for i in 0..<7 { measured.note(one, .coarse, at: now + Double(i) * 10) }
+        for i in 0..<7 { measured.note(one, .coarse(), at: now + Double(i) * 10) }
         XCTAssertEqual(measured.label(one), "4K", "All of that may have been one advertisement")
-        XCTAssertTrue(measured.note(one, .coarse, at: now + 300))
+        XCTAssertTrue(measured.note(one, .coarse(), at: now + 300))
         XCTAssertEqual(measured.label(one), "Upscaled")
         XCTAssertEqual(measured.rank(one), measured.rank(plain))
         XCTAssertTrue(measured.isDenied(one.id))
         measured.toggle(one)
         XCTAssertEqual(measured.label(one), "True 4K", "The viewer knows better")
-        for i in 0..<20 { measured.note(one, .coarse, at: now + 400 + Double(i) * 60) }
+        for i in 0..<20 { measured.note(one, .coarse(), at: now + 400 + Double(i) * 60) }
         XCTAssertEqual(measured.label(one), "True 4K")
         measured.toggle(one)
         XCTAssertEqual(measured.label(one), "HD")
+
+        // 720p made into 4K counts as what it was.
+        let low = channel(3, "ESPN 4K")
+        measured.note(low, lines: 2160)
+        for i in 0..<8 { measured.note(low, .coarse(low: 2), at: now + Double(i) * 60) }
+        XCTAssertEqual(measured.label(low), "Upscaled")
+        XCTAssertEqual(measured.truth(low.id), 720)
+        XCTAssertFalse(measured.isChecked(low))
+        XCTAssertLessThan(measured.rank(low), measured.rank(plain))
 
         var evidence = FineDetail.Evidence(at: now)
         for i in 0..<3 { evidence.add(.fine, at: now + Double(i)) }
         XCTAssertEqual(evidence.isReal, true)
         XCTAssertFalse(evidence.isOpen(at: now))
         XCTAssertTrue(evidence.isOpen(at: now + 40 * 86400))
-        evidence.add(.coarse, at: now + 40 * 86400)
+        evidence.add(.coarse(), at: now + 40 * 86400)
         XCTAssertEqual(evidence.isReal, true, "Stands until the new looks say something")
-        for i in 0..<6 { evidence.add(.coarse, at: now + 40 * 86400 + 300 + Double(i)) }
+        for i in 0..<6 { evidence.add(.coarse(), at: now + 40 * 86400 + 300 + Double(i)) }
         XCTAssertEqual(evidence.isReal, false)
         XCTAssertEqual(try JSONDecoder().decode(FineDetail.Evidence.self, from: JSONEncoder().encode(evidence)), evidence)
     }
@@ -419,7 +428,7 @@ final class CoreTests: XCTestCase {
         })
         XCTAssertEqual(FineDetail.look(.init(width: w, height: h, luma: fine)), .fine)
         XCTAssertNil(FineDetail.look(.init(width: w, height: h, luma: [UInt8](repeating: 90, count: w * h))))
-        XCTAssertEqual(FineDetail.look(.init(width: w, height: h, luma: soft)), .coarse)
+        guard case .coarse? = FineDetail.look(.init(width: w, height: h, luma: soft)) else { return XCTFail("Stretched, yet not noticed") }
         let sketch = FineDetail.sketch(.init(width: w, height: h, luma: fine))
         XCTAssertEqual(sketch.count, 144)
         XCTAssertFalse(FineDetail.isNew(sketch, after: sketch))

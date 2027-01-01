@@ -1519,12 +1519,15 @@ final class AppModel {
     }
 
     /// What a look into the picture of a channel showed.
-    func saw(_ item: Playable, _ look: FineDetail.Look) {
-        guard Sharpness.note(item, look) else { return }
+    /// Returns whether the channel now counts as something else.
+    @discardableResult
+    func saw(_ item: Playable, _ look: FineDetail.Look) -> Bool {
+        guard Sharpness.note(item, look) else { return false }
         testLog("Picture: \(item.title) is \(Sharpness.label(item) ?? "unknown")")
         matchCache = [:]
         sharpMarks += 1
         Task { await findCopies() }
+        return true
     }
 
     func saw(_ item: Playable, lines: Int) { if Sharpness.note(item, lines: lines) { matchCache = [:] } }

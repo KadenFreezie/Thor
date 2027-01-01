@@ -52,7 +52,7 @@ struct Measured: Sendable {
     }
 
     /// The lines there really are in a picture, as far as looking into it told. Only for the size it is sent in now.
-    private func truth(_ id: String) -> Int? {
+    func truth(_ id: String) -> Int? {
         guard let one = detail[id] else { return nil }
         if let sent = lines[id], one.isHD ? !(1000..<2000).contains(sent) : sent < 2000 { return nil }
         return one.lines

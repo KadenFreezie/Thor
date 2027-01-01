@@ -265,6 +265,8 @@ final class PlayerModel {
     @ObservationIgnored private var described = false
     /// What is shown for a moment as a movie or episode starts.
     private(set) var arrived: [String] = []
+    /// What looking into a channel's picture came to, until it has been on screen for a moment.
+    var verdict: Verdict?
     /// The less sharp version offered to a film that keeps stopping (`stalls`), once per title.
     @ObservationIgnored private var askedLighter = false
     @ObservationIgnored private var lighter: JellyfinSource?
@@ -870,6 +872,7 @@ final class PlayerModel {
         syncing = nil
         syncNote = ""
         arrived = []
+        verdict = nil
         askedLighter = false
         fileMarks = EpisodeMarks()
         foundMarks = EpisodeMarks()
@@ -1421,7 +1424,11 @@ final class PlayerModel {
             if status.height > 0 { app.saw(item, lines: status.height) }
 #if os(tvOS)
             // Not in the first seconds, when a channel may still be settling.
-            if item.isLive, item.past == nil, status.height >= 1000, let steadySince, Date().timeIntervalSince(steadySince) > 6 { detail.tick(aether, item, app) }
+            if item.isLive, item.past == nil, status.height >= 1000, let steadySince, Date().timeIntervalSince(steadySince) > 6 {
+                let id = item.id
+                detail.decided = { [weak self] in if let self, self.item.id == id { self.verdict = $0 } }
+                detail.tick(aether, item, app)
+            }
 #endif
             note(\.audioTracks, status.sounds.enumerated().map { i, sound in
                 Track(id: Int32(sound.id), name: sound.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "Track \(i + 1)")
