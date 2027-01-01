@@ -96,7 +96,7 @@ struct GameView: View {
                 Button { model.watch(matches, from: match) } label: {
                     HStack(spacing: 20) {
                         ChannelLogo(item: match.channel)
-                        Text(match.channel.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                        Text(Sharpness.title(match.channel)).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 0)
                         if let quality = Sharpness.label(match.channel) { Text(quality).font(.system(size: 20, weight: .heavy)).opacity(0.8) }
                         Text(match.certainty == .showing ? "Showing it" : match.network != nil ? "Its network" : "Maybe").font(.system(size: 22, weight: .semibold)).opacity(0.65)

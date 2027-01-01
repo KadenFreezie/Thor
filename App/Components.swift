@@ -137,8 +137,8 @@ struct ChannelCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text((programme ?? now)?.title ?? item.title).font(.system(size: 23, weight: .semibold))
-                Text(note ?? programme.map(when) ?? (now == nil ? "No guide" : item.title)).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
+                Text((programme ?? now)?.title ?? Sharpness.title(item)).font(.system(size: 23, weight: .semibold))
+                Text(note ?? programme.map(when) ?? (now == nil ? "No guide" : Sharpness.title(item))).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.faint)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)

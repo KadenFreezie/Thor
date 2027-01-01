@@ -12,9 +12,15 @@ struct Measured: Sendable {
     private(set) var stretched: Set<String>
     /// What looking into the picture of 4K and 1080p channels came to.
     private(set) var detail: [String: FineDetail.Evidence]
+    /// The lines each picture turned out to hold. Small, so it stays when the looks it came from have made room.
+    private(set) var found: [String: Int]
+    /// As many channels as fit in what tvOS lets an app keep: whole playlists get checked.
+    static let room = 24_000
 
-    init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = [], detail: [String: FineDetail.Evidence] = [:]) {
+    init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = [], detail: [String: FineDetail.Evidence] = [:],
+         found: [String: Int] = [:]) {
         self.detail = detail
+        self.found = found
         self.lines = lines
         self.claims = claims
         self.stretched = stretched
@@ -25,12 +31,15 @@ struct Measured: Sendable {
     @discardableResult
     mutating func note(_ item: Playable, lines count: Int) -> Bool {
         guard item.isLive, count > 200 else { return false }
-        let claim = Quality.of(item.title) == "4K" ? Self.category(item) : nil
+        // A category is judged by a few of its channels, and these take more room than a number.
+        let claim = Quality.of(item.title) == "4K" && (claims.count < 1500 || claims[item.id] != nil) ? Self.category(item) : nil
         guard lines[item.id] != count || claim != nil && claims[item.id] != claim else { return false }
-        // Small on purpose: tvOS limits what an app may keep. Some make room, not all.
-        if lines.count >= 600, lines[item.id] == nil {
-            for id in Array(lines.keys.prefix(100)) { lines[id] = nil; claims[id] = nil }
+        // tvOS limits what an app may keep. Some make room, not all.
+        if lines.count >= Self.room, lines[item.id] == nil {
+            for id in Array(lines.keys.prefix(1000)) { lines[id] = nil; claims[id] = nil; found[id] = nil }
         }
+        // It is sent in another size now, so what was found is about another picture.
+        if let old = lines[item.id], Self.size(old) != Self.size(count) { found[item.id] = nil }
         lines[item.id] = count
         if let claim { claims[item.id] = claim }
         judge()
@@ -46,6 +55,7 @@ struct Measured: Sendable {
         }
         let was = truth(item.id)
         detail[item.id, default: FineDetail.Evidence(at: now)].add(look, at: now)
+        if let held = detail[item.id]?.lines { found[item.id] = held }
         guard truth(item.id) != was else { return false }
         judge()
         return true
@@ -53,13 +63,32 @@ struct Measured: Sendable {
 
     /// The lines there really are in a picture, as far as looking into it told. Only for the size it is sent in now.
     func truth(_ id: String) -> Int? {
-        guard let one = detail[id] else { return nil }
-        if let sent = lines[id], one.isHD ? !(1000..<2000).contains(sent) : sent < 2000 { return nil }
-        return one.lines
+        if let one = detail[id], let held = one.lines {
+            if let sent = lines[id], one.isHD ? !(1000..<2000).contains(sent) : sent < 2000 { return nil }
+            return held
+        }
+        // Without its size, there is no telling whether 1080 is real or stretched.
+        guard let sent = lines[id], sent >= 1000, let held = found[id], sent >= 2000 || held <= 1080 else { return nil }
+        return held
     }
 
     /// Whether a channel has the detail of the size it is sent in. Nil when that isn't known.
-    func isReal(_ id: String) -> Bool? { truth(id) == nil ? nil : detail[id]?.isReal }
+    func isReal(_ id: String) -> Bool? { truth(id).map { $0 == (isHD(id) ? 1080 : 2160) } }
+
+    /// Whether a check has something left to find out about the detail of a 4K channel.
+    func isOpen(_ id: String, at now: Date = Date()) -> Bool { detail[id]?.isOpen(at: now) ?? (found[id] == nil) }
+
+    /// What a check the viewer asked for came to. It takes the place of what was on record, a mark included.
+    mutating func settle(_ item: Playable, lines count: Int, holds: Int) {
+        guard item.isLive else { return }
+        note(item, lines: count)
+        stretched.remove(item.id)
+        detail[item.id] = nil
+        found[item.id] = holds
+        judge()
+    }
+
+    private static func size(_ lines: Int) -> Int { lines >= 2000 ? 2 : lines >= 1000 ? 1 : 0 }
 
     /// Sent as 1080p, rather than as 4K.
     func isHD(_ id: String) -> Bool { lines[id].map { $0 < 2000 } ?? detail[id]?.isHD ?? false }
@@ -74,12 +103,29 @@ struct Measured: Sendable {
     mutating func toggle(_ item: Playable) {
         if isReal(item.id) == false {
             stretched.remove(item.id)
+            found[item.id] = isHD(item.id) ? 1080 : 2160
             detail[item.id] = .real(isHD(item.id) ? 1080 : 2160)
         } else if stretched.remove(item.id) == nil {
             stretched.insert(item.id)
             if !isHD(item.id) { claims[item.id] = Self.category(item) }
         }
         judge()
+    }
+
+    /// The lines a checked channel really holds. Nil while it isn't checked.
+    func holds(_ id: String) -> Int? { held(id) }
+
+    /// The channel's name, with "4K", "FHD" or "HD" changed once it turned out to hold less. Never to more.
+    func name(_ item: Playable) -> String {
+        guard item.isLive, let claim = Quality.of(item.title), let real = held(item.id) else { return item.title }
+        let claimed = claim == "4K" ? 3 : claim == "720p" ? 1 : 2, size = real >= 2000 ? 3 : real >= 1000 ? 2 : real >= 700 ? 1 : 0
+        // A marked one is only known not to be 4K.
+        let word = stretched.contains(item.id) ? "HD" : ["SD", "720p", "FHD", "4K"][size]
+        guard stretched.contains(item.id) ? claim == "4K" : size < claimed else { return item.title }
+        let marker = "(?<![\\p{L}\\p{N}])(?:4K|UHD|FHD|1080P|HD|720P)(?![\\p{L}\\p{N}])"
+        return item.title.replacingOccurrences(of: marker, with: word, options: [.regularExpression, .caseInsensitive])
+            // "4K UHD" says it twice.
+            .replacingOccurrences(of: "\(word)(?: \(word))+", with: word, options: .regularExpression)
     }
 
     /// "True 4K" or "Upscaled" once its picture was looked into, "4K", "1080p", or what the name says. Nil when neither tells, or the name isn't to be believed.
@@ -126,6 +172,41 @@ struct Measured: Sendable {
             if count < 2000 { checked[category, default: (0, 0)].fake += 1 }
         }
         lying = Set(checked.filter { $0.value.all >= 3 && $0.value.fake * 2 > $0.value.all }.keys)
+    }
+}
+
+/// What is known about channels' pictures, packed small enough to keep all of it: 11 bytes a channel, by playlist.
+enum Packed {
+    private static let bytes = 11
+    private static let sizes = [0, 2160, 1080, 720, 480]
+
+    static func pack(lines: [String: Int], found: [String: Int]) -> [String: Data] {
+        var all: [String: Data] = [:]
+        for (id, count) in lines {
+            let mark = id.firstIndex(of: "@") ?? id.endIndex
+            guard id.hasPrefix("live-"), var number = UInt64(id[..<mark].dropFirst(5)) else { continue }
+            var record = [UInt8]()
+            for _ in 0..<8 { record.append(UInt8(truncatingIfNeeded: number)); number >>= 8 }
+            let sent = min(max(count, 0), Int(UInt16.max))
+            record += [UInt8(sent & 255), UInt8(sent >> 8), UInt8(found[id].flatMap { sizes.firstIndex(of: $0) } ?? 0)]
+            all[String(id[mark...]), default: Data()].append(contentsOf: record)
+        }
+        return all
+    }
+
+    static func unpack(_ all: [String: Data]) -> (lines: [String: Int], found: [String: Int]) {
+        var lines: [String: Int] = [:], found: [String: Int] = [:]
+        for (playlist, data) in all {
+            let raw = [UInt8](data)
+            for start in stride(from: 0, to: raw.count - bytes + 1, by: bytes) {
+                let number = (0..<8).reversed().reduce(UInt64(0)) { $0 << 8 | UInt64(raw[start + $1]) }
+                let id = "live-\(number)\(playlist)"
+                lines[id] = Int(raw[start + 8]) | Int(raw[start + 9]) << 8
+                let size = Int(raw[start + 10])
+                if size > 0, size < sizes.count { found[id] = sizes[size] }
+            }
+        }
+        return (lines, found)
     }
 }
 

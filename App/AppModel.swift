@@ -100,6 +100,10 @@ final class AppModel {
     var settingUp = false
     /// The check of the 4K channels is open.
     var checking4K = false
+    /// Every channel is checked, rather than the 4K ones.
+    var checkingAll = false
+    /// The list of what was checked is up.
+    var checkedList = false
     /// The guided tour of what nobody would guess is on.
     var tutorial = false
     var pinAsk: PinAsk?
@@ -1530,7 +1534,21 @@ final class AppModel {
         return true
     }
 
-    func saw(_ item: Playable, lines: Int) { if Sharpness.note(item, lines: lines) { matchCache = [:] } }
+    func saw(_ item: Playable, lines: Int) {
+        guard Sharpness.note(item, lines: lines) else { return }
+        matchCache = [:]
+        // Names and markers are drawn again.
+        sharpMarks += 1
+    }
+
+    /// A check the viewer asked for takes the place of what was on record.
+    func settle(_ item: Playable, lines: Int, holds: Int) {
+        Sharpness.settle(item, lines: lines, holds: holds)
+        testLog("Picture: \(item.title) is \(Sharpness.label(item) ?? "unknown"), asked")
+        matchCache = [:]
+        sharpMarks += 1
+        Task { await findCopies() }
+    }
 
     /// Plays one of a game's channels, with the others standing by.
     func watch(_ matches: [ChannelMatch], from match: ChannelMatch) {

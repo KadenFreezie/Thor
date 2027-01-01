@@ -46,6 +46,8 @@ enum SettingsIndex {
         Entry("Upscaling", "picture", "Picture and Sound", "upscale sharper sharpness sd 720p 4k super resolution"),
         Entry("Find stretched 4K and HD", "picture", "Picture and Sound", "true real fake upscaled stretched uhd 2160p 1080p 720p resolution detail"),
         Entry("Check 4K channels", "picture", "Picture and Sound", "true real fake upscaled stretched uhd 2160p resolution test scan"),
+        Entry("Check all channels", "picture", "Picture and Sound", "fast quick every playlist true real resolution fhd hd sd test scan"),
+        Entry("Checked channels", "picture", "Picture and Sound", "results list true real resolution 4k fhd hd category done"),
         Entry("Home theater", "sound", "Picture and Sound", "receiver soundbar avr atmos surround earc"),
         Entry("Lossless surround", "theater", "Picture and Sound", "truehd dts-hd master audio dts:x atmos pcm 7.1 receiver earc"),
         Entry("Atmos speakers", "theater", "Picture and Sound", "truehd dts:x height overhead ceiling 5.1.4 7.1.4 object audio"),

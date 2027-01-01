@@ -307,7 +307,7 @@ private struct VersionPanel: View {
                 PanelRow(title: "Automatic", note: "The sharpest one here", icon: radio(picked == nil)) { model.pick(nil, of: channel); model.drawer = nil }
                     .focused($focus, equals: "auto")
                 ForEach(all) { one in
-                    PanelRow(title: one.title, note: model.place(of: one), value: Sharpness.label(one), icon: radio(picked?.id == one.id)) {
+                    PanelRow(title: Sharpness.title(one), note: model.place(of: one), value: Sharpness.label(one), icon: radio(picked?.id == one.id)) {
                         model.pick(one, of: channel)
                         model.drawer = nil
                     }

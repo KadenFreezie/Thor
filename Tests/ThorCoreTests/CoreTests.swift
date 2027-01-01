@@ -404,6 +404,33 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(measured.label(fake), "True 4K")
     }
 
+    func testWhatWasFoundIsKept() {
+        let one = Playable(kind: .live, streamID: 7, title: "ABC 4K", fileExtension: "ts", source: "b")
+        var measured = Measured()
+        measured.settle(one, lines: 2160, holds: 1080)
+        XCTAssertEqual(measured.label(one), "Upscaled")
+        // Through the packed form, which has no looks.
+        let back = Packed.unpack(Packed.pack(lines: measured.lines, found: measured.found))
+        var again = Measured(lines: back.lines, found: back.found)
+        XCTAssertEqual(again.lines, [one.id: 2160])
+        XCTAssertEqual(again.label(one), "Upscaled")
+        XCTAssertFalse(again.isOpen(one.id))
+        // Sent in another size now, so that is forgotten.
+        again.note(one, lines: 720)
+        XCTAssertEqual(again.label(one), "720p")
+        again.note(one, lines: 2160)
+        XCTAssertEqual(again.label(one), "4K")
+    }
+
+    func testNamesAreCorrected() {
+        func channel(_ n: Int, _ title: String) -> Playable { Playable(kind: .live, streamID: n, title: title, fileExtension: "ts") }
+        let low = channel(1, "US: ABC 4K UHD"), fine = channel(2, "ABC HD"), unknown = channel(3, "ABC 4K")
+        var measured = Measured()
+        measured.note(low, lines: 1080)
+        measured.note(fine, lines: 2160)
+        XCTAssertEqual([low, fine, unknown].map(measured.name), ["US: ABC FHD", "ABC HD", "ABC 4K"])
+    }
+
     func testDetailInAPicture() {
         // Texture as a camera sees it, at its own size and stretched to twice that.
         var state: UInt64 = 7

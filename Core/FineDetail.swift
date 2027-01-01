@@ -249,9 +249,12 @@ enum FineDetail {
         }
 
         /// How many lines of picture there really are: 2160, 1080, 720 or 480. Nil while that isn't sure.
-        var lines: Int? {
+        var lines: Int? { lines(asked: false) }
+
+        /// Someone who asks about what they are watching sees an advertisement for what it is, so nothing waits for one to pass.
+        func lines(asked: Bool) -> Int? {
             if byHand { return stood }
-            let long = last.timeIntervalSince(first) >= Self.apart
+            let long = asked || last.timeIntervalSince(first) >= Self.apart
             if let scores, scores.count > 0 {
                 let hd = scores.hd / Float(scores.count), sd = scores.sd / Float(scores.count)
                 guard scores.count >= 12 else { return stood }

@@ -633,7 +633,7 @@ private struct PlayerControls: View {
                         if app.recordings.running(on: player.item) != nil { RecordingBadge() }
                     }
                 }
-                Text(live ? play?.title ?? on?.title ?? player.item.title : player.item.title)
+                Text(live ? play?.title ?? on?.title ?? Sharpness.title(player.item) : player.item.title)
                     .font(.system(size: 54, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -1067,7 +1067,7 @@ struct ChannelLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(channel.title).font(.system(size: 27, weight: .semibold))
+            Text(Sharpness.title(channel)).font(.system(size: 27, weight: .semibold))
             if let now { Text(now).font(.system(size: 22, weight: .medium)).opacity(0.6) }
         }
         .lineLimit(1)

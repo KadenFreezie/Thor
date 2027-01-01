@@ -106,7 +106,7 @@ struct PlayerPanel: View {
         PanelHeading(text: "Version")
         let all = app.versions(of: player.item)
         ForEach(all.indices, id: \.self) { i in
-            row(i == 0 ? "first" : all[i].id, all[i].title, note: app.place(of: all[i]), value: Sharpness.label(all[i]), icon: radio(all[i].id == player.item.id)) {
+            row(i == 0 ? "first" : all[i].id, Sharpness.title(all[i]), note: app.place(of: all[i]), value: Sharpness.label(all[i]), icon: radio(all[i].id == player.item.id)) {
                 app.pick(all[i], of: player.item)
                 player.swap(to: all[i])
             }

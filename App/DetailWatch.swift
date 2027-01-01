@@ -44,6 +44,42 @@ final class DetailWatch {
         return true
     }
 
+    /// The viewer asks about the channel that is on: looks at it anew, whatever is on record. Nil when it can't tell.
+    func ask(_ player: EnginePlayer, _ item: Playable, _ app: AppModel) async -> Verdict? {
+        while busy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        guard !Task.isCancelled else { return nil }
+        busy = true
+        defer { busy = false }
+        let lines = player.status.height
+        guard lines > 200 else { return nil }
+        app.saw(item, lines: lines)
+        guard lines >= 1000 else {
+            return Verdict(real: true, title: Sharpness.label(item) ?? "SD", note: "This channel is sent in \(lines) lines")
+        }
+        var evidence = FineDetail.Evidence(), seen: [Float] = []
+        for _ in 0..<24 {
+            Trail.risk(.detail, for: 2)
+            guard let glance = await player.glance(), !Task.isCancelled else { return nil }
+            let picture = FineDetail.Picture(width: glance.width, height: glance.height, luma: glance.luma), before = seen
+            let found = await Task.detached(priority: .userInitiated) { () -> (sketch: [Float], look: FineDetail.Look?)? in
+                let sketch = FineDetail.sketch(picture)
+                return FineDetail.isNew(sketch, after: before) ? (sketch, FineDetail.look(picture)) : nil
+            }.value
+            if let found {
+                seen = found.sketch
+                if let look = found.look { evidence.add(look) }
+                if let holds = evidence.lines(asked: true) {
+                    // Another channel may be on by now.
+                    guard !Task.isCancelled else { return nil }
+                    app.settle(item, lines: lines, holds: holds)
+                    return Verdict(item)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(1200))
+        }
+        return nil
+    }
+
     private func begin(_ item: Playable) {
         channel = item.id
         next = .distantPast

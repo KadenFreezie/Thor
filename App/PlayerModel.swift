@@ -267,6 +267,9 @@ final class PlayerModel {
     private(set) var arrived: [String] = []
     /// What looking into a channel's picture came to, until it has been on screen for a moment.
     var verdict: Verdict?
+    /// The viewer asked about the picture of the channel with this id. No words while Thor is looking.
+    private(set) var checked: (id: String, words: String?)?
+    @ObservationIgnored private var checkingPicture: Task<Void, Never>?
     /// The less sharp version offered to a film that keeps stopping (`stalls`), once per title.
     @ObservationIgnored private var askedLighter = false
     @ObservationIgnored private var lighter: JellyfinSource?
@@ -383,6 +386,20 @@ final class PlayerModel {
         index = newIndex
         self.backups = backups
         begin(at: nil)
+    }
+
+    func checkPicture() {
+#if os(tvOS)
+        let one = item
+        guard let aether, one.isLive, checked == nil || checked?.words != nil else { return }
+        checked = (one.id, nil)
+        checkingPicture = Task { [weak self, detail, app] in
+            let found = await detail.ask(aether, one, app)
+            guard !Task.isCancelled, let self, self.item.id == one.id else { return }
+            self.verdict = found
+            self.checked = (one.id, found?.title ?? "Not sure yet")
+        }
+#endif
     }
 
     /// Another copy of the same channel, in the same place in the list.
@@ -768,6 +785,7 @@ final class PlayerModel {
     func close() {
         guard !closed else { return }
         closed = true
+        checkingPicture?.cancel()
         if app.player === self { app.player = nil }
         if app.playing == nil { Trail.mark(.leaving); Trail.mark(.browsing, after: 5) }
         save()
@@ -873,6 +891,8 @@ final class PlayerModel {
         syncNote = ""
         arrived = []
         verdict = nil
+        checkingPicture?.cancel()
+        checked = nil
         askedLighter = false
         fileMarks = EpisodeMarks()
         foundMarks = EpisodeMarks()

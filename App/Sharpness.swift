@@ -3,14 +3,39 @@ import Foundation
 /// How sharp channels turned out to be once they played. Names promise more than some of them hold, and many say nothing.
 @MainActor
 enum Sharpness {
-    private static let key = "sharpness", claimsKey = "sharpness.claims", detailKey = "sharpness.detail"
-    private(set) static var measured = Measured(lines: UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:],
-                                                claims: UserDefaults.standard.dictionary(forKey: claimsKey) as? [String: String] ?? [:],
-                                                stretched: Set(UserDefaults.standard.stringArray(forKey: "notReal4K") ?? []),
-                                                detail: UserDefaults.standard.data(forKey: detailKey)
-                                                    .flatMap { try? JSONDecoder().decode([String: FineDetail.Evidence].self, from: $0) } ?? [:])
+    private static let key = "sharpness", claimsKey = "sharpness.claims", detailKey = "sharpness.detail", packedKey = "sharpness.all"
+    private(set) static var measured = read()
+
+    /// Kept in the app's settings, which a new playlist, a reload and an update all leave alone.
+    private static func read() -> Measured {
+        let store = UserDefaults.standard
+        var lines = store.dictionary(forKey: key) as? [String: Int] ?? [:], found: [String: Int] = [:]
+        if let packed = store.dictionary(forKey: packedKey) as? [String: Data] { (lines, found) = Packed.unpack(packed) }
+        let detail = store.data(forKey: detailKey).flatMap { try? JSONDecoder().decode([String: FineDetail.Evidence].self, from: $0) } ?? [:]
+        // What was found before there was a place of its own for it.
+        for (id, one) in detail where found[id] == nil { found[id] = one.lines }
+        return Measured(lines: lines, claims: store.dictionary(forKey: claimsKey) as? [String: String] ?? [:],
+                        stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found)
+    }
+
+    private static func saveLines() {
+        UserDefaults.standard.set(Packed.pack(lines: measured.lines, found: measured.found), forKey: packedKey)
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.set(measured.claims, forKey: claimsKey)
+    }
     /// Goes up when what was measured changes which copy comes first.
     private(set) static var turn = 0
+
+    /// Channels a check got no picture from. They count as gone through, and the next check tries them again.
+    private(set) static var silent = Set(UserDefaults.standard.stringArray(forKey: "sharpness.silent") ?? [])
+
+    static func noPicture(_ item: Playable) {
+        guard silent.count < 3000, silent.insert(item.id).inserted else { return }
+        UserDefaults.standard.set(Array(silent), forKey: "sharpness.silent")
+    }
+
+    /// The channel's name, with its 4K or HD corrected where the picture said otherwise.
+    static func title(_ item: Playable) -> String { measured.name(item) }
 
     /// Channels the viewer says only stretch a smaller picture to 4K. Most of the time Thor finds out by itself, see FineDetail.
     static var stretched: Set<String> { measured.stretched }
@@ -19,14 +44,23 @@ enum Sharpness {
         measured.toggle(item)
         turn += 1
         UserDefaults.standard.set(Array(measured.stretched), forKey: "notReal4K")
-        UserDefaults.standard.set(measured.claims, forKey: claimsKey)
+        saveLines()
+        saveDetail()
+    }
+
+    /// What a check the viewer asked for came to.
+    static func settle(_ item: Playable, lines: Int, holds: Int) {
+        measured.settle(item, lines: lines, holds: holds)
+        turn += 1
+        UserDefaults.standard.set(Array(measured.stretched), forKey: "notReal4K")
+        saveLines()
         saveDetail()
     }
 
     /// A look into the picture of a channel. Returns whether the channel now counts as something else.
     static func note(_ item: Playable, _ look: FineDetail.Look) -> Bool {
         let changed = measured.note(item, look)
-        if changed { turn += 1 }
+        if changed { turn += 1; saveLines() }
         saveDetail()
         return changed
     }
@@ -51,8 +85,7 @@ enum Sharpness {
         let rank = measured.rank(item), lying = measured.lying
         guard measured.note(item, lines: lines) else { return false }
         if measured.rank(item) != rank || measured.lying != lying { turn += 1 }
-        UserDefaults.standard.set(measured.lines, forKey: key)
-        UserDefaults.standard.set(measured.claims, forKey: claimsKey)
+        saveLines()
         return true
     }
 

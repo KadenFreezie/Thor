@@ -204,6 +204,11 @@ struct PlayerDrawer: View {
         }
         line("picture", "Picture") { panel(.picture) }
         line("facts", "Stream info", value: player.showsFacts ? "On" : "Off") { player.showsFacts.toggle() }
+        // Dolby Vision can't be looked into, and VLC hands over no picture.
+        if player.item.isLive, player.item.past == nil, player.onAether, player.range != "Dolby Vision" {
+            let asked = player.checked.flatMap { $0.id == player.item.id ? $0 : nil }
+            line("resolution", "Check resolution", value: asked.map { $0.words ?? "Looking…" } ?? Sharpness.label(player.item)) { player.checkPicture() }
+        }
     }
 
     private var chapters: some View {
@@ -233,7 +238,7 @@ struct PlayerDrawer: View {
         let all = app.versions(of: player.item)
         if all.count > 1 {
             ForEach(Array(all.enumerated()), id: \.offset) { i, copy in
-                line("source\(i)", copy.title, note: [Sharpness.label(copy), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
+                line("source\(i)", Sharpness.title(copy), note: [Sharpness.label(copy), app.place(of: copy)].compactMap { $0 }.joined(separator: " · "), on: copy.id == player.item.id) {
                     app.pick(copy, of: player.item)
                     player.swap(to: copy)
                 }

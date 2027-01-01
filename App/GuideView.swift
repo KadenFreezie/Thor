@@ -988,7 +988,7 @@ extension GuideView {
             HStack(spacing: 16) {
                 ChannelLogo(item: channel, size: CGSize(width: 100, height: 70))
                 VStack(alignment: .leading, spacing: 6) {
-                    SectionName.text(channel.title, size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
+                    SectionName.text(Sharpness.title(channel), size: 23, weight: .semibold).lineLimit(model.preferences.compactGuide ? 1 : 2)
                     let quality = key.quality
                     if quality != nil || copies > 1 {
                         HStack(spacing: 10) {

@@ -144,6 +144,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $model.addingPlaylist) { LoginView() }
         .fullScreenCover(isPresented: $model.settingUp) { PhoneSetupScreen() }
         .fullScreenCover(isPresented: $model.checking4K) { Check4KScreen() }
+        .fullScreenCover(isPresented: $model.checkedList) { CheckedScreen() }
         // After the way in: the launch animation lies beneath a screen like this.
         .fullScreenCover(isPresented: Binding(get: { model.tutorial && !model.entering }, set: { model.tutorial = $0 })) { TourScreen() }
     }

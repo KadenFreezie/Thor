@@ -521,7 +521,15 @@ struct SettingsView: View {
         toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
         if model.preferences.engine.usesAether {
             toggle("Find stretched 4K and HD", note: "Looks at the picture while you watch, and picks the real ones first.", \.checks4K)
-            PanelRow(title: "Check 4K channels", note: "Goes through all of them for you. Takes a while.", icon: "chevron.right") { model.checking4K = true }
+            PanelRow(title: "Check 4K channels", note: "Goes through all of them for you. Takes a while.", icon: "chevron.right") {
+                model.checkingAll = false
+                model.checking4K = true
+            }
+            PanelRow(title: "Check all channels", note: "The true resolution of every channel. Takes much longer.", icon: "chevron.right") {
+                model.checkingAll = true
+                model.checking4K = true
+            }
+            PanelRow(title: "Checked channels", note: "What each one really holds, and the categories still to go.", icon: "chevron.right") { model.checkedList = true }
         }
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings.", \.matchRate)
         // AetherEngine shows HDR and Dolby Vision by itself.
