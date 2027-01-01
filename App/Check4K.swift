@@ -395,6 +395,7 @@ struct Check4KScreen: View {
     @State private var check = Check4K()
     /// Which of the playlists, by its place. Nil for all of them.
     @State private var picked: Int?
+    @FocusState private var onButton: Bool
 
     private var playlists: [Account] { [model.account].compactMap { $0 } + model.others }
     private var playlist: Account? { picked.flatMap { playlists.indices.contains($0) ? playlists[$0] : nil } }
@@ -403,85 +404,126 @@ struct Check4KScreen: View {
 
     var body: some View {
         ZStack {
-            Glow(left: Theme.glowCool, right: Theme.glowWarm)
-            HStack(spacing: 90) {
-                picture
-                VStack(alignment: .leading, spacing: 34) {
+            Theme.canvas.ignoresSafeArea()
+            VStack(spacing: 35) {
+                HStack {
                     Text(model.checkingAll ? "Check all channels" : "Check 4K channels").font(.system(size: 54, weight: .bold))
-                    Text(words).font(.system(size: 27)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                    if check.stage != .ready { results }
-                    if check.stage == .ready, playlists.count > 1 {
-                        Button("Playlist: \(playlist.map { model.title(of: $0) } ?? "All of them")") {
-                            let next = (picked ?? -1) + 1
-                            picked = next < playlists.count ? next : nil
-                        }
-                        .buttonStyle(PillStyle())
-                    }
-                    // One button all along, so that the highlight stays where it is.
-                    Button(action: press) { Text(label) }.buttonStyle(PillStyle(primary: true))
+                    Spacer()
+                    if check.stage == .ready, playlists.count > 1 { choice }
                 }
-                .frame(width: 640, alignment: .leading)
+                .frame(height: 74)
+                .focusSection()
+                HStack(spacing: 34) {
+                    picture
+                    tiles
+                }
+                bottom
             }
+            .frame(width: 1760)
+            .padding(.top, 74)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
         }
+        .defaultFocus($onButton, true)
         .onExitCommand(perform: close)
         .task(id: mark) { await check.gather(model, all: model.checkingAll, only: mark) }
         .onDisappear { check.stop(model) }
         .onChange(of: phase) { _, now in if now == .background { check.stop(model) } }
     }
 
+    /// Which playlist to go through.
+    private var choice: some View {
+        Menu {
+            Button { picked = nil } label: { option("All playlists", on: picked == nil) }
+            ForEach(playlists.indices, id: \.self) { i in
+                Button { picked = i } label: { option(model.title(of: playlists[i]), on: picked == i) }
+            }
+        } label: {
+            HStack(spacing: 16) {
+                Text(playlist.map { model.title(of: $0) } ?? "All playlists").lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(PillStyle())
+    }
+
+    @ViewBuilder private func option(_ name: String, on: Bool) -> some View {
+        if on { Label(name, systemImage: "checkmark") } else { Text(name) }
+    }
+
     private var picture: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: 24) {
-            ZStack {
-                Color.black
-                HStack(spacing: 8) {
-                    ForEach(check.lanes) { lane in
-                        VideoSurface(view: lane.player.view)
-                            .id(ObjectIdentifier(lane.player))
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .opacity(lane.showsPicture ? 1 : 0)
-                    }
-                }
-                if check.stage != .running || !check.lanes.contains(where: { $0.showsPicture }) {
-                    Image(systemName: "4k.tv").font(.system(size: 110)).foregroundStyle(Theme.faint)
+        return ZStack {
+            Color.black
+            HStack(spacing: 8) {
+                ForEach(check.lanes) { lane in
+                    VideoSurface(view: lane.player.view)
+                        .id(ObjectIdentifier(lane.player))
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .opacity(lane.showsPicture ? 1 : 0)
                 }
             }
-            .frame(width: 880, height: 495)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 2))
-            Group {
-                Text(check.note ?? now).font(.system(size: 30, weight: .semibold))
-                ProgressLine(value: progress, height: 8).opacity(check.stage == .ready ? 0 : 1)
-                Text(pace).font(.system(size: 24)).foregroundStyle(Theme.faint)
+            if check.stage != .running || !check.lanes.contains(where: { $0.showsPicture }) {
+                Image(systemName: "4k.tv").font(.system(size: 120)).foregroundStyle(Theme.faint)
             }
-            .lineLimit(1)
         }
-        .frame(width: 880)
+        .frame(width: 1040, height: 585)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 2))
+    }
+
+    private var tiles: some View {
+        VStack(spacing: 24) {
+            HStack(spacing: 24) {
+                tile("Real 4K", check.count(.real))
+                tile("Stretched to 4K", check.count(.stretched))
+            }
+            HStack(spacing: 24) {
+                tile("4K, not sure yet", check.count(.unsure))
+                tile("1080p", check.count(.fullHD))
+            }
+            HStack(spacing: 24) {
+                tile("720p or SD", check.count(.smaller))
+                tile("No picture", check.count(.silent) + check.count(.noVideo))
+            }
+        }
+    }
+
+    private func tile(_ name: String, _ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(count)").font(.system(size: 68, weight: .heavy)).monospacedDigit().pop("\(count)")
+            Text(name).font(.system(size: 23, weight: .semibold)).foregroundStyle(Theme.secondary)
+        }
+        .padding(.horizontal, 32)
+        .frame(width: 331, height: 179, alignment: .leading)
+        .solidPanel(radius: 34)
+    }
+
+    private var bottom: some View {
+        HStack(spacing: 60) {
+            VStack(alignment: .leading, spacing: 20) {
+                if check.stage == .running {
+                    Text(check.note ?? now).font(.system(size: 32, weight: .bold)).lineLimit(1)
+                    ProgressLine(value: progress, height: 10)
+                    Text("\(pace) · \(words)").font(.system(size: 23)).foregroundStyle(Theme.faint).lineLimit(1)
+                } else {
+                    Text(words).font(.system(size: 26)).foregroundStyle(Theme.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // One button all along, so that the highlight stays where it is.
+            Button(action: press) { Text(label).frame(minWidth: 160) }.buttonStyle(PillStyle(primary: true)).focused($onButton)
+        }
+        .padding(.horizontal, 40)
+        .frame(height: 196)
+        .solidPanel()
+        .focusSection()
     }
 
     private var now: String {
         let titles = check.lanes.compactMap { $0.now?.title }
         return titles.isEmpty ? " " : titles.joined(separator: " · ")
-    }
-
-    private var results: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            line("Real 4K", check.count(.real))
-            line("Stretched to 4K", check.count(.stretched))
-            line("4K, not sure yet", check.count(.unsure))
-            line("1080p", check.count(.fullHD))
-            line("720p or SD", check.count(.smaller))
-            line("No picture", check.count(.silent) + check.count(.noVideo))
-        }
-        .font(.system(size: 28, weight: .semibold))
-    }
-
-    private func line(_ name: String, _ count: Int) -> some View {
-        HStack {
-            Text(name).foregroundStyle(Theme.secondary)
-            Spacer()
-            Text("\(count)").monospacedDigit()
-        }
     }
 
     private var total: Int { check.channels?.count ?? 0 }
