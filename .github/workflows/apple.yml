@@ -91,7 +91,7 @@ jobs:
           # Apple wants another build number for each upload, also when the version is the same.
           xcodebuild archive -workspace Thor.xcworkspace -scheme Thor -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build/apple -archivePath build/Thor.xcarchive \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" TMDB_KEY="$TMDB_KEY" THOR_ID=com.kadenfreezie.thor \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${VERSION##*.}.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" SCORES_URL="$SCORES_URL" SYNC_URL="$SYNC_URL" TMDB_KEY="$TMDB_KEY" THOR_ID=com.kadenfreezie.thortv \
             CODE_SIGNING_ALLOWED=NO | tee build/apple.log | grep -E 'error:|ARCHIVE'
       # Nothing may change after signing, so the GPL part goes out of VLC first.
       # The signature here is a stand-in that carries the entitlements: the upload signs again and takes them from it.
@@ -119,7 +119,7 @@ jobs:
             codesign --display --entitlements - --xml "$part" 2>/dev/null | grep -q group.com.kadenfreezie.thor || { echo "::error::$part has no App Group"; exit 1; }
           done
           # The first upload fixes this name for good.
-          for pair in "$app:com.kadenfreezie.thor" "$app/PlugIns/HomeRow.appex:com.kadenfreezie.thor.homerow"; do
+          for pair in "$app:com.kadenfreezie.thortv" "$app/PlugIns/HomeRow.appex:com.kadenfreezie.thortv.homerow"; do
             [ "$(plutil -extract CFBundleIdentifier raw "${pair%%:*}/Info.plist")" = "${pair##*:}" ] || { echo "::error::${pair%%:*} has the wrong ID"; exit 1; }
           done
           plutil -p "$app/Info.plist" | grep -E 'CFBundle(ShortVersionString|Version|Identifier)"'

@@ -23,9 +23,9 @@ It has no Mac or certificate to look after: Apple holds the certificate, and the
 Once, after the developer account is active:
 
 1. On developer.apple.com, under Identifiers, add the App Group `group.com.kadenfreezie.thor`.
-2. Add the App IDs `com.kadenfreezie.thor` and `com.kadenfreezie.thor.homerow`, and switch on that App Group for both.
+2. Add the App IDs `com.kadenfreezie.thortv` and `com.kadenfreezie.thortv.homerow`, and switch on that App Group for both.
    The first one can't be changed anymore after the first upload.
-3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.thor`.
+3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.thortv`.
 4. In App Store Connect, under Users and Access > Integrations, make a team key with the role Admin. A lower role can't sign.
    Its file can be downloaded only once.
 5. Here on GitHub, under Settings > Secrets and variables > Actions > Secrets, add `ASC_KEY_ID`, `ASC_ISSUER_ID`,
