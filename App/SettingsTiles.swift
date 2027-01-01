@@ -76,7 +76,7 @@ struct SettingsTiles: View {
         case "Lossless surround": return on(p.player.lossless)
         case "Atmos speakers": return p.player.speakers.name
         case "Pass-through": return on(p.player.passthrough)
-        case "Upscaling": return on(p.player.upscale)
+        case "Upscale": return p.player.upscale.name
         case "Full Dolby Vision layer": return on(p.player.fullLayer)
         case "Look": return p.player.look.name
         case "Brightness": return PlayerSettings.step(p.player.brightness)

@@ -122,6 +122,9 @@ struct PlayerPanel: View {
     @ViewBuilder private var picture: some View {
         PanelHeading(text: "Picture")
         row("first", "Shape", value: settings.shape.name) { app.setPlayer { $0.shape = $0.shape.next } }
+        if player.onAether, player.item.takesUpscale {
+            row("upscale", "Upscale", note: player.upscaleNote, value: settings.upscale.name) { app.setPlayer { $0.upscale = $0.upscale.next } }
+        }
         // AetherEngine leaves the colors alone: picking a look moves to VLC. Not from HDR, which is worth more.
         if player.onAether, player.range == nil, player.canSwitchEngine {
             row("look", "Look", note: "Plays on VLC", value: settings.look.name) {

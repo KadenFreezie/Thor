@@ -35,8 +35,9 @@ public final class EnginePlayer {
         /// What the provider is told Thor is.
         public var agent = "Thor/1.0"
         public var mix = Mix()
-        /// Makes standard and 720p pictures sharper on a larger TV.
-        public var upscale = false
+        /// Makes a live picture of up to 1080 lines sharper and cleaner on a larger TV. Not HDR, and not past the sound: a channel
+        /// with Dolby Atmos stays with Apple's decoders, which would lose it otherwise.
+        public var upscale = Upscale.off
         /// Both layers of a Profile 7 FEL movie, at the price of Dolby Digital Plus Atmos.
         public var fullLayer = false
         /// Keeps TrueHD and DTS whole, for a receiver that takes multichannel PCM.
@@ -69,6 +70,9 @@ public final class EnginePlayer {
             self.soundDelay = soundDelay
         }
     }
+
+    /// How much is done to a soft picture, on the GPU: scaled up to the TV, and from light to strong cleaned and sharpened before that.
+    @frozen public enum Upscale: Int, Sendable { case off, light, balanced, strong }
 
     /// What is done to the sound. Anything at all means that Dolby Atmos is played as ordinary surround.
     public struct Mix: Equatable, Sendable {
@@ -173,6 +177,9 @@ public final class EnginePlayer {
         public var rate: Double?
         /// Seconds of broadcast that are ready.
         public var ahead: Double?
+        /// What `Plan.upscale` comes to on this picture, which is less than was asked for where the Apple TV can't keep up. `.off` is a
+        /// picture that is only scaled up. Nil while nothing is done to it.
+        public var upscale: Upscale?
         /// Apple's player is showing it, rather than the engine's own decoders.
         public var native = false
         /// Seconds. 0 for a channel, and until a film's length is known.
@@ -255,6 +262,11 @@ public final class EnginePlayer {
     public func shift(sound seconds: Double) { core.engine.setAudioDelay(seconds) }
     /// Takes a moment, in which the picture stands still. Does nothing if it is the same as before.
     public func mix(_ mix: Mix) { core.engine.setAudioShaping(Core.shaping(mix)) }
+    /// Another level for what is playing, without a pause. `.off` shows the picture as it was sent. Does nothing to a channel that was
+    /// opened without it, see `canUpscale`. `again` also tries what was too slow before.
+    public func upscale(_ level: Upscale, again: Bool = false) { core.upscale(level, again: again) }
+    /// What is playing was opened with `Plan.upscale` on. Whether the picture is one for it only shows in `Status.upscale`.
+    public var canUpscale: Bool { core.canUpscale }
     public func shape(_ gravity: AVLayerVideoGravity) { core.engine.videoGravity = gravity }
     public var status: Status { core.status }
     /// The middle of the picture on screen at its own size, for a look at how much detail is in it. It opens no connection.
@@ -335,6 +347,7 @@ private final class Core {
     private var target: Double?
     private var rate: Float = 1
     private var textDelay = 0.0
+    private(set) var canUpscale = false
 
     static func shaping(_ mix: EnginePlayer.Mix) -> AudioShaping {
         AudioShaping(dialogueGainDB: mix.voices, compressor: mix.night ? AudioShaping.Compressor.night : nil, loudnessTargetLUFS: mix.target,
@@ -388,7 +401,16 @@ private final class Core {
         )
         wanted.audioShaping = Self.shaping(plan.mix)
         wanted.sharedOutputRole = plan.secondary ? .secondary : .primary
-        wanted.upscalesLowResolutionVideo = plan.upscale
+        // Live only: a film never gets near the scaler, whatever the plan says.
+        canUpscale = plan.live && plan.upscale != .off
+        wanted.upscalesLowResolutionVideo = canUpscale
+        #if os(tvOS)
+        // 1080 lines as well, where most sports are. Not on a phone, where a 1080p picture has nothing to gain.
+        wanted.upscalesFullHDVideo = canUpscale
+        #endif
+        // Only a better picture, never a worse sound.
+        wanted.upscaleYieldsToAtmos = true
+        upscale(canUpscale ? plan.upscale : .off, again: false)
         wanted.deinterlaceFieldRate = plan.smooth ? .field : .frame
         if !plan.live {
             // Thor shows no small pictures along the timeline, and they would take a connection of their own.
@@ -434,6 +456,10 @@ private final class Core {
         held = false
         target = nil
         rate = 1
+    }
+
+    func upscale(_ level: EnginePlayer.Upscale, again: Bool) {
+        engine.setPictureEnhancement(PictureEnhancement(rawValue: level.rawValue) ?? .off, bypassed: level == .off, again: again)
     }
 
     func setRate(_ wanted: Float) {
@@ -641,6 +667,7 @@ private final class Core {
             now.canSeek = engine.isSourceSeekable
         }
         now.soundWay = engine.activeAudioDecoder
+        now.upscale = engine.runningPictureEnhancement.flatMap { EnginePlayer.Upscale(rawValue: $0.rawValue) }
         now.native = engine.videoRoute == .loopback || engine.videoRoute == .remoteBypass
         let facts = engine.diagnostics.liveTelemetry
         now.frames = facts?.observedFps ?? engine.sourceVideoFrameRate

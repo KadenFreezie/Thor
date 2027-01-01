@@ -2809,6 +2809,8 @@ extension AetherEngine {
         host.stripsHDR10Plus = loadedOptions.hdr10PlusHandling == .strip
         host.upscalePlan = upscaleRebuild.plan
         host.upscaleSizePolicy = UpscaleSizePolicy(loadedOptions)
+        host.pictureEnhancement = pictureEnhancement
+        host.upscaleBypassed = upscaleBypassed
         let processingRebuild = VideoProcessingRouteDecision.forRebuild(
             sessionPlan: sourceVideoProcessingPlan, optionOn: loadedOptions.videoProcessing != nil,
             disabled: sourceVideoProcessingDisabled)

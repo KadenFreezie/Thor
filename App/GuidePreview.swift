@@ -19,6 +19,8 @@ final class GuidePreview {
     /// AetherEngine, where Settings picks it for live channels. `onAether` says that it has the channel.
     @ObservationIgnored private var engine: EnginePlayer?
     @ObservationIgnored private var onAether = false
+    /// What to blame if Thor closes by itself while it plays.
+    @ObservationIgnored private var risk = Trail.Risk.aether
     @ObservationIgnored private var muted = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
     /// The entry in the guide, and the copy of the channel that plays for it.
@@ -39,7 +41,7 @@ final class GuidePreview {
 
     deinit {
         watcher?.cancel()
-        if let engine, onAether { Task { @MainActor in engine.stop(); Trail.release(.aether) } }
+        if let engine, onAether { Task { @MainActor [risk] in engine.stop(); Trail.release(risk) } }
         if let vlc { VLCDisposal.free(vlc, drawingIn: canvas) }
         local?.stop()
         recorder?.letGo()
@@ -78,7 +80,7 @@ final class GuidePreview {
             if let running = found.engine {
                 found.engine = nil
                 engine = running
-                show(running)
+                show(running, app)
                 running.volume = muted ? 0 : 1
                 watch(running, again: app.streamURL(item ?? entry, attempt: 0), app)
                 return
@@ -134,7 +136,7 @@ final class GuidePreview {
             // Still opening is fine too: the player waits for it.
             let next = Carried(item, engine: engine)
             next.entry = entry.id
-            Trail.release(.aether)
+            Trail.release(risk)
             onAether = false
             self.engine = nil
             end()
@@ -188,12 +190,15 @@ final class GuidePreview {
 
     // MARK: AetherEngine
 
-    private func show(_ engine: EnginePlayer) {
+    private func show(_ engine: EnginePlayer, _ app: AppModel) {
         engine.view.frame = surface.bounds
         engine.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         surface.addSubview(engine.view)
         onAether = true
-        Trail.hold(.aether)
+        risk = item.map { PlayerModel.channelRisk($0, app.preferences.player) } ?? .aether
+        Trail.hold(risk)
+        // Nobody would see it on a picture this small. The player switches it on as it takes over.
+        engine.upscale(.off)
     }
 
     private func dropAether() {
@@ -201,20 +206,21 @@ final class GuidePreview {
         engine.stop()
         engine.view.removeFromSuperview()
         onAether = false
-        Trail.release(.aether)
+        Trail.release(risk)
     }
 
     /// False if the engine can't be had at all.
     private func open(_ url: URL, _ app: AppModel) -> Bool {
         guard let item, let player = engine ?? EnginePlayer() else { return false }
         engine = player
-        show(player)
+        show(player, app)
         // Or it would hear that the TV has two channels.
         StereoSound.use(false)
         var plan = PlayerModel.plan(item, app, matching: false, soundDelay: app.preferences.player.soundDelay)
         plan.secondary = true
         player.volume = muted ? 0 : 1
         player.open(url, plan)
+        player.upscale(.off)
         watch(player, again: url, app)
         return true
     }

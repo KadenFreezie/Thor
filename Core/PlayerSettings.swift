@@ -35,8 +35,8 @@ struct PlayerSettings: Codable, Equatable {
     var brightness = 0
     var contrast = 0
     var color = 0
-    /// AetherEngine only.
-    var upscale = false
+    /// Cleans and sharpens soft channels on the way to the TV. AetherEngine only.
+    var upscale = Upscale.off
     /// Puts the second layer of a Profile 7 FEL movie back into the picture. AetherEngine only.
     var fullLayer = false
     /// TrueHD and DTS of a movie as they were made, up to 7.1, not as Dolby Digital Plus. AetherEngine only.
@@ -89,7 +89,7 @@ struct PlayerSettings: Codable, Equatable {
         brightness = 0
         contrast = 0
         color = 0
-        upscale = false
+        upscale = .off
         fullLayer = false
     }
 
@@ -285,7 +285,8 @@ struct PlayerSettings: Codable, Equatable {
         brightness = min(2, max(-2, (try? c.decode(Int.self, forKey: .brightness)) ?? 0))
         contrast = min(2, max(-2, (try? c.decode(Int.self, forKey: .contrast)) ?? 0))
         color = min(2, max(-2, (try? c.decode(Int.self, forKey: .color)) ?? 0))
-        upscale = (try? c.decode(Bool.self, forKey: .upscale)) ?? false
+        // On or off until it got levels. What on did then comes closest to light.
+        upscale = (try? c.decode(Upscale.self, forKey: .upscale)) ?? ((try? c.decode(Bool.self, forKey: .upscale)) == true ? .light : .off)
         fullLayer = (try? c.decode(Bool.self, forKey: .fullLayer)) ?? false
         lossless = (try? c.decode(Bool.self, forKey: .lossless)) ?? false
         speakers = (try? c.decode(Speakers.self, forKey: .speakers)) ?? .off

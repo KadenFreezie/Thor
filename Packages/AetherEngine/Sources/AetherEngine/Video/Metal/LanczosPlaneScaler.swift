@@ -142,7 +142,9 @@ final class LanczosPlaneScaler {
     /// names another of the same depth, target size, no attachments yet) holds the picture once it completed.
     /// `picture` is the region of `input` to scale. The kernels copy codes, so writing 420v from 420f planes
     /// only changes the label, which is how the ML output gets the decoder's format back without a copy.
-    func encode(_ input: CVPixelBuffer, picture: FrameUpscaler.PictureRegion, outputFormat: OSType? = nil) throws
+    /// Added for Thor: `enhancer` cleans and sharpens the planes first, in the same encoder.
+    func encode(_ input: CVPixelBuffer, picture: FrameUpscaler.PictureRegion, outputFormat: OSType? = nil,
+                enhancer: PictureEnhancer? = nil) throws
         -> (output: CVPixelBuffer, work: EncodedGPUWork) {
         // Only on the encoding thread; a texture an earlier frame still uses stays alive in its lease.
         io.flush()
@@ -172,23 +174,32 @@ final class LanczosPlaneScaler {
         guard let cb = queue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else {
             throw Failure("no command buffer")
         }
+        // Nothing may throw from here to `endEncoding`: an encoder let go of before that ends the app.
+        var planes = PictureEnhancer.Planes(luma: iy, chroma: ic, lumaOrigin: (x: picture.x, y: picture.y),
+                                            chromaOrigin: (x: picture.x / 2, y: picture.y / 2))
+        if let enhancer {
+            let videoRange = outFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                || outFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            planes = enhancer.encode(enc, luma: iy, chroma: ic, origin: (x: picture.x, y: picture.y),
+                                     tenBit: tenBit, videoRange: videoRange)
+        }
         // 10-bit planes hold the code in the high bits of 16, so a unorm16 sample is code * 64 / 65535.
         let codeScale: Float = tenBit ? 65535.0 / 64.0 : 255
         let maxCode: Float = tenBit ? 1023 : 255
-        let chromaW = min((picture.width + 1) / 2, ic.width - picture.x / 2)
-        let chromaH = min((picture.height + 1) / 2, ic.height - picture.y / 2)
+        let chromaW = min((picture.width + 1) / 2, planes.chroma.width - planes.chromaOrigin.x)
+        let chromaH = min((picture.height + 1) / 2, planes.chroma.height - planes.chromaOrigin.y)
         // rowsHeight: the rows the column taps index (the source's, for chroma rounded up), which a clipped
         // chroma plane fills by repeating its last row.
-        var luma = LanczosRegion(originX: UInt32(picture.x), originY: UInt32(picture.y), width: UInt32(picture.width),
+        var luma = LanczosRegion(originX: UInt32(planes.lumaOrigin.x), originY: UInt32(planes.lumaOrigin.y), width: UInt32(picture.width),
                                  height: UInt32(picture.height), codeScale: codeScale, maxCode: maxCode,
                                  rowsHeight: UInt32(sourceHeight), outWidth: UInt32(targetWidth),
                                  outHeight: UInt32(targetHeight))
-        var chroma = LanczosRegion(originX: UInt32(picture.x / 2), originY: UInt32(picture.y / 2), width: UInt32(chromaW),
+        var chroma = LanczosRegion(originX: UInt32(planes.chromaOrigin.x), originY: UInt32(planes.chromaOrigin.y), width: UInt32(chromaW),
                                    height: UInt32(chromaH), codeScale: codeScale, maxCode: maxCode,
                                    rowsHeight: UInt32((sourceHeight + 1) / 2), outWidth: UInt32(targetWidth / 2),
                                    outHeight: UInt32(targetHeight / 2))
-        plane(enc, kernels.luma, rows: lumaRows, columns: lumaColumns, region: &luma, from: iy, to: oy)
-        plane(enc, chromaKernel, rows: chromaTaps.rows, columns: chromaTaps.columns, region: &chroma, from: ic, to: oc)
+        plane(enc, kernels.luma, rows: lumaRows, columns: lumaColumns, region: &luma, from: planes.luma, to: oy)
+        plane(enc, chromaKernel, rows: chromaTaps.rows, columns: chromaTaps.columns, region: &chroma, from: planes.chroma, to: oc)
         enc.endEncoding()
         return (output, EncodedGPUWork(commandBuffer: cb, textures: lease) { status, error in
             Failure("command buffer \(status.rawValue): \(error.map { "\($0)" } ?? "no error")", underlying: error)

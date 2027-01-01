@@ -146,6 +146,8 @@ extension AetherEngine {
         if let delivered = upscaler.delivered {
             activeUpscale = UpscaleStatus.afterFirstFrame(delivered.plan, degraded: delivered.degraded, current: activeUpscale)
         }
+        // Added for Thor: what the host set while this one was loading.
+        upscaler.setEnhancement(pictureEnhancement, bypassed: upscaleBypassed)
         wireUpscaleWindow(to: host, upscaler: upscaler)
         if let reason = upscaler.disabledReason {
             latchUpscaleDisabled(reason: reason, plan: plan)

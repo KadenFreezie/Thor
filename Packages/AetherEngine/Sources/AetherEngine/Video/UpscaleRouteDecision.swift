@@ -704,6 +704,7 @@ enum UpscaleCostMemories {
         MLCostMemory.reset()
         #endif
         EWACostMemory.reset()
+        EnhancementCostMemory.reset()
     }
 }
 

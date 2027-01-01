@@ -43,7 +43,7 @@ enum SettingsIndex {
 
         Entry("Aspect ratio", "picture", "Picture and Sound", "shape fill stretch zoom black bars 4:3 16:9"),
         Entry("Smooth motion", "picture", "Picture and Sound", "deinterlace deinterlacing interlaced 1080i 50 60 frames sports"),
-        Entry("Upscaling", "picture", "Picture and Sound", "upscale sharper sharpness sd 720p 4k super resolution"),
+        Entry("Upscale", "picture", "Picture and Sound", "upscaling sharper sharpness soft blurry noise noisy blocks compression clean enhance sports sd 720p 1080i 1080p super resolution"),
         Entry("Find stretched 4K and HD", "picture", "Picture and Sound", "true real fake upscaled stretched uhd 2160p 1080p 720p resolution detail"),
         Entry("Channel check", "picture", "Picture and Sound", "check all 4k sports best picture true real fake upscaled stretched uhd resolution fhd hd sd fps test scan"),
         Entry("Checked channels", "picture", "Picture and Sound", "results list true real resolution 4k fhd hd category done"),

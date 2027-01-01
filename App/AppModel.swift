@@ -257,6 +257,7 @@ final class AppModel {
         case .passthrough?: preferences.player.passthrough = false
         case .readAloud?: preferences.player.readAloud = false
         case .detail?: preferences.checks4K = false
+        case .upscale?: preferences.player.upscale = .off
         case .rewind?: preferences.rewind = false
         case nil: break
         }

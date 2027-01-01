@@ -12,6 +12,9 @@ description: "Thor's player and what feeds it: AetherEngine, VLC, pause and rewi
 # Where
 - Engine/ and Packages/AetherEngine: the engine, compiled apart from the app. App/EngineMemory.swift: channels and titles only VLC can play.
   PlayerModel has a tick of its own for films with it, tick(film:). App/CaptionView.swift draws the subtitles it reads. Next steps: docs/AETHER_PLAN.md.
+- Upscale: for live channels alone (Playable.takesUpscale). Levels and words in Core/Upscale.swift, the work in Packages/AetherEngine,
+  Video/PictureEnhancement.swift and Video/Metal/PictureEnhancer.swift, before the engine's own scaler (FrameUpscaler).
+  PlayerModel.followUpscale watches it. AetherEngine only: VLC draws by itself and hands over no frames.
 - Core/LiveRecorder, LiveBuffer, LocalStream, LivePlace: pause and rewind.
   One download goes to disk, and both players read it from a local address.
 - App/Carried.swift: hands a running channel from the guide to the player and back.

@@ -509,7 +509,7 @@ struct SettingsView: View {
     // MARK: Picture and sound
 
     @ViewBuilder private var media: some View {
-        link("Picture", .picture, note: "Shape, smooth motion, upscaling, HDR and colors.")
+        link("Picture", .picture, note: "Shape, smooth motion, upscale, HDR and colors.")
         link("Sound", .sound, note: "Language, surround, voices, volume, and a receiver or soundbar.")
         link("Subtitles", .subtitles, note: "When they show, their language and how they look.")
     }
@@ -518,7 +518,7 @@ struct SettingsView: View {
         PanelHeading(text: "Picture")
         pick("Aspect ratio", note: "How the picture fills the screen.", named: { $0.name }, \.player.shape)
         pick("Smooth motion", note: "Deinterlacing, for channels sent in 1080i.", named: { $0.name }, \.player.smoothing)
-        toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
+        pick("Upscale", note: "For live channels up to 1080p on a 4K TV, with AetherEngine. Not for movies and shows, HDR, or what plays on VLC.", named: { $0.name }, \.player.upscale) { $0.note }
         if model.preferences.engine.usesAether {
             toggle("Find stretched 4K and HD", note: "Looks at the picture while you watch, and picks the real ones first.", \.checks4K)
             PanelRow(title: "Channel check", note: "Finds the sharpest channels for you: sports, 4K or everything.", icon: "chevron.right") {

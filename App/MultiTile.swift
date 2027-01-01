@@ -85,7 +85,7 @@ final class MultiTile: Identifiable {
         // Several at once: no TV mode of its own, nothing kept to go back in, and no more work than a small picture needs.
         plan.secondary = true
         plan.rewind = nil
-        plan.upscale = false
+        plan.upscale = .off
         plan.smooth = false
         plan.lines = 720
         mix()

@@ -862,6 +862,10 @@ public final class AetherEngine: ObservableObject {
     /// #846: the upscale plan the load decided, carried to every software host this session builds.
     var sourceUpscalePlan: UpscalePlan? = nil
 
+    /// Added for Thor: what `setPictureEnhancement` asked for. It outlives the session.
+    var pictureEnhancement = PictureEnhancement.off
+    var upscaleBypassed = false
+
     /// #846: set when the session's stage disabled itself, so no later host of the session builds one again.
     var sourceUpscaleDisabled: UpscaleStatus? = nil
 

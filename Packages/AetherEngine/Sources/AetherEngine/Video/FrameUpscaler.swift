@@ -183,6 +183,14 @@ final class FrameUpscaler: @unchecked Sendable {
     /// Set once a windowed stage could not be built or overran: the zoom goes back to the compositor for
     /// the rest of the session, and nothing is counted against the whole-frame stage.
     private var windowRefused = false
+    /// Added for Thor: how the picture is cleaned and sharpened before it is scaled. `enhancementAsked` is what
+    /// the host set, `enhancement` what runs: less after an overrun, or where one is remembered.
+    private var enhancementAsked = PictureEnhancement.off
+    private var enhancement = PictureEnhancement.off
+    /// `enhancement` still has to be settled, which takes a stage (its size) and the frame interval.
+    private var enhancementIsNew = false
+    /// Every frame goes out as it was decoded, with the stage kept ready.
+    private var bypassed = false
     private var lastPassThroughNote: String?
     private var recentTimes: [StageTimes] = []
     /// When the last frame entered `begin`, for the idle check; nil before the first.
@@ -229,6 +237,8 @@ final class FrameUpscaler: @unchecked Sendable {
     }
 
     private let stateLock = NSLock()
+    /// Mirrors `enhancement` for the main actor, nil until a frame was upscaled and while bypassed.
+    private var _runningEnhancement: PictureEnhancement?
     private var _onEvent: (@Sendable (Event) -> Void)?
     private var _isDisabled = false
     private var _disabledReason: String?
@@ -304,6 +314,9 @@ final class FrameUpscaler: @unchecked Sendable {
             let built = Result {
                 UncheckedSendable(try Stage(plan: plan, gpu: gpuBox.value))
             }
+            // Added for Thor: compiled here, or the first enhanced frame would do it on the decoder's thread. A
+            // failure comes up again, and is logged, where the stage asks for them.
+            _ = try? PictureEnhancerKernels.shared(for: gpuBox.value.device)
             self?.install(built, ms: elapsedMs(since: start), generation: generation)
             Self.warmLineArtLadder(plan, gpu: gpuBox.value)
         }
@@ -436,6 +449,10 @@ final class FrameUpscaler: @unchecked Sendable {
         guard !isDisabled else { return .passThrough }
         notePTS(pts)
         noteIdle(now: now)
+        if bypassed {
+            notePassThrough("switched off by the host")
+            return .passThrough
+        }
         guard let built = stage else {
             notePassThrough("stage still building")
             return .passThrough
@@ -465,6 +482,8 @@ final class FrameUpscaler: @unchecked Sendable {
         applyWindow(input: input, picture: picture)
         guard !isDisabled, let stage else { return .passThrough }
         lastPassThroughNote = nil
+        settleEnhancement(for: stage)
+        stage.enhancement = enhancement
 
         let start = DispatchTime.now().uptimeNanoseconds
         frameIndex += 1
@@ -533,6 +552,7 @@ final class FrameUpscaler: @unchecked Sendable {
         // for a zoom still is: its frame is whole and goes out as one, ahead of the windowed frames.
         guard ran === stage || ran === parkedStage, !isDisabled else { return .passThrough }
         var times = times
+        ran.enhancement = enhancement
         do {
             let mlOut = try result.get().value
             let encoded = try ran.encodeAfterML(original, mlOut: mlOut, times: &times)
@@ -618,6 +638,8 @@ final class FrameUpscaler: @unchecked Sendable {
     // MARK: - Rebuild and pass-through
 
     private func rebuild(for input: CVPixelBuffer, width: Int, height: Int) -> Bool {
+        enhancementIsNew = true
+        stateLock.lock(); _runningEnhancement = nil; stateLock.unlock()
         // The window follows the new size from the whole-frame plan built here.
         parkedStage?.release()
         parkedStage = nil
@@ -774,6 +796,7 @@ final class FrameUpscaler: @unchecked Sendable {
         if recentTimes.count > Self.budgetWindow { recentTimes.removeFirst() }
         let windowMean = StageTimes.mean(recentTimes)
         stateLock.lock()
+        _runningEnhancement = bypassed ? nil : (stage.enhances ? enhancement : PictureEnhancement.off)
         _stats.framesUpscaled += 1
         _stats.meanMs = totalMs / Double(_stats.framesUpscaled)
         _stats.maxMs = max(_stats.maxMs, times.total)
@@ -798,7 +821,11 @@ final class FrameUpscaler: @unchecked Sendable {
         if recentTimes.count == Self.budgetWindow, windowMean.total > budgetMs {
             let over = String(format: "%.2f ms mean over %d frames against %.2f ms",
                               windowMean.total, Self.budgetWindow, budgetMs)
-            if stage.plan.window != nil {
+            if stage.enhances, enhancement != .off, stage.plan.mlScale == nil {
+                // Before anything else goes: it is what the scaler ran without until now. An ML pass costs
+                // more than all of it, and goes first.
+                lowerEnhancement(over: over, window: windowMean, plan: stage.plan)
+            } else if stage.plan.window != nil {
                 refuseWindow(reason: "over budget, " + over)
             } else if stage.plan.scaler == .lineArt, let next = lineArtRung.cheaper {
                 stepDownLineArt(to: next, over: over, window: windowMean, plan: stage.plan)
@@ -812,6 +839,58 @@ final class FrameUpscaler: @unchecked Sendable {
                 disable(reason: "over budget, " + over)
             }
         }
+    }
+
+    /// Added for Thor: one level down, for the rest of the session. The scaler stays, so there is nothing to build.
+    private func lowerEnhancement(over: String, window: StageTimes, plan: UpscalePlan) {
+        EnhancementCostMemory.record(enhancement, plan: plan, frameInterval: frameInterval, meanMs: window.total)
+        let next = enhancement.lower
+        EngineLog.emit("[Upscale] enhancement \(enhancement) over budget (\(over)), stepping down to \(next) "
+                       + "(\(window.breakdown))", category: .swPlayback)
+        enhancement = next
+        recentTimes.removeAll()
+        stageFrames = 0
+        timingLines = 0
+    }
+
+    /// With `processLock` held, before a frame is encoded: picks the level to start at once the size and the
+    /// rate are known.
+    private func settleEnhancement(for stage: Stage) {
+        guard enhancementIsNew else { return }
+        enhancementIsNew = false
+        let start = EnhancementCostMemory.start(enhancementAsked, plan: stage.plan, frameInterval: frameInterval)
+        if start != enhancementAsked {
+            EngineLog.emit("[Upscale] enhancement \(enhancementAsked) was too slow on this device earlier, starting on \(start)",
+                           category: .swPlayback)
+        }
+        enhancement = start
+        recentTimes.removeAll()
+        // A channel opens with a burst of frames on a GPU that hasn't raised its clock yet.
+        if start != .off { warmupFramesLeft = max(warmupFramesLeft, Self.budgetWindow) }
+    }
+
+    /// Sets the level and whether frames are upscaled at all, from the next frame on. The same again keeps a
+    /// level that was stepped down, unless `again` says that the viewer asked.
+    func setEnhancement(_ level: PictureEnhancement, bypassed: Bool, again: Bool = false) {
+        processLock.lock()
+        if level != enhancementAsked || again {
+            enhancementAsked = level
+            enhancementIsNew = true
+        }
+        // The GPU lowered its clock meanwhile, which settling allows for.
+        if self.bypassed, !bypassed { enhancementIsNew = true }
+        self.bypassed = bypassed
+        processLock.unlock()
+        guard bypassed else { return }
+        stateLock.lock()
+        _runningEnhancement = nil
+        stateLock.unlock()
+    }
+
+    /// What upscaled frames go out with right now, nil while none do.
+    var runningEnhancement: PictureEnhancement? {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return _isDisabled ? nil : _runningEnhancement
     }
 
     /// A line-art rung overran and has one below it (`LineArtSettings.cheaper`): remember it, rebuild on
@@ -1314,6 +1393,13 @@ private final class Stage {
     private let afterMLScaler: LanczosPlaneScaler?
     private var outputPools: [OSType: CVPixelBufferPool] = [:]
     private var cropPools: [OSType: CVPixelBufferPool] = [:]
+    /// Added for Thor: the level the next frame gets, and what does it, made for the first frame that needs it.
+    var enhancement = PictureEnhancement.off
+    private var enhancer: PictureEnhancer?
+    private var enhancerFailed = false
+    /// Only the separable Lanczos takes enhanced planes. It is what every source below 4K gets here, but for an
+    /// ML output that already is the target.
+    var enhances: Bool { (lanczos != nil || afterMLScaler != nil) && !enhancerFailed }
     /// What a windowed stage attaches to its frames; nil for a whole-frame stage.
     private let windowTag: UpscaleWindowTag?
 
@@ -1415,6 +1501,28 @@ private final class Stage {
 
     var abandonedMLPasses: Int { ml?.abandonedCount ?? 0 }
 
+    /// The enhancer for a frame of `scaler`, nil where it goes without: the level is off, the frame is HDR
+    /// (a live channel can change over while it plays), or the GPU has no room for one.
+    private func readyEnhancer(for original: CVPixelBuffer, _ scaler: LanczosPlaneScaler, afterML: Bool) -> PictureEnhancer? {
+        guard enhancement != .off, !enhancerFailed, !Self.isHDR(original) else { return nil }
+        if enhancer == nil {
+            do {
+                enhancer = try PictureEnhancer(io: gpu.io, width: scaler.sourceWidth, height: scaler.sourceHeight, afterML: afterML)
+            } catch {
+                enhancerFailed = true
+                EngineLog.emit("[Upscale] no enhancement: \(error)", category: .swPlayback)
+            }
+        }
+        enhancer?.level = enhancement
+        return enhancer
+    }
+
+    private static func isHDR(_ buffer: CVPixelBuffer) -> Bool {
+        guard let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String else { return false }
+        return transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String
+            || transfer == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String
+    }
+
     func process(_ original: CVPixelBuffer, picture: FrameUpscaler.PictureRegion, frameIndex: Int64,
                  mlTimeout: Double, submit: FrameUpscaler.MLSubmit?,
                  times: inout FrameUpscaler.StageTimes) throws -> CVPixelBuffer {
@@ -1449,7 +1557,8 @@ private final class Stage {
         }
         if let lanczos {
             let t0 = DispatchTime.now().uptimeNanoseconds
-            let (output, work) = try lanczos.encode(original, picture: picture)
+            let (output, work) = try lanczos.encode(original, picture: picture,
+                                                     enhancer: readyEnhancer(for: original, lanczos, afterML: false))
             times.metal = elapsedMs(since: t0)
             return (attach(to: output, from: original, times: &times), work)
         }
@@ -1520,7 +1629,8 @@ private final class Stage {
         let t0 = DispatchTime.now().uptimeNanoseconds
         let picture = FrameUpscaler.PictureRegion(x: 0, y: 0, width: CVPixelBufferGetWidth(source),
                                                   height: CVPixelBufferGetHeight(source))
-        let (output, work) = try afterMLScaler.encode(source, picture: picture, outputFormat: format)
+        let (output, work) = try afterMLScaler.encode(source, picture: picture, outputFormat: format,
+                                                       enhancer: readyEnhancer(for: original, afterMLScaler, afterML: true))
         // The ML output lives as long as the work that reads it.
         work.textures?.hold(source)
         times.metal = elapsedMs(since: t0)

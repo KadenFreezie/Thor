@@ -250,6 +250,9 @@ final class SoftwarePlaybackHost {
     var upscalePlan: UpscalePlan?
     /// Which scaler a mid-stream size change gets (`FrameUpscaler`); nil keeps the plan's.
     var upscaleSizePolicy: UpscaleSizePolicy?
+    /// Added for Thor: what the stage starts with. Later changes go to the stage itself.
+    var pictureEnhancement = PictureEnhancement.off
+    var upscaleBypassed = false
 
     /// The stage built for the current plan (a `FrameUpscaler`), nil when none was.
     /// Typed loosely because the class does not exist in simulator builds or before OS 26.
@@ -1719,6 +1722,7 @@ final class SoftwarePlaybackHost {
             guard let stage = FrameUpscaler(plan: plan, frameInterval: interval, buildQueue: FrameUpscaler.stageBuildQueue,
                                             sizePolicy: upscaleSizePolicy)
             else { return asyncCopiedFrameHandler(handler, decoder: decoder) }
+            stage.setEnhancement(pictureEnhancement, bypassed: upscaleBypassed)
             frameUpscaler = stage
             // The upscaler reads each frame and writes its own pool, so the decoder skips its pool copy;
             // only the frames the stage passes through are copied, on their way to the renderer.

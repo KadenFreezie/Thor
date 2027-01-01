@@ -957,7 +957,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(PlayerSettings().isTuned)
         XCTAssertEqual(PlayerSettings().tuning.contrast, 1)
         var new = old
-        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = true; new.fullLayer = true; new.lossless = true; new.speakers = .l514; new.passthrough = true
+        new.leveling = .night; new.surround = true; new.soundDelay = -150; new.brightness = 1; new.contrast = -2; new.color = 2; new.upscale = .strong; new.fullLayer = true; new.lossless = true; new.speakers = .l514; new.passthrough = true
         new.textLanguage = .spanish; new.textStyle = .boldYellow;
         XCTAssertEqual(try JSONDecoder().decode(PlayerSettings.self, from: JSONEncoder().encode(new)), new)
         XCTAssertTrue(new.isTuned)

@@ -26,7 +26,9 @@ struct PhonePlaybackSettings: View {
                 }
             }
             Section {
-                Toggle("Upscaling", isOn: $model.preferences.player.upscale)
+                Picker("Upscale", selection: $model.preferences.player.upscale) {
+                    ForEach(PlayerSettings.Upscale.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
                 Picker("Look", selection: $model.preferences.player.look) {
                     ForEach(PlayerSettings.Look.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
@@ -37,7 +39,7 @@ struct PhonePlaybackSettings: View {
             } header: {
                 Text("Picture colors")
             } footer: {
-                Text("Upscaling is for SD and 720p channels, with AetherEngine. Look, brightness, contrast and color are VLC's.")
+                Text("Upscale is for live channels in SD and 720p, with AetherEngine. Look, brightness, contrast and color are VLC's.")
             }
             Section("Sound") {
                 Toggle("Keep playing when you leave Thor", isOn: $background)

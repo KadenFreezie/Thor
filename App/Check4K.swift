@@ -383,7 +383,7 @@ final class Check4K {
         // Nothing here is watched, so it starts as soon as it can: with Buffer set to Long a channel takes longer than it is given.
         plan.steady = false
         plan.lines = 0
-        plan.upscale = false
+        plan.upscale = .off
         // Each playlist keeps to its own streams. Without this, two on one server wait for each other.
         if lanes.count > 1 { plan.alone = false }
         lane.player.open(url, plan)

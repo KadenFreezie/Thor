@@ -85,7 +85,7 @@ struct PhoneSettings: View {
         "Start with": .home, "Change every": .home, "Games": .home, "Favorite channels": .home, "Recent channels": .home, "Order of the rows on Home": .home,
         "Skip intros and recaps": .player, "Play the next episode": .player, "Controls stay up for": .player, "Start over and past shows": .player,
         "Big plays on the timeline": .player, "Stop when nobody presses anything": .player,
-        "Engine for live channels": .media, "Pause and rewind live TV": .media, "Smooth motion": .media, "Aspect ratio": .media, "Upscaling": .media,
+        "Engine for live channels": .media, "Pause and rewind live TV": .media, "Smooth motion": .media, "Aspect ratio": .media, "Upscale": .media,
         "Look": .media, "Brightness": .media, "Contrast": .media, "Color": .media, "Reset picture": .media, "Preferred audio language": .media,
         "Surround by default": .media, "Clearer voices": .media, "Volume leveling": .media, "Volume boost": .media, "Tone": .media, "Audio delay": .media,
         "Subtitles by default": .media, "Preferred subtitle language": .media, "Subtitle size": .media, "Subtitle style": .media,

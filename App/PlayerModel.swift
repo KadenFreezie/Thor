@@ -98,6 +98,8 @@ final class PlayerModel {
     private(set) var onAether = false
     /// "HDR10", "HLG" or "Dolby Vision" while Apple's decoders are at work. Nil with VLC.
     private(set) var range: String?
+    /// What Upscale does to this channel, in words for its row under Picture.
+    private(set) var upscaleNote = ""
     /// The live channel is being kept, so it can be paused and gone back in.
     private(set) var rewindable = false
     /// Where the viewer is, where live is and the oldest there is, in seconds of recording.
@@ -246,6 +248,10 @@ final class PlayerModel {
     @ObservationIgnored private var stalls: [Date] = []
     @ObservationIgnored private var stops = 0
     @ObservationIgnored private var nudged = Date.distantPast
+    /// Upscale as the engine last heard of it from Settings, and what it then did: nothing, or a level's number.
+    @ObservationIgnored private var upscaleAsked = PlayerSettings.Upscale.off
+    @ObservationIgnored private var upscaleRuns: Int?
+    @ObservationIgnored private var upscalePace = UpscalePace()
 #if os(tvOS)
     /// Whether a 4K or 1080p channel really is.
     @ObservationIgnored private let detail = DetailWatch()
@@ -982,7 +988,9 @@ final class PlayerModel {
         steadySince = nil
         nudged = .distantPast
         Trail.mark(.opening)
-        mount(player, .aether)
+        mount(player, Self.channelRisk(item, app.preferences.player))
+        // The guide left it off, for its small picture.
+        player.upscale(Self.level(item.upscale(app.preferences.player.upscale)))
         player.shift(sound: Double(soundDelay) / 1000)
         let status = player.status
         hasPicture = status.hasPicture
@@ -1270,7 +1278,7 @@ final class PlayerModel {
     /// False if the engine can't be had at all.
     private func beginAether(_ url: URL, at start: Int?) -> Bool {
         guard let player = engine ?? EnginePlayer() else { skipsAether = true; return false }
-        let now: Trail.Risk = item.isLive ? .aether : Self.titleRisk(app.preferences.player)
+        let now = item.isLive ? Self.channelRisk(item, app.preferences.player) : Self.titleRisk(app.preferences.player)
         mount(player, now)
         player.volume = 1
         let settings = app.preferences.player
@@ -1323,6 +1331,9 @@ final class PlayerModel {
         // From here on the engine tells the TV what is coming.
         castShown = false
         screenRate = nil
+        upscaleAsked = item.upscale(app.preferences.player.upscale)
+        upscaleRuns = nil
+        upscalePace = UpscalePace()
         dress()
         soundIsNew = true
         textIsNew = true
@@ -1337,7 +1348,7 @@ final class PlayerModel {
                                      alone: !app.hasRoom(item), matching: matching, languages: codes, soundDelay: Double(soundDelay) / 1000)
         plan.agent = Agent.current
         plan.mix = mix(settings)
-        plan.upscale = settings.upscale
+        plan.upscale = level(item.upscale(settings.upscale))
         plan.smooth = settings.smoothing != .off
         plan.lines = settings.pieces.height
         return plan
@@ -1347,6 +1358,11 @@ final class PlayerModel {
     static func usesAether(_ item: Playable, _ app: AppModel) -> Bool {
         app.preferences.engine.usesAether && !EngineMemory.needsVLC(item.id) && !betterOnVLC(item, app.preferences.player)
     }
+
+    private static func level(_ one: PlayerSettings.Upscale) -> EnginePlayer.Upscale { EnginePlayer.Upscale(rawValue: one.step) ?? .off }
+
+    /// What is blamed for a crash in a channel. With Upscale off, a crash that stays is AetherEngine's.
+    static func channelRisk(_ item: Playable, _ s: PlayerSettings) -> Trail.Risk { item.upscale(s.upscale) == .off ? .aether : .upscale }
 
     /// What is blamed for a crash in a movie. The extras come first: with them off, a crash that stays is AetherEngine's.
     private static func titleRisk(_ s: PlayerSettings) -> Trail.Risk {
@@ -1444,6 +1460,7 @@ final class PlayerModel {
             pictured()
             note(\.range, status.range)
             captions?.hdr = status.range != nil
+            followUpscale(aether, status)
             if status.height > 0 { app.saw(item, lines: status.height) }
 #if os(tvOS)
             // Not in the first seconds, when a channel may still be settling.
@@ -1687,6 +1704,7 @@ final class PlayerModel {
         var found: [(name: String, value: String)] = [("Engine", status.native ? "AetherEngine, Apple" : "AetherEngine")]
         if let took { found.append(("Start", String(format: "%.1f s", took))) }
         if status.height > 0 { found.append(("Picture", "\(status.width) × \(status.height)\(status.interlaced ? "i" : "")")) }
+        if let runs = status.upscale { found.append(("Upscale", runs == .off ? "Only scaled up" : PlayerSettings.Upscale(step: runs.rawValue).name)) }
         if let codec = status.codec { found.append(("Video", [StreamFacts.codec(named: codec), status.range].compactMap { $0 }.joined(separator: ", "))) }
         if let sound = status.sounds.first(where: { $0.id == status.sound }) {
             found.append(("Sound", "\(StreamFacts.codec(named: sound.codec)), \(sound.isAtmos ? "Atmos" : StreamFacts.channels(sound.channels))"))
@@ -1980,6 +1998,7 @@ final class PlayerModel {
             aether.shape(s.shape == .fill ? .resizeAspectFill : s.shape == .stretch ? .resize : .resizeAspect)
             aether.mix(Self.mix(s))
             captions?.dress(s)
+            if item.upscale(s.upscale) != upscaleAsked { changeUpscale(aether, item.upscale(s.upscale)) }
             return
         }
         if let cast {
@@ -2008,6 +2027,44 @@ final class PlayerModel {
         let color = Selector(("setTextRendererFontColor:")), bold = Selector(("setTextRendererFontForceBold:"))
         if vlc.responds(to: color) { vlc.perform(color, with: NSNumber(value: s.textStyle.color)) }
         if vlc.responds(to: bold) { vlc.perform(bold, with: NSNumber(value: s.textStyle.isBold)) }
+    }
+
+    /// Another level was picked. Between levels, and back to off, it changes from one picture to the next, so that they can be compared.
+    /// A channel that was opened without it has to be opened again once: that decides who decodes it.
+    private func changeUpscale(_ aether: EnginePlayer, _ next: PlayerSettings.Upscale) {
+        upscaleAsked = next
+        upscalePace = UpscalePace()
+        let status = aether.status
+        guard next != .off, !aether.canUpscale, retry == nil, failure == nil,
+              PlayerSettings.Upscale.refusal(onAether: true, range: status.range, width: status.width, lines: status.height) == nil else {
+            aether.upscale(Self.level(next), again: true)
+            return
+        }
+        testLog("Player: opening \(item.title) again, for upscale")
+        dropAim()
+        paused = false
+        hasPicture = false
+        asked = Date()
+        open(at: nil)
+    }
+
+    /// Read on every tick while it plays: says what Upscale comes to here, and does with less where the picture can't keep up.
+    private func followUpscale(_ aether: EnginePlayer, _ status: EnginePlayer.Status) {
+        typealias Upscale = PlayerSettings.Upscale
+        let steady = steadySince.map { Date().timeIntervalSince($0) } ?? 0, runs = status.upscale?.rawValue
+        let refusal = Upscale.refusal(onAether: true, range: status.range, width: status.width, lines: status.height)
+        note(\.upscaleNote, Upscale.words(asked: upscaleAsked, running: runs, refusal: refusal, settled: steady > 8))
+        if runs != upscaleRuns {
+            upscaleRuns = runs
+            let now = runs.map { $0 == 0 ? "only scaled up" : Upscale(step: $0).name } ?? "not running"
+            testLog("Player: upscale \(now), set to \(upscaleAsked.name), \(status.width)x\(status.height)\(status.interlaced ? "i" : "")")
+        }
+        guard let runs, steady > 5 else { upscalePace = UpscalePace(); return }
+        guard upscalePace.falls(at: Date().timeIntervalSinceReferenceDate, dropped: status.dropped, frames: status.frames) else { return }
+        // Only for this channel. The next one starts at what is set.
+        let lower = Upscale(step: runs).lower
+        testLog("Player: pictures are being left out, upscale goes down to \(lower.name)")
+        aether.upscale(Self.level(lower))
     }
 
     /// Left alone, VLC makes one picture out of the two halves that 1080i sends, which halves the movement: 30 pictures a second
