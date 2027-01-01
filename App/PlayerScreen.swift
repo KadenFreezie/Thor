@@ -178,7 +178,6 @@ private struct PlayerControls: View {
         .animation(Theme.spring, value: drawer)
         .animation(Theme.spring, value: popped)
         .animation(.easeInOut(duration: 0.3), value: resting)
-        .onChange(of: resting) { _, up in player.cardUp = up }
         .onPlayPauseCommand { if gliding { player.land() } else { player.togglePause(); wake() } }
         .onExitCommand(perform: options ? nil : back)
         .alert("Leave this channel?", isPresented: $asking) {
@@ -927,6 +926,9 @@ private struct PauseCard: View {
         .background(LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing))
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        // Here and not on the player, whose body is as long as the compiler can take.
+        .onAppear { player.cardUp = true }
+        .onDisappear { player.cardUp = false }
     }
 }
 
