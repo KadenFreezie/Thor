@@ -34,7 +34,7 @@ struct GameView: View {
             }
             .ignoresSafeArea()
         }
-        .task(id: model.guideVersion) {
+        .task(id: "\(model.guideVersion)|\(model.pickRound)") {
             matches = await model.channels(for: opened)
             feed = model.feed(for: opened)
             searched = true

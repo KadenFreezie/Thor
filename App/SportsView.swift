@@ -324,7 +324,7 @@ struct GameCard: View {
         .frame(width: 420, height: 262)
         .background(Color(white: focused ? 0.14 : 0.086))
         .cardFrame()
-        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)|\(model.pickRound)") {
             guard game.state != .final else { return }
             // Only look for channels once the card has stayed on screen for a moment.
             try? await Task.sleep(for: .milliseconds(250))
@@ -435,7 +435,7 @@ struct FeaturedGame: View {
         .frame(maxWidth: .infinity)
         .solidPanel(radius: 46)
         .focusSection()
-        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)") {
+        .task(id: "\(game.id)|\(model.guideVersion)|\(game.networks)|\(model.pickRound)") {
             matches = await model.channels(for: game)
             feed = model.feed(for: game)
             searched = model.knowsChannels

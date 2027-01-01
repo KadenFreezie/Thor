@@ -92,7 +92,7 @@ struct Spotlight: View {
         }
         .task(id: "\(picks.map(\.id))|\(turns)|\(moves)|\(model.preferences.heroSeconds)") { await cycle() }
         .task(id: pick?.id) { await learn() }
-        .task(id: "\(game?.id ?? "")|\(model.guideVersion)") {
+        .task(id: "\(game?.id ?? "")|\(model.guideVersion)|\(model.pickRound)") {
             guard let game else { return }
             let channels = await model.channels(for: game)
             if !Task.isCancelled { found = (game: game.id, matches: channels) }

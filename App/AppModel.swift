@@ -1513,6 +1513,8 @@ final class AppModel {
     /// Remembers how sharp a channel's picture is, for choosing between channels with the same game.
     /// Counts the marks, so that what shows a channel's sharpness is drawn again.
     private(set) var sharpMarks = 0
+    /// Changes when a game may have a better channel. Held still while a check runs through them one by one.
+    var pickRound: Int { checking4K ? -1 : sharpMarks }
 
     func toggleStretched(_ item: Playable) {
         Sharpness.toggleStretched(item)
