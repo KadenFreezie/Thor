@@ -175,6 +175,33 @@ extension ChannelCard {
     }
 }
 
+/// Remembers for a moment which row a swipe along it is in. The Siri remote's touch surface often adds a little up or down
+/// to a sideways swipe, and that carried the highlight to another row. Until the swipe is over, only its own row takes it.
+@MainActor @Observable final class Sideways {
+    static let shared = Sideways()
+    private(set) var rail: UUID?
+    private var release: Task<Void, Never>?
+
+    func swipe(in rail: UUID) {
+        if self.rail != rail { self.rail = rail }
+        release?.cancel()
+        release = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { self.rail = nil }
+        }
+    }
+}
+
+/// Its own view, so that only this reads the swipe and the row's cards aren't made again with it.
+private struct Lockout: ViewModifier {
+    let id: UUID
+    private let sideways = Sideways.shared
+
+    func body(content: Content) -> some View {
+        content.disabled(sideways.rail != nil && sideways.rail != id)
+    }
+}
+
 struct Rail<Content: View>: View {
     /// Nil where the cards say enough by themselves.
     let title: String?
@@ -183,6 +210,7 @@ struct Rail<Content: View>: View {
     var card = CGSize(width: 232, height: 348)
     @ViewBuilder var content: () -> Content
     @Environment(\.pageInset) private var inset
+    @State private var id = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -206,6 +234,8 @@ struct Rail<Content: View>: View {
             .scrollClipDisabled()
         }
         .focusSection()
+        .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } }
+        .modifier(Lockout(id: id))
     }
 }
 
