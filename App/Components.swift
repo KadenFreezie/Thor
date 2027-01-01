@@ -384,7 +384,7 @@ struct ChannelButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button { model.play(channels, at: index) } label: { ChannelCard(item: channels[index]) }
+        Button { model.play(channels, at: index) } label: { ChannelCard(item: channels[index]).modifier(Lights(title: nil, poster: nil)) }
             .buttonStyle(CardStyle())
             // Belongs to the button itself: around anything that moves, holding the click is unreliable.
             .contextMenu { FavouriteButton(item: channels[index]) }

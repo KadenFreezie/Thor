@@ -283,7 +283,7 @@ struct GameLink: View {
     let game: Game
 
     var body: some View {
-        NavigationLink(value: game) { GameCard(game: game) }.buttonStyle(CardStyle()).passing()
+        NavigationLink(value: game) { GameCard(game: game).modifier(Lights(title: nil, poster: nil)) }.buttonStyle(CardStyle()).passing()
     }
 }
 

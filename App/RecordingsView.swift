@@ -109,6 +109,7 @@ struct RecordedCard: View {
     var body: some View {
         Button { model.play(one.playable) } label: {
             ChannelCard(item: one.channel, programme: one.programme, note: "\(day) · \(one.channel.title)")
+                .modifier(Lights(title: nil, poster: nil))
         }
         .buttonStyle(CardStyle())
         .contextMenu {
