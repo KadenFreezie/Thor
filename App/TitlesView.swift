@@ -656,8 +656,12 @@ struct HeroBackdrop: View {
 
     private func load() async {
         // Going past a row of posters loads nothing.
-        try? await Task.sleep(for: .milliseconds(180))
+        try? await Task.sleep(for: .milliseconds(70))
         guard !Task.isCancelled else { return }
+        // A wide picture that has to be fetched first takes a moment. Meanwhile the poster, which is at hand, shows the change.
+        if let wide, ArtLoader.shared.cached(wide, 1920) == nil, let poster, let image = await ArtLoader.shared.load(poster, 48) {
+            show(Shown(url: poster, image: image, soft: true))
+        }
         if let wide, let image = await ArtLoader.shared.load(wide, 1920) {
             show(Shown(url: wide, image: image, soft: false))
         } else if !Task.isCancelled, let poster, let image = await ArtLoader.shared.load(poster, 48) {
@@ -669,7 +673,7 @@ struct HeroBackdrop: View {
 
     private func show(_ next: Shown?) {
         guard !Task.isCancelled, next?.url != shown?.url else { return }
-        withAnimation(moves ? Animation.easeInOut(duration: 0.45) : nil) { shown = next }
+        withAnimation(moves ? Animation.easeOut(duration: 0.2) : nil) { shown = next }
     }
 }
 
@@ -816,6 +820,33 @@ private struct TitleTileStyle: ButtonStyle {
                 if ready, !Task.isCancelled { shown = next }
                 try? await Task.sleep(for: .seconds(round))
             }
+        }
+    }
+}
+
+// MARK: The picture follows the highlight
+
+private struct LightKey: EnvironmentKey { static let defaultValue: ((Spotlight.Stage, Bool) -> Void)? = nil }
+
+extension EnvironmentValues {
+    /// For a page that puts the picture of the highlighted card behind itself. The flag says whether the card has the highlight.
+    var light: ((Spotlight.Stage, Bool) -> Void)? {
+        get { self[LightKey.self] }
+        set { self[LightKey.self] = newValue }
+    }
+}
+
+/// Goes on what is inside a card's button, where the highlight is known.
+struct Lights: ViewModifier {
+    let title: Title?
+    let poster: String?
+    @Environment(\.cardFocused) private var focused
+    @Environment(\.light) private var light
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.onChange(of: focused) { _, now in
+            light?(Spotlight.Stage(wide: title.flatMap { model.glance($0) }?.backdrop, poster: poster), now)
         }
     }
 }

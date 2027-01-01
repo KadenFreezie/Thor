@@ -347,9 +347,11 @@ struct ResumeCard: View {
         // The same full poster as in every other row.
         let card = PosterCard(title: point.item.title, art: point.item.art, rating: point.item.rating, width: 232, progress: waits ? nil : point.fraction,
                               note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        let title = Title.continuing(point.item)
+        let lit = card.modifier(Lights(title: title, poster: point.item.art))
         return Group {
-            if let title = Title.continuing(point.item) { NavigationLink(value: title) { card } } else {
-                Button { model.carryOn(point.item) } label: { card }
+            if let title { NavigationLink(value: title) { lit } } else {
+                Button { model.carryOn(point.item) } label: { lit }
             }
         }
         .buttonStyle(CardStyle())
@@ -367,6 +369,7 @@ struct PosterLink: View {
     var body: some View {
         NavigationLink(value: title) {
             PosterCard(title: title.name, art: title.art, rating: title.rating, width: width)
+                .modifier(Lights(title: title, poster: title.art))
         }
         .buttonStyle(CardStyle())
         .contextMenu { FavouriteButton(item: title.playable) }

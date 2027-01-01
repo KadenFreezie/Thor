@@ -22,6 +22,7 @@ struct ListCard: View {
         case .listed(let one):
             Button { Task { await model.lists.open(one, model) } } label: {
                 PosterCard(title: name(one), art: one.art, width: 232)
+                    .modifier(Lights(title: nil, poster: one.art))
             }
             .buttonStyle(CardStyle())
             .passing()

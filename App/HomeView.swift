@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var scene = Spotlight.Stage()
     /// The rows have come up over the big picture.
     @State private var lower = false
+    /// The picture of the highlighted card, once the page has gone down to the rows.
+    @State private var lit: Spotlight.Stage?
     /// Search above the picture opens up once the highlight has a place, or a fresh page would start on it.
     @State private var settled = false
     @FocusState private var leading: Bool
@@ -34,7 +36,11 @@ struct HomeView: View {
         let recent = model.recentChannels.filter { !model.isFavourite($0) }
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if !picks.isEmpty { HeroBackdrop(wide: scene.wide, poster: scene.poster).opacity(!lower ? 1 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.25), value: lower) }
+            let under = lower && model.preferences.rowArt ? lit : nil
+            if !picks.isEmpty || under != nil {
+                let stage = under ?? scene
+                HeroBackdrop(wide: stage.wide, poster: stage.poster).opacity(!lower ? 1 : under != nil ? 0.8 : model.preferences.rowArt ? 0.25 : 0).animation(.easeOut(duration: 0.2), value: lower)
+            }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 56) {
                     if sports.samples, model.preferences.homeGames { SportsNews() }
@@ -53,6 +59,8 @@ struct HomeView: View {
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in lower = now }
             .ignoresSafeArea()
             .besideMenu()
+            // The last card keeps its picture while the highlight is on something without one.
+            .environment(\.light, { stage, on in if on { lit = stage } })
         }
         .defaultFocus($leading, true)
         .task {
