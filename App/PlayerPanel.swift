@@ -71,8 +71,8 @@ struct PlayerPanel: View {
         // Read here, so that the row is drawn again once it is pressed.
         if app.sharpMarks >= 0, Sharpness.canMark(item) {
             let found = Sharpness.label(item) == "Upscaled"
-            row("stretched", found ? "Real 4K after all" : "Not real 4K",
-                note: found ? "Thor found no more than HD in its picture." : "For a channel that only stretches HD. Thor stops picking it first.",
+            row("stretched", found ? Sharpness.mark(item) : "Not real 4K",
+                note: found ? "Thor found a smaller picture, stretched to this size." : "For a channel that only stretches HD. Thor stops picking it first.",
                 value: Sharpness.stretched.contains(item.id) ? "Marked" : nil, icon: "4k.tv") { app.toggleStretched(item) }
         }
         let copies = app.versions(of: item).count

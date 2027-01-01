@@ -520,7 +520,7 @@ struct SettingsView: View {
         pick("Smooth motion", note: "Deinterlacing, for channels sent in 1080i.", named: { $0.name }, \.player.smoothing)
         toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
         if model.preferences.engine.usesAether {
-            toggle("Find real 4K while watching", note: "Tells real 4K from a stretched picture, and picks the real one first.", \.checks4K)
+            toggle("Find stretched 4K and HD", note: "Looks at the picture while you watch, and picks the real ones first.", \.checks4K)
             PanelRow(title: "Check 4K channels", note: "Goes through all of them for you. Takes a while.", icon: "chevron.right") { model.checking4K = true }
         }
         toggle("Match the frame rate", note: "Needs Match Content > Match Frame Rate in the Apple TV's settings.", \.matchRate)

@@ -23,7 +23,7 @@ enum Sharpness {
         saveDetail()
     }
 
-    /// A look into the picture of a 4K channel. Returns whether the channel now counts as something else.
+    /// A look into the picture of a channel. Returns whether the channel now counts as something else.
     static func note(_ item: Playable, _ look: FineDetail.Look) -> Bool {
         let changed = measured.note(item, look)
         if changed { turn += 1 }
@@ -33,8 +33,14 @@ enum Sharpness {
 
     private static func saveDetail() { UserDefaults.standard.set(try? JSONEncoder().encode(measured.detail), forKey: detailKey) }
 
-    /// Whether a channel counts as not real 4K, by the viewer's word or by its picture.
+    /// Whether a channel counts as less than it is sent as, by the viewer's word or by its picture.
     static func isDenied(_ item: Playable) -> Bool { measured.isDenied(item.id) }
+
+    /// What marking a channel would say: "Not real 4K", or the way back from that.
+    static func mark(_ item: Playable) -> String {
+        let size = measured.isHD(item.id) ? "HD" : "4K"
+        return isDenied(item) ? "Real \(size) after all" : "Not real \(size)"
+    }
 
     /// Whether there is a 4K claim to take back, or one that was taken back.
     static func canMark(_ item: Playable) -> Bool { item.isLive && (isDenied(item) || ["4K", "True 4K"].contains(label(item))) }

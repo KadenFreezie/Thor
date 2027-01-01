@@ -44,7 +44,7 @@ enum SettingsIndex {
         Entry("Aspect ratio", "picture", "Picture and Sound", "shape fill stretch zoom black bars 4:3 16:9"),
         Entry("Smooth motion", "picture", "Picture and Sound", "deinterlace deinterlacing interlaced 1080i 50 60 frames sports"),
         Entry("Upscaling", "picture", "Picture and Sound", "upscale sharper sharpness sd 720p 4k super resolution"),
-        Entry("Find real 4K while watching", "picture", "Picture and Sound", "true fake upscaled stretched uhd 2160p resolution detail"),
+        Entry("Find stretched 4K and HD", "picture", "Picture and Sound", "true real fake upscaled stretched uhd 2160p 1080p 720p resolution detail"),
         Entry("Check 4K channels", "picture", "Picture and Sound", "true real fake upscaled stretched uhd 2160p resolution test scan"),
         Entry("Home theater", "sound", "Picture and Sound", "receiver soundbar avr atmos surround earc"),
         Entry("Lossless surround", "theater", "Picture and Sound", "truehd dts-hd master audio dts:x atmos pcm 7.1 receiver earc"),

@@ -69,7 +69,7 @@ struct SettingsTiles: View {
         case "Play the next episode": return on(p.autoplayNext)
         case "Big plays on the timeline": return on(p.rewind && p.bigPlays && !sports.hidesScores)
         case "Match the frame rate": return on(p.matchRate)
-        case "Find real 4K while watching": return on(p.checks4K)
+        case "Find stretched 4K and HD": return on(p.checks4K)
         case "True HDR and Dolby Vision": return on(p.hdr)
         case "Aspect ratio": return p.player.shape.name
         case "Smooth motion": return p.player.smoothing.name

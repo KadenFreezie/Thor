@@ -1,12 +1,17 @@
 import Foundation
 
-/// Tells a real 4K picture from a smaller one that was stretched to 4K.
+/// Tells a real 4K or 1080p picture from a smaller one that was stretched to that size.
 ///
 /// Stretching adds size, never detail: what 1080p can't hold simply isn't there. So where the picture has texture, this compares the
 /// detail just below what 1080p holds with the detail just above it. In a stretched picture that falls off a cliff.
 /// Tried on photos sent through four ways of stretching and two strengths of compression: of 312 frames stretched from 1080p, 3 passed for fine.
 enum FineDetail {
-    enum Look: Equatable, Sendable { case fine, coarse }
+    enum Look: Equatable, Sendable {
+        /// More, or no more, than 1080p holds.
+        case fine, coarse
+        /// For a picture sent as 1080p: above zero leans to stretched, `hd` from 720p or less, `sd` from less than that.
+        case scored(hd: Float, sd: Float)
+    }
 
     /// The middle of a picture at its own size, brightness only.
     struct Picture: Sendable {
@@ -20,6 +25,15 @@ enum FineDetail {
 
     /// Nil when the picture is too soft, dark or empty to tell.
     static func look(_ picture: Picture) -> Look? {
+        // The middle 70 percent of what was sent.
+        switch picture.width {
+        case 2400...: return look4K(picture)
+        case 1250...1400: return lookHD(picture)
+        default: return nil
+        }
+    }
+
+    private static func look4K(_ picture: Picture) -> Look? {
         let drops = drops(in: picture).sorted()
         guard drops.count >= least else { return nil }
         func at(_ share: Double) -> Float { drops[Int(Double(drops.count - 1) * share)] }
@@ -31,42 +45,76 @@ enum FineDetail {
 
     /// How far detail falls beyond 1080p, in powers of ten, for each patch with texture, along its rows and its columns.
     private static func drops(in picture: Picture) -> [Float] {
+        var found: [Float] = []
+        // 32 of the 64 steps are what 1080p holds of a 4K picture.
+        spectra(of: picture, every: side) { _, level in
+            let held = level(20..<29)
+            if held > 1 { found.append(held - level(35..<44)) }
+        }
+        return found
+    }
+
+    // MARK: 1080p
+
+    /// 720p is two thirds of 1080p, too close for a single drop to show it. So this weighs the whole slope from coarse to fine, along rows and
+    /// along columns. The weights were learned from photos shrunk, stretched and compressed in many ways, 1080i among them, and tried on others.
+    private static func lookHD(_ picture: Picture) -> Look? {
+        let bands = 14
+        var sums = [[Float]](repeating: [Float](repeating: 0, count: bands + 1), count: 2), counts = [0, 0]
+        spectra(of: picture, every: side / 2) { down, level in
+            guard level(22..<26) > 0.7 else { return }
+            let levels = (0..<bands).map { level(6 + 4 * $0..<10 + 4 * $0) }, coarse = (levels[0] + levels[1] + levels[2]) / 3
+            let i = down ? 1 : 0
+            for k in 0..<bands { sums[i][k] += levels[k] - coarse }
+            sums[i][bands] += coarse
+            counts[i] += 1
+        }
+        guard counts[0] >= 8, counts[1] >= 8 else { return nil }
+        let slope = sums[0].map { $0 / Float(counts[0]) } + sums[1].map { $0 / Float(counts[1]) }
+        func score(_ weights: [Float], _ base: Float) -> Float { zip(slope, weights).reduce(base) { $0 + $1.0 * $1.1 } }
+        return .scored(hd: score(hdWeights, hdBase), sd: score(sdWeights, sdBase))
+    }
+
+    private static let hdWeights: [Float] = [-3.4992, -7.9441, 4.7626, 2.5749, 1.4823, 0.0969, -2.1046, -2.2669, -3.8675, -2.4246, 1.9542, 2.8264, -0.7505, -3.3696, -1.8964, -3.0906, 5.8022, 3.0340, -0.1009, 4.0438, 1.6469, 0.2527, -0.9689, -3.0936, -2.2749, 0.3921, 0.6300, 0.6676, -1.0771, 0.8298]
+    private static let hdBase: Float = -10.0375
+    private static let sdWeights: [Float] = [-7.1148, -6.6113, 9.0223, 7.4318, -2.2986, -5.7343, -7.8854, -7.1069, -1.4961, -0.7473, 0.1546, 3.3597, 4.5364, -1.0661, -1.9598, -6.9798, 3.4626, 7.4125, 2.0299, 2.3397, -1.9305, -3.3049, -1.8532, 0.6883, 1.3675, 0.6179, 1.4665, -0.6051, -3.6420, 1.0836]
+    private static let sdBase: Float = -13.3447
+
+    // MARK: Detail by size
+
+    /// Calls `each` for every patch, for its rows and then its columns, with the amount of detail in a range of sizes, in powers of ten.
+    private static func spectra(of picture: Picture, every step: Int, each: (_ down: Bool, _ level: (Range<Int>) -> Float) -> Void) {
         let n = side, width = picture.width, height = picture.height
-        guard width >= n, height >= n, picture.luma.count >= width * height else { return [] }
+        guard width >= n, height >= n, picture.luma.count >= width * height else { return }
         let window = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n - 1))) }
         let weight = window.reduce(0) { $0 + $1 * $1 }
         let waves = Waves(n)
-        var found: [Float] = []
         var re = [Float](repeating: 0, count: n), im = re, power = re
         picture.luma.withUnsafeBufferPointer { luma in
-            for top in stride(from: 0, through: height - n, by: n) {
-                for left in stride(from: 0, through: width - n, by: n) {
+            for top in stride(from: 0, through: height - n, by: step) {
+                for left in stride(from: 0, through: width - n, by: step) {
                     for down in [false, true] {
                         for k in 0..<n { power[k] = 0 }
-                        let start = top * width + left, step = down ? width : 1, next = down ? 1 : width
-                        // Two lines at a time, one as the real and one as the imaginary part. Every other pair will do.
+                        let start = top * width + left, along = down ? width : 1, next = down ? 1 : width
+                        // Two lines at a time, one as the real and one as the imaginary part. Every other line will do.
                         for line in stride(from: 0, to: n, by: 4) {
                             var at = start + line * next
                             var a: Float = 0, b: Float = 0
-                            for k in 0..<n { re[k] = Float(luma[at]); im[k] = Float(luma[at + 2 * next]); a += re[k]; b += im[k]; at += step }
+                            for k in 0..<n { re[k] = Float(luma[at]); im[k] = Float(luma[at + 2 * next]); a += re[k]; b += im[k]; at += along }
                             a /= Float(n); b /= Float(n)
                             for k in 0..<n { re[k] = (re[k] - a) * window[k]; im[k] = (im[k] - b) * window[k] }
                             waves.transform(&re, &im)
                             for k in 1..<n { power[k] += re[k] * re[k] + im[k] * im[k] }
                         }
                         // Both halves together are the two lines' sum.
-                        func level(_ range: Range<Int>) -> Float {
+                        each(down) { range in
                             let sum = range.reduce(Float(0)) { $0 + power[$1] + power[n - $1] }
                             return log10(sum / Float(range.count) / 2 / Float(n / 2) / weight + 0.001)
                         }
-                        // 32 of the 64 steps are what 1080p holds of a 4K picture.
-                        let held = level(20..<29)
-                        if held > 1 { found.append(held - level(35..<44)) }
                     }
                 }
             }
         }
-        return found
     }
 
     /// The size of each wave in a short line of samples.
@@ -125,19 +173,24 @@ enum FineDetail {
 
     /// What all the looks at one channel come to.
     struct Evidence: Codable, Equatable, Sendable {
+        /// Looks at a picture sent as 1080p, and their scores together.
+        struct Scores: Codable, Equatable, Sendable { var count = 0, hd: Float = 0, sd: Float = 0 }
+
         private(set) var fine = 0, coarse = 0
+        private(set) var scores: Scores?
         private(set) var first: Date, last: Date
         /// What it came to before it was looked at anew. It stands until the new looks say something.
-        private(set) var before: Bool?
+        private(set) var stood: Int?
         /// The viewer knows better.
         private(set) var byHand = false
 
         init(at now: Date = Date()) { first = now; last = now }
 
-        static func real(at now: Date = Date()) -> Evidence {
+        static func real(_ lines: Int, at now: Date = Date()) -> Evidence {
             var one = Evidence(at: now)
-            one.before = true
+            one.stood = lines
             one.byHand = true
+            if lines < 2000 { one.scores = Scores() }
             return one
         }
 
@@ -146,28 +199,57 @@ enum FineDetail {
         /// Longer than a break, for advertisements are often stretched on a channel that isn't.
         private static let apart: TimeInterval = 4 * 60
 
+        /// About a picture sent as 1080p, rather than as 4K.
+        var isHD: Bool { scores != nil }
+
         mutating func add(_ look: Look, at now: Date = Date()) {
+            var hd = false
+            if case .scored = look { hd = true }
+            if fine + coarse + (scores?.count ?? 0) > 0 || byHand, hd != isHD {
+                // It is sent in another size now.
+                self = Evidence(at: now)
+            }
             guard !byHand else { return }
-            if now.timeIntervalSince(last) > Self.keeps { let old = isReal; self = Evidence(at: now); before = old }
-            if look == .fine { fine += 1 } else { coarse += 1 }
+            if now.timeIntervalSince(last) > Self.keeps { let old = lines; self = Evidence(at: now); stood = old }
+            switch look {
+            case .fine: fine += 1
+            case .coarse: coarse += 1
+            case .scored(let hd, let sd):
+                var all = scores ?? Scores()
+                all.count += 1
+                all.hd += hd
+                all.sd += sd
+                scores = all
+            }
             last = now
         }
 
-        /// True for real 4K, false for stretched. Nil while that isn't sure.
-        var isReal: Bool? {
-            if byHand { return before }
+        /// How many lines of picture there really are: 2160, 1080, 720 or 480. Nil while that isn't sure.
+        var lines: Int? {
+            if byHand { return stood }
+            let long = last.timeIntervalSince(first) >= Self.apart
+            if let scores, scores.count > 0 {
+                let hd = scores.hd / Float(scores.count), sd = scores.sd / Float(scores.count)
+                guard scores.count >= 12 else { return stood }
+                if hd > 0.3, long { return sd > 0.3 ? 480 : 720 }
+                return hd < -0.3 ? 1080 : stood
+            }
             // Soft scenes don't speak against fine ones. Full-screen graphics do show up sharp on a stretched channel, now and then.
-            if fine >= 3, fine * 2 >= coarse { return true }
-            if coarse >= 6, fine * 8 <= coarse, last.timeIntervalSince(first) >= Self.apart { return false }
-            return before
+            if fine >= 3, fine * 2 >= coarse { return 2160 }
+            if coarse >= 6, fine * 8 <= coarse, long { return 1080 }
+            return stood
         }
+
+        /// True for what it is sent as, false for stretched. Nil while that isn't sure.
+        var isReal: Bool? { lines.map { $0 == (isHD ? 1080 : 2160) } }
 
         /// Looks at different times agree, or the viewer said so: nothing to add for now.
         func isSettled(at now: Date = Date()) -> Bool {
-            byHand || isReal != nil && fine + coarse >= 12 && last.timeIntervalSince(first) >= Self.apart && now.timeIntervalSince(last) < Self.keeps
+            byHand || lines != nil && fine + coarse + (scores?.count ?? 0) >= 12 && last.timeIntervalSince(first) >= Self.apart
+                && now.timeIntervalSince(last) < Self.keeps
         }
 
         /// Whether the check in Settings has to look again.
-        func isOpen(at now: Date = Date()) -> Bool { !byHand && (isReal == nil || now.timeIntervalSince(last) > Self.keeps) }
+        func isOpen(at now: Date = Date()) -> Bool { !byHand && (lines == nil || now.timeIntervalSince(last) > Self.keeps) }
     }
 }

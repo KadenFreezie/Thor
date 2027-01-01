@@ -1518,10 +1518,10 @@ final class AppModel {
         Task { await findCopies() }
     }
 
-    /// What a look into the picture of a 4K channel showed.
+    /// What a look into the picture of a channel showed.
     func saw(_ item: Playable, _ look: FineDetail.Look) {
         guard Sharpness.note(item, look) else { return }
-        testLog("4K: \(item.title) is \(Sharpness.label(item) ?? "unknown")")
+        testLog("Picture: \(item.title) is \(Sharpness.label(item) ?? "unknown")")
         matchCache = [:]
         sharpMarks += 1
         Task { await findCopies() }

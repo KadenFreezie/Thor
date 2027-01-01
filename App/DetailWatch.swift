@@ -1,6 +1,6 @@
 import Foundation
 
-/// Looks into the picture of a 4K channel now and then while it plays, and passes on whether there is real 4K in it.
+/// Looks into the picture of a 4K or 1080p channel now and then while it plays, and passes on whether it really holds that much.
 /// It takes what is on screen, so the provider notices nothing.
 @MainActor
 final class DetailWatch {

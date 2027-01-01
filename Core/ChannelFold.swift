@@ -10,7 +10,7 @@ struct Measured: Sendable {
     private(set) var lying: Set<String> = []
     /// Channels the viewer says only stretch a smaller picture to 4K.
     private(set) var stretched: Set<String>
-    /// What looking into the picture of 4K channels came to.
+    /// What looking into the picture of 4K and 1080p channels came to.
     private(set) var detail: [String: FineDetail.Evidence]
 
     init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = [], detail: [String: FineDetail.Evidence] = [:]) {
@@ -44,17 +44,27 @@ struct Measured: Sendable {
         if detail.count >= 600, detail[item.id] == nil {
             for (id, _) in detail.sorted(by: { $0.value.last < $1.value.last }).prefix(100) { detail[id] = nil }
         }
-        let was = isReal(item.id)
+        let was = truth(item.id)
         detail[item.id, default: FineDetail.Evidence(at: now)].add(look, at: now)
-        guard isReal(item.id) != was else { return false }
+        guard truth(item.id) != was else { return false }
         judge()
         return true
     }
 
-    /// Whether a 4K channel has the detail of 4K. Nil when that isn't known.
-    private func isReal(_ id: String) -> Bool? { lines[id].map { $0 >= 2000 } ?? true ? detail[id]?.isReal : nil }
+    /// The lines there really are in a picture, as far as looking into it told. Only for the size it is sent in now.
+    private func truth(_ id: String) -> Int? {
+        guard let one = detail[id] else { return nil }
+        if let sent = lines[id], one.isHD ? !(1000..<2000).contains(sent) : sent < 2000 { return nil }
+        return one.lines
+    }
 
-    /// Counts as not real 4K, by the viewer's word or by its picture.
+    /// Whether a channel has the detail of the size it is sent in. Nil when that isn't known.
+    func isReal(_ id: String) -> Bool? { truth(id) == nil ? nil : detail[id]?.isReal }
+
+    /// Sent as 1080p, rather than as 4K.
+    func isHD(_ id: String) -> Bool { lines[id].map { $0 < 2000 } ?? detail[id]?.isHD ?? false }
+
+    /// Counts as less than it is sent as, by the viewer's word or by its picture.
     func isDenied(_ id: String) -> Bool { stretched.contains(id) || isReal(id) == false }
 
     /// Its size is known to be good, rather than promised by its name.
@@ -64,10 +74,10 @@ struct Measured: Sendable {
     mutating func toggle(_ item: Playable) {
         if isReal(item.id) == false {
             stretched.remove(item.id)
-            detail[item.id] = .real()
+            detail[item.id] = .real(isHD(item.id) ? 1080 : 2160)
         } else if stretched.remove(item.id) == nil {
             stretched.insert(item.id)
-            claims[item.id] = Self.category(item)
+            if !isHD(item.id) { claims[item.id] = Self.category(item) }
         }
         judge()
     }
@@ -75,7 +85,7 @@ struct Measured: Sendable {
     /// "True 4K" or "Upscaled" once its picture was looked into, "4K", "1080p", or what the name says. Nil when neither tells, or the name isn't to be believed.
     func label(_ item: Playable) -> String? {
         if stretched.contains(item.id) { return "HD" }
-        if let real = isReal(item.id) { return real ? "True 4K" : "Upscaled" }
+        if let real = isReal(item.id) { return !real ? "Upscaled" : isHD(item.id) ? "1080p" : "True 4K" }
         switch lines[item.id] {
         case let count? where count >= 2000: return "4K"
         case let count? where count >= 1000: return "1080p"
@@ -93,15 +103,15 @@ struct Measured: Sendable {
         if let count = held(item.id) {
             // One that said 4K and wasn't comes after one that never claimed it.
             let real = isReal(item.id)
-            // Stretched is as good as 1080p, and mostly sent with more care than one that only says 4K.
-            return ChannelFold.rank(item.title, lines: count) + (real == true ? 1 : 0) - (claims && count < 2000 && real != false ? 1 : 0)
+            // Stretched is as good as what it was stretched from, and mostly sent with more care than one that only says 4K.
+            return ChannelFold.rank(item.title, lines: count) + (real == true && count >= 2000 ? 1 : 0) - (claims && count < 2000 && real != false ? 1 : 0)
         }
         // Most likely 1080p: after a real FHD, before HD.
         return ChannelFold.rank(item.title) - (claims && doubts(item) ? 3 : 0)
     }
 
     /// A marked one counts as plain HD, however many lines it has.
-    private func held(_ id: String) -> Int? { stretched.contains(id) ? 720 : isReal(id).map { $0 ? 2160 : 1080 } ?? lines[id] }
+    private func held(_ id: String) -> Int? { stretched.contains(id) ? 720 : truth(id) ?? lines[id] }
 
     private func doubts(_ item: Playable) -> Bool { lying.contains(Self.category(item) ?? "") }
 

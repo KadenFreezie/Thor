@@ -352,7 +352,7 @@ struct Preferences: Codable, Equatable {
     var homeRow = true
     /// Switch the TV to the stream's own frame rate while it plays. Off until it has proven itself on a real Apple TV.
     var matchRate = false
-    /// Looks into the picture of 4K channels now and then, to tell real 4K from a stretched picture.
+    /// Looks into the picture of 4K and 1080p channels now and then, to notice a smaller one that was stretched.
     var checks4K = true
     /// Keep what is being watched, so that live channels can be paused and gone back in.
     var rewind = true

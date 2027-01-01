@@ -34,7 +34,7 @@ enum Trail {
             case .speakers: return "Atmos speakers"
             case .passthrough: return "Pass-through"
             case .readAloud: return "Read subtitles aloud"
-            case .detail: return "Find real 4K while watching"
+            case .detail: return "Find stretched 4K and HD"
             }
         }
     }

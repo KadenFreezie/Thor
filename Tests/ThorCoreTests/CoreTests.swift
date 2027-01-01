@@ -371,6 +371,30 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(FineDetail.Evidence.self, from: JSONEncoder().encode(evidence)), evidence)
     }
 
+    func testStretchedHD() {
+        func channel(_ n: Int, _ title: String) -> Playable { Playable(kind: .live, streamID: n, title: title, fileExtension: "ts", group: "US") }
+        let fake = channel(1, "ABC FHD"), real = channel(2, "ABC HD"), old = channel(3, "ABC"), now = Date()
+        var measured = Measured(lines: [fake.id: 1080, real.id: 1080, old.id: 1080])
+        for i in 0..<12 {
+            let at = now + Double(i) * 25
+            XCTAssertEqual(measured.label(fake), "1080p")
+            measured.note(fake, .scored(hd: i % 3 == 0 ? -0.5 : 1.5, sd: -2), at: at)
+            measured.note(real, .scored(hd: i % 4 == 0 ? 0.5 : -2, sd: -4), at: at)
+            measured.note(old, .scored(hd: 3, sd: 2), at: at)
+        }
+        XCTAssertEqual([fake, real, old].map(measured.label), ["Upscaled", "1080p", "Upscaled"])
+        XCTAssertEqual(ChannelFold.byQuality([old, fake, real], measured: measured), [real, fake, old])
+        XCTAssertEqual([fake, real].map(measured.isChecked), [false, true], "A stretched one gets no head start for a game")
+        XCTAssertTrue(measured.lying.isEmpty)
+        measured.toggle(fake)
+        XCTAssertEqual(measured.label(fake), "1080p", "The viewer knows better")
+        // The provider now sends it larger, so what was known is about another picture.
+        measured.note(fake, lines: 2160)
+        XCTAssertEqual(measured.label(fake), "4K")
+        for _ in 0..<3 { measured.note(fake, .fine, at: now + 900) }
+        XCTAssertEqual(measured.label(fake), "True 4K")
+    }
+
     func testDetailInAPicture() {
         // Texture as a camera sees it, at its own size and stretched to twice that.
         var state: UInt64 = 7
@@ -381,7 +405,7 @@ final class CoreTests: XCTestCase {
             return all
         }
         func bytes(_ all: [Double]) -> [UInt8] { all.map { UInt8(min(max($0, 0), 255)) } }
-        let w = 1024, h = 512, small = texture(w / 2, h / 2)
+        let w = 2560, h = 256, small = texture(w / 2, h / 2)
         func between(_ v: [Double]) -> Double { (150 * (v[2] + v[3]) - 25 * (v[1] + v[4]) + 3 * (v[0] + v[5])) / 256 }
         func wide(_ x: Int, _ y: Int) -> Double {
             func at(_ i: Int) -> Double { small[min(max(y, 0), h / 2 - 1) * (w / 2) + min(max(i, 0), w / 2 - 1)] }
