@@ -827,6 +827,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Programme(title: "Chicago Fire", summary: nil, start: p.start, end: p.end, tag: "NEW").badge, "NEW")
     }
 
+    func testUnusedMainGoesOnceSomeoneElseIsThere() {
+        var home = Household()
+        XCTAssertFalse(home.dropUnusedMain(blank: { true }), "alone, Main stays")
+        let kaden = home.add(name: "Kaden")!
+        home.activate(kaden.id)
+        XCTAssertFalse(home.dropUnusedMain(blank: { false }), "Main with favorites stays")
+        XCTAssertTrue(home.dropUnusedMain(blank: { true }))
+        XCTAssertEqual(home.profiles.map(\.name), ["Kaden"])
+        XCTAssertEqual(home.active.name, "Kaden")
+    }
+
     func testHousehold() throws {
         var home = Household()
         XCTAssertEqual(home.active.id, "main")

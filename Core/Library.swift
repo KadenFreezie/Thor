@@ -42,6 +42,9 @@ struct Library: Codable, Equatable {
     /// Marks of the other playlists whose favourites have been taken in.
     private(set) var joined: Set<String> = []
 
+    /// Nothing of its own has been kept.
+    var isBlank: Bool { self == Library() }
+
     init() {}
 
     init(from decoder: Decoder) throws {

@@ -98,6 +98,19 @@ struct Household: Codable, Equatable {
         if !profiles.contains(where: { $0.id == activeID }) { activeID = profiles.first { !$0.kids }?.id ?? profiles[0].id }
     }
 
+    /// The default "Main" isn't needed once someone has made a profile of their own. Only if nobody used or changed it.
+    /// `blank` says whether Main has nothing kept (favorites, history) on any playlist.
+    @discardableResult
+    mutating func dropUnusedMain(blank: () -> Bool) -> Bool {
+        guard profiles.count > 1, activeID != Self.first,
+              let main = profiles.first(where: { $0.id == Self.first }),
+              main.name == "Main", main.photo == nil, !main.kids,
+              profiles.contains(where: { $0.id != Self.first && !$0.kids }),
+              blank() else { return false }
+        profiles.removeAll { $0.id == Self.first }
+        return true
+    }
+
     mutating func activate(_ id: String) { if profiles.contains(where: { $0.id == id }) { activeID = id } }
 
     @discardableResult

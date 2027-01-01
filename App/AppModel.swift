@@ -213,7 +213,10 @@ final class AppModel {
         // Used one at a time, Thor starts with the default. Used as one, the main one stays: what is saved is kept with it.
         let chosen = settings.together ? nil : saved.first { Playlist.mark($0) == settings.defaultPlaylist }
         let active = chosen ?? saved.first { $0.id == UserDefaults.standard.string(forKey: "activePlaylist") } ?? saved.first
-        let home = Demo.isOn ? Demo.household : Self.stored("household") ?? Household()
+        var home = Demo.isOn ? Demo.household : Self.stored("household") ?? Household()
+        if !Demo.isOn, home.dropUnusedMain(blank: { saved.allSatisfy { (Self.stored(Self.libraryKey($0, Household.first)) ?? Library()).isBlank } }) {
+            Self.store(home, "household")
+        }
         accounts = saved
         account = active
         household = home
@@ -1348,6 +1351,7 @@ final class AppModel {
             guard let new = home.add(name: name, color: color, kids: kids) else { return nil }
             saved = new.id
         }
+        home.dropUnusedMain(blank: { accounts.allSatisfy { (Self.stored(Self.libraryKey($0, Household.first)) ?? Library()).isBlank } })
         household = home
         saveHousehold()
         let limited = home.profiles.first { $0.id == saved }?.kids == true

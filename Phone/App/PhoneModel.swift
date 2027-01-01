@@ -152,7 +152,8 @@ final class PhoneModel {
     init(account: Account) {
         self.account = account
         provider = account.provider
-        let household: Household = Self.read("household") ?? Household()
+        var household: Household = Self.read("household") ?? Household()
+        household.dropUnusedMain(blank: { (Self.read(Self.libraryKey(account, Household.first)) ?? Library()).isBlank })
         self.household = household
         library = Self.read(Self.libraryKey(account, household.activeID)) ?? Library()
         preferences = Self.read("preferences") ?? Preferences()
@@ -186,6 +187,7 @@ final class PhoneModel {
         } else {
             saved = household.add(name: draft.name, color: draft.color, kids: draft.kids)?.id
         }
+        household.dropUnusedMain(blank: { (Self.read(Self.libraryKey(account, Household.first)) ?? Library()).isBlank })
         guard let saved, let one = household.profiles.first(where: { $0.id == saved }) else { return }
         let groups = one.kids ? Array(draft.groups) : nil
         if saved == household.activeID {
