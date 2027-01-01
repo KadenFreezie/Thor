@@ -345,6 +345,14 @@ final class CoreTests: XCTestCase {
         note(3, 59.94, 5, "hevc")
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: moving).map(\.channel.streamID).prefix(3)), [4, 3, 2])
         XCTAssertNil(Flow(frames: 59.94, rate: nil))
+        XCTAssertTrue(SportsChannel.fits("US: ESPN2 HD"))
+        XCTAssertTrue(SportsChannel.fits("US: TNT", group: "NBA League Pass"))
+        XCTAssertFalse(SportsChannel.fits("US: CNN", group: "News"))
+        var aged = Measured()
+        aged.note(channels[0], lines: 1080, at: Date(timeIntervalSinceNow: -40 * 86400))
+        XCTAssertTrue(aged.isStale("live-1"))
+        XCTAssertTrue(aged.note(channels[0], lines: 1080), "Seeing it again dates it anew")
+        XCTAssertFalse(aged.isStale("live-1"))
         // A stretched 1080p goes after the real ones, and watching it again doesn't forget that.
         if var flow = Flow(frames: 59.94, rate: 9) { flow.holds = 720; moving.note(channels[3], flow: flow) }
         note(3, 59.94, 8)

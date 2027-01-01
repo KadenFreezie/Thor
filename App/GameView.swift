@@ -90,8 +90,9 @@ struct GameView: View {
                 Spacer()
                 if matches.count > 1, game.state != .final, !Demo.isOn {
                     Button {
-                        model.checkingThese = matches.map(\.channel)
-                        model.checkingAll = false
+                        // The maybes would take most of the time, and are the least likely to be watched.
+                        let likely = matches.filter { $0.certainty == .showing || $0.network != nil }
+                        model.checkingThese = (likely.count > 1 ? likely : matches).map(\.channel)
                         model.checking4K = true
                     } label: { Label("Find the best picture", systemImage: "4k.tv") }
                     .buttonStyle(LinkStyle())

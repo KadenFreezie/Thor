@@ -521,13 +521,7 @@ struct SettingsView: View {
         toggle("Upscaling", note: "Sharper SD and 720p channels, with AetherEngine.", \.player.upscale)
         if model.preferences.engine.usesAether {
             toggle("Find stretched 4K and HD", note: "Looks at the picture while you watch, and picks the real ones first.", \.checks4K)
-            PanelRow(title: "Check 4K channels", note: "Goes through all of them for you. Takes a while.", icon: "chevron.right") {
-                model.checkingAll = false
-                model.checkingThese = nil
-                model.checking4K = true
-            }
-            PanelRow(title: "Check all channels", note: "The true resolution of every channel. Takes much longer.", icon: "chevron.right") {
-                model.checkingAll = true
+            PanelRow(title: "Channel check", note: "Finds the sharpest channels for you: sports, 4K or everything.", icon: "chevron.right") {
                 model.checkingThese = nil
                 model.checking4K = true
             }

@@ -398,6 +398,7 @@ final class PlayerModel {
         checkingPicture = Task { [weak self, detail, app] in
             let found = await detail.ask(aether, one, app)
             guard !Task.isCancelled, let self, self.item.id == one.id else { return }
+            if let flow = Flow(aether.status) { self.app.saw(one, flow: flow) }
             self.verdict = found
             self.checked = (one.id, found?.title ?? "Not sure yet")
         }

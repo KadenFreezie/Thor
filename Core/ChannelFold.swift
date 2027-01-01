@@ -11,6 +11,8 @@ struct Flow: Codable, Equatable, Sendable {
     /// The lines a game's check found in a 1080p picture: 1080, or fewer where it was stretched. Nil when it wasn't looked into.
     var holds: Int?
 
+    var upscaled: Bool { holds.map { $0 < 1080 } ?? false }
+
     /// Nil when either number is missing.
     init?(frames: Double?, rate: Double?, codec: String? = nil, interlaced: Bool = false) {
         guard let frames, let rate, frames >= 10, frames <= 240, rate > 0.1, rate < 500 else { return nil }
@@ -46,11 +48,14 @@ struct Measured: Sendable {
     private(set) var found: [String: Int]
     /// Frames and data, for the channels they were measured on.
     private(set) var flows: [String: Flow]
+    /// The day each channel's size was last seen, counted from 1970.
+    private(set) var days: [String: Int]
     /// As many channels as fit in what tvOS lets an app keep: whole playlists get checked.
     static let room = 24_000
 
     init(lines: [String: Int] = [:], claims: [String: String] = [:], stretched: Set<String> = [], detail: [String: FineDetail.Evidence] = [:],
-         found: [String: Int] = [:], flows: [String: Flow] = [:]) {
+         found: [String: Int] = [:], flows: [String: Flow] = [:], days: [String: Int] = [:]) {
+        self.days = days
         self.flows = flows
         self.detail = detail
         self.found = found
@@ -62,14 +67,16 @@ struct Measured: Sendable {
 
     /// Returns whether that was news.
     @discardableResult
-    mutating func note(_ item: Playable, lines count: Int) -> Bool {
+    mutating func note(_ item: Playable, lines count: Int, at now: Date = Date()) -> Bool {
         guard item.isLive, count > 200 else { return false }
+        let today = Self.day(now), newDay = days[item.id] != today
+        days[item.id] = today
         // A category is judged by a few of its channels, and these take more room than a number.
         let claim = Quality.of(item.title) == "4K" && (claims.count < 1500 || claims[item.id] != nil) ? Self.category(item) : nil
-        guard lines[item.id] != count || claim != nil && claims[item.id] != claim else { return false }
+        guard newDay || lines[item.id] != count || claim != nil && claims[item.id] != claim else { return false }
         // tvOS limits what an app may keep. Some make room, not all.
         if lines.count >= Self.room, lines[item.id] == nil {
-            for id in Array(lines.keys.prefix(1000)) { lines[id] = nil; claims[id] = nil; found[id] = nil }
+            for id in Array(lines.keys.prefix(1000)) { lines[id] = nil; claims[id] = nil; found[id] = nil; days[id] = nil }
         }
         // It is sent in another size now, so what was found is about another picture.
         if let old = lines[item.id], Self.size(old) != Self.size(count) { found[item.id] = nil }
@@ -110,6 +117,14 @@ struct Measured: Sendable {
         judge()
         return true
     }
+
+    static func day(_ date: Date) -> Int { Int(date.timeIntervalSince1970 / 86400) }
+
+    /// Days since a channel's size was seen. Nil when it never was.
+    func age(_ id: String, at now: Date = Date()) -> Int? { days[id].map { max(0, Self.day(now) - $0) } }
+
+    /// Providers swap what is behind a channel, so after a month it is looked at again.
+    func isStale(_ id: String, at now: Date = Date()) -> Bool { age(id, at: now).map { $0 > 30 } ?? false }
 
     /// The lines there really are in a picture, as far as looking into it told. Only for the size it is sent in now.
     func truth(_ id: String) -> Int? {
@@ -239,12 +254,27 @@ struct Measured: Sendable {
     }
 }
 
-/// What is known about channels' pictures, packed small enough to keep all of it: 11 bytes a channel, by playlist.
+/// Whether a channel is likely one for sports, by its name or its category's.
+enum SportsChannel {
+    private static let words: Set<String> = [
+        "nfl", "nba", "mlb", "nhl", "mls", "ncaa", "ncaaf", "ncaab", "ufc", "wwe", "golf", "tennis", "racing", "motorsport", "f1", "fs1", "fs2",
+        "tsn", "dazn", "btn", "secn", "accn", "bein", "soccer", "football", "basketball", "baseball", "hockey", "boxing", "redzone", "nbatv", "deportes",
+    ]
+
+    static func fits(_ title: String, group: String? = nil) -> Bool {
+        [title, group ?? ""].contains { text in
+            GuideFile.plain(text).lowercased().split { !$0.isLetter && !$0.isNumber }
+                .contains { $0.contains("sport") || $0.hasPrefix("espn") || words.contains(String($0)) }
+        }
+    }
+}
+
+/// What is known about channels' pictures, packed small enough to keep all of it: 13 bytes a channel, by playlist.
 enum Packed {
-    private static let bytes = 11
+    private static let bytes = 13
     private static let sizes = [0, 2160, 1080, 720, 480]
 
-    static func pack(lines: [String: Int], found: [String: Int]) -> [String: Data] {
+    static func pack(lines: [String: Int], found: [String: Int], days: [String: Int] = [:]) -> [String: Data] {
         var all: [String: Data] = [:]
         for (id, count) in lines {
             let mark = id.firstIndex(of: "@") ?? id.endIndex
@@ -253,13 +283,16 @@ enum Packed {
             for _ in 0..<8 { record.append(UInt8(truncatingIfNeeded: number)); number >>= 8 }
             let sent = min(max(count, 0), Int(UInt16.max))
             record += [UInt8(sent & 255), UInt8(sent >> 8), UInt8(found[id].flatMap { sizes.firstIndex(of: $0) } ?? 0)]
+            let day = min(max(days[id] ?? 0, 0), Int(UInt16.max))
+            record += [UInt8(day & 255), UInt8(day >> 8)]
             all[String(id[mark...]), default: Data()].append(contentsOf: record)
         }
         return all
     }
 
-    static func unpack(_ all: [String: Data]) -> (lines: [String: Int], found: [String: Int]) {
-        var lines: [String: Int] = [:], found: [String: Int] = [:]
+    /// `bytes` is 11 for what was kept before days were.
+    static func unpack(_ all: [String: Data], bytes: Int = 13) -> (lines: [String: Int], found: [String: Int], days: [String: Int]) {
+        var lines: [String: Int] = [:], found: [String: Int] = [:], days: [String: Int] = [:]
         for (playlist, data) in all {
             let raw = [UInt8](data)
             for start in stride(from: 0, to: raw.count - bytes + 1, by: bytes) {
@@ -268,9 +301,13 @@ enum Packed {
                 lines[id] = Int(raw[start + 8]) | Int(raw[start + 9]) << 8
                 let size = Int(raw[start + 10])
                 if size > 0, size < sizes.count { found[id] = sizes[size] }
+                if bytes >= 13 {
+                    let day = Int(raw[start + 11]) | Int(raw[start + 12]) << 8
+                    if day > 0 { days[id] = day }
+                }
             }
         }
-        return (lines, found)
+        return (lines, found, days)
     }
 }
 

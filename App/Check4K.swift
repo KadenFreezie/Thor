@@ -1,12 +1,16 @@
 import SwiftUI
 import ThorEngine
 
-/// Goes through channels and looks what they hold: those that promise 4K, or every one of them.
+/// Goes through channels and looks what they hold: those for sports, those that promise 4K, or every one of them.
 /// Each playlist has streams of its own: one on a plan that allows one, so two such playlists are checked side by side.
 @MainActor @Observable
 final class Check4K {
     enum Stage: Equatable { case ready, running, over(String) }
-    enum Outcome { case real, stretched, fullHD, smaller, unsure, silent, noVideo }
+    enum Outcome { case real, stretched, fullHD, upscaled, smaller, unsure, silent, noVideo }
+    enum Scope: CaseIterable {
+        case sports, fourK, everything
+        var name: String { self == .sports ? "Sports channels" : self == .fourK ? "4K channels" : "Everything" }
+    }
 
     /// One stream of its own, and the channel in it.
     @MainActor @Observable
@@ -61,9 +65,11 @@ final class Check4K {
     @ObservationIgnored private var retried: Set<String> = []
     @ObservationIgnored private var seen: [String: Date] = [:]
     @ObservationIgnored private var done = 0
-    @ObservationIgnored private var all = false
-    /// One game's channels: every one is looked at again, and played long enough to see how its picture moves.
-    @ObservationIgnored private var game = false
+    @ObservationIgnored private var scope = Scope.sports
+    /// Channels picked one by one, as a game's: all of them are looked at again.
+    @ObservationIgnored private var picked = false
+    /// Play long enough to see how the picture moves, and look whether 1080p is stretched.
+    private var measures: Bool { picked || scope == .sports }
 
     /// Seconds for a channel, give or take: one that says 4K, and any other.
     private static let each = 12.0, plain = 4.0
@@ -75,50 +81,81 @@ final class Check4K {
     func count(_ outcome: Outcome) -> Int { outcomes.values.reduce(0) { $0 + ($1 == outcome ? 1 : 0) } }
     private(set) var guess = 0.0
 
-    /// The playlist to go through, by its mark ("" for the first). Nil for all of them.
-    @ObservationIgnored private var only: String?
-
+    /// For sports: those not measured yet, or not for a month.
     /// For 4K: those that say so by their name or their group, or were seen to be sent that large.
-    /// For all: every channel whose size isn't known yet, and the 4K ones still in doubt. What is known already is left out.
-    func gather(_ app: AppModel, all everything: Bool, only playlist: String?, these: [Playable]? = nil) async {
-        guard stage == .ready, channels == nil || playlist != only else { return }
+    /// For everything: every channel whose size isn't known or is a month old, and the 4K ones still in doubt.
+    func gather(_ app: AppModel, _ scope: Scope, only playlist: String?, these: [Playable]? = nil) async {
+        guard stage == .ready else { return }
+        self.scope = scope
+        channels = nil
         if let these {
-            game = true
+            picked = true
             let usable = these.filter { $0.isLive && !EngineMemory.needsVLC($0.id) }
-            width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
-            // 1080p ones are looked into as well, which takes a while.
-            guess = Double(usable.count) * Self.each * 2.5 / Double(width)
-            channels = usable
+            ready(usable, seconds: Double(usable.count) * Self.each * 2.5, app)
             return
         }
-        all = everything
-        only = playlist
-        channels = nil
         var list = (try? await app.channels(nil)) ?? []
         if let playlist { list = list.filter { ($0.source ?? "") == playlist } }
         let asked = list, groups = (try? await app.categories(.live)) ?? []
         let liked = Set(app.library.favourites.map(\.id)), measured = Sharpness.measured
         let found = await Task.detached(priority: .userInitiated) { () -> (list: [Playable], promising: Int) in
             let promising = Set(groups.filter { Quality.of($0.name) == "4K" }.map(\.id))
+            var names: [String: String] = [:]
+            for group in groups { names[group.id] = group.name }
             func says4K(_ one: Playable) -> Bool { Quality.of(one.title) == "4K" || one.group.map(promising.contains) ?? false }
             let open = asked.filter { one in
                 guard one.isLive, !measured.stretched.contains(one.id) else { return false }
-                if let lines = measured.lines[one.id] { return lines >= 2000 && measured.isOpen(one.id) }
-                return everything || says4K(one) && measured.isOpen(one.id)
+                let lines = measured.lines[one.id], stale = measured.isStale(one.id)
+                switch scope {
+                case .sports:
+                    guard SportsChannel.fits(one.title, group: one.group.flatMap { names[$0] }) else { return false }
+                    // Under 720p there is nothing to choose between.
+                    guard let lines else { return true }
+                    return stale || lines >= 700 && measured.flows[one.id] == nil || lines >= 2000 && measured.isOpen(one.id)
+                case .fourK:
+                    if let lines { return lines >= 2000 && (stale || measured.isOpen(one.id)) }
+                    return says4K(one) && measured.isOpen(one.id)
+                case .everything:
+                    if let lines { return stale || lines >= 2000 && measured.isOpen(one.id) }
+                    return true
+                }
             }
             return (open.filter { liked.contains($0.id) } + open.filter { !liked.contains($0.id) }, open.count(where: says4K))
         }.value
-        // Another playlist may have been picked meanwhile.
+        // Something else may have been picked meanwhile.
         guard !Task.isCancelled else { return }
-        // A check goes on where the last one stopped: what was never looked at comes first, then the 4K ones still in
-        // doubt, and last those that had no picture.
+        // A check goes on where the last one stopped: what was never looked at comes first, then what is due again, and
+        // last those that had no picture.
         let silent = Sharpness.silent, able = found.list.filter { !EngineMemory.needsVLC($0.id) }
         let heard = able.filter { !silent.contains($0.id) }
         let usable = heard.filter { measured.lines[$0.id] == nil } + heard.filter { measured.lines[$0.id] != nil }
             + able.filter { silent.contains($0.id) }
-        width = max(1, min(Self.streams(for: usable, app).values.reduce(0, +), 3))
-        guess = (Double(found.promising) * Self.each + Double(max(0, usable.count - found.promising)) * Self.plain) / Double(width)
-        channels = usable
+        let seconds = scope == .sports ? Double(usable.count) * Self.each * 2
+            : Double(found.promising) * Self.each + Double(max(0, usable.count - found.promising)) * Self.plain
+        ready(usable, seconds: seconds, app)
+    }
+
+    private func ready(_ list: [Playable], seconds: Double, _ app: AppModel) {
+        width = max(1, min(Self.streams(for: list, app).values.reduce(0, +), 3))
+        guess = seconds / Double(width)
+        channels = list
+    }
+
+    /// Once more through those that sent no picture.
+    func retry(_ app: AppModel) {
+        guard case .over = stage else { return }
+        let list = (channels ?? []).filter { outcomes[$0.id] == .silent }
+        guard !list.isEmpty else { return }
+        outcomes = [:]
+        retried = []
+        seen = [:]
+        done = 0
+        again = false
+        last = nil
+        left = nil
+        channels = list
+        stage = .ready
+        start(app)
     }
 
     /// The streams each playlist has to spare, at least one.
@@ -144,7 +181,7 @@ final class Check4K {
         work = Task { [weak self] in
             do {
                 try await self?.go(app)
-                self?.finish(self?.game == true ? "That's all of them. The game's channels are in order now, best first." : "That's all of them.", app)
+                self?.finish("That's all of them.", app)
             } catch let halt as Halt {
                 self?.finish(halt.words, app)
             } catch {}
@@ -166,7 +203,7 @@ final class Check4K {
         left = nil
         stage = .over(words)
         UIApplication.shared.isIdleTimerDisabled = app.recordings.isBusy
-        testLog("Check: \(count(.real)) real 4K, \(count(.stretched)) stretched, \(count(.fullHD)) 1080p, \(count(.smaller)) smaller, \(count(.unsure)) not sure, \(count(.silent) + count(.noVideo)) without a picture")
+        testLog("Check: \(count(.real)) real 4K, \(count(.stretched)) stretched, \(count(.fullHD)) 1080p, \(count(.upscaled)) stretched 1080p, \(count(.smaller)) smaller, \(count(.unsure)) not sure, \(count(.silent) + count(.noVideo)) without a picture")
     }
 
     private func close() {
@@ -223,7 +260,7 @@ final class Check4K {
         }
         let stalled = feeds.values.count(where: { $0.stalled })
         // A stretched picture may have been an advertisement, so those are looked at twice before Thor says so.
-        let twice = game ? [] : list.filter { doubtful($0) && feeds[$0.source ?? ""]?.stalled != true }
+        let twice = picked ? [] : list.filter { doubtful($0) && feeds[$0.source ?? ""]?.stalled != true }
         if !twice.isEmpty, let lane = lanes.first {
             for extra in lanes.dropFirst() {
                 extra.player.stop()
@@ -350,8 +387,8 @@ final class Check4K {
         // Each playlist keeps to its own streams. Without this, two on one server wait for each other.
         if lanes.count > 1 { plan.alone = false }
         lane.player.open(url, plan)
-        let outcome = try await judge(one, lane, app)
-        if game, outcome != .silent, outcome != .noVideo { try await measure(one, lane, app) }
+        var outcome = try await judge(one, lane, app)
+        if measures, outcome != .silent, outcome != .noVideo, try await measure(one, lane, app) { outcome = .upscaled }
         lane.player.rest()
         lane.showsPicture = false
         // Providers count a stream for a moment after it ended, and one that allows one refuses the next until then.
@@ -360,7 +397,8 @@ final class Check4K {
     }
 
     /// Plays on until the player can tell how many pictures and how much data a second it gets.
-    private func measure(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws {
+    /// True where a 1080p picture turned out to be stretched.
+    private func measure(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws -> Bool {
         let player = lane.player, from = Date()
         var flow: Flow?
         while Date().timeIntervalSince(from) < 12 {
@@ -372,7 +410,7 @@ final class Check4K {
             // A few seconds of it, or the number says little.
             if Date().timeIntervalSince(from) >= 7, flow != nil { break }
         }
-        guard var flow else { return }
+        guard var flow else { return false }
         let lines = player.status.height
         // Whether a 1080p picture is a stretched 720p one. What is known for sure already isn't asked again.
         if (1000..<2000).contains(lines), player.status.hasPicture, Sharpness.measured.isReal(one.id) == nil, !Sharpness.stretched.contains(one.id) {
@@ -380,6 +418,7 @@ final class Check4K {
             try Task.checkCancellation()
         }
         app.saw(one, flow: flow)
+        return flow.upscaled
     }
 
     private func judge(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws -> Outcome {
@@ -434,6 +473,7 @@ struct Check4KScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @State private var check = Check4K()
+    @State private var scope = Check4K.Scope.sports
     /// Which of the playlists, by its place. Nil for all of them.
     @State private var picked: Int?
     @FocusState private var onButton: Bool
@@ -448,9 +488,12 @@ struct Check4KScreen: View {
             Theme.canvas.ignoresSafeArea()
             VStack(spacing: 35) {
                 HStack {
-                    Text(model.checkingThese != nil ? "Check this game's channels" : model.checkingAll ? "Check all channels" : "Check 4K channels").font(.system(size: 54, weight: .bold))
+                    Text(model.checkingThese != nil ? "Check these channels" : "Channel check").font(.system(size: 54, weight: .bold))
                     Spacer()
-                    if check.stage == .ready, playlists.count > 1, model.checkingThese == nil { choice }
+                    if check.stage == .ready, model.checkingThese == nil {
+                        what
+                        if playlists.count > 1 { choice }
+                    }
                 }
                 .frame(height: 74)
                 .focusSection()
@@ -467,9 +510,25 @@ struct Check4KScreen: View {
         }
         .defaultFocus($onButton, true)
         .onExitCommand(perform: close)
-        .task(id: mark) { await check.gather(model, all: model.checkingAll, only: mark, these: model.checkingThese) }
+        .task(id: "\(mark ?? "all")|\(scope.name)") { await check.gather(model, scope, only: mark, these: model.checkingThese) }
         .onDisappear { check.stop(model) }
         .onChange(of: phase) { _, now in if now == .background { check.stop(model) } }
+    }
+
+    /// Which kind of channels to go through.
+    private var what: some View {
+        Menu {
+            ForEach(Check4K.Scope.allCases, id: \.self) { one in
+                Button { scope = one } label: { option(one == .sports ? "\(one.name) (recommended)" : one.name, on: scope == one) }
+            }
+        } label: {
+            HStack(spacing: 16) {
+                Text(scope.name).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(PillStyle())
     }
 
     /// Which playlist to go through.
@@ -523,6 +582,7 @@ struct Check4KScreen: View {
         let words = switch outcome {
         case .real: "Real 4K"
         case .stretched: "Stretched to 4K"
+        case .upscaled: "Stretched to 1080p"
         case .unsure: "4K, not sure yet"
         case .fullHD: "1080p"
         case .smaller: "720p or SD"
@@ -540,7 +600,7 @@ struct Check4KScreen: View {
         VStack(spacing: 24) {
             HStack(spacing: 24) {
                 tile("Real 4K", check.count(.real))
-                tile("Stretched to 4K", check.count(.stretched))
+                tile("Stretched", check.count(.stretched) + check.count(.upscaled))
             }
             HStack(spacing: 24) {
                 tile("4K, not sure yet", check.count(.unsure))
@@ -575,6 +635,13 @@ struct Check4KScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if case .over = check.stage, silent > 0 {
+                Button {
+                    check.retry(model)
+                    onButton = true
+                } label: { Text("Try the \(silent) with no picture again") }
+                .buttonStyle(PillStyle())
+            }
             // One button all along, so that the highlight stays where it is.
             Button(action: press) { Text(label).frame(minWidth: 160) }.buttonStyle(PillStyle(primary: true)).focused($onButton)
         }
@@ -599,18 +666,30 @@ struct Check4KScreen: View {
             if model.checkingThese != nil {
                 guard let channels = check.channels else { return "Looking for the channels…" }
                 if channels.isEmpty { return "None of these channels can be checked." }
-                return "Thor plays each of the \(channels.count) channels for a few seconds and notes its resolution, frames and data a second, and whether a 1080p picture is only a stretched one. The best-looking comes first on the game's page. It takes about \(minutes(check.guess)). You can stop at any time."
+                let which = channels.count == 1 ? "the channel" : "each of the \(channels.count) channels"
+                return "Thor plays \(which) for a little while and notes how good its picture is. On a game's page the best-looking comes first. It takes about \(minutes(check.guess)). You can stop at any time."
             }
-            let whole = model.checkingAll
-            guard let channels = check.channels else { return whole ? "Looking for your channels…" : "Looking for your 4K channels…" }
-            if channels.isEmpty { return whole ? "There is nothing to check: every channel's resolution is known." : "There is nothing to check. Every channel that says 4K was looked at in the last 30 days, or you have none." }
-            let which = channels.count == 1 ? "the one channel" : "each of the \(channels.count) channels"
-            let what = whole ? "for a moment and notes its true resolution. 4K ones get a closer look, for stretched pictures" : "that should be 4K for a few seconds, and looks whether the picture has more detail than HD"
-            let at = check.width > 1 ? " \(check.width) at a time, as your playlists allow." : ""
-            return "Thor opens \(which) \(what).\(at) Your favorites come first. It takes about \(minutes(check.guess)), and longer where a second look is needed. You can stop at any time."
+            guard let channels = check.channels else { return "Looking for your channels…" }
+            if channels.isEmpty {
+                return scope == .sports ? "Your sports channels are all checked." : scope == .fourK ? "Your 4K channels are all checked." : "All your channels are checked."
+            }
+            let which = channels.count == 1 ? "one channel" : "\(channels.count) channels"
+            let what = scope == .sports ? "how sharp and smooth each one really is, so that games open the best-looking one"
+                : scope == .fourK ? "whether each one is really 4K" : "the true resolution of each one"
+            return "\(which) to check. Thor finds out \(what). It takes about \(minutes(check.guess)), and you can stop at any time: next time it goes on from there."
         case .running: return check.again ? "Looking once more at those that seem stretched." : "Nothing else plays from your provider meanwhile. Keep Thor open."
-        case .over(let words): return words
+        case .over(let words): return "\(words) \(summary)"
         }
+    }
+
+    private var silent: Int { check.count(.silent) }
+
+    private var summary: String {
+        let parts = [(check.count(.real), "real 4K"), (check.count(.fullHD), "1080p"), (check.count(.smaller), "720p or SD"),
+                     (check.count(.stretched) + check.count(.upscaled), "stretched"), (check.count(.unsure), "4K but not sure"),
+                     (silent + check.count(.noVideo), "with no picture")]
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        return parts.isEmpty ? "" : "Checked \(check.outcomes.count): \(parts.joined(separator: ", "))."
     }
 
     private var pace: String {
@@ -655,12 +734,22 @@ struct CheckedScreen: View {
         let id, name: String
         var note: String?
         var value: String?
+        var item: Playable?
+        var kinds: Set<Show> = []
+    }
+
+    /// What the list of channels is narrowed to.
+    private enum Show: String, CaseIterable, Sendable {
+        case all = "All channels", real4K = "True 4K", fullHD = "1080p", smaller = "720p or SD", upscaled = "Stretched", silent = "No picture"
     }
 
     private struct Found: Sendable { var done = 0, total = 0, playlists: [String: (done: Int, total: Int)] = [:], open: [Line] = [], checked: [Line] = [] }
 
     @Environment(AppModel.self) private var model
     @State private var found: Found?
+    @State private var show = Show.all
+    /// The channel that was clicked.
+    @State private var asked: Playable?
 
     var body: some View {
         ZStack {
@@ -684,7 +773,12 @@ struct CheckedScreen: View {
                         }
                         if !found.checked.isEmpty {
                             heading("Channels")
-                            ForEach(found.checked) { line in PanelRow(title: line.name, note: line.note, value: line.value) {} }
+                            PanelRow(title: "Show", value: show.rawValue, icon: "line.3.horizontal.decrease") {
+                                show = Show.allCases[(Show.allCases.firstIndex(of: show)! + 1) % Show.allCases.count]
+                            }
+                            let shown = show == .all ? found.checked : found.checked.filter { $0.kinds.contains(show) }
+                            if shown.isEmpty { Text("None").font(.system(size: 24)).foregroundStyle(Theme.faint) }
+                            ForEach(shown) { line in PanelRow(title: line.name, note: line.note, value: line.value) { asked = line.item } }
                         }
                     }
                 }
@@ -694,6 +788,21 @@ struct CheckedScreen: View {
         }
         .onExitCommand { model.checkedList = false }
         .task { await gather() }
+        .confirmationDialog(asked.map { Sharpness.title($0) } ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { one in
+            Button("Watch") { leave { model.playing = PlayRequest(queue: [one], index: 0, backups: false) } }
+            Button("Check again") { leave { model.checkingThese = [one]; model.checking4K = true } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// Closes the list first: tvOS won't put a screen up while another is on its way out.
+    private func leave(_ then: @escaping @MainActor () -> Void) {
+        let app = model
+        app.checkedList = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            then()
+        }
     }
 
     private var summary: String {
@@ -728,7 +837,18 @@ struct CheckedScreen: View {
                 guard done(one) else { continue }
                 out.done += 1
                 out.playlists[one.source ?? "", default: (0, 0)].done += 1
-                out.checked.append(Line(id: one.id, name: measured.name(one), note: one.group.flatMap { names[$0] }, value: words(one)))
+                let when = measured.age(one.id).map { $0 == 0 ? "checked today" : $0 == 1 ? "checked yesterday" : "checked \($0) days ago" }
+                let note = [one.group.flatMap { names[$0] }, measured.flows[one.id]?.words, when].compactMap { $0 }.joined(separator: " · ")
+                var kinds: Set<Show> = []
+                if let lines = measured.holds(one.id) {
+                    if measured.isDenied(one.id) || measured.upscaled(one.id) { kinds.insert(.upscaled) }
+                    else if lines >= 2000 { if measured.isReal(one.id) == true { kinds.insert(.real4K) } }
+                    else { kinds.insert(lines >= 1000 ? .fullHD : .smaller) }
+                } else {
+                    kinds.insert(.silent)
+                }
+                out.checked.append(Line(id: one.id, name: measured.name(one), note: note.isEmpty ? nil : note,
+                                        value: measured.upscaled(one.id) ? "1080p, upscaled" : words(one), item: one, kinds: kinds))
             }
             for group in groups {
                 let inside = members[group.id] ?? [], count = inside.count(where: done)

@@ -98,11 +98,9 @@ final class AppModel {
     var welcoming = false
     /// The screen with the code for the phone.
     var settingUp = false
-    /// The check of the 4K channels is open.
+    /// The channel check is open.
     var checking4K = false
-    /// Every channel is checked, rather than the 4K ones.
-    var checkingAll = false
-    /// A game's channels, to find the best-looking one. Nil for the checks in Settings.
+    /// A game's channels or one picked from the list, to be checked again. Nil for the check in Settings.
     var checkingThese: [Playable]?
     /// The list of what was checked is up.
     var checkedList = false

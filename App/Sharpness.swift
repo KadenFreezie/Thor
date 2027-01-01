@@ -3,7 +3,7 @@ import Foundation
 /// How sharp channels turned out to be once they played. Names promise more than some of them hold, and many say nothing.
 @MainActor
 enum Sharpness {
-    private static let key = "sharpness", claimsKey = "sharpness.claims", detailKey = "sharpness.detail", packedKey = "sharpness.all"
+    private static let key = "sharpness", claimsKey = "sharpness.claims", detailKey = "sharpness.detail", packedKey = "sharpness.all2", undatedKey = "sharpness.all"
     private static let flowKey = "sharpness.flow"
     private(set) static var measured = read()
 
@@ -11,18 +11,27 @@ enum Sharpness {
     private static func read() -> Measured {
         let store = UserDefaults.standard
         var lines = store.dictionary(forKey: key) as? [String: Int] ?? [:], found: [String: Int] = [:]
-        if let packed = store.dictionary(forKey: packedKey) as? [String: Data] { (lines, found) = Packed.unpack(packed) }
+        var days: [String: Int] = [:]
+        if let packed = store.dictionary(forKey: packedKey) as? [String: Data] {
+            (lines, found, days) = Packed.unpack(packed)
+        } else if let packed = store.dictionary(forKey: undatedKey) as? [String: Data] {
+            (lines, found, _) = Packed.unpack(packed, bytes: 11)
+        }
+        // What was kept without a day counts from today, rather than all being looked at again at once.
+        let today = Measured.day(Date())
+        for id in lines.keys where days[id] == nil { days[id] = today }
         let detail = store.data(forKey: detailKey).flatMap { try? JSONDecoder().decode([String: FineDetail.Evidence].self, from: $0) } ?? [:]
         // What was found before there was a place of its own for it.
         for (id, one) in detail where found[id] == nil { found[id] = one.lines }
         let flows = store.data(forKey: flowKey).flatMap { try? JSONDecoder().decode([String: Flow].self, from: $0) } ?? [:]
         return Measured(lines: lines, claims: store.dictionary(forKey: claimsKey) as? [String: String] ?? [:],
-                        stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found, flows: flows)
+                        stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found, flows: flows, days: days)
     }
 
     private static func saveLines() {
-        UserDefaults.standard.set(Packed.pack(lines: measured.lines, found: measured.found), forKey: packedKey)
+        UserDefaults.standard.set(Packed.pack(lines: measured.lines, found: measured.found, days: measured.days), forKey: packedKey)
         UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: undatedKey)
         UserDefaults.standard.set(measured.claims, forKey: claimsKey)
     }
     /// Goes up when what was measured changes which copy comes first.
