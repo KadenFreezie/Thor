@@ -121,6 +121,16 @@ enum Sharpness {
 
     static func flow(_ item: Playable) -> Flow? { measured.flows[item.id] }
 
+    /// Brings results along to channels a playlist update gave new numbers. Returns whether there were any.
+    static func adopt(_ items: [Playable]) -> Bool {
+        guard measured.adopt(items) else { return false }
+        turn += 1
+        saveLines()
+        saveDetail()
+        UserDefaults.standard.set(packed(measured.flows), forKey: flowKey)
+        return true
+    }
+
     /// "True 4K", "Upscaled", "4K", "1080p", or what the name says. Nil when neither tells.
     static func label(_ item: Playable) -> String? { measured.label(item) }
 }

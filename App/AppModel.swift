@@ -1504,6 +1504,10 @@ final class AppModel {
         guard let search = finder?.finder else { return [] }
         let liked = Set(library.favourites.map(\.id)), measured = Sharpness.measured
         var found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, measured: measured) }.value
+        if Sharpness.adopt(found.map(\.channel)) {
+            let moved = Sharpness.measured
+            found = await Task.detached(priority: .utility) { search.channels(for: game, favourites: liked, measured: moved) }.value
+        }
         // Found by the provider's names, which say more, and shown under the viewer's.
         found = found.map { ChannelMatch(channel: library.renamed([$0.channel])[0], certainty: $0.certainty, network: $0.network) }
         if finder?.version == from { matchCache[key] = found }

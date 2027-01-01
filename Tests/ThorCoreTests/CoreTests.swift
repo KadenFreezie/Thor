@@ -345,6 +345,16 @@ final class CoreTests: XCTestCase {
         note(3, 59.94, 5, "hevc")
         XCTAssertEqual(Array(finder.channels(for: try game(), measured: moving).map(\.channel.streamID).prefix(3)), [4, 3, 2])
         XCTAssertNil(Flow(frames: 59.94, rate: nil))
+        // A playlist update gave a channel a new number: what was measured comes along with its name.
+        var kept = Measured()
+        kept.note(channels[2], lines: 1080)
+        if let flow = Flow(frames: 59.94, rate: 7) { kept.note(channels[2], flow: flow) }
+        let renumbered = ch(30, channels[2].title)
+        XCTAssertTrue(kept.adopt([renumbered, channels[0]]))
+        XCTAssertEqual(kept.flows[renumbered.id]?.rate, 7)
+        XCTAssertEqual(kept.lines[renumbered.id], 1080)
+        XCTAssertNil(kept.flows[channels[2].id])
+        XCTAssertFalse(kept.adopt([renumbered]))
         XCTAssertTrue(SportsChannel.fits("US: ESPN2 HD"))
         XCTAssertTrue(SportsChannel.fits("US: TNT", group: "NBA League Pass"))
         XCTAssertFalse(SportsChannel.fits("US: CNN", group: "News"))

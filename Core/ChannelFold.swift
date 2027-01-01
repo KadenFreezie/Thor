@@ -10,6 +10,9 @@ struct Flow: Codable, Equatable, Sendable {
     var interlaced = false
     /// The lines a game's check found in a 1080p picture: 1080, or fewer where it was stretched. Nil when it wasn't looked into.
     var holds: Int?
+    /// The channel's playlist and name, scrambled, and the lines it was sent in: how it is known again once renumbered.
+    var name: String?
+    var sent: Int?
 
     var upscaled: Bool { holds.map { $0 < 1080 } ?? false }
 
@@ -92,12 +95,42 @@ struct Measured: Sendable {
         var flow = new
         // Watching measures it again without looking into the picture.
         flow.holds = flow.holds ?? flows[item.id]?.holds
+        flow.name = Self.name(of: item)
+        flow.sent = lines[item.id]
         guard item.isLive, flows[item.id] != flow else { return false }
+        // The ones seen longest ago make room.
         if flows.count >= 2000, flows[item.id] == nil {
-            for id in Array(flows.keys.prefix(200)) { flows[id] = nil }
+            for id in flows.keys.sorted(by: { (days[$0] ?? 0) < (days[$1] ?? 0) }).prefix(200) { flows[id] = nil }
         }
         flows[item.id] = flow
         return true
+    }
+
+    private static func name(of item: Playable) -> String { Backup.fingerprint("\(item.source ?? "")|\(item.title)") }
+
+    /// A playlist update may number channels anew. What was measured moves along with the name, where only one channel
+    /// has that name. Returns whether anything moved.
+    mutating func adopt(_ items: [Playable]) -> Bool {
+        var old: [String: [String]] = [:], here: [String: Int] = [:]
+        for (id, flow) in flows { if let name = flow.name { old[name, default: []].append(id) } }
+        for item in items { here[Self.name(of: item), default: 0] += 1 }
+        // All taken out before any is put back, for two channels may have swapped numbers.
+        let moves = items.compactMap { item -> (to: String, from: String, flow: Flow, day: Int?)? in
+            let name = Self.name(of: item)
+            guard flows[item.id]?.name != name, here[name] == 1, let ids = old[name], ids.count == 1, let flow = flows[ids[0]] else { return nil }
+            return (item.id, ids[0], flow, days[ids[0]])
+        }
+        for move in moves { flows[move.from] = nil }
+        for move in moves {
+            flows[move.to] = move.flow
+            lines[move.to] = move.flow.sent ?? lines[move.to]
+            days[move.to] = move.day ?? days[move.to]
+            // Whatever else was known by that number was about another channel.
+            found[move.to] = nil
+            detail[move.to] = nil
+        }
+        if !moves.isEmpty { judge() }
+        return !moves.isEmpty
     }
 
     /// For choosing between channels of the same sharpness. One that wasn't measured stands between the smooth and the rest.
