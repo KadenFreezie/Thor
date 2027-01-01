@@ -27,11 +27,11 @@ enum Sharpness {
     private(set) static var turn = 0
 
     /// Channels a check got no picture from. They count as gone through, and the next check tries them again.
-    private(set) static var silent = Set(UserDefaults.standard.stringArray(forKey: "sharpness.silent") ?? [])
+    private(set) static var silent = Set(UserDefaults.standard.stringArray(forKey: "sharpness.dead") ?? [])
 
     static func noPicture(_ item: Playable) {
         guard silent.count < 3000, silent.insert(item.id).inserted else { return }
-        UserDefaults.standard.set(Array(silent), forKey: "sharpness.silent")
+        UserDefaults.standard.set(Array(silent), forKey: "sharpness.dead")
     }
 
     /// The channel's name, with its 4K or HD corrected where the picture said otherwise.

@@ -11,7 +11,7 @@ final class Check4K {
     /// One stream of its own, and the channel in it.
     @MainActor @Observable
     final class Lane: Identifiable {
-        let player: EnginePlayer
+        fileprivate(set) var player: EnginePlayer
         fileprivate(set) var now: Playable?
         fileprivate(set) var showsPicture = false
         @ObservationIgnored fileprivate let watch = DetailWatch()
@@ -36,6 +36,10 @@ final class Check4K {
     /// Those without a picture while others were open too: the provider may have refused them.
     @ObservationIgnored private var crowded: [Playable] = []
     @ObservationIgnored private var quiet = 0
+    /// Without a picture since the last channel that had one. Not written down as dead until another one answers:
+    /// a provider that wants a break refuses good channels too.
+    @ObservationIgnored private var doubted: [Playable] = []
+    @ObservationIgnored private var retried: Set<String> = []
     @ObservationIgnored private var seen: [String: Date] = [:]
     @ObservationIgnored private var done = 0
     @ObservationIgnored private var all = false
@@ -155,7 +159,11 @@ final class Check4K {
         }
         lanes = Array(lanes.prefix(1))
         guard let lane = lanes.first else { return }
+        quiet = 0
         try await work(lane, at: 0, app)
+        // Those at the very end, if anything answered at all.
+        if outcomes.values.contains(where: { $0 != .silent }) { for dead in doubted { record(dead, .silent) } }
+        doubted = []
         // A stretched picture may have been an advertisement, so those are looked at twice before Thor says so.
         let twice = list.filter(doubtful)
         again = true
@@ -168,32 +176,73 @@ final class Check4K {
                 try await Task.sleep(for: .seconds(5))
             }
             note = nil
-            outcomes[one.id] = try await visit(one, lane, app)
+            let second = try await visit(one, lane, app)
+            if second != .silent { outcomes[one.id] = second }
         }
     }
 
     private func work(_ lane: Lane, at place: Int, _ app: AppModel) async throws {
         while place < width, !waiting.isEmpty {
+            try Task.checkCancellation()
             let one = waiting.removeFirst()
             let outcome = try await visit(one, lane, app)
-            quiet = outcome == .silent ? quiet + 1 : 0
-            // Whole playlists have their dead stretches.
-            if quiet >= (all ? 30 : 8) { throw Halt(words: "Many channels in a row sent no picture, so Thor stopped. Your provider may want a break: try again later.") }
-            if outcome == .silent, width > 1 {
-                crowded.append(one)
-                // More without a picture than with one: the plan allows fewer than it says. Dead channels alone don't come to that.
-                if crowded.count >= 8, crowded.count > done { width = 1 }
+            guard outcome == .silent else {
+                quiet = 0
+                // The connection works, so those before it really had nothing to show.
+                if width == 1 {
+                    for dead in doubted { record(dead, .silent) }
+                    doubted = []
+                }
+                record(one, outcome)
                 continue
             }
-            outcomes[one.id] = outcome
-            if outcome == .silent { Sharpness.noPicture(one) }
-            seen[one.id] = Date()
-            done += 1
-            let pace = Date().timeIntervalSince(began) / Double(done)
-            left = pace * Double(max(0, (channels?.count ?? 0) - done))
+            quiet += 1
+            if width > 1 {
+                crowded.append(one)
+                // The plan allows fewer than it says. Dead channels alone don't come to this.
+                if quiet >= 5 || crowded.count >= 4 && crowded.count > done {
+                    testLog("Check: one at a time from here")
+                    width = 1
+                    quiet = 0
+                    waiting.insert(contentsOf: crowded, at: 0)
+                    crowded = []
+                }
+                continue
+            }
+            doubted.append(one)
+            guard quiet % 5 == 0 else { continue }
+            if quiet >= 40 { throw Halt(words: "Many channels in a row sent no picture, so Thor stopped. Your provider may want a break: try again later.") }
+            try await rest(lane, quiet == 5 ? 20 : 60)
+            let again = doubted.filter { retried.insert($0.id).inserted }
+            doubted.removeAll { one in again.contains { $0.id == one.id } }
+            waiting.insert(contentsOf: again, at: 0)
         }
         lane.now = nil
         lane.showsPicture = false
+    }
+
+    /// Gives the provider a break, and starts over with a new player in case the old one is what's stuck.
+    private func rest(_ lane: Lane, _ seconds: Int) async throws {
+        testLog("Check: no picture from several in a row, waiting \(seconds) s")
+        lane.now = nil
+        lane.showsPicture = false
+        lane.player.stop()
+        note = "Several channels in a row sent no picture. Waiting \(seconds) seconds, then trying them again."
+        try await Task.sleep(for: .seconds(seconds))
+        note = nil
+        guard let fresh = EnginePlayer() else { return }
+        fresh.volume = 0
+        lane.player.view.removeFromSuperview()
+        lane.player = fresh
+    }
+
+    private func record(_ one: Playable, _ outcome: Outcome) {
+        outcomes[one.id] = outcome
+        if outcome == .silent { Sharpness.noPicture(one) }
+        seen[one.id] = Date()
+        done += 1
+        let pace = Date().timeIntervalSince(began) / Double(done)
+        left = pace * Double(max(0, (channels?.count ?? 0) - done))
     }
 
     private func doubtful(_ one: Playable) -> Bool {
@@ -223,12 +272,18 @@ final class Check4K {
         while lines == 0 {
             try await Task.sleep(for: .milliseconds(200))
             let status = player.status
-            if case .failed = status.state { return .silent }
+            if case .failed(let reason) = status.state {
+                testLog("Check: no picture from \(one.title): \(reason)")
+                return .silent
+            }
             if status.state == .paused { player.play() }
             if status.hasPicture { lines = status.height }
             if Date().timeIntervalSince(opened) > 12 { break }
         }
-        guard lines > 0 else { return .silent }
+        guard lines > 0 else {
+            testLog("Check: no picture from \(one.title) in 12 s, \(player.status.state)")
+            return .silent
+        }
         lane.showsPicture = true
         app.saw(one, lines: lines)
         guard lines >= 2000 else { return lines >= 1000 ? .fullHD : .smaller }
@@ -282,6 +337,7 @@ struct Check4KScreen: View {
                 HStack(spacing: 8) {
                     ForEach(check.lanes) { lane in
                         VideoSurface(view: lane.player.view)
+                            .id(ObjectIdentifier(lane.player))
                             .aspectRatio(16 / 9, contentMode: .fit)
                             .opacity(lane.showsPicture ? 1 : 0)
                     }
