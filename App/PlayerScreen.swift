@@ -564,7 +564,7 @@ private struct PlayerControls: View {
                             TimelineView(.periodic(from: .now, by: 1)) { context in heading(at: context.date) }
                             Spacer(minLength: 0)
                             // The side panel has its buttons itself.
-                            if !live, !gliding, !sideMenu { menuView(drawer, side: false) }
+                            if !live, !sideMenu { menuView(drawer, side: false).disabled(gliding) }
                         }
                         if live { buttons }
                     }
@@ -1095,7 +1095,7 @@ private struct Scrubber: View {
                     .opacity(aim == nil ? 1 : 0.45)
                     .offset(x: min(width - knob.width, max(0, position - knob.width / 2)))
                 if let aim {
-                    Capsule().fill(Color.white).frame(width: 6, height: 26)
+                    Capsule().fill(Theme.accent).frame(width: 6, height: 26)
                         .shadow(color: .black.opacity(0.7), radius: 6)
                         .offset(x: min(width - 8, max(0, width * aim - 4)))
                 }
