@@ -34,7 +34,8 @@ Once, after the developer account is active:
 
 Until the secrets are there the upload stops at its first step and says which one is missing.
 
-Then, for each version: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
+Every push to `dev` that Build publishes (a `v4.0.<number>` pre-release) is then uploaded to TestFlight by itself, for the Apple TV.
+The iPhone and iPad app, or an older Apple TV version, is still started by hand: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
 Take 4.0.108 or newer: older ones lack the sample games, or the privacy files Apple wants for the video players.
 
 For iPhone and iPad, choose that under "Which app". The version is the number of a `phone-<number>` release, or empty for the newest.

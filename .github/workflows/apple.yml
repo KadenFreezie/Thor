@@ -1,7 +1,8 @@
 name: Apple
 
 # Signs a version of Thor for Apple and uploads it to TestFlight. The same upload can go to the App Store from there.
-# Start it by hand, with dev as the branch, once for the Apple TV and once for the iPhone and iPad. What it needs first is in store/APP_STORE.md, under "Uploading".
+# Every Apple TV build that Build publishes from dev is uploaded to TestFlight by itself, once Build has passed.
+# The iPhone and iPad app, or an older Apple TV version, is started by hand, with dev as the branch. What it needs first is in store/APP_STORE.md, under "Uploading".
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,11 @@ on:
       version:
         description: Which version, such as 4.0.100, or for iPhone and iPad the number in phone-100. Empty is the newest.
         type: string
+  # Build publishes v4.0.<its run number> as its last step, so that is the version to upload.
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [dev]
   # A change to this file is a rehearsal: everything except signing and uploading.
   push:
     branches: [dev]
@@ -31,7 +37,10 @@ env:
 
 jobs:
   apple:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'Apple TV'
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.device == 'Apple TV') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -40,6 +49,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ inputs.version }}
+          BUILT: ${{ github.event.workflow_run.run_number }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           KEY: ${{ secrets.ASC_KEY }}
@@ -47,13 +57,16 @@ jobs:
         run: |
           set -euo pipefail
           version=${WANTED#v}
+          # After a build on dev: exactly the version that build published.
+          [ "$GITHUB_EVENT_NAME" != workflow_run ] || version=4.0.$BUILT
           [ -n "$version" ] || version=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref' | sed -n 's|^refs/tags/v\([0-9.]*\)$|\1|p' | sort -V | tail -1)
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version isn't a version, such as 4.0.100."; exit 1; }
           [ -n "$SCORES_URL" ] || { echo "::error::SCORES_URL is missing, so Thor would have no games."; exit 1; }
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
             for name in KEY_ID ISSUER KEY TEAM; do
               [ -n "${!name}" ] || { echo "::error::A secret is missing ($name). See store/APP_STORE.md, under Uploading."; exit 1; }
             done
+            gh release view "v$version" > /dev/null || { echo "::error::v$version was never published (a build started with Publish off?)."; exit 1; }
             upload=true
           else upload=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -157,7 +170,7 @@ jobs:
 
   # The same for the iPhone and iPad app, under the same ID, so that both are one app at Apple.
   phone:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'iPhone and iPad'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.device == 'iPhone and iPad')
     runs-on: macos-26
     timeout-minutes: 60
     steps:
