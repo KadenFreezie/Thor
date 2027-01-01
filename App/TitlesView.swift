@@ -517,6 +517,20 @@ struct TitlesView: View {
     }
 }
 
+/// Shows up only if nothing has taken its place in a moment.
+private struct Late<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var shown = false
+
+    var body: some View {
+        content.opacity(shown ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(700))
+                if !Task.isCancelled { shown = true }
+            }
+    }
+}
+
 /// Name, facts and plot of the highlighted title. What the list says is there at once, the rest follows.
 struct HeroFacts: View {
     let title: Title?
@@ -528,11 +542,12 @@ struct HeroFacts: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let logo = glance?.logo ?? extra?.logo {
-                Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { name }
+                Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { Late { name }.id(logo).transition(.identity) }
                     .frame(width: 560, height: 124)
                     .accessibilityLabel(title?.name ?? "")
             } else {
-                name.frame(height: 124, alignment: .leading)
+                // A logo may still be on its way, and the words would show through it as it fades in.
+                Late { name }.id(title?.id).transition(.identity).frame(height: 124, alignment: .leading)
             }
             HStack(spacing: 18) {
                 if let point {

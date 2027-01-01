@@ -37,12 +37,27 @@ struct PosterCard: View {
     let art: String?
     var rating: String?
     var width: CGFloat = 250
+    /// How far someone got, and what to say about it, over the foot of the poster.
+    var progress: Double?
+    var note: String?
     @Environment(\.cardFocused) private var focused
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Art(url: art, maxPixel: 560, smart: true) { TitlePlaceholder(title: title) }
                 .depth(1.05)
+                .overlay(alignment: .bottom) {
+                    if progress != nil || note != nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let note { Text(note).font(.system(size: 20, weight: .semibold)).lineLimit(1) }
+                            if let progress { ProgressLine(value: progress, track: .white.opacity(0.3)) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .padding(.top, 50)
+                        .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     if let score = rating.flatMap(Double.init) {
                         Label(String(format: "%.1f", score), systemImage: "star.fill")
@@ -61,44 +76,6 @@ struct PosterCard: View {
                 .lineLimit(1)
                 .frame(width: width, alignment: .leading)
                 .offset(y: focused ? 14 : 0)
-        }
-    }
-}
-
-/// 16:9 card, with progress and time left over the picture.
-struct WideCard: View {
-    let item: Playable
-    var progress: Double?
-    var note: String?
-    @Environment(\.cardFocused) private var focused
-    private let size = CGSize(width: 420, height: 236)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ZStack(alignment: .bottom) {
-                Art(url: item.art, maxPixel: 900) { TitlePlaceholder(title: item.title) }.depth(1.05)
-                if progress != nil || note != nil {
-                    LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                    HStack(spacing: 14) {
-                        if let progress { ProgressLine(value: progress, track: .white.opacity(0.3)) }
-                        if let note { Text(note).font(.system(size: 20, weight: .semibold)).fixedSize() }
-                    }
-                    .padding(18)
-                }
-            }
-            .frame(width: size.width, height: size.height)
-            .cardFrame()
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(focused ? Color.white : Color.white.opacity(0.85))
-                if let subtitle = item.subtitle {
-                    Text(subtitle).font(.system(size: 21)).foregroundStyle(Theme.faint)
-                }
-            }
-            .lineLimit(1)
-            .frame(width: size.width, alignment: .leading)
-            .offset(y: focused ? 10 : 0)
         }
     }
 }
@@ -367,8 +344,9 @@ struct ResumeCard: View {
 
     var body: some View {
         let waits = point.seconds == 0
-        let card = WideCard(item: point.item, progress: waits ? nil : point.fraction,
-                            note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
+        // The same full poster as in every other row.
+        let card = PosterCard(title: point.item.title, art: point.item.art, rating: point.item.rating, width: 232, progress: waits ? nil : point.fraction,
+                              note: waits ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60))m left")
         return Group {
             if let title = Title.continuing(point.item) { NavigationLink(value: title) { card } } else {
                 Button { model.carryOn(point.item) } label: { card }
