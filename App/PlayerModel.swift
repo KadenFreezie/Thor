@@ -162,6 +162,8 @@ final class PlayerModel {
     @ObservationIgnored private var captions: CaptionView?
     /// What to blame if Thor closes by itself while AetherEngine plays.
     @ObservationIgnored private var risk: Trail.Risk?
+    /// What tvOS says about the sound while the player is open.
+    @ObservationIgnored private var soundWatch: [NSObjectProtocol] = []
     /// It couldn't play this channel, so VLC does.
     @ObservationIgnored private var skipsAether = false
     /// The player picked for what is on, over the one in Settings. It lasts as long as that is on.
@@ -316,6 +318,7 @@ final class PlayerModel {
         try? AVAudioSession.sharedInstance().setActive(true)
         UIApplication.shared.isIdleTimerDisabled = true
         app.player = self
+        soundWatch = watchSound()
         begin(at: request.startAt, found)
         line.pathUpdateHandler = { [weak self] path in
             let there = path.status == .satisfied
@@ -797,6 +800,9 @@ final class PlayerModel {
         if app.playing == nil { Trail.mark(.leaving); Trail.mark(.browsing, after: 5) }
         save()
         tell(.stopped)
+        noteSoundAtEnd()
+        for one in soundWatch { NotificationCenter.default.removeObserver(one) }
+        soundWatch = []
         ticker?.cancel()
         retry?.cancel()
         seeking?.cancel()
@@ -819,6 +825,15 @@ final class PlayerModel {
         // The guide is playing on, sound and all.
         guard !handedOver, !LaunchSound.busy else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Sound that dies on the way raises no error. Someone then leaves, so this is the moment to write down how it stood.
+    private func noteSoundAtEnd() {
+        guard let aether, hasPicture, Date().timeIntervalSince(openedAt) > 60 else { return }
+        let status = aether.status
+        let sound = status.sounds.first { $0.id == status.sound }
+        testLog("Player: \(item.title), left with sound \(sound.map { "\($0.codec) \($0.channels)" } ?? "none")\(status.soundWay.map { " by \($0)" } ?? ""), \(soundOutput())")
+        for one in aether.notes.suffix(12) { testLog("  \(one)") }
     }
 
     // MARK: Engine
@@ -2526,4 +2541,29 @@ final class PlayerModel {
             return Track(id: id, name: id < 0 ? "Off" : "\(name)")
         }
     }
+}
+
+/// Where the sound goes, for the test log.
+private func soundOutput() -> String {
+    let session = AVAudioSession.sharedInstance()
+    let ways = session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: " + ")
+    return "to \(ways.isEmpty ? "nothing" : ways), \(session.outputNumberOfChannels) channels, volume \(session.outputVolume), other audio \(session.isOtherAudioPlaying)"
+}
+
+/// Writes down what tvOS does to the sound. Outside the class, because these can arrive on any thread.
+private func watchSound() -> [NSObjectProtocol] {
+    let center = NotificationCenter.default
+    return [
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { note in
+            let why = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            testLog("Sound: output changed, reason \(why), \(soundOutput())")
+        },
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { note in
+            let kind = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            testLog("Sound: interruption \(kind == AVAudioSession.InterruptionType.began.rawValue ? "began" : "ended"), \(soundOutput())")
+        },
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { _ in
+            testLog("Sound: tvOS restarted its media services, \(soundOutput())")
+        },
+    ]
 }
