@@ -84,6 +84,7 @@ struct Spotlight: View {
         }
         .padding(.leading, inset)
         .focusSection()
+        .swipeRow()
         .onChange(of: spot) { _, now in
             guard now == .before || now == .after else { return }
             turns += 1
@@ -212,6 +213,7 @@ struct SearchDoor: View {
             .buttonStyle(Style())
             .frame(maxWidth: .infinity)
             .focusSection()
+            .swipeLocked()
     }
 
     private struct Style: ButtonStyle {

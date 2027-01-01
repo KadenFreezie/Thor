@@ -176,7 +176,9 @@ extension ChannelCard {
 }
 
 /// Remembers for a moment which row a swipe along it is in. The Siri remote's touch surface often adds a little up or down
-/// to a sideways swipe, and that carried the highlight to another row. Until the swipe is over, only its own row takes it.
+/// to a sideways swipe, and that carried the highlight to another row, and the page with it. Until the swipe is over, only its
+/// own row takes the highlight: every other row and button is switched off. A swipe has gaps, so it is over only a little
+/// after its last step.
 @MainActor @Observable final class Sideways {
     static let shared = Sideways()
     private(set) var rail: UUID?
@@ -186,7 +188,7 @@ extension ChannelCard {
         if self.rail != rail { self.rail = rail }
         release?.cancel()
         release = Task {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(650))
             if !Task.isCancelled { self.rail = nil }
         }
     }
@@ -194,12 +196,31 @@ extension ChannelCard {
 
 /// Its own view, so that only this reads the swipe and the row's cards aren't made again with it.
 private struct Lockout: ViewModifier {
-    let id: UUID
+    /// Nil for what isn't a row: it is switched off during every swipe.
+    let id: UUID?
     private let sideways = Sideways.shared
 
     func body(content: Content) -> some View {
         content.disabled(sideways.rail != nil && sideways.rail != id)
     }
+}
+
+/// A row the highlight goes along sideways: a swipe in it keeps the highlight in it, and a swipe in another row keeps it out.
+private struct SwipeRow: ViewModifier {
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } }
+            .modifier(Lockout(id: id))
+    }
+}
+
+extension View {
+    /// For a row of cards or buttons with the highlight moving along it.
+    func swipeRow() -> some View { modifier(SwipeRow()) }
+    /// For a button or field that is no row, above or below one: it can't take the highlight while a row is being swiped.
+    func swipeLocked() -> some View { modifier(Lockout(id: nil)) }
 }
 
 struct Rail<Content: View>: View {
@@ -210,7 +231,6 @@ struct Rail<Content: View>: View {
     var card = CGSize(width: 232, height: 348)
     @ViewBuilder var content: () -> Content
     @Environment(\.pageInset) private var inset
-    @State private var id = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -234,8 +254,7 @@ struct Rail<Content: View>: View {
             .scrollClipDisabled()
         }
         .focusSection()
-        .onMoveCommand { if $0 == .left || $0 == .right { Sideways.shared.swipe(in: id) } }
-        .modifier(Lockout(id: id))
+        .swipeRow()
     }
 }
 

@@ -147,6 +147,7 @@ struct TitlesView: View {
                 }
             }
             .focusSection()
+            .swipeLocked()
     }
 
     private var prompt: String {
@@ -267,6 +268,7 @@ struct TitlesView: View {
         .padding(.leading, inset)
         .padding(.trailing, Theme.edge)
         .focusSection()
+        .swipeRow()
     }
 
     /// The genres there are, the fullest first, and the picked one even when nothing fits it any more.

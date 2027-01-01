@@ -140,6 +140,7 @@ struct SportsView: View {
         .contentMargins(.trailing, Theme.edge, for: .scrollContent)
         .scrollClipDisabled()
         .focusSection()
+        .swipeRow()
         let leagues = sports.day(day)
         if leagues.isEmpty {
             placeholder(sports.choices.shown.isEmpty ? "Every league is switched off. Pick some under Leagues." : "No games on this day")
