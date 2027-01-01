@@ -20,7 +20,7 @@ settings:
     TRAKT_ID: 'NKZ429WmYBBazZGIG6gj8gareOWZbaaw7capSKXYHno'
     SIMKL_ID: '7b659c3bd733f2b760183ba9f24d133bf2bbbc3f832934569d212e46b96eff90'
     # Unchanged from the app's first name, so new versions install over a sideloaded one and keep its login.
-    # In builds for Apple it is com.kadenfreezie.thortv, see .github/workflows/apple.yml.
+    # In builds for Apple it is com.kadenfreezie.thor, see .github/workflows/apple.yml.
     THOR_ID: com.kadenfreezie.odintv
 targets:
   Thor:

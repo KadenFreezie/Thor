@@ -15,6 +15,7 @@ Read this before changing Phone/. Keep it up to date, and short.
 - No two Swift files with the same name anywhere. Phone files start with `Phone`.
 - Only the GitHub build can compile it. Errors: `errors.txt` of the release `phone-failed-<n>`. Out: release `phone-<n>`, ThorPhone.ipa.
 - Signed and installed by Kaden with Sideloadly from a Windows PC.
+- TestFlight: Actions > Apple, "iPhone and iPad" (store/APP_STORE.md). The ID is `THOR_ID`: com.kadenfreezie.thor there, odintv when sideloaded.
 
 ## Screens
 PhoneApp (launch, tabs) · PhoneModel (state) · PhoneHome · PhoneLive · PhoneSports (games, game, leagues, teams, tables) ·

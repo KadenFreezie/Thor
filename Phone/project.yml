@@ -14,6 +14,8 @@ settings:
     SIMKL_ID: '7b659c3bd733f2b760183ba9f24d133bf2bbbc3f832934569d212e46b96eff90'
     MARKETING_VERSION: 1.0.0
     CURRENT_PROJECT_VERSION: 1
+    # In builds for Apple it is com.kadenfreezie.thor, as on the Apple TV, see .github/workflows/apple.yml.
+    THOR_ID: com.kadenfreezie.odintv
     ENABLE_USER_SCRIPT_SANDBOXING: false
 targets:
   Thor:
@@ -49,6 +51,7 @@ targets:
       - ../App/ListStore.swift
       - ../App/MultiTile.swift
       - { path: ../Resources/about.jpg, buildPhase: resources }
+      - { path: ../Resources/PrivacyInfo.xcprivacy, buildPhase: resources }
       - { path: ../docs/PRIVACY.md, buildPhase: resources }
       - { path: ../Resources/launch.m4a, buildPhase: resources }
       - Assets.xcassets
@@ -72,7 +75,7 @@ targets:
       base:
         PRODUCT_NAME: Thor
         # The same as on the Apple TV, so that it signs the same way.
-        PRODUCT_BUNDLE_IDENTIFIER: com.kadenfreezie.odintv
+        PRODUCT_BUNDLE_IDENTIFIER: $(THOR_ID)
         TARGETED_DEVICE_FAMILY: '1,2'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:

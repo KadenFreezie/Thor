@@ -17,15 +17,16 @@ TestFlight comes first and needs much less: "Uploading", then "TestFlight".
 
 ## Uploading
 
-`.github/workflows/apple.yml` takes a published version, takes the GPL part out of VLC, signs it and uploads it to TestFlight.
+`.github/workflows/apple.yml` takes a published version of the Apple TV app, or of the iPhone and iPad app, takes the GPL part out of VLC, signs it and uploads it to TestFlight.
 It has no Mac or certificate to look after: Apple holds the certificate, and the key below lets the workflow use it.
 
 Once, after the developer account is active:
 
 1. On developer.apple.com, under Identifiers, add the App Group `group.com.kadenfreezie.thor`.
-2. Add the App IDs `com.kadenfreezie.thortv` and `com.kadenfreezie.thortv.homerow`, and switch on that App Group for both.
+2. Add the App IDs `com.kadenfreezie.thor` and `com.kadenfreezie.thor.homerow`, and switch on that App Group for both.
    The first one can't be changed anymore after the first upload.
-3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.thortv`.
+3. In App Store Connect, add a new app for tvOS with `com.kadenfreezie.thor`. On its page, add the platform iOS too:
+   the iPhone and iPad app goes under the same ID.
 4. In App Store Connect, under Users and Access > Integrations, make a team key with the role Admin. A lower role can't sign.
    Its file can be downloaded only once.
 5. Here on GitHub, under Settings > Secrets and variables > Actions > Secrets, add `ASC_KEY_ID`, `ASC_ISSUER_ID`,
@@ -35,6 +36,9 @@ Until the secrets are there the upload stops at its first step and says which on
 
 Then, for each version: Actions > Apple > Run workflow, branch `dev`, and the version you tried on the TV.
 Take 4.0.108 or newer: older ones lack the sample games, or the privacy files Apple wants for the video players.
+
+For iPhone and iPad, choose that under "Which app". The version is the number of a `phone-<number>` release, or empty for the newest.
+The texts and the checklist below were written for the Apple TV.
 
 ## TestFlight
 
