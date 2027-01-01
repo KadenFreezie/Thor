@@ -302,7 +302,25 @@ struct DetailView: View {
 
     // MARK: Episodes
 
-    private func isWatched(_ episode: Episode, _ series: Series) -> Bool { episode.played || model.jelly.done.contains(episode.playable(of: series).id) }
+    private func isWatched(_ episode: Episode, _ series: Series) -> Bool {
+        let id = episode.playable(of: series).id
+        return model.jelly.marked[id] ?? (episode.played || model.jelly.done.contains(id))
+    }
+
+    /// Only a Jellyfin server keeps what was watched, so only its episodes can be marked.
+    @ViewBuilder private func marking(_ all: [Playable], at i: Int) -> some View {
+        // Specials are counted by themselves: "up to here" in the show doesn't take them along.
+        let seasons = detail?.seasons ?? []
+        let season = seasons.first { $0.episodes.contains { $0.id == all[i].streamID } }
+        let special = season?.number == 0
+        let line = Set(seasons.filter { ($0.number == 0) == special }.flatMap(\.episodes).map(\.id))
+        let mine = Set(season?.episodes.map(\.id) ?? [])
+        let upTo = Array(all[...i].filter { line.contains($0.streamID) })
+        let whole = all.filter { mine.contains($0.streamID) }
+        Button { model.jelly.mark(upTo, watched: true) } label: { Label("Watched up to here", systemImage: "checkmark.circle") }
+        Button { model.jelly.mark(whole, watched: true) } label: { Label("Season watched", systemImage: "checkmark.circle.fill") }
+        Button { model.jelly.mark(whole, watched: false) } label: { Label("Season unwatched", systemImage: "circle") }
+    }
 
     /// The number at The Movie Database goes along with each episode: it is what skipping intros and Trakt go by.
     private func queue(_ series: Series) -> [Playable] {
@@ -361,8 +379,11 @@ struct DetailView: View {
                         } label: { EpisodeCard(episode: episode, still: stills[episode.id], fallback: detail?.backdrop ?? title.art, resume: model.resumePoint(episode.playable(of: series)), watched: isWatched(episode, series)) }
                         .buttonStyle(CardStyle())
                         .contextMenu {
-                            if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil, !model.asksSource(all[i]) {
-                                Button("Choose a source") { model.chooseSource(all, at: i) }
+                            if let i = all.firstIndex(where: { $0.streamID == episode.id }), all[i].remote != nil {
+                                marking(all, at: i)
+                                if !model.asksSource(all[i]) {
+                                    Button("Choose a source") { model.chooseSource(all, at: i) }
+                                }
                             }
                         }
                         .id(episode.id)

@@ -829,7 +829,7 @@ final class PlayerModel {
 
     /// Sound that dies on the way raises no error. Someone then leaves, so this is the moment to write down how it stood.
     private func noteSoundAtEnd() {
-        guard let aether, hasPicture, Date().timeIntervalSince(openedAt) > 60 else { return }
+        guard let aether, hasPicture, Date().timeIntervalSince(openedAt) > 5 else { return }
         let status = aether.status
         let sound = status.sounds.first { $0.id == status.sound }
         testLog("Player: \(item.title), left with sound \(sound.map { "\($0.codec) \($0.channels)" } ?? "none")\(status.soundWay.map { " by \($0)" } ?? ""), \(soundOutput())")

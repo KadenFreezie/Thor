@@ -649,6 +649,8 @@ struct JellyfinClient {
     /// Forgets how far someone got, and that they watched it.
     func unwatch(_ id: String) async throws { try await ask("/UserPlayedItems/\(id)", [("userId", user)], method: "DELETE") }
 
+    func watch(_ id: String) async throws { try await ask("/UserPlayedItems/\(id)", [("userId", user)], method: "POST") }
+
     func setFavorite(_ id: String, _ on: Bool) async throws { try await ask("/UserFavoriteItems/\(id)", [("userId", user)], method: on ? "POST" : "DELETE") }
 
     /// Movies and episodes that were watched to the end, the latest first. `whole` is false for only the latest, or if the server stopped answering

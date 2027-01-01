@@ -124,6 +124,7 @@ Each profile signs in by itself. A kids profile doesn't, because it has no movie
 - The search also asks the server. Where it is made of catalogs rather than files, the page shows the first hundred titles of each, and the search finds the rest.
 - Where the server goes looking for streams, Play opens a list of every source it found: click one to watch it. The buttons above the list narrow it down, and **Look again** has the server search anew. The next episodes stay with the same kind of source. **Settings > Movies and TV > Auto play source** can instead take the server's first choice, or the one you used last for that movie or show. A source that Thor took by itself and that shows no picture within 15 seconds makes way for the next one; one you pick from the list is left alone. An episode that the server has no picture of gets one from [TVmaze](https://www.tvmaze.com), where it has one.
 - Where it has files, Play starts at once. To pick a different source, hold the click on **Play** and choose **Choose a source**.
+- With a Jellyfin server, hold the click on an episode for **Watched up to here**, **Season watched** and **Season unwatched**.
 - To change the source while you watch, open the player's options and choose **Source**. It goes on from the same place.
 - If a source doesn't start, Thor tries the next one.
 - Thor plays files as they are. If one won't play, it asks the server to convert it, where the server can.

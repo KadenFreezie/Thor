@@ -25,6 +25,8 @@ final class JellyfinHome {
     private(set) var history: Set<String> = []
     /// Movies and episodes that were watched to the end since Thor was opened.
     private(set) var done: Set<String> = []
+    /// Marked watched or unwatched by hand since Thor was opened. It counts over what a title's page was told before.
+    private(set) var marked: [String: Bool] = [:]
     /// Whose things are here now.
     private(set) var login: JellyfinLogin?
     @ObservationIgnored private var shelf: Shelf?
@@ -125,6 +127,7 @@ final class JellyfinHome {
         reading = nil
         readAt = nil
         done = []
+        marked = [:]
         glances = [:]
         places = [:]
         answers = [:]
@@ -371,6 +374,38 @@ final class JellyfinHome {
         own.finish(item, next: next)
         places[item.id] = nil
         done.insert(item.id)
+        marked[item.id] = nil
+    }
+
+    /// Episodes marked by hand, as seen or not. They show at once, and the server is told one after the other.
+    func mark(_ items: [Playable], watched: Bool) {
+        guard let client, let login else { return }
+        var before: [String: Bool?] = [:]
+        for item in items {
+            before[item.id] = .some(marked[item.id])
+            marked[item.id] = watched
+            if !watched { done.remove(item.id) }
+            own.forget(item)
+            places[item.id] = nil
+        }
+        let last = line, stay = Stay(), was = before
+        line = Task {
+            await last?.value
+            var failed = 0
+            for item in items {
+                guard let id = item.remote, self.login?.mark == login.mark else { continue }
+                do {
+                    if watched { try await client.watch(id) } else { try await client.unwatch(id) }
+                } catch {
+                    failed += 1
+                    // Back to how it showed, as the server still has it that way.
+                    if marked[item.id] == watched, let old = was[item.id] { marked[item.id] = old }
+                }
+            }
+            testLog("Jellyfin: \(items.count) marked \(watched ? "watched" : "unwatched") by hand\(failed == 0 ? "" : ", \(failed) weren't taken")")
+            stay.end()
+            refresh(after: 1)
+        }
     }
 
     /// Taken out of "Continue watching". The server has no way to pass over an episode that is next, so Thor remembers those itself.
