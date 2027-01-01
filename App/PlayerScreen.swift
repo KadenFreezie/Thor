@@ -907,13 +907,21 @@ private struct PauseCard: View {
         let item = player.item
         let length = player.about?.lengths[item.streamID]
         let line = [item.kind == .episode ? item.subtitle : nil, length].compactMap { $0 }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 18) {
-            Text("PAUSED").font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint)
-            Text(item.title).font(.system(size: 62, weight: .heavy)).lineLimit(2)
-            if !line.isEmpty { Text(line).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary) }
-            if let plot = player.about?.plot { Text(plot).font(.system(size: 26)).foregroundStyle(Theme.secondary).lineLimit(6) }
+        return HStack(spacing: 56) {
+            if let art = item.art {
+                Art(url: art, maxPixel: 800, smart: true) { Color.white.opacity(0.08) }
+                    .frame(width: 360, height: 540)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .entrance(0, rise: 24, always: true)
+            }
+            VStack(alignment: .leading, spacing: 18) {
+                Text("PAUSED").font(.system(size: 22, weight: .heavy)).foregroundStyle(Theme.faint).entrance(1, rise: 24, always: true)
+                Text(item.title).font(.system(size: 62, weight: .heavy)).lineLimit(2).entrance(2, rise: 24, always: true)
+                if !line.isEmpty { Text(line).font(.system(size: 28, weight: .medium)).foregroundStyle(Theme.secondary).entrance(3, rise: 24, always: true) }
+                if let plot = player.about?.plot { Text(plot).font(.system(size: 26)).foregroundStyle(Theme.secondary).lineLimit(6).entrance(4, rise: 24, always: true) }
+            }
+            .frame(maxWidth: 900, alignment: .leading)
         }
-        .frame(maxWidth: 900, alignment: .leading)
         .padding(.horizontal, 90)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.7), .clear], startPoint: .leading, endPoint: .trailing))
