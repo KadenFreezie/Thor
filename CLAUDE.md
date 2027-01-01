@@ -88,7 +88,7 @@ He opens it himself: no screenshots. Build it in SwiftUI only after his yes.
 - App/Theme.swift, Components.swift, Drawer.swift: buttons, rows, cards and the panel from the right. Look here before drawing a new one.
 - Core/ChannelFold.swift: copies of a channel as one entry
 - Core/FineDetail.swift: real 4K and 1080p or stretched, from the detail in the picture. App/DetailWatch.swift looks while a channel plays, App/Check4K.swift goes
-  through all 4K channels, App/Sharpness.swift keeps the answers.
+  through all 4K channels, App/Sharpness.swift keeps the answers. Read docs/FINE_DETAIL.md before changing it.
 - App/Storage.swift and Core/ListCache.swift: what is kept to load faster
 - App/Sync.swift, Core/SyncState.swift and sync/: the same favorites and styles on every Apple TV, with a code.
   Encrypted on the Apple TV. Without SYNC_URL on GitHub, Thor leaves it out of Settings.

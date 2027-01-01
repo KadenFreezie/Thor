@@ -1,0 +1,17 @@
+import Foundation
+// Whole rule on the real code: frames as channels, 4K only, 16 random scenes each, 20 s apart.
+let dirs = Array(CommandLine.arguments.dropFirst()); var looks: [String: [FineDetail.Look?]] = [:]
+let files = dirs.flatMap { d in try! FileManager.default.contentsOfDirectory(atPath: d).filter { $0.hasSuffix(".y") }.map { d + "/" + $0 } }.sorted()
+let w = 1920, h = 1080
+for f in files { guard let d = FileManager.default.contents(atPath: f), d.count == w * h else { continue }
+    // the app's rule looks at the width to know it is 4K, so the frame is laid beside itself
+    let b = [UInt8](d); var wide = [UInt8](); wide.reserveCapacity(w * 2 * h / 2)
+    for y in 0..<h / 2 { wide += b[y * w..<(y + 1) * w]; wide += b[(y + h / 2) * w..<(y + h / 2 + 1) * w] }
+    let p = f.split(separator: "/").last!.dropLast(2).split(separator: "-")
+    looks["\(p[2]) q\(p[3])", default: []].append(FineDetail.look(.init(width: 2 * w, height: h / 2, luma: wide))) }
+var g = SystemRandomNumberGenerator()
+for k in looks.keys.sorted() { var n: [Int: Int] = [:]
+    for _ in 0..<1000 { var e = FineDetail.Evidence(at: Date(timeIntervalSince1970: 0))
+        for (i, l) in looks[k]!.shuffled(using: &g).prefix(30).enumerated() { if let l { e.add(l, at: Date(timeIntervalSince1970: Double(i) * 20)) } }
+        n[e.lines ?? 0, default: 0] += 1 }
+    print(k, n.sorted { $0.key > $1.key }.map { "\($0.key == 0 ? "open" : String($0.key)): \(Double($0.value) / 10)%" }.joined(separator: "  ")) }
