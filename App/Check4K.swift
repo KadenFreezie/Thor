@@ -46,6 +46,8 @@ final class Check4K {
     private(set) var channels: [Playable]?
     private(set) var outcomes: [String: Outcome] = [:]
     private(set) var again = false
+    /// The channel gone through last, and what it turned out to be.
+    private(set) var last: (item: Playable, outcome: Outcome)?
     private(set) var note: String?
     /// Seconds.
     private(set) var left: Double?
@@ -306,6 +308,7 @@ final class Check4K {
 
     private func record(_ one: Playable, _ outcome: Outcome) {
         outcomes[one.id] = outcome
+        last = (one, outcome)
         if outcome == .silent || outcome == .noVideo { Sharpness.noPicture(one) }
         seen[one.id] = Date()
         done += 1
@@ -465,12 +468,34 @@ struct Check4KScreen: View {
                 }
             }
             if check.stage != .running || !check.lanes.contains(where: { $0.showsPicture }) {
-                Image(systemName: "4k.tv").font(.system(size: 120)).foregroundStyle(Theme.faint)
+                // Most are read before they show a picture.
+                if check.stage == .running, let last = check.last {
+                    answer(last.item, last.outcome)
+                } else {
+                    Image(systemName: "4k.tv").font(.system(size: 120)).foregroundStyle(Theme.faint)
+                }
             }
         }
         .frame(width: 1040, height: 585)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 2))
+    }
+
+    private func answer(_ item: Playable, _ outcome: Check4K.Outcome) -> some View {
+        let words = switch outcome {
+        case .real: "Real 4K"
+        case .stretched: "Stretched to 4K"
+        case .unsure: "4K, not sure yet"
+        case .fullHD: "1080p"
+        case .smaller: "720p or SD"
+        case .silent, .noVideo: "No picture"
+        }
+        return VStack(spacing: 22) {
+            ChannelLogo(item: item, size: CGSize(width: 360, height: 220)).id(item.id)
+            Text(Sharpness.title(item)).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+            Text(words).font(.system(size: 56, weight: .heavy))
+        }
+        .padding(.horizontal, 60)
     }
 
     private var tiles: some View {
