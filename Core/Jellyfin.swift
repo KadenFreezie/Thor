@@ -769,6 +769,8 @@ struct JellyfinClient {
         var body: [String: Any] = [
             "UserId": user ?? "", "StartTimeTicks": start * 10_000_000, "EnableDirectPlay": !convert, "EnableDirectStream": !convert, "EnableTranscoding": true,
             "MaxStreamingBitrate": convert ? 20_000_000 : 400_000_000,
+            // The players send what a stream's server asks for. Without this, some servers leave such streams out.
+            "EnableRequiredHttpHeaders": true,
         ]
         let text = ["srt", "subrip", "ass", "ssa", "vtt"].map { ["Format": $0, "Method": "External"] }
         let h264: [String: Any] = ["Type": "Video", "Context": "Streaming", "Protocol": "hls", "Container": "ts", "VideoCodec": "h264", "AudioCodec": "aac,ac3", "MaxAudioChannels": "6", "BreakOnNonKeyFrames": true]
