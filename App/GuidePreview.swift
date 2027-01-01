@@ -238,7 +238,8 @@ final class GuidePreview {
                     if next != self.quality { self.quality = next }
                     if let item = self.item { app.saw(item, lines: status.height) }
                 }
-                if Date().timeIntervalSince(moved) > 15 { self.lost(url, app, "nothing came for 15 s"); return }
+                // With Buffer set to Long a channel takes longer to get going.
+                if Date().timeIntervalSince(moved) > (app.preferences.buffer == .long ? 30 : 15) { self.lost(url, app, "nothing came"); return }
             }
         }
     }

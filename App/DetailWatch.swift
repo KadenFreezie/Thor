@@ -64,7 +64,9 @@ final class DetailWatch {
     /// The lines there are in the picture that is on, from scene after scene of it. Nil when it can't tell.
     func count(_ player: EnginePlayer) async -> Int? {
         var evidence = FineDetail.Evidence(), seen: [Float] = []
-        for _ in 0..<24 {
+        for tried in 0..<24 {
+            // It takes 12 new scenes, and there are too few tries left for that.
+            guard (evidence.scores?.count ?? 12) + 24 - tried >= 12 else { break }
             Trail.risk(.detail, for: 2)
             guard let glance = await player.glance(), !Task.isCancelled else { return nil }
             let picture = FineDetail.Picture(width: glance.width, height: glance.height, luma: glance.luma), before = seen
@@ -78,7 +80,7 @@ final class DetailWatch {
                 // Another channel may be on by now.
                 if let holds = evidence.lines(asked: true) { return Task.isCancelled ? nil : holds }
             }
-            try? await Task.sleep(for: .milliseconds(1200))
+            try? await Task.sleep(for: .milliseconds(900))
         }
         return nil
     }

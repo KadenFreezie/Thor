@@ -130,7 +130,7 @@ final class Check4K {
         let heard = able.filter { !silent.contains($0.id) }
         let usable = heard.filter { measured.lines[$0.id] == nil } + heard.filter { measured.lines[$0.id] != nil }
             + able.filter { silent.contains($0.id) }
-        let seconds = scope == .sports ? Double(usable.count) * Self.each * 2
+        let seconds = scope == .sports ? Double(usable.count) * Self.each * 1.5
             : Double(found.promising) * Self.each + Double(max(0, usable.count - found.promising)) * Self.plain
         ready(usable, seconds: seconds, app)
     }
@@ -400,23 +400,24 @@ final class Check4K {
     /// True where a 1080p picture turned out to be stretched.
     private func measure(_ one: Playable, _ lane: Lane, _ app: AppModel) async throws -> Bool {
         let player = lane.player, from = Date()
-        var flow: Flow?
-        while Date().timeIntervalSince(from) < 12 {
-            try await Task.sleep(for: .milliseconds(500))
-            let status = player.status
-            if status.state == .paused { player.play() }
-            if status.hasPicture { lane.showsPicture = true }
-            flow = Flow(status) ?? flow
-            // A few seconds of it, or the number says little.
-            if Date().timeIntervalSince(from) >= 7, flow != nil { break }
-        }
-        guard var flow else { return false }
-        let lines = player.status.height
-        // Whether a 1080p picture is a stretched 720p one. What is known for sure already isn't asked again.
-        if (1000..<2000).contains(lines), player.status.hasPicture, Sharpness.measured.isReal(one.id) == nil, !Sharpness.stretched.contains(one.id) {
-            flow.holds = await lane.watch.count(player)
+        while !player.status.hasPicture, Date().timeIntervalSince(from) < 8 { try await Task.sleep(for: .milliseconds(200)) }
+        guard player.status.hasPicture else { return false }
+        lane.showsPicture = true
+        // Whether a 1080p picture is a stretched 720p one, looked into while the player measures. What is known for sure isn't asked again.
+        var holds: Int?
+        if (1000..<2000).contains(player.status.height), Sharpness.measured.isReal(one.id) == nil, !Sharpness.stretched.contains(one.id) {
+            holds = await lane.watch.count(player)
             try Task.checkCancellation()
         }
+        var flow = Flow(player.status)
+        // A few seconds of it, or the number says little.
+        while Date().timeIntervalSince(from) < 7 || flow == nil && Date().timeIntervalSince(from) < 12 {
+            try await Task.sleep(for: .milliseconds(500))
+            if player.status.state == .paused { player.play() }
+            flow = Flow(player.status) ?? flow
+        }
+        guard var flow else { return false }
+        flow.holds = holds
         app.saw(one, flow: flow)
         return flow.upscaled
     }

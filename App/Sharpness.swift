@@ -20,12 +20,25 @@ enum Sharpness {
         // What was kept without a day counts from today, rather than all being looked at again at once.
         let today = Measured.day(Date())
         for id in lines.keys where days[id] == nil { days[id] = today }
-        let detail = store.data(forKey: detailKey).flatMap { try? JSONDecoder().decode([String: FineDetail.Evidence].self, from: $0) } ?? [:]
+        let detail: [String: FineDetail.Evidence] = unpacked(store.data(forKey: detailKey)) ?? [:]
         // What was found before there was a place of its own for it.
         for (id, one) in detail where found[id] == nil { found[id] = one.lines }
-        let flows = store.data(forKey: flowKey).flatMap { try? JSONDecoder().decode([String: Flow].self, from: $0) } ?? [:]
+        let flows: [String: Flow] = unpacked(store.data(forKey: flowKey)) ?? [:]
         return Measured(lines: lines, claims: store.dictionary(forKey: claimsKey) as? [String: String] ?? [:],
                         stretched: Set(store.stringArray(forKey: "notReal4K") ?? []), detail: detail, found: found, flows: flows, days: days)
+    }
+
+    /// tvOS closes an app that keeps more than about a megabyte in its settings, so what can be long is squeezed.
+    private static func packed(_ value: some Encodable) -> Data? {
+        guard let plain = try? JSONEncoder().encode(value) else { return nil }
+        return (try? (plain as NSData).compressed(using: .zlib) as Data) ?? plain
+    }
+
+    /// Also reads what was kept before it was squeezed.
+    private static func unpacked<T: Decodable>(_ data: Data?) -> T? {
+        guard let data else { return nil }
+        if let plain = try? JSONDecoder().decode(T.self, from: data) { return plain }
+        return (try? (data as NSData).decompressed(using: .zlib)).flatMap { try? JSONDecoder().decode(T.self, from: $0 as Data) }
     }
 
     private static func saveLines() {
@@ -76,7 +89,7 @@ enum Sharpness {
         return changed
     }
 
-    private static func saveDetail() { UserDefaults.standard.set(try? JSONEncoder().encode(measured.detail), forKey: detailKey) }
+    private static func saveDetail() { UserDefaults.standard.set(packed(measured.detail), forKey: detailKey) }
 
     /// Whether a channel counts as less than it is sent as, by the viewer's word or by its picture.
     static func isDenied(_ item: Playable) -> Bool { measured.isDenied(item.id) }
@@ -102,7 +115,7 @@ enum Sharpness {
 
     static func note(_ item: Playable, flow: Flow) -> Bool {
         guard measured.note(item, flow: flow) else { return false }
-        UserDefaults.standard.set(try? JSONEncoder().encode(measured.flows), forKey: flowKey)
+        UserDefaults.standard.set(packed(measured.flows), forKey: flowKey)
         return true
     }
 
