@@ -114,8 +114,10 @@ struct RootView: View {
             Trail.pause()
             model.wentAway()
             model.syncOnLeaving()
-            model.askAgain()
-            open()
+            if !model.atTrailer {
+                model.askAgain()
+                open()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in testLog("tvOS: in front"); front = true; Trail.resume(); model.cameBack() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in testLog("tvOS: no longer in front"); front = false }

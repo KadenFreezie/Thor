@@ -277,7 +277,10 @@ struct DetailView: View {
     /// Only where the provider or the server names one. tvOS can't show YouTube inside Thor.
     @ViewBuilder private var trailer: some View {
         if let video = detail?.trailer, let url = URL(string: "youtube://www.youtube.com/watch?v=\(video)") {
-            Button("Trailer") { UIApplication.shared.open(url) { opened in if !opened { noYouTube = true } } }
+            Button("Trailer") {
+                model.trailerAt = Date()
+                UIApplication.shared.open(url) { opened in if !opened { model.trailerAt = nil; noYouTube = true } }
+            }
                 .buttonStyle(PillStyle())
         }
     }

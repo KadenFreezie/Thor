@@ -572,9 +572,15 @@ final class AppModel {
 
     func wentAway() { away = true }
 
+    /// When Thor was left for a trailer at YouTube.
+    var trailerAt: Date?
+    /// Coming back from one finds the title as it was left: no intro, and nobody is asked who's watching. Not for ever, though.
+    var atTrailer: Bool { trailerAt.map { Date().timeIntervalSince($0) < 20 * 60 } == true }
+
     func cameBack() {
         guard away else { return }
         away = false
+        trailerAt = nil
         openedAt = Date()
         visits += 1
         sync.wake()
