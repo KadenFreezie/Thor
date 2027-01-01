@@ -97,7 +97,9 @@ final class ListStore {
             if !rows.isEmpty { model.rearrange(); rows = [] }
         }
         var order: [String] = []
-        for list in TraktList.allCases where !off.contains(list.key) && model.shows(list.isSeries ? .series : .movie) {
+        // With a server made of catalogs, its catalogs are the ones there are: Thor adds none of the public ones.
+        let catalogs = model.jellyfin?.catalogs == true
+        for list in TraktList.allCases where !off.contains(list.key) && model.shows(list.isSeries ? .series : .movie) && (list.isOwn || !catalogs) {
             guard !list.isOwn || model.tracker.isOn(.trakt, profile) else { continue }
             // One profile's watchlist is nobody else's.
             let key = list.isOwn ? "\(profile)|\(list.key)" : list.key
@@ -182,7 +184,7 @@ final class ListStore {
 
     /// New releases, trending and popular of one genre. `key` says which page asks, and for what.
     func load(_ genre: Genre, _ kind: TitleKind, _ key: String, _ model: AppModel) async {
-        guard let client = TrackService.trakt.client, !Demo.isOn else { shelved[key] = []; return }
+        guard let client = TrackService.trakt.client, !Demo.isOn, model.jellyfin?.catalogs != true else { shelved[key] = []; return }
         let now = Calendar.current.component(.year, from: Date())
         let kinds = [false, true].filter { series in (kind == .all || series == (kind == .series)) && model.shows(series ? .series : .movie) }
         let wanted = GenreRow.allCases.flatMap { row in
