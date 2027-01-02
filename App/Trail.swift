@@ -54,6 +54,8 @@ enum Trail {
 
     private static let store = UserDefaults.standard
     private static var step = Step.browsing
+    /// Counts every mark, so that a late one can tell whether anything was marked since, even the same step again.
+    private static var turn = 0
     private static var risks: [Risk] = []
     private static var inFront = false
     private static var holds: [Risk: Int] = [:]
@@ -84,16 +86,18 @@ enum Trail {
 
     static func mark(_ next: Step) {
         if next != step { testLog("Now: \(next.rawValue)") }
+        turn += 1
         step = next
         if inFront { store.set(next.rawValue, forKey: "trail") }
     }
 
     /// Leaves the current step only if nothing else has happened since.
     static func mark(_ next: Step, after seconds: Double) {
-        let from = step
+        let from = turn
         Task {
             try? await Task.sleep(for: .seconds(seconds))
-            if step == from { mark(next) }
+            // By the step alone, a channel that was left and opened again within the time was marked as browsing while it played.
+            if turn == from { mark(next) }
         }
     }
 
