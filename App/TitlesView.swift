@@ -204,15 +204,13 @@ struct TitlesView: View {
     /// How far the rows go on below the screen, about one row. Home sees the next row before the highlight is in it, and so must this page,
     /// which has only room for one: a row that isn't made yet can't say where it is, and the page didn't follow.
     private static let below: CGFloat = 520
+    /// The hero's height and the room above it.
+    private static let heroRoom: CGFloat = 396
 
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
-                .frame(height: 300, alignment: .topLeading)
-                .padding(.leading, inset)
-                // Leaves 550 for a row: a highlighted poster's name hangs lower than the others.
-                .padding(.top, 96)
+        // The hero stands on its own over the page, so that how tall the rows are can never push it out of sight.
+        ZStack(alignment: .topLeading) {
             ScrollView(showsIndicators: false) {
                 // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -242,7 +240,13 @@ struct TitlesView: View {
                     Color.black
                 }
             }
+            // Leaves 550 for a row: a highlighted poster's name hangs lower than the others.
+            .padding(.top, Self.heroRoom)
             .padding(.bottom, -Self.below)
+            HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
+                .frame(height: 300, alignment: .topLeading)
+                .padding(.leading, inset)
+                .padding(.top, 96)
         }
     }
 
