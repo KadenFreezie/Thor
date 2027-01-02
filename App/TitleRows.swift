@@ -21,6 +21,12 @@ struct TitleRows: View, Equatable {
     let open: (String, TitleFilter) -> Void
     let retry: () -> Void
 
+    /// The search field's place above the page: 60 over it and 74 for it, see TitlesView.layout. The page starts below it, so a row that goes to the top
+    /// of the page would stop that far lower than on Home, which starts at the top of the screen.
+    static let above: CGFloat = 134
+    /// How many shelves are drawn. All of them at once, 50 and more, stood the app still for seconds when the answer came: the rest follow in turns.
+    @State private var shown = 8
+
     nonisolated static func == (a: TitleRows, b: TitleRows) -> Bool {
         a.round == b.round && a.foot == b.foot && a.points == b.points && a.saved == b.saved && a.listed == b.listed && a.picks.map(\.id) == b.picks.map(\.id)
     }
@@ -35,7 +41,7 @@ struct TitleRows: View, Equatable {
                 if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", room: 56) }
                 if !found.tiles.isEmpty { genres.pageRow("genres", room: 56) }
                 ForEach(listed) { list($0).pageRow("list-\($0.id)", room: 56) }
-                ForEach(found.shelves) { shelf in
+                ForEach(found.shelves.prefix(shown)) { shelf in
                     rail(shelf.id, shelf.name, shelf.titles) { open(shelf.name, shelf.filter) }.pageRow("shelf-\(shelf.id)", room: 56)
                 }
                 if foot != .nothing { TitleFoot(what: foot, retry: retry) }
@@ -44,7 +50,14 @@ struct TitleRows: View, Equatable {
             .padding(.bottom, 100)
             .rowStack()
         }
-        .rowPage()
+        .rowPage(lead: -Self.above)
+        .task(id: found.shelves.count) {
+            while shown < found.shelves.count {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                shown += 8
+            }
+        }
         // The rows go up past the search field's place and off the screen, as on Home.
         .scrollClipDisabled()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in behind.lower = now }
