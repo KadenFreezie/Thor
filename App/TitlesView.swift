@@ -199,37 +199,42 @@ struct TitlesView: View {
     }
 
     private static let headroom: CGFloat = 36
+    /// Keeps the next row's name off the screen.
+    private static let gap: CGFloat = 30
+    /// How far the rows go on below the screen, about one row. Home sees the next row before the highlight is in it, and so must this page,
+    /// which has only room for one: a row that isn't made yet can't say where it is, and the page didn't follow.
+    private static let below: CGFloat = 520
 
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
         VStack(alignment: .leading, spacing: 0) {
             HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
-                .frame(height: 344, alignment: .topLeading)
+                .frame(height: 300, alignment: .topLeading)
                 .padding(.leading, inset)
-                .padding(.top, 112)
+                // Leaves 550 for a row: a highlighted poster's name hangs lower than the others.
+                .padding(.top, 96)
             ScrollView(showsIndicators: false) {
                 // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    if steps.isEmpty, !points.isEmpty { continuing.pageRow("continue", room: Self.headroom) }
-                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", room: Self.headroom) }
-                    if !answer.tiles.isEmpty { byGenre.pageRow("genres", room: Self.headroom) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if steps.isEmpty, !points.isEmpty { continuing.padding(.bottom, Self.gap).pageRow("continue", room: Self.headroom) }
+                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).padding(.bottom, Self.gap).pageRow("saved", room: Self.headroom) }
+                    if !answer.tiles.isEmpty { byGenre.padding(.bottom, Self.gap).pageRow("genres", room: Self.headroom) }
                     ForEach(model.lists.rows) { row in
                         Rail(title: row.name) {
                             ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
                         }
-                        .pageRow(row.id, room: Self.headroom)
+                        .padding(.bottom, Self.gap).pageRow(row.id, room: Self.headroom)
                     }
                     ForEach(answer.shelves) { shelf in
                         rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
-                            .pageRow(shelf.id, room: Self.headroom)
+                            .padding(.bottom, Self.gap).pageRow(shelf.id, room: Self.headroom)
                     }
                     waiting(answer.shelves.isEmpty)
                 }
+                .padding(.bottom, Self.below + 80)
                 .rowStack()
             }
-            .rowPage()
-            .contentMargins(.top, 0, for: .scrollContent)
-            .contentMargins(.bottom, 80, for: .scrollContent)
+            .rowPage(below: Self.below)
             // The row above fades out: a hard edge would cut through the picture.
             .mask {
                 VStack(spacing: 0) {
@@ -237,6 +242,7 @@ struct TitlesView: View {
                     Color.black
                 }
             }
+            .padding(.bottom, -Self.below)
         }
     }
 
