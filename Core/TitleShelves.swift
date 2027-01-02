@@ -220,7 +220,7 @@ struct TitleShelf: Equatable, Sendable {
             if !places.isEmpty { shelves.append(TitleShelf(name: name, filter: filter, places: places)) }
         }
         if byGroup {
-            for group in turns(groups).prefix(30) { add(group.name, TitleFilter(kind: kind, sort: .listed, group: group.id)) }
+            for group in turns(groups) { add(group.name, TitleFilter(kind: kind, sort: .listed, group: group.id)) }
             return shelves
         }
         let mixed = kind == .all && all.contains(where: \.isSeries) && all.contains { !$0.isSeries }
