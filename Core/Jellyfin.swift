@@ -588,11 +588,18 @@ struct JellyfinClient {
     /// What lists need: a poster, a picture for behind it, the name as drawn, and enough to sort and filter by.
     private static let listed: [(String, String?)] = [("Fields", "Overview,Genres,DateCreated,ProviderIds,ProductionLocations"), ("ImageTypeLimit", "1"), ("EnableImageTypes", "Primary,Backdrop,Logo")]
 
-    func list(in library: String, types: String, from start: Int, most: Int, sorted: Bool, genre: String? = nil, patience: TimeInterval = 60) async throws -> JellyfinPage {
+    /// The answer as the server sent it, so that it can be kept as it is.
+    func listData(in library: String, types: String, from start: Int, most: Int, sorted: Bool, genre: String? = nil, patience: TimeInterval = 60) async throws -> Data {
         var query: [(String, String?)] = [("ParentId", library), ("IncludeItemTypes", types), ("Recursive", "true"), ("StartIndex", String(start)), ("Limit", String(most)), ("Genres", genre)]
         // A catalog's own order is what it is about, such as what is popular.
         if sorted { query += [("SortBy", "DateCreated,SortName"), ("SortOrder", "Descending")] }
-        return try await page("/Items", query + Self.listed, patience: patience)
+        return try await ask("/Items", [("UserId", user)] + query + Self.listed, patience: patience)
+    }
+
+    func list(in library: String, types: String, from start: Int, most: Int, sorted: Bool, genre: String? = nil, patience: TimeInterval = 60) async throws -> JellyfinPage {
+        let data = try await listData(in: library, types: types, from: start, most: most, sorted: sorted, genre: genre, patience: patience)
+        guard let page = try? JSONDecoder().decode(JellyfinPage.self, from: data) else { throw JellyfinError.stranger }
+        return page
     }
 
     /// The sets inside a library of collections.
@@ -666,7 +673,7 @@ struct JellyfinClient {
 
     /// All movies and shows by library, in the server's order. One library that fails is left out, unless they all do.
     /// A catalog can go on forever, so of those it is the first hundred. The rest is found by searching.
-    func gather(catalogs: Bool) async throws -> [JellyfinGroup] {
+    func gather(catalogs: Bool) async throws -> [JellyfinFound] {
         var plans: [Plan] = []
         for view in try await views() {
             switch view.collection {
@@ -690,53 +697,76 @@ struct JellyfinClient {
             turns[plan.id, default: 0] += 1
         }
         let all = ranked.sorted { ($0.turn, $0.place) < ($1.turn, $1.place) }.prefix(120).map(\.place).sorted().map { plans[$0] }
-        var found: [Int: JellyfinGroup] = [:], trouble: Error?
-        // A few at a time: some of these run on very small computers.
-        for start in stride(from: 0, to: all.count, by: 4) {
-            try Task.checkCancellation()
-            await withTaskGroup(of: (Int, Result<JellyfinGroup, Error>).self) { group in
-                for i in start..<min(start + 4, all.count) {
-                    let plan = all[i]
-                    group.addTask {
-                        do { return (i, .success(try await self.whole(plan, catalogs: catalogs))) } catch { return (i, .failure(error)) }
-                    }
+        var found: [Int: JellyfinFound] = [:], trouble: Error?
+        // A few at a time: some of these run on very small computers. A catalog only waits for the server, so of those a few more. As one
+        // answers the next is asked for, so that one slow catalog doesn't hold up the three beside it.
+        let width = catalogs ? 6 : 4
+        let job: @Sendable (Int) async -> (Int, Result<JellyfinFound, Error>) = { i in
+            do { return (i, .success(try await self.whole(all[i], catalogs: catalogs))) } catch { return (i, .failure(error)) }
+        }
+        await withTaskGroup(of: (Int, Result<JellyfinFound, Error>).self) { group in
+            var next = 0
+            while next < min(width, all.count) {
+                let i = next
+                next += 1
+                group.addTask { await job(i) }
+            }
+            for await (i, answer) in group {
+                switch answer {
+                case .success(let one): found[i] = one
+                case .failure(let error): trouble = trouble ?? error
                 }
-                for await (i, answer) in group {
-                    switch answer {
-                    case .success(let one): found[i] = one
-                    case .failure(let error): trouble = trouble ?? error
-                    }
+                if next < all.count, !Task.isCancelled {
+                    let following = next
+                    next += 1
+                    group.addTask { await job(following) }
                 }
             }
         }
+        try Task.checkCancellation()
         // A catalog that was asked for the first time can be too slow, or still empty. Each gets one more try, by itself.
         if catalogs, trouble as? JellyfinError != .signedOut {
-            for i in all.indices.filter({ found[$0]?.items.isEmpty != false }).prefix(8) {
-                try Task.checkCancellation()
-                do { found[i] = try await whole(all[i], catalogs: catalogs, patience: 45) } catch { testLog("Jellyfin: \(all[i].name) didn't answer, \(error.localizedDescription)") }
+            let again = all.indices.filter { found[$0]?.group.items.isEmpty != false }.prefix(8)
+            await withTaskGroup(of: (Int, JellyfinFound?).self) { group in
+                for i in again {
+                    let plan = all[i]
+                    group.addTask {
+                        do { return (i, try await self.whole(plan, catalogs: catalogs, patience: 45)) } catch {
+                            testLog("Jellyfin: \(plan.name) didn't answer, \(error.localizedDescription)")
+                            return (i, nil)
+                        }
+                    }
+                }
+                for await (i, one) in group { if let one { found[i] = one } }
             }
+            try Task.checkCancellation()
         }
-        for (i, plan) in all.enumerated() { testLog("Jellyfin: \(plan.name) (\(plan.types)): \(found[i].map { String($0.items.count) } ?? "no answer")") }
-        try Task.checkCancellation()
+        for (i, plan) in all.enumerated() { testLog("Jellyfin: \(plan.name) (\(plan.types)): \(found[i].map { String($0.group.items.count) } ?? "no answer")") }
         if let trouble, found.isEmpty || trouble as? JellyfinError == .signedOut { throw trouble }
-        return found.sorted { $0.key < $1.key }.map(\.value).filter { !$0.items.isEmpty }
+        return found.sorted { $0.key < $1.key }.map(\.value).filter { !$0.group.items.isEmpty }
     }
 
-    private func whole(_ plan: Plan, catalogs: Bool, patience: TimeInterval? = nil) async throws -> JellyfinGroup {
+    private func whole(_ plan: Plan, catalogs: Bool, patience: TimeInterval? = nil) async throws -> JellyfinFound {
         let most = catalogs ? 100 : 6000, step = catalogs ? 100 : 500
-        var items: [JellyfinItem] = [], calls = 0
+        var items: [JellyfinItem] = [], pages: [Data] = [], calls = 0
         while items.count < most, calls < 12 {
             calls += 1
-            let page: JellyfinPage
-            do { page = try await list(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: patience ?? (catalogs ? 25 : 60)) } catch {
+            let data: Data, page: JellyfinPage
+            do {
+                data = try await listData(in: plan.id, types: plan.types, from: items.count, most: step, sorted: !catalogs, genre: plan.genre, patience: patience ?? (catalogs ? 25 : 60))
+                guard let read = try? JSONDecoder().decode(JellyfinPage.self, from: data) else { throw JellyfinError.stranger }
+                page = read
+            } catch {
                 // What there is so far is better than nothing.
                 if items.isEmpty { throw error }
                 break
             }
+            pages.append(data)
             items += page.items
             if page.items.isEmpty || items.count >= page.total { break }
         }
-        return JellyfinGroup(id: plan.genre.map { "\(plan.id):\($0)" } ?? plan.id, name: plan.name, items: items)
+        let id = plan.genre.map { "\(plan.id):\($0)" } ?? plan.id
+        return JellyfinFound(pile: JellyfinPile(id: id, name: plan.name, pages: pages), group: JellyfinGroup(id: id, name: plan.name, items: items))
     }
 
     // MARK: Playing
@@ -833,6 +863,24 @@ struct JellyfinGroup {
     let id: String
     let name: String
     let items: [JellyfinItem]
+}
+
+/// A library, a collection or a catalog as the server sent it. Thor keeps these on disk, so that the next start has its lists at once
+/// while the server is asked again.
+struct JellyfinPile: Codable, Sendable {
+    let id: String
+    let name: String
+    let pages: [Data]
+
+    /// Read the way it was read when it came.
+    var group: JellyfinGroup {
+        JellyfinGroup(id: id, name: name, items: pages.flatMap { (try? JSONDecoder().decode(JellyfinPage.self, from: $0))?.items ?? [] })
+    }
+}
+
+struct JellyfinFound: Sendable {
+    let pile: JellyfinPile
+    let group: JellyfinGroup
 }
 
 /// What the server hears of all that the player says: the start, a sign of life every ten seconds, a pause, the end.

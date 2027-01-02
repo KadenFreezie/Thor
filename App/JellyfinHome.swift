@@ -205,6 +205,18 @@ final class JellyfinHome {
             if Date().timeIntervalSince(shelf.made) > 3600 { renew() }
             return shelf
         }
+        // What the last start got is there at once, and the server is asked again behind it. A catalog server takes minutes to answer for all of it.
+        if asking == nil {
+            let mark = login.mark
+            let kept = await Task.detached(priority: .userInitiated) { Self.remembered(mark) }.value
+            if shelf == nil, let kept, self.login?.mark == mark {
+                shelf = kept
+                glances.merge(kept.glances) { _, b in b }
+                testLog("Jellyfin: \(kept.titles[.movies]?.count ?? 0) movies and \(kept.titles[.series]?.count ?? 0) shows from the last start")
+                renew()
+            }
+        }
+        if let shelf { return shelf }
         return try await ask(login)
     }
 
@@ -215,7 +227,11 @@ final class JellyfinHome {
         if let asking, asking.mark == login.mark { return try await asking.task.value }
         guard let client else { throw JellyfinError.signedOut }
         let mark = login.mark, catalogs = login.catalogs
-        let task = Task.detached(priority: .userInitiated) { Self.sort(try await client.gather(catalogs: catalogs), mark) }
+        let task = Task.detached(priority: .userInitiated) { () -> Shelf in
+            let found = try await client.gather(catalogs: catalogs)
+            Self.keep(found.map(\.pile), mark)
+            return Self.sort(found.map(\.group), mark)
+        }
         asking = (mark, task)
         defer { if asking?.mark == mark { asking = nil } }
         let new = try await task.value
@@ -240,6 +256,22 @@ final class JellyfinHome {
         guard login != nil else { return }
         bringIn()
         if let shelf, Date().timeIntervalSince(shelf.made) > 3600 { renew() }
+    }
+
+    /// What the server sent, kept on disk with the rest of what loads faster (Settings > Storage) for the next start.
+    private nonisolated static func keep(_ piles: [JellyfinPile], _ mark: String) {
+        guard !piles.isEmpty else { return }
+        for pile in piles { Kept.shelf.write(pile, "jellyfin|\(mark)|\(pile.id)") }
+        Kept.shelf.write(piles.map(\.id), "jellyfin|\(mark)|groups")
+    }
+
+    private nonisolated static func remembered(_ mark: String) -> Shelf? {
+        guard let kept = Kept.shelf.read("jellyfin|\(mark)|groups", as: [String].self) else { return nil }
+        let groups = kept.list.compactMap { Kept.shelf.read("jellyfin|\(mark)|\($0)", as: JellyfinPile.self)?.list.group }.filter { !$0.items.isEmpty }
+        guard !groups.isEmpty else { return nil }
+        var shelf = sort(groups, mark)
+        shelf.made = kept.saved
+        return shelf
     }
 
     private nonisolated static func sort(_ groups: [JellyfinGroup], _ mark: String) -> Shelf {
