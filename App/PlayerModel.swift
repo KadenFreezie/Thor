@@ -187,6 +187,9 @@ final class PlayerModel {
     @ObservationIgnored private var recorder: LiveRecorder?
     @ObservationIgnored private var local: LocalStream?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// For the test log, see watchFlow: when it last wrote, and how many frames were dropped by then.
+    @ObservationIgnored private var flowAt = Date.distantPast
+    @ObservationIgnored private var flowDropped = 0
     @ObservationIgnored private var aiming: Task<Void, Never>?
     @ObservationIgnored private var place = LivePlace()
     @ObservationIgnored private var log = BigPlays()
@@ -1465,6 +1468,7 @@ final class PlayerModel {
             note(\.range, status.range)
             captions?.hdr = status.range != nil
             followUpscale(aether, status)
+            watchFlow(status)
             if status.height > 0 { app.saw(item, lines: status.height) }
 #if os(tvOS)
             // Not in the first seconds, when a channel may still be settling.
@@ -1494,6 +1498,20 @@ final class PlayerModel {
         case .opening, .waiting, .ended:
             waitForAether()
         }
+    }
+
+    /// For the test log, live channels only: the buffer running dry or frames dropping, which is where a cut in the sound or a stutter begins.
+    /// Not more than every 5 seconds, so that a bad minute doesn't fill the log.
+    private func watchFlow(_ status: EnginePlayer.Status) {
+        guard item.isLive, item.past == nil, Date().timeIntervalSince(flowAt) > 5 else { return }
+        let dropped = status.dropped ?? 0
+        if dropped < flowDropped { flowDropped = 0 }
+        let low = (status.ahead ?? 1) < 0.4, many = dropped - flowDropped >= 10
+        guard low || many else { return }
+        flowAt = Date()
+        flowDropped = dropped
+        let ready = String(format: "%.1f", max(0, status.ahead ?? 0)), rate = String(format: "%.1f", status.rate ?? 0)
+        testLog("Player: \(item.title), \(low ? "the buffer ran low" : "frames were dropped"), \(ready) s ready, \(dropped) dropped, \(rate) Mbit/s, \(memoryLeft) MB of memory left")
     }
 
     /// Once after opening: what the viewer had picked, or else the widest, where Settings says so.
