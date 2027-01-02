@@ -144,6 +144,11 @@ final class JellyfinHome {
         marked = [:]
         glances = [:]
         places = [:]
+        // What was kept on this Apple TV, for a server that doesn't keep the place itself, or hasn't answered yet.
+        if let next, let saved = Self.saved(next.mark) {
+            own.take(resume: saved)
+            for point in saved { places[point.id] = point }
+        }
         answers = [:]
         looking = [:]
         picks = [:]
@@ -345,6 +350,12 @@ final class JellyfinHome {
             if let resume {
                 let dropped = Set(UserDefaults.standard.stringArray(forKey: Self.droppedKey) ?? [])
                 var points = JellyfinItem.points(resume: resume, next: next ?? [], mark).filter { $0.seconds > 0 || !dropped.contains($0.id) }
+                // A place kept here that the server lacks, or is behind on, stays.
+                for local in self.own.resume where local.seconds > 0 && !self.done.contains(local.id) {
+                    if let i = points.firstIndex(where: { $0.id == local.id }) {
+                        if local.seconds > points[i].seconds { points[i].seconds = local.seconds }
+                    } else if !dropped.contains(local.id), !points.contains(where: { Library.watchedID($0.item) == Library.watchedID(local.item) }) { points.append(local) }
+                }
                 for kept in self.upNext {
                     let show = Library.watchedID(kept.item), point = ResumePoint(item: kept.item, seconds: 0, duration: 0)
                     if let i = points.firstIndex(where: { Library.watchedID($0.item) == show }) {
@@ -374,10 +385,22 @@ final class JellyfinHome {
     func progress(_ item: Playable, seconds: Int, duration: Int) {
         own.progress(item, seconds: seconds, duration: duration)
         places[item.id] = own.resume.first { $0.id == item.id && $0.seconds > 0 }
+        saveSpots()
+    }
+
+    /// The places, kept on this Apple TV as well, so that closing Thor without leaving the film doesn't lose them.
+    private func saveSpots() {
+        guard let mark = login?.mark else { return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(own.resume.filter { $0.seconds > 0 }), forKey: "jellyfinSpots-\(mark)")
+    }
+
+    private static func saved(_ mark: String) -> [ResumePoint]? {
+        UserDefaults.standard.data(forKey: "jellyfinSpots-\(mark)").flatMap { try? JSONDecoder().decode([ResumePoint].self, from: $0) }
     }
 
     func finish(_ item: Playable, next: Playable?) {
         own.finish(item, next: next)
+        saveSpots()
         places[item.id] = nil
         done.insert(item.id)
         marked[item.id] = nil
@@ -400,6 +423,7 @@ final class JellyfinHome {
             places[item.id] = nil
             dropNext(item)
         }
+        saveSpots()
         let last = line, stay = Stay(), was = before
         line = Task {
             await last?.value
@@ -424,6 +448,7 @@ final class JellyfinHome {
     func forget(_ item: Playable) {
         let started = own.resume.contains { $0.id == item.id && $0.seconds > 0 }
         own.forget(item)
+        saveSpots()
         places[item.id] = nil
         dropNext(item)
         guard let client, let id = item.remote else { return }
