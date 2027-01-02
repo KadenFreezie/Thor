@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Movies and TV shows together: a search field, the highlighted title over the whole screen, and rows below it.
+/// Movies and TV shows together: a search field, the same big picture as Home, and rows below it.
 /// A genre opens a page with a filter bar and a grid.
 struct TitlesView: View {
     @Environment(AppModel.self) private var model
@@ -17,17 +17,10 @@ struct TitlesView: View {
     @State private var steps: [Step] = []
     /// How much of the grid there is so far. It grows as the end comes near.
     @State private var most = Self.batch
-    /// Kept apart, as on Home: a new highlight must not draw the whole page again while it scrolls.
-    @State private var hero = Hero()
-    @Observable fileprivate final class Hero { var lit: Lit?; var more = Known() }
-    private var lit: Lit? { get { hero.lit } nonmutating set { hero.lit = newValue } }
-    /// What was found out about it since.
-    private var more: Known { get { hero.more } nonmutating set { hero.more = newValue } }
-    /// What is read in here draws only this again, not the page.
-    private struct Apart<Content: View>: View {
-        @ViewBuilder let content: () -> Content
-        var body: some View { content() }
-    }
+    /// Kept apart, as on Home: a new picture must not draw the whole page again while it scrolls.
+    @State private var behind = HomeView.Behind()
+    /// The big picture's first button.
+    @FocusState private var leading: Bool
     /// What a Jellyfin server found, and for which words.
     @State private var far = Far()
     @FocusState private var spot: Spot?
@@ -53,19 +46,6 @@ struct TitlesView: View {
         case title(shelf: String, id: String)
         case tile(String)
     }
-
-    /// What the top of the shelves is about.
-    fileprivate enum Lit: Equatable {
-        case title(Title), point(ResumePoint)
-        var id: String {
-            switch self {
-            case .title(let one): return one.id
-            case .point(let one): return "resume-" + one.id
-            }
-        }
-    }
-
-    fileprivate struct Known { var id: String?; var detail: TitleDetail?; var extra: TitleExtra? }
 
     private struct Far { var words = ""; var titles: [Title] = [] }
 
@@ -93,10 +73,12 @@ struct TitlesView: View {
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if onShelves, model.preferences.rowArt { Apart { HeroBackdrop(wide: wide, poster: art) } }
+            if onShelves { HomeView.Backdrop(behind: behind, picks: !picks.isEmpty) }
             layout
                 .ignoresSafeArea()
                 .besideMenu()
+                // The last card keeps its picture while the highlight is on something without one.
+                .environment(\.light, { stage, on in if on { behind.lit = stage } })
                 .onChange(of: model.lists.rows, initial: true) { _, _ in takeLists() }
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
@@ -104,13 +86,13 @@ struct TitlesView: View {
         .task(id: genreKey) { await loadGenre() }
         .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
-        .background { Apart { Color.clear.task(id: onShelves ? lit?.id : nil) { await learn() } } }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
         .onChange(of: spot) { _, now in
             if let now { last = now; if onShelves { home = now } }
-            light(now)
             takeLists()
         }
+        // On the big picture the page has no card to come back to.
+        .onChange(of: leading) { _, on in if on { last = nil; home = nil } }
         .onChange(of: model.entries) { _, _ in enter(last) }
         // Back clears the search, then leaves a genre, then opens the menu.
         .onChange(of: !steps.isEmpty || !text.isEmpty, initial: true) { _, deep in if deep { model.stepPage = page } else if model.stepPage == page { model.stepPage = nil } }
@@ -215,20 +197,20 @@ struct TitlesView: View {
         if spot == nil || spot == answer.titles.first.map({ Spot.title(shelf: "", id: $0.id) }) || searching && text.isEmpty { enter(nil) }
     }
 
-    /// The highlighted title, and under it a region in which the rows scroll. Its picture is behind the page, see HeroBackdrop.
+    /// The big picture and the rows, which scroll under it as on Home. Its picture is behind the page, see HomeView.Backdrop.
     private var shelves: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Apart { HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra) }
-                .frame(height: 300, alignment: .topLeading)
-                .padding(.leading, inset)
-                .padding(.top, 30)
-                // With the header this leaves the rows 610, see TitleRows.
-                .padding(.bottom, 6)
-            TitleRows(points: points, saved: saved, listed: listed, found: found, round: round, foot: foot(found.shelves.isEmpty), spot: $spot,
-                      open: { name, next in go(to: .bar, name, next) }, retry: { retry() })
-                .equatable()
-        }
+        TitleRows(points: points, saved: saved, listed: listed, found: found, round: round, foot: foot(found.shelves.isEmpty), picks: picks, behind: behind, lead: $leading, spot: $spot,
+                  open: { name, next in go(to: .bar, name, next) }, retry: { retry() })
+            .equatable()
     }
+
+    /// A title from each row in turn, as on Home.
+    private var picks: [Spotlight.Pick] {
+        Spotlight.mix(found.shelves.map { Spotlight.Row(name: $0.name, titles: $0.titles) }, most: 8, model)
+    }
+
+    /// The big picture has the highlight first, and comes back to it, as on Home.
+    private var heroFirst: Bool { steps.isEmpty && look == .shelves && words.isEmpty && !picks.isEmpty }
 
     private func rail(_ id: String, _ name: String, _ titles: [Title]) -> some View {
         Rail(title: name) {
@@ -329,7 +311,6 @@ struct TitlesView: View {
             found = new
             round += 1
         }
-        if lit == nil { light(first) }
         // While nothing was there yet, the hidden search field and the Calendar were all there was to highlight.
         if early, spot == nil, text.isEmpty { settle(nil) }
     }
@@ -380,10 +361,8 @@ struct TitlesView: View {
         found = TitleAnswer()
         round += 1
         listed = model.lists.rows
-        lit = nil
         last = nil
         home = nil
-        more = Known()
     }
 
     private func pick(_ kind: TitleKind) {
@@ -415,12 +394,12 @@ struct TitlesView: View {
 
     /// Puts the highlight on `wanted`, or where the page starts.
     private func enter(_ wanted: Spot?) {
-        if let wanted { spot = wanted } else if let first { spot = first }
+        if let wanted { spot = wanted } else if heroFirst { leading = true } else if let first { spot = first }
     }
 
     /// Where the highlight starts out.
     private var first: Spot? {
-        if !words.isEmpty { return nil }
+        if !words.isEmpty || heroFirst { return nil }
         if steps.isEmpty, let point = points.first { return .resume(point.id) }
         switch look {
         case .shelves:
@@ -445,57 +424,5 @@ struct TitlesView: View {
         }
     }
 
-    // MARK: The highlighted title
-
     private var onShelves: Bool { look == .shelves && words.isEmpty }
-    private var litPoint: ResumePoint? { if case .point(let one)? = lit { return one } else { return nil } }
-    private var art: String? { about?.art ?? litPoint?.item.art }
-
-    /// What the hero is about: the title itself, or the one that an episode belongs to.
-    private var about: Title? {
-        switch lit {
-        case .title(let one)?: return one
-        case .point(let point)?:
-            guard point.item.kind == .episode else { return Title(point.item) }
-            guard let id = point.item.series else { return nil }
-            var series = Series(id: id, title: point.item.title, art: point.item.art, source: point.item.source)
-            series.remote = point.item.show
-            return .series(series)
-        case nil: return nil
-        }
-    }
-
-    private var known: Known? { more.id != nil && more.id == lit?.id ? more : nil }
-    private var wide: String? { about.flatMap { model.glance($0) }?.backdrop ?? known?.detail?.backdrop ?? known?.extra?.backdrop }
-
-    /// Asks for the rest once the highlight stays somewhere. Going past a row of posters asks for nothing: many providers answer slowly.
-    private func learn() async {
-        guard onShelves, let id = lit?.id, let title = about, more.id != id else { return }
-        // A Jellyfin server has sent nearly all of it with the list. Only what is in the file is missing.
-        let film: Bool
-        if case .movie = title { film = true } else { film = false }
-        guard title.remote == nil || model.glance(title) == nil || film && !model.titlesByGroup else { return }
-        try? await Task.sleep(for: .milliseconds(450))
-        guard !Task.isCancelled else { return }
-        let detail = try? await model.detail(title)
-        guard !Task.isCancelled else { return }
-        more = Known(id: id, detail: detail)
-        try? await Task.sleep(for: .milliseconds(450))
-        guard !Task.isCancelled, let extra = await model.extra(title, detail), !Task.isCancelled else { return }
-        more = Known(id: id, detail: detail, extra: extra)
-    }
-
-    /// Keeps the last one while the highlight is up in the header.
-    private func light(_ spot: Spot?) {
-        guard look == .shelves else { return }
-        switch spot {
-        case .resume(let id)?: if let point = points.first(where: { $0.id == id }) { lit = .point(point) }
-        case .title(let shelf, let id)?:
-            let list = shelf == "saved" ? saved : found.shelves.first { $0.id == shelf }?.titles ?? []
-            if let one = list.first(where: { $0.id == id }) { lit = .title(one) }
-            // A row from one of the lists.
-            else if case .title(let one)? = listed.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
-        default: break
-        }
-    }
 }

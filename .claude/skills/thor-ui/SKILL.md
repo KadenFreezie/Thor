@@ -17,8 +17,8 @@ description: "Thor's look, highlight, Back button, guide, left menu, motion and 
   when the highlight comes to another row. A button style that is new on such a page needs .tellsRow(focused), or the page won't scroll to it.
   The next row has to begin inside the ScrollView, or it can't say where it is: a short one hangs under the screen's edge, rowPage(below:).
   The test log says why it moved, in lines that begin with "Scroll:".
-- Movies & TV doesn't use that: App/TitleRows.swift is a plain ScrollView that tvOS scrolls, with .viewAligned. Its height puts the cards of a row in place
-  about in the middle, where tvOS wants them. Change the hero's height or a row's, and that has to be worked out again.
+- Movies & TV uses it too: App/TitleRows.swift is the same kind of page as Home, under the same big picture (Spotlight). Its first row is
+  `pageRow(RowScroll.top, room: 0)` and the highlight starts on the picture's first button (`leading` in TitlesView).
 - An endless animation goes around its one effect, as in .animation(_) { $0.rotationEffect(...) }.
   withAnimation also takes along everything else that changes in that moment.
 - How pages change, the highlight moves and icons move are each a choice (Core/Motion.swift). Everything that moves

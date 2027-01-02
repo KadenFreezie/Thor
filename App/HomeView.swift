@@ -23,7 +23,8 @@ struct HomeView: View {
         var lit: Spotlight.Stage?
     }
 
-    private struct Backdrop: View {
+    /// Also behind Movies & TV.
+    struct Backdrop: View {
         let behind: Behind
         let picks: Bool
         @Environment(AppModel.self) private var model

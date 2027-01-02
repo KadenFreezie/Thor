@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// The rows of Movies & TV. tvOS scrolls them by itself, in a region of their own under the big picture. All of them are there from the
-/// start, so that the highlight always finds the next one.
-///
-/// tvOS brings the highlighted card to the middle, and the alignment turns that into the nearest row's place. The two have to agree, or a step
-/// along a row could send the page to the next one: in this region, 610 high, the cards of a row that is in its place are about in the middle.
+/// The rows of Movies & TV, under the same big picture as Home. The page scrolls the way Home does, see rowPage: it has one place for each row
+/// and goes there only when the highlight comes to another row, whichever card of the row has it. All the rows are there from the start, so that
+/// the highlight always finds the next one.
 ///
 /// Comparable, so that the page can be drawn again with every step of the highlight without its hundreds of cards.
 struct TitleRows: View, Equatable {
@@ -15,38 +13,41 @@ struct TitleRows: View, Equatable {
     /// Another number for every new answer, which can't be compared itself.
     let round: Int
     let foot: TitleFoot.What
+    /// What the big picture goes through, and the picture behind the page, as on Home.
+    let picks: [Spotlight.Pick]
+    let behind: HomeView.Behind
+    let lead: FocusState<Bool>.Binding
     let spot: FocusState<TitlesView.Spot?>.Binding
     let open: (String, TitleFilter) -> Void
     let retry: () -> Void
 
     nonisolated static func == (a: TitleRows, b: TitleRows) -> Bool {
-        a.round == b.round && a.foot == b.foot && a.points == b.points && a.saved == b.saved && a.listed == b.listed
+        a.round == b.round && a.foot == b.foot && a.points == b.points && a.saved == b.saved && a.listed == b.listed && a.picks.map(\.id) == b.picks.map(\.id)
     }
-
-    /// Above the row in place: room for its name.
-    private static let room: CGFloat = 36
-    /// More than the room, so that nothing of the row above is left in it.
-    private static let gap: CGFloat = 40
-    /// Lets the last row come all the way up.
-    private static let end: CGFloat = 120
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: Self.gap) {
-                if !points.isEmpty { continuing }
-                if !saved.isEmpty { rail("saved", "Saved to watch", saved) }
-                if !found.tiles.isEmpty { genres }
-                ForEach(listed) { list($0) }
+            VStack(alignment: .leading, spacing: 0) {
+                if !picks.isEmpty {
+                    Spotlight(picks: picks, scene: Bindable(behind).scene, focus: lead).pageRow(RowScroll.top, room: 0)
+                }
+                if !points.isEmpty { continuing.pageRow("resume", room: 56) }
+                if !saved.isEmpty { rail("saved", "Saved to watch", saved).pageRow("saved", room: 56) }
+                if !found.tiles.isEmpty { genres.pageRow("genres", room: 56) }
+                ForEach(listed) { list($0).pageRow("list-\($0.id)", room: 56) }
                 ForEach(found.shelves) { shelf in
-                    rail(shelf.id, shelf.name, shelf.titles) { open(shelf.name, shelf.filter) }
+                    rail(shelf.id, shelf.name, shelf.titles) { open(shelf.name, shelf.filter) }.pageRow("shelf-\(shelf.id)", room: 56)
                 }
                 if foot != .nothing { TitleFoot(what: foot, retry: retry) }
             }
-            .scrollTargetLayout()
+            .padding(.top, 30)
+            .padding(.bottom, 100)
+            .rowStack()
         }
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
-        .contentMargins(.top, Self.room, for: .scrollContent)
-        .contentMargins(.bottom, Self.end, for: .scrollContent)
+        .rowPage()
+        // The rows go up past the search field's place and off the screen, as on Home.
+        .scrollClipDisabled()
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, now in behind.lower = now }
     }
 
     /// First, as going on is what most visits are for.
