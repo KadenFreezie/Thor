@@ -46,6 +46,10 @@ extension PhoneModel {
     func chooseSource(_ item: Playable, in list: [Playable] = []) {
         watching = PhoneWatching(item: item, list: list, choosing: true)
     }
+    /// How the shared player comes back to the list, from a short notice that a server played in a film's place.
+    func chooseSource(_ queue: [Playable], at index: Int, from seconds: Int? = nil) {
+        if queue.indices.contains(index) { chooseSource(queue[index], in: queue) }
+    }
     var page: Page { .sports }
     var leavesToGuide: Bool { false }
     var dozing: Bool { false }

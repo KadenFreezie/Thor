@@ -2365,6 +2365,12 @@ final class PlayerModel {
     private func leaveOut() { if !hasPicture { app.unwatched(item) } }
 
     private func advance() {
+        if notice {
+            testLog("Player: the server played a notice of \(duration) s instead of the film")
+            // Back to the list of sources at the same place, to pick another one.
+            if app.jellyfin?.catalogs == true { app.chooseSource(queue, at: index) } else { finished = true }
+            return
+        }
         tell(.stopped, at: duration)
         app.finish(item, next: nextEpisode)
         if hasNext && app.preferences.autoplayNext { switchTo(index + 1) } else { finished = true }
@@ -2529,9 +2535,13 @@ final class PlayerModel {
         }
     }
 
+    /// A server that couldn't find or finish the source plays a short notice in the film's place, half a minute or so, such as "Stuck in your debrid list".
+    /// It must never count as watched, move the place in the film, or go on to the next episode.
+    private var notice: Bool { item.remote != nil && !item.isLive && duration > 0 && duration <= 90 }
+
     private func save() {
         lastSave = Date()
-        guard item.past == nil else { return }
+        guard item.past == nil, !notice else { return }
         // Leaving during the credits counts as the end. A Jellyfin server says so from 90 percent, and an anime's credits start about there.
         let end = item.remote != nil ? 0.9 : 0.95
         if duration > 0, !item.isLive, Double(seconds) >= Double(duration) * end { app.finish(item, next: nextEpisode) } else { app.progress(item, seconds: seconds, duration: duration) }
@@ -2541,7 +2551,7 @@ final class PlayerModel {
 
     /// For Trakt and Simkl, which only hear about films and episodes.
     private func tell(_ state: TrackSession.State, at place: Int? = nil) {
-        guard !item.isLive, !item.isRecording, item.past == nil, !Demo.isOn else { return }
+        guard !item.isLive, !item.isRecording, item.past == nil, !Demo.isOn, !notice else { return }
         if item.remote != nil { app.jelly.report(item, state, seconds: place ?? seconds, duration: duration, stream) }
         app.tracker.report(item, state, seconds: place ?? seconds, duration: duration, app)
     }
