@@ -82,6 +82,16 @@ private struct PhoneRoot: View {
     }
 }
 
+/// A page as it arrives, with the accent on what is on it.
+private struct PhoneTabPage: ViewModifier {
+    let arrives: PhonePageArrives
+    let tint: Color
+
+    func body(content: Content) -> some View {
+        content.modifier(arrives).tint(tint)
+    }
+}
+
 /// The same pages and icons as the Apple TV's menu.
 struct PhoneTabs: View {
     let use: (Account) -> Void
@@ -98,7 +108,8 @@ struct PhoneTabs: View {
 
     private static let order = ["home", "live", "sports", "titles", "discover", "favorites", "search"]
 
-    private func pageIn() -> PhonePageArrives { PhonePageArrives(down: down, moves: model.preferences.animations && !still) }
+    /// How a page arrives, and the accent for what is on it: the bar below it is plain glass, so the tint is set again per page.
+    private func pageIn() -> PhoneTabPage { PhoneTabPage(arrives: PhonePageArrives(down: down, moves: model.preferences.animations && !still), tint: model.tint) }
 
     var body: some View {
         @Bindable var model = model
@@ -136,6 +147,8 @@ struct PhoneTabs: View {
         .transaction { if !model.preferences.animations { $0.animation = nil } }
         // A sidebar on an iPad.
         .tabViewStyle(.sidebarAdaptable)
+        // The tab bar and the sidebar are plain liquid glass with white marks, no accent. The pages set their own tint again.
+        .tint(.white)
         .tabBarMinimizeBehavior(.onScrollDown)
         .overlay {
             if model.choosingProfile {

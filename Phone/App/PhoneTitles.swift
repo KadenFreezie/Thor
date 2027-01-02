@@ -5,6 +5,7 @@ struct PhoneTitles: View {
     @Environment(PhoneModel.self) private var model
     /// Nil for both.
     @State private var section: Catalogue?
+    @State private var page = ""
     @Namespace private var zoom
 
     var body: some View {
@@ -12,6 +13,9 @@ struct PhoneTitles: View {
             let rows = self.rows
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
+                    // The same big picture as Home, of what the chips below have picked.
+                    let featured = model.featured(in: section)
+                    if !featured.isEmpty { PhoneHero(titles: featured, page: $page) }
                     HStack {
                         chip("All", nil)
                         chip("Movies", .movies)

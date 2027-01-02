@@ -607,10 +607,19 @@ final class PhoneModel {
 
     /// Home's big picture, picked as on the Apple TV: your lists and your first few categories, one from each in turn.
     /// The newest of everything would be mostly the provider's copies in other languages.
-    var featured: [Title] {
+    var featured: [Title] { featured(in: nil) }
+
+    /// The same, of films only, or of shows only, for the big picture on Movies & TV.
+    func featured(in section: Catalogue?) -> [Title] {
         guard !profile.kids else { return [] }
-        let own = [Catalogue.movies, .series].flatMap { shelves($0).prefix(jelly.login == nil ? 3 : 40) }
-        let all = lists.rows.map { (name: $0.name, titles: $0.titles) } + own.map { (name: $0.group.name, titles: $0.titles) }
+        let own = (section.map { [$0] } ?? [Catalogue.movies, .series]).flatMap { shelves($0).prefix(jelly.login == nil ? 3 : 40) }
+        let wanted: (Title) -> Bool = { one in
+            switch (section, one) {
+            case (nil, _), (.movies?, .movie), (.series?, .series): return true
+            default: return false
+            }
+        }
+        let all = lists.rows.map { (name: $0.name, titles: $0.titles.filter(wanted)) } + own.map { (name: $0.group.name, titles: $0.titles) }
         let rows = all.filter { !Anime.names($0.name) }.map(\.titles)
         let anime = Set(all.filter { Anime.names($0.name) }.flatMap { $0.titles.map(\.id) }).union(lists.anime).union(jelly.anime)
         var out: [Title] = [], seen = Set<String>()

@@ -90,3 +90,8 @@ Do in this order, one commit each, tick when pushed. A new chat carries on at th
 
 - 2026-12-31: screenshot check of iPhone and iPad (Phone/UITests/PhoneShots.swift; run: gh workflow run pictures.yml --ref dev -f check=true). Fixed from it: switches
   were solid white (PhoneSwitch), the player had no room for the name upright, the guide drew a time over "now", Live TV had a gap for its title.
+
+## 2027-01-02
+- Big picture (PhoneHero.swift) is shared: Home, and now Movies & TV (films only, shows only or both, by the chips). Discover has none yet.
+- Home's top: profile picture on the left, Settings on the right, each its own plain glass. The tab bar and iPad sidebar are white with no accent:
+  `.tint(.white)` on the TabView, and each page sets the accent again (PhoneTabPage). Not seen on a device yet.
