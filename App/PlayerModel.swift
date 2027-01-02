@@ -1590,6 +1590,7 @@ final class PlayerModel {
             if steady > 60, !aetherWorked { aetherWorked = true; EngineMemory.worked(memory) }
             if seekTarget == nil, status.position > 0 { note(\.seconds, Int(place)) }
             if status.duration > 0, !past { note(\.duration, Int(status.duration)) }
+            if skipNotice() { return }
             pictured()
             tell(.playing)
             note(\.range, status.range)
@@ -2221,6 +2222,7 @@ final class PlayerModel {
             if let steadySince, Date().timeIntervalSince(steadySince) > 15 { attempt = 0 }
             if seekTarget == nil, time > 0 { note(\.seconds, base + Int(time / 1000)) }
             if item.past == nil, let length = vlc.media?.length.intValue, length > 0 { note(\.duration, Int(length / 1000)) }
+            if skipNotice() { return }
             tell(.playing)
             // Radio never has a picture.
             if !hasPicture, vlc.hasVideoOut || Date().timeIntervalSince(steadySince ?? Date()) > 3 { pictured() }
@@ -2538,6 +2540,19 @@ final class PlayerModel {
     /// A server that couldn't find or finish the source plays a short notice in the film's place, half a minute or so, such as "Stuck in your debrid list".
     /// It must never count as watched, move the place in the film, or go on to the next episode.
     private var notice: Bool { item.remote != nil && !item.isLive && duration > 0 && duration <= 90 }
+
+    /// As soon as a notice is seen, not when it ends: on to the next source at the place that was kept, or the list when there is none left.
+    /// Gives true when it has moved on.
+    private func skipNotice() -> Bool {
+        guard notice, Date().timeIntervalSince(openedAt) > 1.5 else { return false }
+        testLog("Player: the server played a notice of \(duration) s instead of the film, \(stream?.another == true ? "trying the next source" : "back to the list")")
+        guard stream?.another == true else { advance(); return true }
+        seconds = app.resumeSeconds(item) ?? 0
+        duration = 0
+        hasPicture = false
+        nextSource()
+        return true
+    }
 
     private func save() {
         lastSave = Date()
