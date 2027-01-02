@@ -5,10 +5,14 @@ import SwiftUI
 struct TitlesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.pageInset) private var inset
-    @Environment(\.moves) private var moves
     @State private var text = ""
     @State private var filter = TitleFilter()
     @State private var answer = TitleAnswer()
+    /// The last answer for the page's own rows. They stay behind a genre or a search, so that Back finds them as they were left.
+    @State private var found = TitleAnswer()
+    @State private var round = 0
+    /// The rows from lists that are on the page, see takeLists.
+    @State private var listed: [ListStore.Row] = []
     /// Pages opened from this one, such as a genre. Back leaves them one by one.
     @State private var steps: [Step] = []
     /// How much of the grid there is so far. It grows as the end comes near.
@@ -31,6 +35,8 @@ struct TitlesView: View {
     @FocusState private var searching: Bool
     /// Where the highlight was before it went to the menu.
     @State private var last: Spot?
+    /// Where it was last among the page's own rows.
+    @State private var home: Spot?
 
     private static let batch = 180
 
@@ -70,15 +76,18 @@ struct TitlesView: View {
     private var words: String { let typed = text.trimmingCharacters(in: .whitespaces); return typed.count >= 2 ? typed : "" }
     private var query: TitleQuery { TitleQuery(stamp: store.stamp, look: look, filter: filter, words: words, seen: filter.unseen ? model.seenTitles.count : 0, byGroup: model.titlesByGroup) }
 
+    /// What the page's own rows go by, also while a genre with filters of its own is open over them.
+    private var base: TitleFilter { steps.first?.filter ?? filter }
+
     private var points: [ResumePoint] {
         model.resumePoints.filter { point in
             guard model.shows(point.item.kind), !point.item.isRecording, point.item.past == nil else { return false }
-            return filter.kind == .all || (point.item.kind == .episode) == (filter.kind == .series)
+            return base.kind == .all || (point.item.kind == .episode) == (base.kind == .series)
         }
     }
 
     private var saved: [Title] {
-        model.favourites.filter { model.shows($0.kind) && (filter.kind == .all || ($0.kind == .series) == (filter.kind == .series)) }.compactMap(Title.init)
+        model.favourites.filter { model.shows($0.kind) && (base.kind == .all || ($0.kind == .series) == (base.kind == .series)) }.compactMap(Title.init)
     }
 
     var body: some View {
@@ -88,6 +97,7 @@ struct TitlesView: View {
             layout
                 .ignoresSafeArea()
                 .besideMenu()
+                .onChange(of: model.lists.rows, initial: true) { _, _ in takeLists() }
         }
         .task(id: "\(model.generation)|\(model.listRound)|\(model.titleSource)|\(model.shows(.movie))|\(model.shows(.series))") { await store.load(model) }
         .task(id: query) { await find() }
@@ -96,7 +106,11 @@ struct TitlesView: View {
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
         .background { Apart { Color.clear.task(id: onShelves ? lit?.id : nil) { await learn() } } }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
-        .onChange(of: spot) { _, now in if let now { last = now }; light(now) }
+        .onChange(of: spot) { _, now in
+            if let now { last = now; if onShelves { home = now } }
+            light(now)
+            takeLists()
+        }
         .onChange(of: model.entries) { _, _ in enter(last) }
         // Back clears the search, then leaves a genre, then opens the menu.
         .onChange(of: !steps.isEmpty || !text.isEmpty, initial: true) { _, deep in if deep { model.stepPage = page } else if model.stepPage == page { model.stepPage = nil } }
@@ -111,12 +125,16 @@ struct TitlesView: View {
     private var layout: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(.top, 60)
-            if !words.isEmpty {
-                scrolling { results }
-            } else if look == .shelves {
+            ZStack(alignment: .topLeading) {
                 shelves
-            } else {
-                scrolling { continuing; genreRows; bar; grid(6, spacing: 45).padding(.leading, inset) }
+                    .opacity(onShelves ? 1 : 0)
+                    .disabled(!onShelves)
+                    .accessibilityHidden(!onShelves)
+                if !words.isEmpty {
+                    scrolling { results }
+                } else if look != .shelves {
+                    scrolling { genreRows; bar; grid(6, spacing: 45).padding(.leading, inset) }
+                }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -146,7 +164,7 @@ struct TitlesView: View {
             .animation(.easeOut(duration: 0.18), value: searching)
             .frame(maxWidth: .infinity)
             .frame(height: 74)
-            // Here, and not among the filters: two of the four layouts have none.
+            // Here, and not among the filters: the page's own rows have none.
             .overlay(alignment: .trailing) {
                 if words.isEmpty {
                     NavigationLink(value: CalendarRoute()) { Label("Calendar", systemImage: "calendar") }
@@ -193,74 +211,27 @@ struct TitlesView: View {
         let early = model.lists.shelved[key] == nil
         await model.lists.load(genre, filter.kind, key, model)
         // The rows come in above where the highlight is, so it goes up to them unless it has been moved.
-        guard early, !Task.isCancelled, model.lists.shelved[key]?.isEmpty == false, !model.menuOpen else { return }
+        guard early, !Task.isCancelled, model.lists.shelved[key]?.isEmpty == false, !model.menuOpen, model.drawer == nil else { return }
         if spot == nil || spot == answer.titles.first.map({ Spot.title(shelf: "", id: $0.id) }) || searching && text.isEmpty { enter(nil) }
     }
 
-    /// First on every layout: going on is what most visits are for.
-    @ViewBuilder private var continuing: some View {
-        if steps.isEmpty, !points.isEmpty {
-            Rail(title: "Continue watching") {
-                ForEach(points) { ResumeCard(point: $0).focused($spot, equals: .resume($0.id)) }
-            }
-        }
-    }
-
-    private static let headroom: CGFloat = 36
-    /// Keeps the next row's name off the screen.
-    private static let gap: CGFloat = 30
-    /// The hero's height and the room above it.
-    private static let heroRoom: CGFloat = 396
-
-    /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
+    /// The highlighted title, and under it a region in which the rows scroll. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
-        // Built like Home: one page as big as the screen. The hero stays over its top, and the rows scroll up to just below it.
-        ZStack(alignment: .topLeading) {
-            ScrollView(showsIndicators: false) {
-                // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: Self.heroRoom)
-                    if steps.isEmpty, !points.isEmpty { continuing.padding(.bottom, Self.gap).pageRow("continue", room: Self.headroom) }
-                    if !saved.isEmpty { rail("saved", "Saved to watch", saved).padding(.bottom, Self.gap).pageRow("saved", room: Self.headroom) }
-                    if !answer.tiles.isEmpty { byGenre.padding(.bottom, Self.gap).pageRow("genres", room: Self.headroom) }
-                    ForEach(model.lists.rows) { row in
-                        Rail(title: row.name) {
-                            ForEach(row.entries) { ListCard(entry: $0).focused($spot, equals: .title(shelf: row.id, id: $0.id)) }
-                        }
-                        .padding(.bottom, Self.gap).pageRow(row.id, room: Self.headroom)
-                    }
-                    ForEach(answer.shelves) { shelf in
-                        rail(shelf.id, shelf.name, shelf.titles) { go(to: .bar, shelf.name, shelf.filter) }
-                            .padding(.bottom, Self.gap).pageRow(shelf.id, room: Self.headroom)
-                    }
-                    waiting(answer.shelves.isEmpty)
-                }
-                .padding(.bottom, 120)
-                .rowStack()
-            }
-            .rowPage(lead: Self.heroRoom)
-            // The row above is cut off under the hero. A plain clip: a gradient mask drew the whole moving page again in a pass of its own.
-            .clipShape(BelowHero(top: Self.heroRoom - 16))
+        VStack(alignment: .leading, spacing: 0) {
             Apart { HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra) }
                 .frame(height: 300, alignment: .topLeading)
                 .padding(.leading, inset)
-                .padding(.top, 96)
+                .padding(.top, 30)
+                // With the header this leaves the rows 610, see TitleRows.
+                .padding(.bottom, 6)
+            TitleRows(points: points, saved: saved, listed: listed, found: found, round: round, foot: foot(found.shelves.isEmpty), spot: $spot,
+                      open: { name, next in go(to: .bar, name, next) }, retry: { retry() })
+                .equatable()
         }
     }
 
-    private var byGenre: some View {
-        Rail(title: "Browse by genre") {
-            ForEach(Array(answer.tiles.enumerated()), id: \.element.id) { turn, tile in
-                Button { go(to: .bar, tile.name, tile.filter) } label: { Text(tile.name) }
-                    .buttonStyle(TitleTileStyle(arts: tile.arts, turn: turn, count: answer.tiles.count))
-                    .frame(width: 330)
-                    .focused($spot, equals: .tile(tile.id))
-            }
-        }
-    }
-
-    private func rail(_ id: String, _ name: String, _ titles: [Title], all: (() -> Void)? = nil) -> some View {
-        Rail(title: name, viewAll: all) {
+    private func rail(_ id: String, _ name: String, _ titles: [Title]) -> some View {
+        Rail(title: name) {
             ForEach(titles) { PosterLink(title: $0).focused($spot, equals: .title(shelf: id, id: $0.id)) }
         }
     }
@@ -308,7 +279,7 @@ struct TitlesView: View {
             }
             .focusSection()
             // A genre page whose rows have titles isn't empty, whatever the grid has.
-            waiting(answer.titles.isEmpty && (genreKey.map { model.lists.shelved[$0]?.isEmpty == true } ?? true))
+            TitleFoot(what: foot(answer.titles.isEmpty && (genreKey.map { model.lists.shelved[$0]?.isEmpty == true } ?? true)), retry: { retry() })
         }
     }
 
@@ -328,23 +299,16 @@ struct TitlesView: View {
         }
     }
 
-    /// In place of what isn't there: still loading, not reachable, or nothing that fits.
-    @ViewBuilder private func waiting(_ empty: Bool) -> some View {
-        if empty {
-            if let error = store.error {
-                Notice(icon: "wifi.exclamationmark", title: "Movies & TV didn't load", message: error) { Task { await store.load(model) } }.pageRow("notice", room: 0)
-            } else if store.stamp.isEmpty || store.loading || answer.query != query {
-                ShieldWait().frame(maxWidth: .infinity, minHeight: 400)
-            } else {
-                Text(store.titles.isEmpty ? "Nothing here. Your \(model.jellyfin == nil ? "playlist" : "Jellyfin server") has none, or all of it is hidden in Settings" : "Nothing fits these filters")
-                    .font(.system(size: 28)).foregroundStyle(Theme.faint).frame(maxWidth: .infinity, minHeight: 300)
-            }
-        }
+    /// What stands where there is nothing to show.
+    private func foot(_ empty: Bool) -> TitleFoot.What {
+        guard empty else { return .nothing }
+        if let error = store.error { return .failed(error) }
+        if store.stamp.isEmpty || store.loading || answer.query != query { return .loading }
+        guard store.titles.isEmpty else { return .words("Nothing fits these filters") }
+        return .words("Nothing here. Your \(model.jellyfin == nil ? "playlist" : "Jellyfin server") has none, or all of it is hidden in Settings")
     }
 
-    private func chip(_ name: String, _ on: Bool, action: @escaping () -> Void) -> some View {
-        Button(name, action: action).buttonStyle(ChipStyle(on: on)).accessibilityAddTraits(on ? .isSelected : [])
-    }
+    private func retry() { Task { await store.load(model) } }
 
     // MARK: What happens
 
@@ -356,14 +320,32 @@ struct TitlesView: View {
         let titles = store.titles, facts = store.facts, groups = store.groups, seen = asked.filter.unseen ? model.seenTitles : []
         let year = Calendar.current.component(.year, from: Date())
         let anime = store.anime.union(model.jelly.anime)
-        let found = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, anime: anime, now: year) }.value
+        let new = await Task.detached(priority: .userInitiated) { TitleAnswer.find(asked, titles, facts, groups, seen, anime: anime, now: year) }.value
         guard !Task.isCancelled else { return }
         most = Self.batch
         let early = answer.query == nil
-        answer = found
+        answer = new
+        if asked.look == .shelves, asked.words.isEmpty {
+            found = new
+            round += 1
+        }
         if lit == nil { light(first) }
-        // While nothing was there yet, the hidden search field was all there was to highlight.
-        if early, searching, text.isEmpty { settle(nil) }
+        // While nothing was there yet, the hidden search field and the Calendar were all there was to highlight.
+        if early, spot == nil, text.isEmpty { settle(nil) }
+    }
+
+    /// Rows from lists often come a little later than the rest, and stand above it. They wait while the highlight is further down, or they
+    /// would push it off the screen.
+    private func takeLists() {
+        let new = model.lists.rows
+        guard new != listed else { return }
+        let start = first
+        if onShelves, !new.isEmpty, new.map(\.id) != listed.map(\.id), let now = spot, now != start, case .title(let shelf, _) = now,
+           found.shelves.contains(where: { $0.id == shelf }) { return }
+        let atStart = spot != nil && spot == start
+        listed = new
+        // Nobody has moved the highlight yet, so it goes up to where the page now starts.
+        if atStart, first != start { settle(nil) }
     }
 
     /// What only the server found. The answer to fewer letters stays until the next one is there, as far as it still fits.
@@ -395,8 +377,12 @@ struct TitlesView: View {
         steps = []
         filter = TitleFilter()
         answer = TitleAnswer()
+        found = TitleAnswer()
+        round += 1
+        listed = model.lists.rows
         lit = nil
         last = nil
+        home = nil
         more = Known()
     }
 
@@ -408,7 +394,8 @@ struct TitlesView: View {
 
     private func go(to look: TitleLook, _ name: String, _ next: TitleFilter) {
         model.rearrange()
-        steps.append(Step(look: look, name: name, filter: filter, spot: spot))
+        // View all has no name of its own. The title it was reached from is right beside it.
+        steps.append(Step(look: look, name: name, filter: filter, spot: spot ?? home))
         filter = next
         settle(nil)
     }
@@ -417,7 +404,8 @@ struct TitlesView: View {
         if !text.isEmpty {
             model.rearrange()
             text = ""
-            settle(nil)
+            // The rows are as they were left, and the first card of a row may be far off.
+            settle(steps.isEmpty ? home : nil)
         } else if let step = steps.popLast() {
             model.rearrange()
             filter = step.filter
@@ -437,7 +425,8 @@ struct TitlesView: View {
         switch look {
         case .shelves:
             if let one = saved.first { return .title(shelf: "saved", id: one.id) }
-            return answer.shelves.first.flatMap { shelf in shelf.titles.first.map { Spot.title(shelf: shelf.id, id: $0.id) } }
+            if let row = listed.first, let one = row.entries.first { return .title(shelf: row.id, id: one.id) }
+            return found.shelves.first.flatMap { shelf in shelf.titles.first.map { Spot.title(shelf: shelf.id, id: $0.id) } }
         default:
             if let row = genreKey.flatMap({ model.lists.shelved[$0]?.first }), let one = row.entries.first { return .title(shelf: row.id, id: one.id) }
             return answer.titles.first.map { Spot.title(shelf: "", id: $0.id) }
@@ -449,8 +438,9 @@ struct TitlesView: View {
         Task {
             for (turn, wait) in [80, 200, 300, 400].enumerated() {
                 try? await Task.sleep(for: .milliseconds(wait))
-                guard !model.menuOpen, turn < 2 || spot == nil else { return }
-                enter(wanted)
+                guard !model.menuOpen, model.drawer == nil, turn < 2 || spot == nil else { return }
+                // What was wanted may be gone.
+                enter(turn < 3 ? wanted : nil)
             }
         }
     }
@@ -501,341 +491,11 @@ struct TitlesView: View {
         switch spot {
         case .resume(let id)?: if let point = points.first(where: { $0.id == id }) { lit = .point(point) }
         case .title(let shelf, let id)?:
-            let list = shelf == "saved" ? saved : answer.shelves.first { $0.id == shelf }?.titles ?? []
+            let list = shelf == "saved" ? saved : found.shelves.first { $0.id == shelf }?.titles ?? []
             if let one = list.first(where: { $0.id == id }) { lit = .title(one) }
             // A row from one of the lists.
-            else if case .title(let one)? = model.lists.rows.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
+            else if case .title(let one)? = listed.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
         default: break
         }
     }
-}
-
-/// Shows up only if nothing has taken its place in a moment.
-private struct Late<Content: View>: View {
-    @ViewBuilder let content: Content
-    @State private var shown = false
-
-    var body: some View {
-        content.opacity(shown ? 1 : 0)
-            .task {
-                try? await Task.sleep(for: .milliseconds(700))
-                if !Task.isCancelled { shown = true }
-            }
-    }
-}
-
-/// Name, facts and plot of the highlighted title. What the list says is there at once, the rest follows.
-struct HeroFacts: View {
-    let title: Title?
-    let point: ResumePoint?
-    let glance: TitleGlance?
-    let detail: TitleDetail?
-    let extra: TitleExtra?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let logo = glance?.logo ?? extra?.logo {
-                Art(url: logo, maxPixel: 900, fit: true, anchor: .leading) { Late { name }.id(logo).transition(.identity) }
-                    .frame(width: 560, height: 124)
-                    .accessibilityLabel(title?.name ?? "")
-            } else {
-                // A logo may still be on its way, and the words would show through it as it fades in.
-                Late { name }.id(title?.id).transition(.identity).frame(height: 124, alignment: .leading)
-            }
-            HStack(spacing: 18) {
-                if let point {
-                    Facts(items: [point.item.subtitle, point.seconds == 0 ? "Next episode" : "\(max(1, (point.duration - point.seconds) / 60)) minutes left"])
-                } else {
-                    Facts(items: [rating, year, length, genre])
-                }
-                ForEach(badges, id: \.self) { badge in
-                    Text(badge).font(.system(size: 20, weight: .bold)).fixedSize().padding(.horizontal, 11).padding(.vertical, 4)
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
-                }
-            }
-            if let plot = glance?.plot ?? detail?.plot ?? extra?.plot {
-                Text(plot).font(.system(size: 26)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
-            }
-        }
-        .frame(width: 960, alignment: .leading)
-        .shadow(color: .black.opacity(0.6), radius: 12, y: 2)
-    }
-
-    private var name: some View {
-        Text(title?.name ?? point?.item.title ?? "").font(.system(size: 60, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.6)
-    }
-
-    private var rating: String? { (title?.rating.flatMap(Double.init) ?? extra?.score).flatMap { $0 > 0 ? String(format: "★ %.1f", $0) : nil } }
-
-    private var year: String? {
-        switch title {
-        case .movie(let one)?: return one.year.map(String.init) ?? detail?.year
-        case .series(let one)?: return one.year.map(String.init) ?? detail?.year
-        case nil: return nil
-        }
-    }
-
-    private var length: String? {
-        guard let minutes = glance?.minutes ?? extra?.minutes else { return detail?.duration }
-        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
-    }
-
-    /// The first two: some titles come with ten.
-    private var genre: String? {
-        let own: String?
-        switch title {
-        case .movie(let one)?: own = one.genre
-        case .series(let one)?: own = one.genre
-        case nil: own = nil
-        }
-        return (own ?? detail?.genre).map { $0.split(separator: ",").prefix(2).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ") }
-    }
-
-    private var badges: [String] { [glance?.age ?? detail?.age ?? extra?.age].compactMap { $0 } + (detail?.badges ?? []) }
-}
-
-/// The highlighted title's picture over the whole screen, darker to the left and towards the rows. Without one, its poster lights the page.
-/// The last picture stays until the next one is there, so the screen never goes black in between.
-struct HeroBackdrop: View {
-    let wide: String?
-    let poster: String?
-    @Environment(\.moves) private var moves
-    @State private var shown: Shown?
-
-    private struct Shown {
-        let url: String
-        let image: UIImage
-        let soft: Bool
-    }
-
-    private struct Wish: Equatable { let wide: String?; let poster: String? }
-
-    var body: some View {
-        ZStack {
-            if let shown {
-                // The clear base takes the screen's size, so the picture can't push it around.
-                Color.clear
-                    .overlay {
-                        Image(uiImage: shown.image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                            .blur(radius: shown.soft ? 50 : 0, opaque: true)
-                    }
-                    .clipped()
-                    .opacity(shown.soft ? 0.45 : 0.9)
-                    .id(shown.url)
-                    .transition(.opacity)
-            }
-            LinearGradient(stops: [.init(color: Theme.canvas.opacity(0.92), location: 0), .init(color: Theme.canvas.opacity(0.6), location: 0.36), .init(color: .clear, location: 0.72)],
-                           startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: Theme.canvas.opacity(0.55), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36),
-                                   .init(color: Theme.canvas.opacity(0.9), location: 0.68), .init(color: Theme.canvas, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .task(id: Wish(wide: wide, poster: poster)) { await load() }
-    }
-
-    private func load() async {
-        // Going past a row of posters loads nothing.
-        try? await Task.sleep(for: .milliseconds(70))
-        guard !Task.isCancelled else { return }
-        // A wide picture that has to be fetched first takes a moment. Meanwhile the poster, which is at hand, shows the change.
-        if let wide, ArtLoader.shared.cached(wide, 1920) == nil, let poster, let image = await ArtLoader.shared.load(poster, 48) {
-            show(Shown(url: poster, image: image, soft: true))
-        }
-        if let wide, let image = await ArtLoader.shared.load(wide, 1920) {
-            show(Shown(url: wide, image: image, soft: false))
-        } else if !Task.isCancelled, let poster, let image = await ArtLoader.shared.load(poster, 48) {
-            show(Shown(url: poster, image: image, soft: true))
-        } else {
-            show(nil)
-        }
-    }
-
-    private func show(_ next: Shown?) {
-        guard !Task.isCancelled, next?.url != shown?.url else { return }
-        withAnimation(moves ? Animation.easeOut(duration: 0.2) : nil) { shown = next }
-    }
-}
-
-/// A choice of the page. The one that counts is a little lighter.
-private struct ChipStyle: ButtonStyle {
-    let on: Bool
-
-    func makeBody(configuration: Configuration) -> some View { Chip(configuration: configuration, on: on) }
-
-    private struct Chip: View {
-        let configuration: Configuration
-        let on: Bool
-        @Environment(\.isFocused) private var focused
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 26, weight: .semibold))
-                .lineLimit(1)
-                .foregroundStyle(Theme.filled(focused) ? Theme.onAccent : Color.white)
-                .padding(.horizontal, 26)
-                .frame(height: 58)
-                .background(Theme.filled(focused) ? Theme.accent : Color.white.opacity(on ? 0.17 : 0), in: Theme.chip)
-                .rainbow(focused, Theme.chip)
-                .animation(Theme.spring, value: focused)
-        }
-    }
-}
-
-/// A filter that opens its choices, as a button in the bar or as a row of the panel.
-struct TitleMenu<Value: Hashable>: View {
-    let name: String
-    let value: String
-    let row: Bool
-    let options: [(String, Value)]
-    let now: Value
-    let pick: (Value) -> Void
-
-    var body: some View {
-        if row { menu.buttonStyle(RowStyle()) } else { menu.buttonStyle(PillStyle()) }
-    }
-
-    private var menu: some View {
-        Menu {
-            ForEach(options.indices, id: \.self) { i in
-                Button { pick(options[i].1) } label: {
-                    if options[i].1 == now { Label(options[i].0, systemImage: "checkmark") } else { Text(options[i].0) }
-                }
-            }
-        } label: {
-            HStack(spacing: 14) {
-                Text(name).font(.system(size: 27, weight: .semibold)).opacity(row ? 1 : 0.65)
-                if row { Spacer(minLength: 0) }
-                Text(value.count > 26 ? "\(value.prefix(25))…" : value).font(.system(size: row ? 25 : 27, weight: .semibold)).opacity(row ? 0.72 : 1).lineLimit(1)
-                if !row { Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold)) }
-            }
-        }
-        .menuStyle(.button)
-        .accessibilityLabel("\(name): \(value)")
-    }
-}
-
-private struct TitleSwitch: View {
-    let name: String
-    let on: Bool
-    let row: Bool
-    let action: () -> Void
-
-    var body: some View {
-        if row { button.buttonStyle(RowStyle()) } else { button.buttonStyle(PillStyle(primary: on)) }
-    }
-
-    private var button: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Text(name).font(.system(size: 27, weight: .semibold))
-                if row { Spacer(minLength: 0); Text(on ? "On" : "Off").font(.system(size: 25, weight: .semibold)).opacity(0.72) }
-                if !row, on { Image(systemName: "checkmark").font(.system(size: 22, weight: .bold)) }
-            }
-        }
-        .accessibilityLabel("\(name), \(on ? "on" : "off")")
-    }
-}
-
-/// A genre, a year or a category, filled by a poster from it.
-private struct TitleTileStyle: ButtonStyle {
-    let arts: [String]
-    /// Its place among the tiles and how many there are: they change their posters in turn.
-    let turn: Int
-    let count: Int
-
-    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration, arts: arts, turn: turn, count: count) }
-
-    private struct Tile: View {
-        let configuration: Configuration
-        let arts: [String]
-        let turn: Int
-        let count: Int
-        @Environment(\.isFocused) private var focused
-        @Environment(\.moves) private var moves
-        @State private var shown = 0
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 34, style: .continuous), filled = Theme.filled(focused)
-            let art = arts.isEmpty ? nil : arts[shown % arts.count]
-            configuration.label
-                .font(.system(size: 30, weight: .bold))
-                .lineLimit(3)
-                .foregroundStyle(Color.white)
-                .shadow(color: .black.opacity(0.7), radius: 6, y: 2)
-                .padding(26)
-                .frame(maxWidth: .infinity, alignment: .bottomLeading)
-                .frame(height: 196, alignment: .bottomLeading)
-                .background {
-                    ZStack {
-                        if let art {
-                            Art(url: art, maxPixel: 600) { Color(white: 0.16) }.id(art).transition(.opacity)
-                            LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom)
-                        }
-                    }
-                    .animation(moves ? .easeInOut(duration: 0.9) : nil, value: shown)
-                }
-                .background(Color(white: focused ? 0.14 : 0.086))
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1).opacity(filled ? 0 : 1))
-                // The poster covers the tile, so an accent that fills goes around it here.
-                .overlay(shape.strokeBorder(Theme.accent, lineWidth: 6).opacity(filled ? 1 : 0))
-                .rainbow(focused, shape)
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.045 : 1)
-                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
-                .animation(Theme.lift, value: focused)
-                .tellsRow(focused)
-                .task(id: arts) { await turnOver() }
-        }
-
-        /// One tile at a time, so that a row never changes all at once.
-        private func turnOver() async {
-            guard arts.count > 1 else { return }
-            let apart = 3.0, round = max(15, Double(count) * apart)
-            try? await Task.sleep(for: .seconds(8 + Double(turn) * apart))
-            var next = shown
-            while !Task.isCancelled {
-                next = (next + 1) % arts.count
-                // Fetched before it takes over, or the tile would be blank for a moment.
-                let ready = await ArtLoader.shared.load(arts[next], 600) != nil
-                if ready, !Task.isCancelled { shown = next }
-                try? await Task.sleep(for: .seconds(round))
-            }
-        }
-    }
-}
-
-// MARK: The picture follows the highlight
-
-private struct LightKey: EnvironmentKey { static let defaultValue: ((Spotlight.Stage, Bool) -> Void)? = nil }
-
-extension EnvironmentValues {
-    /// For a page that puts the picture of the highlighted card behind itself. The flag says whether the card has the highlight.
-    var light: ((Spotlight.Stage, Bool) -> Void)? {
-        get { self[LightKey.self] }
-        set { self[LightKey.self] = newValue }
-    }
-}
-
-/// Goes on what is inside a card's button, where the highlight is known.
-struct Lights: ViewModifier {
-    let title: Title?
-    let poster: String?
-    @Environment(\.cardFocused) private var focused
-    @Environment(\.light) private var light
-    @Environment(AppModel.self) private var model
-
-    func body(content: Content) -> some View {
-        content.onChange(of: focused) { _, now in
-            light?(Spotlight.Stage(wide: title.flatMap { model.glance($0) }?.backdrop, poster: poster), now)
-        }
-    }
-}
-
-/// Everything from `top` down: what the page shows under the hero.
-private struct BelowHero: Shape {
-    let top: CGFloat
-    func path(in rect: CGRect) -> Path { Path(CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: max(0, rect.height - top))) }
 }

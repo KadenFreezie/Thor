@@ -25,7 +25,11 @@ final class TitleStore {
     func load(_ model: AppModel) async {
         let movies = model.shows(.movie), series = model.shows(.series), from = model.titleSource
         let wanted = "\(model.generation)|\(model.listRound)|\(movies)|\(series)|\(model.profile.id)|\(model.lineup)|\(from)"
-        guard wanted != stamp else { return }
+        guard wanted != stamp else {
+            // One that was stopped halfway can have left this on, and nothing else would end it.
+            if loading { loading = false }
+            return
+        }
         if source != from {
             // The old ones can't be opened any more, and may be somebody else's. Otherwise they stay until the new ones are there.
             if !titles.isEmpty {
