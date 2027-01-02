@@ -96,7 +96,7 @@ struct SettingsTiles: View {
         case "Softer subtitles in HDR": return on(p.player.softText)
         case "Read subtitles aloud": return on(p.player.readAloud)
         case "Show what's playing": return on(p.player.showBadges)
-        case "Sources first": return p.firstSharpness.isEmpty ? "Server's order" : p.firstSharpness
+        case "Sources first": return p.firstSharpness.isEmpty ? "Sharpest" : p.firstSharpness
         case "User-Agent": return p.agent.isEmpty ? "Default" : Agent.name(p.agent)
         case "Wait before a channel plays": return p.previewWait == 0 ? "Automatic" : String(format: "%g s", Double(p.previewWait) / 10)
         case "Engine for live channels": return p.engine.name
@@ -130,7 +130,7 @@ struct SettingsTiles: View {
         case "Ask before leaving": return SettingsView.asks[p.askPause ? 2 : p.askExit ? 1 : 0]
         case "Scores": return SettingsView.scores(sports.hidesScores ? nil : p.scores)
         case "Left menu": return p.menuStyle == .strip ? "Icon strip" : "Hidden"
-        case "Auto play source": return model.jellyfin?.catalogs == true ? p.previousSource ? "The one used last" : p.pickSource ? "Ask me" : "The first" : "Needs Jellyfin"
+        case "Auto play source": return model.jellyfin?.catalogs == true ? p.previousSource ? "The one used last" : p.pickSource ? "Ask me" : "The best" : "Needs Jellyfin"
         case "Compact guide": return on(p.compactGuide)
         case "Games": return on(p.homeGames)
         case "Favorite channels": return on(p.homeFavorites)

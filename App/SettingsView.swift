@@ -880,7 +880,7 @@ struct SettingsView: View {
         if model.jellyfin?.catalogs == true {
             PanelHeading(text: "Your own server")
             sourcing
-            PanelRow(title: "Sources first", note: "Where there are several, Play takes the first of this sharpness.", value: model.preferences.firstSharpness.isEmpty ? "Server's order" : model.preferences.firstSharpness) {
+            PanelRow(title: "Sources first", note: "Where there are several, Play takes the sharpest, or the first of the sharpness you pick.", value: model.preferences.firstSharpness.isEmpty ? "Sharpest" : model.preferences.firstSharpness) {
                 let all = ["", "4K", "1080p", "720p"]
                 model.setPreferences { $0.firstSharpness = all[((all.firstIndex(of: $0.firstSharpness) ?? 0) + 1) % all.count] }
             }
@@ -903,8 +903,8 @@ struct SettingsView: View {
 
     private var sourcing: some View {
         let p = model.preferences, now = p.previousSource ? 1 : p.pickSource ? 0 : 2
-        let names = ["Ask me", "The one used last", "The first"]
-        let notes = ["Shows every source your server found.", "A movie or show you've watched plays as before. Others ask.", "Your server's first choice, without asking."]
+        let names = ["Ask me", "The one used last", "The best"]
+        let notes = ["Shows every source your server found.", "A movie or show you've watched plays as before. Others ask.", "The sharpest your server found, without asking."]
         return pick("Auto play source", note: "What Play takes where your server finds several.", names[now], names.indices.map { i in
             Asking.Choice(name: names[i], note: notes[i], on: i == now) { model.setPreferences { $0.pickSource = i != 2; $0.previousSource = i == 1 } }
         })

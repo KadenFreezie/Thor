@@ -531,7 +531,16 @@ final class JellyfinHome {
         let like = family.flatMap { $0.show == item.show ? $0.name : nil } ?? (before ? item.show.flatMap { Self.kept(Self.familyKey)[$0] } : nil)
         let id = picks[item.id] ?? (before ? Self.kept(Self.pickedKey)[item.id] : nil)
         let wanted = wantsSharpness()
-        return sources.first { $0.id == id } ?? sources.first { like != nil && $0.family == like } ?? sources.first { $0.sharpness == wanted } ?? sources.first
+        return sources.first { $0.id == id } ?? sources.first { like != nil && $0.family == like } ?? sources.first { !wanted.isEmpty && $0.sharpness == wanted } ?? Self.sharpest(sources).first
+    }
+
+    /// 4K, then 1080p, then 720p, and the server's order among equals. Without a sharpness picked in Settings, Play takes the first of these.
+    static func sharpest(_ sources: [JellyfinSource]) -> [JellyfinSource] {
+        let rank = ["720p": 1, "1080p": 2, "4K": 3]
+        return sources.enumerated().sorted { a, b in
+            let x = rank[a.element.sharpness ?? ""] ?? 0, y = rank[b.element.sharpness ?? ""] ?? 0
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element)
     }
 
     func face(_ item: Playable) async -> Face? {
@@ -547,7 +556,9 @@ final class JellyfinHome {
         guard let client, let login, let id = item.remote else { throw JellyfinError.signedOut }
         let answer = try await versions(of: item)
         let first = expected(item, in: answer.sources)
-        let order = Array(([first].compactMap { $0 } + answer.sources.filter { $0 != first }).prefix(Self.tries))
+        // If it doesn't play, the next ones are the next sharpest, unless a sharpness was picked in Settings.
+        let rest = wantsSharpness().isEmpty ? Self.sharpest(answer.sources) : answer.sources
+        let order = Array(([first].compactMap { $0 } + rest.filter { $0 != first }).prefix(Self.tries))
         func made(_ source: JellyfinSource, _ session: String?, converted: Bool) -> Stream? {
             guard let url = client.address(of: source, item: id, session: session, converted: converted) else { return nil }
             return Stream(url: url, source: source, session: session, converted: converted, another: place + 1 < order.count,
