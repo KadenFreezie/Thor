@@ -145,11 +145,13 @@ struct Art<Placeholder: View>: View {
     var anchor = Alignment.center
     /// Shows the whole picture, and fills what is left with a blurred copy of it. Cropping cut heads off posters.
     var smart = false
+    /// Width by height of the place, if known. A picture of that shape needs no blurred copy.
+    var shape: CGFloat?
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
 
     @ViewBuilder private func picture(_ image: UIImage) -> some View {
-        if smart {
+        if smart, shape.map({ abs(image.size.width / max(1, image.size.height) / $0 - 1) > 0.05 }) ?? true {
             // The blurred copy only shows where the picture doesn't reach, so the whole of it stays in view.
             ZStack {
                 Image(uiImage: image).resizable().scaledToFill()

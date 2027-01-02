@@ -13,9 +13,17 @@ struct TitlesView: View {
     @State private var steps: [Step] = []
     /// How much of the grid there is so far. It grows as the end comes near.
     @State private var most = Self.batch
-    @State private var lit: Lit?
+    /// Kept apart, as on Home: a new highlight must not draw the whole page again while it scrolls.
+    @State private var hero = Hero()
+    @Observable fileprivate final class Hero { var lit: Lit?; var more = Known() }
+    private var lit: Lit? { get { hero.lit } nonmutating set { hero.lit = newValue } }
     /// What was found out about it since.
-    @State private var more = Known()
+    private var more: Known { get { hero.more } nonmutating set { hero.more = newValue } }
+    /// What is read in here draws only this again, not the page.
+    private struct Apart<Content: View>: View {
+        @ViewBuilder let content: () -> Content
+        var body: some View { content() }
+    }
     /// What a Jellyfin server found, and for which words.
     @State private var far = Far()
     @FocusState private var spot: Spot?
@@ -41,7 +49,7 @@ struct TitlesView: View {
     }
 
     /// What the top of the shelves is about.
-    private enum Lit: Equatable {
+    fileprivate enum Lit: Equatable {
         case title(Title), point(ResumePoint)
         var id: String {
             switch self {
@@ -51,7 +59,7 @@ struct TitlesView: View {
         }
     }
 
-    private struct Known { var id: String?; var detail: TitleDetail?; var extra: TitleExtra? }
+    fileprivate struct Known { var id: String?; var detail: TitleDetail?; var extra: TitleExtra? }
 
     private struct Far { var words = ""; var titles: [Title] = [] }
 
@@ -76,7 +84,7 @@ struct TitlesView: View {
     var body: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if onShelves, model.preferences.rowArt { HeroBackdrop(wide: wide, poster: art) }
+            if onShelves, model.preferences.rowArt { Apart { HeroBackdrop(wide: wide, poster: art) } }
             layout
                 .ignoresSafeArea()
                 .besideMenu()
@@ -86,7 +94,7 @@ struct TitlesView: View {
         .task(id: genreKey) { await loadGenre() }
         .task(id: model.lists.stamp(model)) { await model.lists.keepFresh(model) }
         .task(id: "\(model.titleSource)|\(words)") { await searchServer() }
-        .task(id: onShelves ? lit?.id : nil) { await learn() }
+        .background { Apart { Color.clear.task(id: onShelves ? lit?.id : nil) { await learn() } } }
         .onChange(of: store.source) { old, _ in if !old.isEmpty { startAgain() } }
         .onChange(of: spot) { _, now in if let now { last = now }; light(now) }
         .onChange(of: model.entries) { _, _ in enter(last) }
@@ -231,15 +239,9 @@ struct TitlesView: View {
                 .rowStack()
             }
             .rowPage(lead: Self.heroRoom)
-            // The row above fades out under the hero: a hard edge would cut through the picture.
-            .mask {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: Self.heroRoom - 16)
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
-                    Color.black
-                }
-            }
-            HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
+            // The row above is cut off under the hero. A plain clip: a gradient mask drew the whole moving page again in a pass of its own.
+            .clipShape(BelowHero(top: Self.heroRoom - 16))
+            Apart { HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra) }
                 .frame(height: 300, alignment: .topLeading)
                 .padding(.leading, inset)
                 .padding(.top, 96)
@@ -505,7 +507,6 @@ struct TitlesView: View {
             else if case .title(let one)? = model.lists.rows.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
         default: break
         }
-        testLog("Hero: highlight on \(spot.map { "\($0)".prefix(6) } ?? "nothing"), hero \(lit == nil ? "empty" : "filled")")
     }
 }
 
@@ -831,4 +832,10 @@ struct Lights: ViewModifier {
             light?(Spotlight.Stage(wide: title.flatMap { model.glance($0) }?.backdrop, poster: poster), now)
         }
     }
+}
+
+/// Everything from `top` down: what the page shows under the hero.
+private struct BelowHero: Shape {
+    let top: CGFloat
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: max(0, rect.height - top))) }
 }
