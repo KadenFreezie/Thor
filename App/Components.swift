@@ -258,6 +258,8 @@ private let rowSpace = "rows"
     @ObservationIgnored nonisolated(unsafe) private var wanted: (y: CGFloat, at: TimeInterval) = (0, 0)
     /// How much of the page is on screen.
     @ObservationIgnored private var view: CGFloat = 0
+    /// Room kept free at the top of the page for something that stays there, like Movies & TV's big picture. A row belongs that far below the top.
+    @ObservationIgnored var lead: CGFloat = 0
     /// The page is on its way to a row it can't bring all the way up yet.
     @ObservationIgnored private var short = false
     @ObservationIgnored private var tops: [String: CGFloat] = [:]
@@ -289,7 +291,7 @@ private let rowSpace = "rows"
         guard old != top, id == row else { return }
         // Home's big picture often loads after the first row, and comes in above it. The page stays at its top then, as the row is still
         // in sight: only the names under its posters may hang over the edge.
-        if old != nil, watch == nil, aim == 0, offset <= 1, top + height <= view + 120 { return }
+        if old != nil, watch == nil, aim == 0, offset <= 1, top - lead + height <= view + 120 { return }
         go("rows moved", glides: watch != nil || old == nil)
     }
 
@@ -311,7 +313,8 @@ private let rowSpace = "rows"
 
     /// Where the row with the highlight wants the page. The first row has only the page's margin above it, which stays on screen.
     private var spot: CGFloat? {
-        guard let row, let top = row == Self.top ? 0 : tops[row] else { return nil }
+        guard let row, let place = row == Self.top ? 0 : tops[row] else { return nil }
+        let top = row == Self.top ? 0 : place - lead
         return top < 60 ? 0 : top
     }
 
@@ -422,6 +425,7 @@ private struct RowHold: ScrollTargetBehavior {
 /// Keeps the scrolling in a view of its own, so that the page and its rows aren't made again with every move.
 private struct RowPage: ViewModifier {
     let below: CGFloat
+    let lead: CGFloat
     @Environment(\.moves) private var moves
     /// As old as the scroll view: one that is made again starts at the top, and knows no rows.
     @State private var rows = RowScroll()
@@ -441,6 +445,7 @@ private struct RowPage: ViewModifier {
                 withAnimation(now.glides && moves ? Animation.smooth(duration: 0.32) : nil) { position.scrollTo(y: now.to) }
             }
             .environment(\.rowScroll, rows)
+            .onAppear { rows.lead = lead }
     }
 }
 
@@ -496,7 +501,7 @@ extension View {
     /// On the ScrollView of a page that goes from row to row. Its stack needs rowStack(), and each row pageRow().
     /// `below` is how much of the ScrollView hangs under the edge of the screen. The next row has to be inside the ScrollView before the highlight
     /// goes there, or it isn't made yet and can't say where it is.
-    func rowPage(below: CGFloat = 0) -> some View { modifier(RowPage(below: below)) }
+    func rowPage(below: CGFloat = 0, lead: CGFloat = 0) -> some View { modifier(RowPage(below: below, lead: lead)) }
     func rowStack() -> some View { coordinateSpace(.named(rowSpace)) }
     func pageRow(_ id: String, room: CGFloat) -> some View { modifier(PageRow(id: id, room: room)) }
     /// In the style of every button that can be in such a row: says that the highlight is there. Without it the page won't scroll to it.

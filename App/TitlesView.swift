@@ -201,19 +201,17 @@ struct TitlesView: View {
     private static let headroom: CGFloat = 36
     /// Keeps the next row's name off the screen.
     private static let gap: CGFloat = 30
-    /// How far the rows go on below the screen, about one row. Home sees the next row before the highlight is in it, and so must this page,
-    /// which has only room for one: a row that isn't made yet can't say where it is, and the page didn't follow.
-    private static let below: CGFloat = 520
     /// The hero's height and the room above it.
     private static let heroRoom: CGFloat = 396
 
     /// The highlighted title over the whole screen, and below it one row at a time. Its picture is behind the page, see HeroBackdrop.
     private var shelves: some View {
-        // The hero stands on its own over the page, so that how tall the rows are can never push it out of sight.
+        // Built like Home: one page as big as the screen. The hero stays over its top, and the rows scroll up to just below it.
         ZStack(alignment: .topLeading) {
             ScrollView(showsIndicators: false) {
                 // The room above a row is part of it, so that its name stays whole when the highlight scrolls a little further.
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: Self.heroRoom)
                     if steps.isEmpty, !points.isEmpty { continuing.padding(.bottom, Self.gap).pageRow("continue", room: Self.headroom) }
                     if !saved.isEmpty { rail("saved", "Saved to watch", saved).padding(.bottom, Self.gap).pageRow("saved", room: Self.headroom) }
                     if !answer.tiles.isEmpty { byGenre.padding(.bottom, Self.gap).pageRow("genres", room: Self.headroom) }
@@ -229,20 +227,18 @@ struct TitlesView: View {
                     }
                     waiting(answer.shelves.isEmpty)
                 }
-                .padding(.bottom, Self.below + 80)
+                .padding(.bottom, 120)
                 .rowStack()
             }
-            .rowPage(below: Self.below)
-            // The row above fades out: a hard edge would cut through the picture.
+            .rowPage(lead: Self.heroRoom)
+            // The row above fades out under the hero: a hard edge would cut through the picture.
             .mask {
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                    Color.clear.frame(height: Self.heroRoom - 16)
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16)
                     Color.black
                 }
             }
-            // Leaves 550 for a row: a highlighted poster's name hangs lower than the others.
-            .padding(.top, Self.heroRoom)
-            .padding(.bottom, -Self.below)
             HeroFacts(title: about, point: litPoint, glance: about.flatMap { model.glance($0) }, detail: known?.detail, extra: known?.extra)
                 .frame(height: 300, alignment: .topLeading)
                 .padding(.leading, inset)
@@ -509,6 +505,7 @@ struct TitlesView: View {
             else if case .title(let one)? = model.lists.rows.first(where: { $0.id == shelf })?.entries.first(where: { $0.id == id }) { lit = .title(one) }
         default: break
         }
+        testLog("Hero: highlight on \(spot.map { "\($0)".prefix(6) } ?? "nothing"), hero \(lit == nil ? "empty" : "filled")")
     }
 }
 
